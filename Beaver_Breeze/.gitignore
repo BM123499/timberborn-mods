@@ -5,3 +5,4 @@ reference/
 .vs/
 *.user
 Directory.Build.user.props
+tools/out/

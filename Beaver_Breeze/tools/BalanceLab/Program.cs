@@ -8,9 +8,27 @@ using BeaverBreeze.Core;
 // (vanilla wind: strength uniform 0..1, direction uniform; output = nominal * strength above cutoff).
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var path = args.Length > 0 ? args[0] : "tools/data/testmap_grid.txt";
 var (grid, skyZ) = GridDump.Load(path);
 Console.WriteLine($"Map {grid.MapX}x{grid.MapY}x{grid.MapZ}, skyZ {skyZ}");
+
+// LBM mode: dotnet run -c Release --project tools/BalanceLab -- <dump> --lbm [outDir] [key=value ...]
+if (args.Contains("--lbm")) {
+  var p = BeaverBreeze.Core.Lbm.LbmParams.Default;
+  foreach (var kv in args.Where(a => a.Contains('='))) {
+    var (key, value) = (kv.Split('=')[0], kv.Split('=')[1]);
+    var field = typeof(BeaverBreeze.Core.Lbm.LbmParams).GetField(key)
+                ?? throw new ArgumentException("Unknown LBM parameter " + key);
+    object boxed = p;
+    field.SetValue(boxed, Convert.ChangeType(value, field.FieldType, CultureInfo.InvariantCulture));
+    p = (BeaverBreeze.Core.Lbm.LbmParams) boxed;
+  }
+  var outIndex = Array.IndexOf(args, "--lbm") + 1;
+  var outDir = outIndex < args.Length && !args[outIndex].Contains('=') ? args[outIndex] : "tools/out/lbm";
+  LbmLab.Run(grid, skyZ, outDir, p);
+  return;
+}
 
 // Building height in blocks: rotor = top block. Large Wind Turbine measured in game: 5 (z 7 -> rotor 11).
 var turbines = new (string Name, int Height, float Cutoff)[] { ("Windmill(h4)", 4, 0.3f), ("LargeTurbine(h5)", 5, 0.2f) };

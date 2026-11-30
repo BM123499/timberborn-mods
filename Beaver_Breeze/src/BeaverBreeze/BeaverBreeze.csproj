@@ -7,6 +7,7 @@
     <RootNamespace>BeaverBreeze</RootNamespace>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>portable</DebugType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- Game assemblies: compile-time only, never copied. -->
