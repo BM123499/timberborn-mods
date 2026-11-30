@@ -29,6 +29,9 @@ namespace BeaverBreeze.Wind {
     /// <summary>Incremented on every grid change.</summary>
     public int Version { get; private set; }
 
+    /// <summary>Incremented when terrain changes or the grid is rebuilt (not for buildings).</summary>
+    public int TerrainVersion { get; private set; }
+
     /// <summary>Raised after the grid changed; argument is the rebuilt region.</summary>
     public event Action<CellRegion> GridChanged;
 
@@ -105,6 +108,7 @@ namespace BeaverBreeze.Wind {
       if (Grid == null) {
         return;
       }
+      TerrainVersion++;
       var change = e.Change;
       var c = change.Coordinates;
       _dirty.IncludeVoxels(Grid, c.x, c.y, Math.Min(change.From, change.To),
@@ -119,6 +123,7 @@ namespace BeaverBreeze.Wind {
     private void FullRebuild() {
       _fullRebuildRequested = false;
       _dirty = CellRegion.Empty;
+      TerrainVersion++;
       var size = _terrainService.Size;
       Grid = new WindGrid(size.x, size.y, size.z, CellSize, LayerHeight, _terrainService.MinTerrainHeight);
       _voxelSource.ResetMaxSolidZ();

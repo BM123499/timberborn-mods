@@ -14,8 +14,15 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("1 = every tile has its own wind (most detailed). "
                         + "2-8 = coarser and faster, for very large maps. Small buildings may stop casting shelter."));
 
+    public ModSetting<int> WindStrengthPercent { get; } = new RangeIntModSetting(
+        100, 50, 200,
+        ModSettingDescriptor.Create("Wind strength (%)")
+            .SetTooltip("Power of a windmill on a typical spot of the map, compared to vanilla. "
+                        + "Calibrated per map: 100 = same total wind power as vanilla, "
+                        + "but good spots give more and sheltered spots less."));
+
     public ModSetting<int> RecoveryPercent { get; } = new RangeIntModSetting(
-        8, 1, 30,
+        12, 1, 30,
         ModSettingDescriptor.Create("Shelter recovery per tile (%)")
             .SetTooltip("How fast wind recovers behind obstacles. Lower = longer wind shadows."));
 
@@ -26,7 +33,7 @@ namespace BeaverBreeze.Settings {
                         + "100 = no altitude bonus."));
 
     public ModSetting<int> GroundDragReductionPercent { get; } = new RangeIntModSetting(
-        0, 0, 100,
+        50, 0, 100,
         ModSettingDescriptor.Create("Ground drag reduction (%)")
             .SetTooltip("0 = wind is slowed by the ground and roofs it passes over. "
                         + "100 = only obstacles in the way slow the wind."));

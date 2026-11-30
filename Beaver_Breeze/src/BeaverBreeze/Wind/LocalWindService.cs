@@ -83,10 +83,14 @@ namespace BeaverBreeze.Wind {
       return _windService.WindStrength * GetNormalized(blockObject);
     }
 
-    /// <summary>Local wind for a building, normalised to global wind = 1.</summary>
+    /// <summary>
+    /// Local wind for a building as a multiple of the global wind (balance gain included,
+    /// so 1.0 = vanilla, above 1 = windier than vanilla).
+    /// </summary>
     public float GetNormalized(BlockObject blockObject) {
       var point = RotorPointOf(blockObject);
-      return _windFieldService.SampleNormalized(point) ?? HeightProfile(point.z);
+      var sample = _windFieldService.SampleNormalized(point);
+      return sample.HasValue ? sample.Value * _windFieldService.Gain : HeightProfile(point.z);
     }
 
     /// <summary>

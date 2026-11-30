@@ -28,12 +28,20 @@ namespace BeaverBreeze.Wind {
 
     public int Generation { get; private set; }
 
+    /// <summary>
+    /// Balance gain: local wind = global x field x Gain. Calibrated per map so the median
+    /// buildable spot matches the "Wind strength" target (100% = vanilla). Frozen during play:
+    /// recalibrated only after load, terrain changes and settings changes, never for buildings.
+    /// </summary>
+    public float Gain { get; private set; } = 1f;
+
     private readonly WindGridService _windGridService;
     private readonly WindService _windService;
-    private Task<WindField> _job;
-    private int _jobGridVersion = -1;
-
     private readonly BeaverBreezeSettings _settings;
+    private Task<(WindField Field, float? Gain)> _job;
+    private int _jobGridVersion = -1;
+    private int _calibratedTerrainVersion = -1;
+    private bool _forceCalibration = true;
 
     public WindFieldService(WindGridService windGridService, WindService windService,
                             BeaverBreezeSettings settings) {
@@ -46,9 +54,13 @@ namespace BeaverBreeze.Wind {
       _settings.RecoveryPercent.ValueChanged += OnSweepSettingChanged;
       _settings.LowWindPercent.ValueChanged += OnSweepSettingChanged;
       _settings.GroundDragReductionPercent.ValueChanged += OnSweepSettingChanged;
+      _settings.WindStrengthPercent.ValueChanged += OnSweepSettingChanged;
     }
 
-    private void OnSweepSettingChanged(object sender, int value) => Invalidate();
+    private void OnSweepSettingChanged(object sender, int value) {
+      _forceCalibration = true;
+      Invalidate();
+    }
 
     public void UpdateSingleton() {
       if (_job != null) {
@@ -58,10 +70,15 @@ namespace BeaverBreeze.Wind {
         if (_job.IsFaulted) {
           Debug.LogError("[BeaverBreeze] Wind field compute failed: " + _job.Exception);
         } else {
-          Current = _job.Result;
+          var (field, gain) = _job.Result;
+          Current = field;
           Generation++;
-          Debug.Log($"[BeaverBreeze] Wind field #{Generation} ready: {Current.Grid.Nx}x{Current.Grid.Ny}x"
-                    + $"{Current.Grid.Nz} x {WindField.DirectionCount} dirs in {Current.ComputeMs:F0} ms");
+          if (gain.HasValue) {
+            Gain = gain.Value;
+          }
+          Debug.Log($"[BeaverBreeze] Wind field #{Generation} ready: {field.Grid.Nx}x{field.Grid.Ny}x"
+                    + $"{field.Grid.Nz} x {WindField.DirectionCount} dirs in {field.ComputeMs:F0} ms"
+                    + (gain.HasValue ? $", calibrated gain {gain.Value:F2}" : $", gain {Gain:F2} (kept)"));
         }
         _job = null;
       }
@@ -69,10 +86,18 @@ namespace BeaverBreeze.Wind {
       var grid = _windGridService.Grid;
       if (grid != null && _windGridService.Version != _jobGridVersion) {
         _jobGridVersion = _windGridService.Version;
+        var calibrate = _forceCalibration || _windGridService.TerrainVersion != _calibratedTerrainVersion;
+        _forceCalibration = false;
+        _calibratedTerrainVersion = _windGridService.TerrainVersion;
         var snapshot = grid.Clone();
         var skyZ = _windGridService.SkyZ;
         var p = Params = _settings.ToSweepParams();
-        _job = Task.Run(() => WindField.Compute(snapshot, skyZ, p));
+        var target = _settings.WindStrengthPercent.Value / 100f;
+        _job = Task.Run(() => {
+          var field = WindField.Compute(snapshot, skyZ, p);
+          float? gain = calibrate ? GainCalibrator.Solve(field, target) : null;
+          return (field, gain);
+        });
       }
     }
 
@@ -80,6 +105,7 @@ namespace BeaverBreeze.Wind {
       _settings.RecoveryPercent.ValueChanged -= OnSweepSettingChanged;
       _settings.LowWindPercent.ValueChanged -= OnSweepSettingChanged;
       _settings.GroundDragReductionPercent.ValueChanged -= OnSweepSettingChanged;
+      _settings.WindStrengthPercent.ValueChanged -= OnSweepSettingChanged;
       Current = null;
     }
 

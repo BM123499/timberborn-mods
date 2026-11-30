@@ -21,10 +21,10 @@ namespace BeaverBreeze.Core {
     public float SolidNeighbourFactor;
 
     public static SweepParams Default => new() {
-        RecoveryPerTile = 0.08f,
+        RecoveryPerTile = 0.12f,
         BaseFraction = 0.45f,
         SolidThreshold = 128,
-        SolidNeighbourFactor = 0f,
+        SolidNeighbourFactor = 0.5f,
     };
 
   }

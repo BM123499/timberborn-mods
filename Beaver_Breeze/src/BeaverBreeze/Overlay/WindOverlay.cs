@@ -12,8 +12,8 @@ using UnityEngine.InputSystem;
 namespace BeaverBreeze.Overlay {
   /// <summary>
   /// Horizontal wind map at one height level: a single quad over the whole map with one
-  /// texture pixel per grid cell. Calm = dark blue, medium = teal, strong = yellow
-  /// (relative to the free global wind); solid cells are transparent.
+  /// texture pixel per grid cell. Calm = dark blue, vanilla-level = teal, strong (1.6x+) = yellow;
+  /// solid cells are transparent.
   /// Alt+W toggles, Alt+Q / Alt+E move the level down / up.
   /// </summary>
   public class WindOverlay : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
@@ -239,7 +239,7 @@ namespace BeaverBreeze.Overlay {
             pixel = new Color32(0, 0, 0, 0);
           } else {
             var v = field.Sample((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize, z, angle);
-            pixel = Ramp(v);
+            pixel = Ramp(v * _windFieldService.Gain);
           }
           _pixels[cy * g.Nx + cx] = pixel;
         }
@@ -254,9 +254,11 @@ namespace BeaverBreeze.Overlay {
       _drawnAngle = angle;
     }
 
-    private static Color32 Ramp(float v) {
-      v = Mathf.Clamp01(v);
-      var c = v < 0.5f ? Color.Lerp(Calm, Medium, v * 2f) : Color.Lerp(Medium, Strong, (v - 0.5f) * 2f);
+    /// <summary>Wind as a multiple of vanilla: 0 = calm (dark blue), 1 = vanilla (teal), >= 1.6 = strong (yellow).</summary>
+    private static Color32 Ramp(float relative) {
+      var c = relative < 1f
+          ? Color.Lerp(Calm, Medium, Mathf.Clamp01(relative))
+          : Color.Lerp(Medium, Strong, Mathf.Clamp01((relative - 1f) / 0.6f));
       c.a = Alpha;
       return c;
     }
