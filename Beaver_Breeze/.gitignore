@@ -1,0 +1,7 @@
+bin/
+obj/
+decompiled/
+reference/
+.vs/
+*.user
+Directory.Build.user.props
