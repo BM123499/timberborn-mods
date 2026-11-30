@@ -54,7 +54,7 @@ namespace BeaverBreeze.Core.Lbm {
         Tau = 0.52f,
         Smagorinsky = 0.16f,
         WallThreshold = 0.9f,
-        PorosityDrag = 0.5f,
+        PorosityDrag = 0.05f,
         CoarseWarmupPasses = 2f,
         CoarseAveragePasses = 1f,
         FineWarmupPasses = 1f,
