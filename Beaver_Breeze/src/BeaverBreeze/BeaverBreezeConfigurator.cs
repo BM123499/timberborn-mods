@@ -1,5 +1,6 @@
 using BeaverBreeze.Wind;
 using Bindito.Core;
+using Timberborn.Debugging;
 
 namespace BeaverBreeze {
   [Context("Game")]
@@ -7,6 +8,8 @@ namespace BeaverBreeze {
 
     protected override void Configure() {
       Bind<LocalWindService>().AsSingleton();
+      Bind<WindGridService>().AsSingleton();
+      MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
     }
 
   }
