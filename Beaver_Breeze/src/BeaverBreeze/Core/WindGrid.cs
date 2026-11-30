@@ -39,6 +39,13 @@ namespace BeaverBreeze.Core {
       Solidity = new byte[CellCount];
     }
 
+    /// <summary>Deep copy (geometry + solidity) for use as an immutable snapshot on a worker thread.</summary>
+    public WindGrid Clone() {
+      var copy = new WindGrid(MapX, MapY, MapZ, CellSize, LayerHeight, BaseZ);
+      Buffer.BlockCopy(Solidity, 0, copy.Solidity, 0, Solidity.Length);
+      return copy;
+    }
+
     public int Index(int cx, int cy, int cz) => cx + Nx * (cy + Ny * cz);
 
     public int CellX(int x) => Clamp(x / CellSize, 0, Nx - 1);

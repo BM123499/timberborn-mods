@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using BeaverBreeze.Core;
 using Timberborn.BlockSystem;
 using Timberborn.NaturalResources;
+using Timberborn.PowerGeneration;
 using Timberborn.TerrainSystem;
 using UnityEngine;
 
@@ -59,9 +60,33 @@ namespace BeaverBreeze.Wind {
       return false;
     }
 
+    /// <summary>
+    /// Ignored for wind: natural resources (trees, crops) and wind generators
+    /// (a spinning rotor lets wind through and must not shelter itself).
+    /// </summary>
     private bool IsIgnored(BlockObject blockObject) {
       return (bool) _ignored.GetValue(blockObject,
-                                      bo => bo.GetComponent<NaturalResource>() != null ? Yes : No);
+                                      bo => bo.GetComponent<NaturalResource>() != null
+                                            || bo.GetComponent<WindPoweredGenerator>() != null
+                                                ? Yes
+                                                : No);
+    }
+
+    /// <summary>Why a voxel is (not) solid, for the probe tool.</summary>
+    public string Explain(Vector3Int coords) {
+      var sb = new System.Text.StringBuilder();
+      sb.Append(_terrainService.Underground(coords) ? "terrain" : "air");
+      var objects = _blockService.GetObjectsAt(coords);
+      for (var i = 0; i < objects.Count; i++) {
+        var bo = objects[i];
+        var hasBlock = bo.PositionedBlocks.TryGetBlock(coords, out var block);
+        sb.Append($" | {bo.Name} finished={bo.IsFinished} ignored={IsIgnored(bo)}");
+        if (hasBlock) {
+          sb.Append($" occ={block.Occupation} underground={block.Underground} "
+                    + $"blocksWind={(block.Occupation & WindBlocking) != 0}");
+        }
+      }
+      return sb.ToString();
     }
 
   }

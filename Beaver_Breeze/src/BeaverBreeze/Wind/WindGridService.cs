@@ -62,6 +62,9 @@ namespace BeaverBreeze.Wind {
 
     public void RequestFullRebuild() => _fullRebuildRequested = true;
 
+    /// <summary>Debug: why a voxel is (not) solid for wind.</summary>
+    public string ExplainVoxel(UnityEngine.Vector3Int coords) => _voxelSource.Explain(coords);
+
     public void Tick() {
       if (_fullRebuildRequested) {
         FullRebuild();

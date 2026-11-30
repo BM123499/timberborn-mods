@@ -9,6 +9,7 @@ namespace BeaverBreeze {
     protected override void Configure() {
       Bind<LocalWindService>().AsSingleton();
       Bind<WindGridService>().AsSingleton();
+      Bind<WindFieldService>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
     }
 
