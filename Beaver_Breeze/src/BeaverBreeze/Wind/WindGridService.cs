@@ -18,7 +18,7 @@ namespace BeaverBreeze.Wind {
     public const int SkyMargin = 3;
 
     // TODO(M5): from Mod Settings.
-    public int CellSize { get; set; } = 4;
+    public int CellSize { get; set; } = 1;
     public int LayerHeight { get; set; } = 1;
 
     public WindGrid Grid { get; private set; }
