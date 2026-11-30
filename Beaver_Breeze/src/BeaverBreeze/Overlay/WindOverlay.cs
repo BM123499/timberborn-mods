@@ -1,0 +1,265 @@
+using System.Linq;
+using BeaverBreeze.Core;
+using BeaverBreeze.Settings;
+using BeaverBreeze.Wind;
+using Timberborn.QuickNotificationSystem;
+using Timberborn.SingletonSystem;
+using Timberborn.TerrainSystem;
+using Timberborn.WindSystem;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BeaverBreeze.Overlay {
+  /// <summary>
+  /// Horizontal wind map at one height level: a single quad over the whole map with one
+  /// texture pixel per grid cell. Calm = dark blue, medium = teal, strong = yellow
+  /// (relative to the free global wind); solid cells are transparent.
+  /// Alt+W toggles, Alt+Q / Alt+E move the level down / up.
+  /// </summary>
+  public class WindOverlay : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
+
+    private static readonly string[] ShaderCandidates = {
+        "Sprites/Default", "Universal Render Pipeline/Unlit", "Unlit/Transparent", "UI/Default",
+    };
+
+    private const float Alpha = 0.6f;
+    private static readonly Color Calm = new(0.05f, 0.10f, 0.45f);
+    private static readonly Color Medium = new(0.00f, 0.65f, 0.65f);
+    private static readonly Color Strong = new(1.00f, 0.90f, 0.10f);
+
+    private readonly BeaverBreezeSettings _settings;
+    private readonly WindFieldService _windFieldService;
+    private readonly LocalWindService _localWindService;
+    private readonly WindService _windService;
+    private readonly ITerrainService _terrainService;
+    private readonly QuickNotificationService _quickNotificationService;
+
+    private GameObject _gameObject;
+    private Material _material;
+    private Texture2D _texture;
+    private Color32[] _pixels;
+    private int _level = -1;
+    private int _drawnGeneration = -1;
+    private int _drawnLevel = -1;
+    private float _drawnAngle = float.NaN;
+    private WindField _drawnField;
+
+    public WindOverlay(BeaverBreezeSettings settings, WindFieldService windFieldService,
+                       LocalWindService localWindService, WindService windService,
+                       ITerrainService terrainService, QuickNotificationService quickNotificationService) {
+      _settings = settings;
+      _windFieldService = windFieldService;
+      _localWindService = localWindService;
+      _windService = windService;
+      _terrainService = terrainService;
+      _quickNotificationService = quickNotificationService;
+    }
+
+    public bool Visible => _settings.ShowOverlay.Value;
+
+    public int Level => _level;
+
+    public void PostLoad() {
+      _settings.ShowOverlay.ValueChanged += OnShowOverlayChanged;
+    }
+
+    public void Unload() {
+      _settings.ShowOverlay.ValueChanged -= OnShowOverlayChanged;
+      if (_gameObject != null) {
+        Object.Destroy(_gameObject);
+      }
+      if (_texture != null) {
+        Object.Destroy(_texture);
+      }
+      if (_material != null) {
+        Object.Destroy(_material);
+      }
+    }
+
+    public void Toggle() => _settings.ShowOverlay.SetValue(!Visible);
+
+    public void MoveLevel(int delta) {
+      if (_level < 0) {
+        _level = DefaultLevel();
+      }
+      var maxZ = _terrainService.Size.z - 1;
+      _level = Mathf.Clamp(_level + delta, 0, maxZ);
+      if (!Visible) {
+        _settings.ShowOverlay.SetValue(true);
+      }
+      Notify();
+    }
+
+    public void UpdateSingleton() {
+      HandleKeys();
+      if (!Visible) {
+        if (_gameObject != null && _gameObject.activeSelf) {
+          _gameObject.SetActive(false);
+        }
+        return;
+      }
+      var field = _windFieldService.Current;
+      if (field == null) {
+        return;
+      }
+      if (_level < 0) {
+        _level = DefaultLevel();
+      }
+      EnsureObjects(field);
+      if (_gameObject == null) {
+        return;
+      }
+      if (!_gameObject.activeSelf) {
+        _gameObject.SetActive(true);
+      }
+      var angle = _windFieldService.CurrentFlowAngle();
+      if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
+          || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)) {
+        Redraw(field, angle);
+      }
+    }
+
+    private void HandleKeys() {
+      var keyboard = Keyboard.current;
+      if (keyboard == null || !(keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)) {
+        return;
+      }
+      if (keyboard.wKey.wasPressedThisFrame) {
+        Toggle();
+        if (Visible) {
+          Notify();
+        }
+      } else if (keyboard.eKey.wasPressedThisFrame) {
+        MoveLevel(+1);
+      } else if (keyboard.qKey.wasPressedThisFrame) {
+        MoveLevel(-1);
+      }
+    }
+
+    private void OnShowOverlayChanged(object sender, bool visible) {
+      if (!visible && _gameObject != null) {
+        _gameObject.SetActive(false);
+      }
+    }
+
+    private void Notify() {
+      var deg = Mathf.Repeat(_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg, 360f);
+      _quickNotificationService.SendNotification(
+          $"Wind overlay: level {_level} (Alt+Q / Alt+E). Global wind {_windService.WindStrength:P0}, "
+          + $"blowing toward {deg:F0}° (0 = +x, 90 = +y).");
+    }
+
+    /// <summary>Start at the highest windmill rotor seen so far, else mid terrain height.</summary>
+    private int DefaultLevel() {
+      var rotors = _localWindService.TrackedBuildings().Select(b => _localWindService.RotorPointOf(b).z).ToList();
+      if (rotors.Count > 0) {
+        return Mathf.FloorToInt(rotors.Max());
+      }
+      return (_terrainService.MinTerrainHeight + _terrainService.MaxTerrainHeight) / 2 + 1;
+    }
+
+    private void EnsureObjects(WindField field) {
+      var g = field.Grid;
+      if (_material == null) {
+        var shader = ShaderCandidates.Select(Shader.Find).FirstOrDefault(s => s != null);
+        if (shader == null) {
+          Debug.LogError("[BeaverBreeze] Wind overlay: no usable shader found");
+          _settings.ShowOverlay.SetValue(false);
+          return;
+        }
+        Debug.Log("[BeaverBreeze] Wind overlay shader: " + shader.name);
+        _material = new Material(shader) { renderQueue = 3000 };
+        ConfigureTransparency(_material);
+      }
+      if (_texture == null || _texture.width != g.Nx || _texture.height != g.Ny) {
+        if (_texture != null) {
+          Object.Destroy(_texture);
+        }
+        _texture = new Texture2D(g.Nx, g.Ny, TextureFormat.RGBA32, false) {
+            filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "BeaverBreezeWindOverlay",
+        };
+        _pixels = new Color32[g.Nx * g.Ny];
+        _material.mainTexture = _texture;
+        if (_material.HasProperty("_BaseMap")) {
+          _material.SetTexture("_BaseMap", _texture);
+        }
+      }
+      if (_gameObject == null) {
+        _gameObject = new GameObject("BeaverBreezeWindOverlay");
+        _gameObject.AddComponent<MeshFilter>();
+        var renderer = _gameObject.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = _material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+      }
+      var meshFilter = _gameObject.GetComponent<MeshFilter>();
+      if (meshFilter.sharedMesh == null || _drawnField == null || _drawnField.Grid.MapX != g.MapX
+          || _drawnField.Grid.MapY != g.MapY) {
+        meshFilter.sharedMesh = CreateQuad(g.Nx * g.CellSize, g.Ny * g.CellSize);
+      }
+    }
+
+    private static void ConfigureTransparency(Material material) {
+      // Only needed for URP/Unlit; harmless for the legacy shaders.
+      if (material.HasProperty("_Surface")) {
+        material.SetFloat("_Surface", 1f);
+        material.SetFloat("_Blend", 0f);
+        material.SetFloat("_SrcBlend", (float) UnityEngine.Rendering.BlendMode.SrcAlpha);
+        material.SetFloat("_DstBlend", (float) UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetFloat("_ZWrite", 0f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+      }
+      if (material.HasProperty("_Cull")) {
+        material.SetFloat("_Cull", 0f);
+      }
+    }
+
+    /// <summary>Quad in the world XZ plane (grid x -> world x, grid y -> world z), facing up.</summary>
+    private static Mesh CreateQuad(float sizeX, float sizeY) {
+      var mesh = new Mesh { name = "BeaverBreezeWindOverlayQuad" };
+      mesh.vertices = new[] {
+          new Vector3(0, 0, 0), new Vector3(0, 0, sizeY), new Vector3(sizeX, 0, sizeY), new Vector3(sizeX, 0, 0),
+      };
+      mesh.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+      mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+      mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+      mesh.RecalculateNormals();
+      mesh.RecalculateBounds();
+      return mesh;
+    }
+
+    private void Redraw(WindField field, float angle) {
+      var g = field.Grid;
+      var z = _level + 0.5f;
+      var cz = g.CellZ(_level);
+      for (var cy = 0; cy < g.Ny; cy++) {
+        for (var cx = 0; cx < g.Nx; cx++) {
+          Color32 pixel;
+          if (g.IsSolid(cx, cy, cz, field.Params.SolidThreshold / 255f)) {
+            pixel = new Color32(0, 0, 0, 0);
+          } else {
+            var v = field.Sample((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize, z, angle);
+            pixel = Ramp(v);
+          }
+          _pixels[cy * g.Nx + cx] = pixel;
+        }
+      }
+      _texture.SetPixels32(_pixels);
+      _texture.Apply(false);
+      // Grid level z spans world y [z, z+1); draw on its floor so it lies on terrain of height z.
+      _gameObject.transform.position = new Vector3(0f, _level + 0.03f, 0f);
+      _drawnField = field;
+      _drawnGeneration = _windFieldService.Generation;
+      _drawnLevel = _level;
+      _drawnAngle = angle;
+    }
+
+    private static Color32 Ramp(float v) {
+      v = Mathf.Clamp01(v);
+      var c = v < 0.5f ? Color.Lerp(Calm, Medium, v * 2f) : Color.Lerp(Medium, Strong, (v - 0.5f) * 2f);
+      c.a = Alpha;
+      return c;
+    }
+
+  }
+}

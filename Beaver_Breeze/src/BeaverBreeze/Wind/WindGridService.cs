@@ -4,21 +4,21 @@ using BeaverBreeze.Core;
 using Timberborn.BlockSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TerrainSystem;
-using Timberborn.TickSystem;
+using BeaverBreeze.Settings;
 using Debug = UnityEngine.Debug;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Owns the WindGrid: full build after load, then incremental updates of dirty
-  /// cells (coalesced once per tick) when buildings finish/disappear or terrain changes.
+  /// Owns the WindGrid: full build after load, then incremental updates of dirty cells
+  /// (coalesced once per frame, so it also works while paused) when buildings
+  /// finish/disappear or terrain changes.
   /// </summary>
-  public class WindGridService : IPostLoadableSingleton, ITickableSingleton, IUnloadableSingleton {
+  public class WindGridService : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
     /// <summary>Levels above the highest solid voxel where free-stream ("sky") wind starts.</summary>
     public const int SkyMargin = 3;
 
-    // TODO(M5): from Mod Settings.
-    public int CellSize { get; set; } = 1;
+    public int CellSize { get; private set; } = 1;
     public int LayerHeight { get; set; } = 1;
 
     public WindGrid Grid { get; private set; }
@@ -37,17 +37,22 @@ namespace BeaverBreeze.Wind {
 
     private readonly ITerrainService _terrainService;
     private readonly EventBus _eventBus;
+    private readonly BeaverBreezeSettings _settings;
     private readonly GameVoxelSource _voxelSource;
     private CellRegion _dirty = CellRegion.Empty;
     private bool _fullRebuildRequested;
 
-    public WindGridService(ITerrainService terrainService, IBlockService blockService, EventBus eventBus) {
+    public WindGridService(ITerrainService terrainService, IBlockService blockService, EventBus eventBus,
+                           BeaverBreezeSettings settings) {
       _terrainService = terrainService;
       _eventBus = eventBus;
+      _settings = settings;
       _voxelSource = new GameVoxelSource(terrainService, blockService);
     }
 
     public void PostLoad() {
+      CellSize = Math.Max(1, _settings.CellSize.Value);
+      _settings.CellSize.ValueChanged += OnCellSizeChanged;
       FullRebuild();
       _eventBus.Register(this);
       _terrainService.TerrainHeightChanged += OnTerrainHeightChanged;
@@ -55,6 +60,7 @@ namespace BeaverBreeze.Wind {
     }
 
     public void Unload() {
+      _settings.CellSize.ValueChanged -= OnCellSizeChanged;
       _eventBus.Unregister(this);
       _terrainService.TerrainHeightChanged -= OnTerrainHeightChanged;
       _terrainService.MinMaxTerrainHeightChanged -= OnMinMaxTerrainHeightChanged;
@@ -62,10 +68,15 @@ namespace BeaverBreeze.Wind {
 
     public void RequestFullRebuild() => _fullRebuildRequested = true;
 
+    private void OnCellSizeChanged(object sender, int cellSize) {
+      CellSize = Math.Max(1, cellSize);
+      RequestFullRebuild();
+    }
+
     /// <summary>Debug: why a voxel is (not) solid for wind.</summary>
     public string ExplainVoxel(UnityEngine.Vector3Int coords) => _voxelSource.Explain(coords);
 
-    public void Tick() {
+    public void UpdateSingleton() {
       if (_fullRebuildRequested) {
         FullRebuild();
       } else if (!_dirty.IsEmpty) {

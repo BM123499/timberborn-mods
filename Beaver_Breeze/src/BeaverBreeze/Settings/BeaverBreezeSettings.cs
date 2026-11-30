@@ -1,0 +1,59 @@
+using BeaverBreeze.Core;
+using ModSettings.Common;
+using ModSettings.Core;
+using Timberborn.Modding;
+using Timberborn.SettingsSystem;
+
+namespace BeaverBreeze.Settings {
+  /// <summary>Player-facing settings (Mod Settings mod: gear icon in the mod list / in-game options).</summary>
+  public class BeaverBreezeSettings : ModSettingsOwner {
+
+    public ModSetting<int> CellSize { get; } = new RangeIntModSetting(
+        1, 1, 8,
+        ModSettingDescriptor.Create("Wind grid cell size (tiles)")
+            .SetTooltip("1 = every tile has its own wind (most detailed). "
+                        + "2-8 = coarser and faster, for very large maps. Small buildings may stop casting shelter."));
+
+    public ModSetting<int> RecoveryPercent { get; } = new RangeIntModSetting(
+        8, 1, 30,
+        ModSettingDescriptor.Create("Shelter recovery per tile (%)")
+            .SetTooltip("How fast wind recovers behind obstacles. Lower = longer wind shadows."));
+
+    public ModSetting<int> LowWindPercent { get; } = new RangeIntModSetting(
+        45, 10, 100,
+        ModSettingDescriptor.Create("Wind at lowest terrain (%)")
+            .SetTooltip("Free wind at the lowest point of the map, rising to 100% above the highest point. "
+                        + "100 = no altitude bonus."));
+
+    public ModSetting<int> GroundDragReductionPercent { get; } = new RangeIntModSetting(
+        0, 0, 100,
+        ModSettingDescriptor.Create("Ground drag reduction (%)")
+            .SetTooltip("0 = wind is slowed by the ground and roofs it passes over. "
+                        + "100 = only obstacles in the way slow the wind."));
+
+    public ModSetting<bool> ShowOverlay { get; } = new(
+        false,
+        ModSettingDescriptor.Create("Show wind overlay")
+            .SetTooltip("Coloured wind map at one height level. Toggle in game with Alt+W, "
+                        + "move the level with Alt+Q / Alt+E."));
+
+    public BeaverBreezeSettings(ISettings settings,
+                                ModSettingsOwnerRegistry modSettingsOwnerRegistry,
+                                ModRepository modRepository)
+        : base(settings, modSettingsOwnerRegistry, modRepository) {
+    }
+
+    public override ModSettingsContext ChangeableOn => ModSettingsContext.All;
+
+    protected override string ModId => "BeaverBreeze";
+
+    public SweepParams ToSweepParams() {
+      var p = SweepParams.Default;
+      p.RecoveryPerTile = RecoveryPercent.Value / 100f;
+      p.BaseFraction = LowWindPercent.Value / 100f;
+      p.SolidNeighbourFactor = GroundDragReductionPercent.Value / 100f;
+      return p;
+    }
+
+  }
+}

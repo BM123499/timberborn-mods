@@ -14,10 +14,13 @@ namespace BeaverBreeze.Wind {
     private readonly LocalWindService _localWindService;
     private readonly WindService _windService;
     private readonly QuickNotificationService _quickNotificationService;
+    private readonly BeaverBreeze.Overlay.WindOverlay _windOverlay;
 
     public WindDevModule(WindGridService windGridService, WindFieldService windFieldService,
                          LocalWindService localWindService, WindService windService,
-                         QuickNotificationService quickNotificationService) {
+                         QuickNotificationService quickNotificationService,
+                         BeaverBreeze.Overlay.WindOverlay windOverlay) {
+      _windOverlay = windOverlay;
       _windGridService = windGridService;
       _windFieldService = windFieldService;
       _localWindService = localWindService;
@@ -33,6 +36,9 @@ namespace BeaverBreeze.Wind {
           .AddMethod(DevMethod.Create("Beaver Breeze: windmill report", WindmillReport))
           .AddMethod(DevMethod.Create("Beaver Breeze: probe windmills", ProbeWindmills))
           .AddMethod(DevMethod.Create("Beaver Breeze: rebuild grid", Rebuild))
+          .AddMethod(DevMethod.Create("Beaver Breeze: overlay toggle [Alt+W]", () => _windOverlay.Toggle()))
+          .AddMethod(DevMethod.Create("Beaver Breeze: overlay level up [Alt+E]", () => _windOverlay.MoveLevel(+1)))
+          .AddMethod(DevMethod.Create("Beaver Breeze: overlay level down [Alt+Q]", () => _windOverlay.MoveLevel(-1)))
           .Build();
     }
 

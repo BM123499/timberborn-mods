@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using BeaverBreeze.Core;
+using BeaverBreeze.Settings;
 using Timberborn.SingletonSystem;
 using Timberborn.WindSystem;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace BeaverBreeze.Wind {
   /// Recomputes on a worker thread whenever the grid version changes; the main thread
   /// only swaps in finished results. Runs per frame, so it also works while paused.
   /// </summary>
-  public class WindFieldService : IUpdatableSingleton, IUnloadableSingleton {
+  public class WindFieldService : ILoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
     /// <summary>
     /// Maps WindService.WindDirection (dx, dy) to the grid-space direction the wind blows TOWARD.
@@ -20,8 +21,7 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     public static readonly Vector2 DirectionToFlow = new(1f, -1f);
 
-    // TODO(M5): from Mod Settings.
-    public SweepParams Params { get; set; } = SweepParams.Default;
+    public SweepParams Params { get; private set; } = SweepParams.Default;
 
     /// <summary>Latest finished field, or null until the first compute finishes.</summary>
     public WindField Current { get; private set; }
@@ -33,10 +33,22 @@ namespace BeaverBreeze.Wind {
     private Task<WindField> _job;
     private int _jobGridVersion = -1;
 
-    public WindFieldService(WindGridService windGridService, WindService windService) {
+    private readonly BeaverBreezeSettings _settings;
+
+    public WindFieldService(WindGridService windGridService, WindService windService,
+                            BeaverBreezeSettings settings) {
       _windGridService = windGridService;
       _windService = windService;
+      _settings = settings;
     }
+
+    public void Load() {
+      _settings.RecoveryPercent.ValueChanged += OnSweepSettingChanged;
+      _settings.LowWindPercent.ValueChanged += OnSweepSettingChanged;
+      _settings.GroundDragReductionPercent.ValueChanged += OnSweepSettingChanged;
+    }
+
+    private void OnSweepSettingChanged(object sender, int value) => Invalidate();
 
     public void UpdateSingleton() {
       if (_job != null) {
@@ -59,12 +71,15 @@ namespace BeaverBreeze.Wind {
         _jobGridVersion = _windGridService.Version;
         var snapshot = grid.Clone();
         var skyZ = _windGridService.SkyZ;
-        var p = Params;
+        var p = Params = _settings.ToSweepParams();
         _job = Task.Run(() => WindField.Compute(snapshot, skyZ, p));
       }
     }
 
     public void Unload() {
+      _settings.RecoveryPercent.ValueChanged -= OnSweepSettingChanged;
+      _settings.LowWindPercent.ValueChanged -= OnSweepSettingChanged;
+      _settings.GroundDragReductionPercent.ValueChanged -= OnSweepSettingChanged;
       Current = null;
     }
 

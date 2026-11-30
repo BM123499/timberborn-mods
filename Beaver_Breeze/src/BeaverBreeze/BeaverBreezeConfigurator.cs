@@ -1,3 +1,4 @@
+using BeaverBreeze.Overlay;
 using BeaverBreeze.Wind;
 using Bindito.Core;
 using Timberborn.Debugging;
@@ -10,6 +11,7 @@ namespace BeaverBreeze {
       Bind<LocalWindService>().AsSingleton();
       Bind<WindGridService>().AsSingleton();
       Bind<WindFieldService>().AsSingleton();
+      Bind<WindOverlay>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
     }
 

@@ -15,6 +15,7 @@
     <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" Condition="Exists('$(ManagedDir)\UnityEngine.InputLegacyModule.dll')" />
     <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Unity.InputSystem.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
   </ItemGroup>
 
