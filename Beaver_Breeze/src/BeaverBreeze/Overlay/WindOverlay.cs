@@ -1,5 +1,6 @@
 using System.Linq;
 using BeaverBreeze.Core;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Settings;
 using BeaverBreeze.Wind;
 using Timberborn.LevelVisibilitySystem;
@@ -15,7 +16,8 @@ namespace BeaverBreeze.Overlay {
   /// Horizontal wind map at one height level: a single quad over the whole map with one
   /// texture pixel per grid cell. Calm = dark blue, vanilla-level = teal, strong (1.6x+) = yellow;
   /// solid cells are transparent.
-  /// Alt+W toggles, Alt+Q / Alt+E move the level down / up.
+  /// Alt+O toggles, Alt+G / Alt+T move the level down / up, Alt+N flat / 3D, Alt+H wind / smog,
+  /// Alt+C 3D spacing. (Not W/A/S/D/Q/E/V: the game still reads those with Alt held.)
   /// </summary>
   public class WindOverlay : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
@@ -74,7 +76,7 @@ namespace BeaverBreeze.Overlay {
     private readonly ILevelVisibilityService _levelVisibilityService;
     private int _drawnMaxVisibleLevel = int.MinValue;
 
-    /// <summary>Smog view (Alt+S): shows smog instead of wind speed.</summary>
+    /// <summary>Smog view (Alt+H): shows smog instead of wind speed.</summary>
     private bool _smogView;
     private bool _drawnSmogView;
     private static readonly Color SmogTint = new(0.42f, 0.30f, 0.40f);
@@ -169,6 +171,7 @@ namespace BeaverBreeze.Overlay {
           || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity
           || _smogView != _drawnSmogView
           || (_view3D && _levelVisibilityService.MaxVisibleLevel != _drawnMaxVisibleLevel)) {
+        using var perf = BreezePerf.OverlayRedraw.Measure();
         if (_view3D) {
           Redraw3D(field, angle);
         } else {
@@ -348,29 +351,29 @@ namespace BeaverBreeze.Overlay {
       if (keyboard == null || !(keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)) {
         return;
       }
-      if (keyboard.wKey.wasPressedThisFrame) {
+      if (keyboard.oKey.wasPressedThisFrame) {
         Toggle();
         if (Visible) {
           Notify();
         }
-      } else if (keyboard.vKey.wasPressedThisFrame) {
+      } else if (keyboard.nKey.wasPressedThisFrame) {
         _view3D = !_view3D;
         if (!Visible) {
           _settings.ShowOverlay.SetValue(true);
         }
         Notify();
-      } else if (keyboard.sKey.wasPressedThisFrame) {
+      } else if (keyboard.hKey.wasPressedThisFrame) {
         _smogView = !_smogView;
         if (!Visible) {
           _settings.ShowOverlay.SetValue(true);
         }
         Notify();
-      } else if (keyboard.dKey.wasPressedThisFrame && _view3D) {
+      } else if (keyboard.cKey.wasPressedThisFrame && _view3D) {
         _density = _density == 2 ? 4 : _density == 4 ? 8 : 2;
         Notify();
-      } else if (keyboard.eKey.wasPressedThisFrame) {
+      } else if (keyboard.tKey.wasPressedThisFrame) {
         MoveLevel(+1);
-      } else if (keyboard.qKey.wasPressedThisFrame) {
+      } else if (keyboard.gKey.wasPressedThisFrame) {
         MoveLevel(-1);
       }
     }
@@ -387,21 +390,21 @@ namespace BeaverBreeze.Overlay {
             ? "not running (needs the Smog setting and live air flow)"
             : $"{_smogService.ActiveEmitters} working industry building(s) emitting";
         _quickNotificationService.SendNotification(
-            $"Smog view (Alt+S = wind): {state}. "
-            + (_view3D ? $"Levels up to {_topLevel} (Alt+Q / Alt+E), Alt+V = flat view."
-                       : $"Level {_level} (Alt+Q / Alt+E), Alt+V = 3D view."));
+            $"Smog view (Alt+H = wind): {state}. "
+            + (_view3D ? $"Levels up to {_topLevel} (Alt+G / Alt+T), Alt+N = flat view."
+                       : $"Level {_level} (Alt+G / Alt+T), Alt+N = 3D view."));
         return;
       }
       var deg = Mathf.Repeat(_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg, 360f);
       if (_view3D) {
         var top = _topLevel < 0 ? "all levels" : $"levels up to {_topLevel}";
         _quickNotificationService.SendNotification(
-            $"Wind 3D arrows: {top} (Alt+Q / Alt+E), one per {_density} tiles (Alt+D), Alt+V = flat view. "
+            $"Wind 3D arrows: {top} (Alt+G / Alt+T), one per {_density} tiles (Alt+C), Alt+N = flat view. "
             + $"Global wind {_windService.WindStrength:P0}, toward {deg:F0}°.");
         return;
       }
       _quickNotificationService.SendNotification(
-          $"Wind overlay: level {_level} (Alt+Q / Alt+E). Global wind {_windService.WindStrength:P0}, "
+          $"Wind overlay: level {_level} (Alt+G / Alt+T). Global wind {_windService.WindStrength:P0}, "
           + $"blowing toward {deg:F0}° (0 = +x, 90 = +y).");
     }
 

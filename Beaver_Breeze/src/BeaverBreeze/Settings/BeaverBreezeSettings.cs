@@ -42,8 +42,8 @@ namespace BeaverBreeze.Settings {
     public ModSetting<bool> ShowOverlay { get; } = new(
         false,
         ModSettingDescriptor.Create("Show wind overlay")
-            .SetTooltip("Coloured wind map at one height level. Toggle in game with Alt+W, "
-                        + "move the level with Alt+Q / Alt+E."));
+            .SetTooltip("Coloured wind map at one height level. Toggle in game with Alt+O, "
+                        + "move the level with Alt+G / Alt+T, Alt+N = 3D view, Alt+H = smog view."));
 
     public ModSetting<bool> LiveAirFlow { get; } = new(
         true,
@@ -79,7 +79,7 @@ namespace BeaverBreeze.Settings {
         true,
         ModSettingDescriptor.Create("Smog")
             .SetTooltip("Badwater and working industry put smog into the air; the wind carries it downwind. "
-                        + "View it with Alt+S. Needs live air flow."));
+                        + "View it with Alt+H. Needs live air flow."));
 
     public ModSetting<int> BadwaterSmogPercent { get; } = new RangeIntModSetting(
         50, 0, 100,

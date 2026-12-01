@@ -1,0 +1,92 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+
+namespace BeaverBreeze.Diagnostics {
+  /// <summary>
+  /// Timing counters shown by the Alt+P performance panel. Main-thread code and worker jobs add
+  /// to them; the panel reads and diffs them once per second. Cheap enough to stay always on.
+  /// </summary>
+  public static class BreezePerf {
+
+    public sealed class Counter {
+      public readonly string Name;
+      private readonly object _lock = new();
+      private double _totalMs;
+      private long _calls;
+      private double _maxMs;
+
+      public Counter(string name) {
+        Name = name;
+      }
+
+      public void Add(double ms) {
+        lock (_lock) {
+          _totalMs += ms;
+          _calls++;
+          if (ms > _maxMs) {
+            _maxMs = ms;
+          }
+        }
+      }
+
+      /// <summary>Totals since start, and the max since the previous read (then reset).</summary>
+      public (double TotalMs, long Calls, double MaxMs) Read() {
+        lock (_lock) {
+          var result = (_totalMs, _calls, _maxMs);
+          _maxMs = 0;
+          return result;
+        }
+      }
+
+      public Scope Measure() => new(this);
+    }
+
+    public readonly struct Scope : IDisposable {
+      private readonly Counter _counter;
+      private readonly long _start;
+
+      public Scope(Counter counter) {
+        _counter = counter;
+        _start = Stopwatch.GetTimestamp();
+      }
+
+      public void Dispose() => _counter?.Add(ElapsedMs(_start));
+    }
+
+    public static double ElapsedMs(long startTimestamp) =>
+        (Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency;
+
+    // Main thread.
+    public static readonly Counter WindmillWind = new("windmill local wind");
+    public static readonly Counter AirSchedule = new("air flow scheduling");
+    public static readonly Counter SmogSources = new("smog sources + soil");
+    public static readonly Counter EvaporationRebuild = new("evaporation rebuild");
+    public static readonly Counter EvaporationApply = new("evaporation apply");
+    public static readonly Counter OverlayRedraw = new("overlay redraw");
+
+    public static readonly Counter[] MainThread = {
+        WindmillWind, AirSchedule, SmogSources, EvaporationRebuild, EvaporationApply, OverlayRedraw,
+    };
+
+    // Worker jobs.
+    public static readonly Counter AirJob = new("air flow");
+    public static readonly Counter SmogJob = new("smog");
+
+    private static long _airSteps;
+    private static long _airDroppedTicks;
+    private static long _smogDroppedTicks;
+
+    public static long AirSteps => Interlocked.Read(ref _airSteps);
+    public static long AirDroppedTicks => Interlocked.Read(ref _airDroppedTicks);
+    public static long SmogDroppedTicks => Interlocked.Read(ref _smogDroppedTicks);
+
+    public static void AddAirSteps(int steps) => Interlocked.Add(ref _airSteps, steps);
+    public static void AirTickDropped() => Interlocked.Increment(ref _airDroppedTicks);
+    public static void SmogTickDropped() => Interlocked.Increment(ref _smogDroppedTicks);
+
+    /// <summary>Last air-flow warm-up (after load or a grid rebuild), in ms; negative = none yet.</summary>
+    public static double WarmupMs = -1;
+
+  }
+}

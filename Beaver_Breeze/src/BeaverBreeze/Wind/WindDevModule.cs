@@ -38,9 +38,9 @@ namespace BeaverBreeze.Wind {
           .AddMethod(DevMethod.Create("Beaver Breeze: windmill report", WindmillReport))
           .AddMethod(DevMethod.Create("Beaver Breeze: probe windmills", ProbeWindmills))
           .AddMethod(DevMethod.Create("Beaver Breeze: rebuild grid", Rebuild))
-          .AddMethod(DevMethod.Create("Beaver Breeze: overlay toggle [Alt+W]", () => _windOverlay.Toggle()))
-          .AddMethod(DevMethod.Create("Beaver Breeze: overlay level up [Alt+E]", () => _windOverlay.MoveLevel(+1)))
-          .AddMethod(DevMethod.Create("Beaver Breeze: overlay level down [Alt+Q]", () => _windOverlay.MoveLevel(-1)))
+          .AddMethod(DevMethod.Create("Beaver Breeze: overlay toggle [Alt+O]", () => _windOverlay.Toggle()))
+          .AddMethod(DevMethod.Create("Beaver Breeze: overlay level up [Alt+T]", () => _windOverlay.MoveLevel(+1)))
+          .AddMethod(DevMethod.Create("Beaver Breeze: overlay level down [Alt+G]", () => _windOverlay.MoveLevel(-1)))
           .Build();
     }
 

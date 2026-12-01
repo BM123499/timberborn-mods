@@ -1,0 +1,218 @@
+using System;
+using System.Text;
+using BeaverBreeze.Settings;
+using BeaverBreeze.Wind;
+using Timberborn.SingletonSystem;
+using Timberborn.TickSystem;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Object = UnityEngine.Object;
+
+namespace BeaverBreeze.Diagnostics {
+  /// <summary>
+  /// Alt+P: on-screen performance panel. Once per second it shows FPS, the mod's main-thread cost
+  /// (what can lower FPS) and its background jobs (air flow, smog: what uses extra CPU cores, and
+  /// whether they keep up with the game ticks).
+  /// </summary>
+  public class PerfPanel : IUpdatableSingleton, ITickableSingleton, IUnloadableSingleton {
+
+    private const float RefreshSeconds = 1f;
+
+    private readonly BeaverBreezeSettings _settings;
+    private readonly WindGridService _windGridService;
+
+    private GameObject _gameObject;
+    private PerfPanelView _view;
+    private bool _visible;
+
+    private float _windowStart;
+    private int _frames;
+    private int _ticks;
+    private Snapshot _previous;
+
+    public PerfPanel(BeaverBreezeSettings settings, WindGridService windGridService) {
+      _settings = settings;
+      _windGridService = windGridService;
+    }
+
+    public void Tick() => _ticks++;
+
+    public void UpdateSingleton() {
+      var keyboard = Keyboard.current;
+      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
+          && keyboard.pKey.wasPressedThisFrame) {
+        SetVisible(!_visible);
+      }
+      if (!_visible) {
+        return;
+      }
+      _frames++;
+      var elapsed = Time.unscaledTime - _windowStart;
+      if (elapsed < RefreshSeconds) {
+        return;
+      }
+      var now = Snapshot.Take();
+      _view.Text = Format(now, elapsed);
+      _previous = now;
+      _windowStart = Time.unscaledTime;
+      _frames = 0;
+      _ticks = 0;
+    }
+
+    public void Unload() {
+      if (_gameObject != null) {
+        Object.Destroy(_gameObject);
+      }
+    }
+
+    private void SetVisible(bool visible) {
+      _visible = visible;
+      if (visible && _gameObject == null) {
+        _gameObject = new GameObject("BeaverBreezePerfPanel");
+        _view = _gameObject.AddComponent<PerfPanelView>();
+      }
+      if (_gameObject != null) {
+        _gameObject.SetActive(visible);
+      }
+      if (visible) {
+        _previous = Snapshot.Take();
+        _windowStart = Time.unscaledTime;
+        _frames = 0;
+        _ticks = 0;
+        _view.Text = "Beaver Breeze performance: measuring...";
+      }
+    }
+
+    private string Format(Snapshot now, float seconds) {
+      var sb = new StringBuilder();
+      var fps = _frames / seconds;
+      sb.AppendLine("BEAVER BREEZE PERFORMANCE          (Alt+P to close)");
+      sb.AppendLine($"FPS {fps,5:F1} ({1000f / Mathf.Max(fps, 0.01f),5:F1} ms/frame)   game ticks {_ticks / seconds:F1}/s");
+      var grid = _windGridService.Grid;
+      if (grid != null) {
+        sb.AppendLine($"Air grid {grid.Nx}x{grid.Ny}x{grid.Nz} = {grid.Nx * grid.Ny * grid.Nz:N0} cells "
+                      + $"(cell size {_settings.CellSize.Value})");
+      }
+      sb.AppendLine();
+
+      sb.AppendLine("MAIN THREAD (this is what can lower FPS)");
+      sb.AppendLine("                         ms/s   ms/frame   max ms");
+      double mainMsPerSecond = 0;
+      for (var i = 0; i < BreezePerf.MainThread.Length; i++) {
+        var (total, _, max) = now.Main[i];
+        var perSecond = (total - _previous.Main[i].TotalMs) / seconds;
+        mainMsPerSecond += perSecond;
+        sb.AppendLine($"  {BreezePerf.MainThread[i].Name,-21} {perSecond,6:F2} {perSecond / Mathf.Max(fps, 0.01f),10:F3} {max,8:F2}");
+      }
+      var frameShare = mainMsPerSecond / 10.0;  // ms per 1000 ms, in %
+      sb.AppendLine($"  {"TOTAL",-21} {mainMsPerSecond,6:F2} {mainMsPerSecond / Mathf.Max(fps, 0.01f),10:F3}"
+                    + $"   = {frameShare:F1}% of the time");
+      sb.AppendLine();
+
+      sb.AppendLine("BACKGROUND THREADS (extra CPU cores, not FPS)");
+      if (!_settings.LiveAirFlow.Value) {
+        sb.AppendLine("  air flow: off (Live air flow setting)");
+      } else {
+        var airDropped = now.AirDropped - _previous.AirDropped;
+        var steps = (now.AirSteps - _previous.AirSteps) / (double) Math.Max(1, _ticks);
+        AppendJob(sb, "air flow", now.Air, _previous.Air, seconds,
+                  $"{steps:F1} steps/tick, up to {Cores(2)} cores, "
+                  + $"momentum {(_settings.AirAdvection.Value ? "on" : "off")}", airDropped);
+        if (BreezePerf.WarmupMs >= 0) {
+          sb.AppendLine($"    last warm-up {BreezePerf.WarmupMs:F0} ms (on load and after grid rebuilds)");
+        }
+      }
+      if (!_settings.SmogEnabled.Value) {
+        sb.AppendLine("  smog: off (Smog setting)");
+      } else {
+        AppendJob(sb, "smog", now.Smog, _previous.Smog, seconds, $"up to {Cores(4)} cores",
+                  now.SmogDropped - _previous.SmogDropped);
+      }
+      return sb.ToString();
+    }
+
+    private static void AppendJob(StringBuilder sb, string name, (double TotalMs, long Calls, double MaxMs) now,
+                                  (double TotalMs, long Calls, double MaxMs) previous, float seconds,
+                                  string detail, long dropped) {
+      var calls = now.Calls - previous.Calls;
+      var total = now.TotalMs - previous.TotalMs;
+      if (calls == 0) {
+        sb.AppendLine($"  {name}: {(dropped > 0 ? "a job is still running" : "idle (not running yet)")}");
+      } else {
+        var busy = total / (seconds * 10.0);  // % of wall time a job was running
+        sb.AppendLine($"  {name}: {total / calls:F1} ms/job (max {now.MaxMs:F1}), {calls / seconds:F1} jobs/s, "
+                      + $"busy {busy:F0}% of the time");
+        sb.AppendLine($"    {detail}");
+      }
+      sb.AppendLine(dropped > 0
+          ? $"    FALLING BEHIND: {dropped} tick(s) skipped in the last second"
+          : "    keeping up with the game");
+    }
+
+    private static int Cores(int divisor) => Math.Max(1, Environment.ProcessorCount / divisor);
+
+    private readonly struct Snapshot {
+      public readonly (double TotalMs, long Calls, double MaxMs)[] Main;
+      public readonly (double TotalMs, long Calls, double MaxMs) Air;
+      public readonly (double TotalMs, long Calls, double MaxMs) Smog;
+      public readonly long AirSteps;
+      public readonly long AirDropped;
+      public readonly long SmogDropped;
+
+      private Snapshot((double, long, double)[] main, (double, long, double) air, (double, long, double) smog,
+                       long airSteps, long airDropped, long smogDropped) {
+        Main = main;
+        Air = air;
+        Smog = smog;
+        AirSteps = airSteps;
+        AirDropped = airDropped;
+        SmogDropped = smogDropped;
+      }
+
+      public static Snapshot Take() {
+        var main = new (double, long, double)[BreezePerf.MainThread.Length];
+        for (var i = 0; i < main.Length; i++) {
+          main[i] = BreezePerf.MainThread[i].Read();
+        }
+        return new Snapshot(main, BreezePerf.AirJob.Read(), BreezePerf.SmogJob.Read(),
+                            BreezePerf.AirSteps, BreezePerf.AirDroppedTicks, BreezePerf.SmogDroppedTicks);
+      }
+    }
+
+  }
+
+  /// <summary>Draws the panel text with IMGUI (debug only), top right of the screen.</summary>
+  public class PerfPanelView : MonoBehaviour {
+
+    public string Text = "";
+    private GUIStyle _style;
+    private Texture2D _background;
+
+    private void OnGUI() {
+      if (_style == null) {
+        _background = new Texture2D(1, 1);
+        _background.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.75f));
+        _background.Apply();
+        _style = new GUIStyle(GUI.skin.label) {
+            fontSize = 14, alignment = TextAnchor.UpperLeft, wordWrap = false,
+            padding = new RectOffset(10, 10, 8, 8),
+            normal = { textColor = Color.white, background = _background },
+        };
+        try {
+          _style.font = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Courier New" }, 14);
+        } catch (Exception) {
+          // Keep the default font.
+        }
+      }
+      var size = _style.CalcSize(new GUIContent(Text));
+      GUI.Label(new Rect(Screen.width - size.x - 20, 120, size.x, size.y), Text, _style);
+    }
+
+    private void OnDestroy() {
+      if (_background != null) {
+        Destroy(_background);
+      }
+    }
+
+  }
+}

@@ -1,5 +1,6 @@
 #if HARMONY
 using System.Reflection;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.Common;
@@ -35,6 +36,7 @@ namespace BeaverBreeze.Patches {
       if (multipliers == null || !(_modifiersField.GetValue(__instance) is BufferedArray<float> buffer)) {
         return;
       }
+      using var perf = BreezePerf.EvaporationApply.Measure();
       var modifiers = buffer.Buffered;
       if (modifiers == null || modifiers.Length != multipliers.Length) {
         return;

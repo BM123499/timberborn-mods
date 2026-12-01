@@ -1,4 +1,5 @@
 using System;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Settings;
 using Timberborn.MapIndexSystem;
 using Timberborn.SingletonSystem;
@@ -55,6 +56,7 @@ namespace BeaverBreeze.Wind {
       if (_settings.EvaporationWindEffectPercent.Value <= 0 || _ticks++ % RebuildInterval != 0) {
         return;
       }
+      using var perf = BreezePerf.EvaporationRebuild.Measure();
       Rebuild(_settings.EvaporationWindEffectPercent.Value / 100f);
     }
 

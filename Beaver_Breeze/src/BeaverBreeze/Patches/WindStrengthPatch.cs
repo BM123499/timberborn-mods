@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.BaseComponentSystem;
@@ -46,6 +47,7 @@ namespace BeaverBreeze.Patches {
     }
 
     public static float LocalStrength(WindService windService, BaseComponent self) {
+      using var perf = BreezePerf.WindmillWind.Measure();
       var service = LocalWindService.Instance;
       return service != null ? service.GetStrength(self) : windService.WindStrength;
     }

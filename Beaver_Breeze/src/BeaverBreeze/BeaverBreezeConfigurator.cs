@@ -1,3 +1,4 @@
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Overlay;
 using BeaverBreeze.Wind;
 using Bindito.Core;
@@ -16,6 +17,7 @@ namespace BeaverBreeze {
       Bind<SmogService>().AsSingleton();
       Bind<ManualWindService>().AsSingleton();
       Bind<WindOverlay>().AsSingleton();
+      Bind<PerfPanel>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
     }
 

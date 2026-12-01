@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using BeaverBreeze.Core;
 using BeaverBreeze.Core.AirFlow;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Settings;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -55,11 +56,15 @@ namespace BeaverBreeze.Wind {
 
     public void Tick() {
       if (_settings.LiveAirFlow.Value) {
+        if (_warmedUp && _pendingTicks >= MaxCatchUpTicks) {
+          BreezePerf.AirTickDropped();  // the previous job is still running: this tick's steps are lost
+        }
         _pendingTicks = Math.Min(_pendingTicks + 1, MaxCatchUpTicks);
       }
     }
 
     public void UpdateSingleton() {
+      using var perf = BreezePerf.AirSchedule.Measure();
       if (_job != null) {
         if (!_job.IsCompleted) {
           return;
@@ -122,6 +127,8 @@ namespace BeaverBreeze.Wind {
           simulation.Step();
         }
         LastJobMs = sw.Elapsed.TotalMilliseconds;
+        BreezePerf.AirJob.Add(LastJobMs);
+        BreezePerf.AddAirSteps(steps);
         if (logCost) {
           Debug.Log($"[BeaverBreeze] Air flow live: {steps} steps in {LastJobMs:F0} ms "
                     + $"(advection {airParams.Advection:F2}, wall friction {airParams.WallFriction:F2})");
@@ -152,6 +159,7 @@ namespace BeaverBreeze.Wind {
         simulation.Params = p;
         var steps = simulation.Settle();
         LastJobMs = sw.Elapsed.TotalMilliseconds;
+        BreezePerf.WarmupMs = LastJobMs;
         _warmedUp = true;
         Debug.Log($"[BeaverBreeze] Air flow warmed up: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, {steps} steps "
                   + $"in {LastJobMs:F0} ms (residual {simulation.LastResidual:E1})");

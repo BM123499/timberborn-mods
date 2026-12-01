@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using BeaverBreeze.Core.AirFlow;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Settings;
 using Timberborn.BlockSystem;
 using Timberborn.GoodConsumingBuildingSystem;
@@ -142,6 +143,9 @@ namespace BeaverBreeze.Wind {
         SoilSmog = null;
         return;
       }
+      if (_pendingSteps >= MaxCatchUpSteps) {
+        BreezePerf.SmogTickDropped();  // the previous job is still running: this tick's step is lost
+      }
       _pendingSteps = Math.Min(_pendingSteps + 1, MaxCatchUpSteps);
       if (_job != null) {
         if (!_job.IsCompleted) {
@@ -164,6 +168,7 @@ namespace BeaverBreeze.Wind {
         _ticks = 0;
       }
       if (_ticks++ % SourceInterval == 0) {
+        using var perf = BreezePerf.SmogSources.Measure();
         _smog.Sources = BuildSources(_smog);
         PublishSoil(_smog);
       }
@@ -176,6 +181,7 @@ namespace BeaverBreeze.Wind {
         for (var i = 0; i < steps; i++) {
           smog.Step();
         }
+        BreezePerf.SmogJob.Add(sw.Elapsed.TotalMilliseconds);
         if (log) {
           Debug.Log($"[BeaverBreeze] Smog: {steps} step(s) in {sw.Elapsed.TotalMilliseconds:F1} ms, "
                     + $"{ActiveEmitters} working industry emitter(s)");
