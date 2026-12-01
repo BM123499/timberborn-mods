@@ -104,6 +104,23 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Chance for beavers outdoors in smog to get contaminated, compared to wading in badwater "
                         + "of the same strength. Beavers inside buildings are safe. 0 = off."));
 
+    public ModSetting<bool> ManualWind { get; } = new(
+        false,
+        ModSettingDescriptor.Create("Debug: manual wind")
+            .SetTooltip("Replaces the game's random wind with the direction and strength below (it stops "
+                        + "changing on its own). Hotkeys: Alt+M on/off, Alt+J / Alt+L direction, Alt+I / Alt+K strength."));
+
+    public ModSetting<int> ManualWindDirection { get; } = new RangeIntModSetting(
+        0, 0, 359,
+        ModSettingDescriptor.Create("Debug: wind direction (degrees)")
+            .SetTooltip("Where the wind blows to, on the map grid: 0 = +x, 90 = +y (as in the overlay and "
+                        + "windmill report). Only used with manual wind."));
+
+    public ModSetting<int> ManualWindStrengthPercent { get; } = new RangeIntModSetting(
+        50, 0, 100,
+        ModSettingDescriptor.Create("Debug: wind strength (% of max)")
+            .SetTooltip("0 = calm, 100 = the game's strongest wind. Only used with manual wind."));
+
     public BeaverBreezeSettings(ISettings settings,
                                 ModSettingsOwnerRegistry modSettingsOwnerRegistry,
                                 ModRepository modRepository)

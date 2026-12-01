@@ -2,6 +2,7 @@ using System.Linq;
 using BeaverBreeze.Core;
 using BeaverBreeze.Settings;
 using BeaverBreeze.Wind;
+using Timberborn.LevelVisibilitySystem;
 using Timberborn.QuickNotificationSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TerrainSystem;
@@ -54,7 +55,9 @@ namespace BeaverBreeze.Overlay {
     public WindOverlay(BeaverBreezeSettings settings, WindFieldService windFieldService,
                        LocalWindService localWindService, WindService windService,
                        ITerrainService terrainService, QuickNotificationService quickNotificationService,
-                       AirFlowService airFlowService, SmogService smogService) {
+                       AirFlowService airFlowService, SmogService smogService,
+                       ILevelVisibilityService levelVisibilityService) {
+      _levelVisibilityService = levelVisibilityService;
       _settings = settings;
       _windFieldService = windFieldService;
       _localWindService = localWindService;
@@ -66,6 +69,10 @@ namespace BeaverBreeze.Overlay {
     }
 
     private readonly SmogService _smogService;
+
+    /// <summary>The game's layer cut (top-right level control): nothing above it is drawn in the 3D view.</summary>
+    private readonly ILevelVisibilityService _levelVisibilityService;
+    private int _drawnMaxVisibleLevel = int.MinValue;
 
     /// <summary>Smog view (Alt+S): shows smog instead of wind speed.</summary>
     private bool _smogView;
@@ -160,7 +167,8 @@ namespace BeaverBreeze.Overlay {
       if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
           || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)
           || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity
-          || _smogView != _drawnSmogView) {
+          || _smogView != _drawnSmogView
+          || (_view3D && _levelVisibilityService.MaxVisibleLevel != _drawnMaxVisibleLevel)) {
         if (_view3D) {
           Redraw3D(field, angle);
         } else {
@@ -171,7 +179,7 @@ namespace BeaverBreeze.Overlay {
 
     // ---- 3D arrow view (experimental) -------------------------------------------------------------------
 
-    /// <summary>3D view: one arrow per air cell (every _density tiles horizontally, every level).</summary>
+    /// <summary>3D view: one arrow / smog puff per block of _density tiles in x, y and z.</summary>
     private bool _view3D = true;
     private int _density = 4;
     private int _topLevel = -1;
@@ -218,10 +226,16 @@ namespace BeaverBreeze.Overlay {
       var threshold = field.Params.SolidThreshold / 255f;
       var global = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
       var gain = _windFieldService.Gain;
-      var top = Mathf.Min(_topLevel, field.SkyZ);
+      // Respect the game's layer cut: tiles at z <= MaxVisibleLevel are shown.
+      _drawnMaxVisibleLevel = _levelVisibilityService.MaxVisibleLevel;
+      var top = Mathf.Min(Mathf.Min(_topLevel, field.SkyZ), _drawnMaxVisibleLevel);
       var count = 0;
       var smog = _smogView ? _smogService.Simulation : null;
-      for (var z = g.BaseZ; z <= top; z++) {
+      // Same spacing vertically as horizontally: one item per block of d x d x d tiles, sampled at the
+      // block's middle level (blocks start at the lowest level).
+      for (var z0 = g.BaseZ; z0 <= top; z0 += _density) {
+        var z = Mathf.Min(z0 + _density / 2, top);
+        var blockMidZ = Mathf.Min(z0 + _density * 0.5f, top + 0.5f);
         var cz = g.CellZ(z);
         for (var y = _density / 2; y < g.MapY; y += _density) {
           var cy = g.CellY(y);
@@ -231,10 +245,13 @@ namespace BeaverBreeze.Overlay {
             }
             var point = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
             if (_smogView) {
-              var c = smog?.Sample(point.x, point.y, point.z) ?? 0f;
+              // A puff stands for the block of tiles [x - d/2, x + d/2): centre it on the block (x, y), not on
+              // the sample tile's centre (x + 0.5), which shifted the haze by half a tile.
+              var c = smog?.Sample(x, y, blockMidZ) ?? 0f;
               if (c >= 0.03f) {
-                AddPuff(new Vector3(point.x, point.z, point.y), _density * 0.5f * Mathf.Clamp(Mathf.Sqrt(c), 0.3f, 1f),
-                        SmogColor(c, 0.55f));
+                // One puff per sample spanning the whole sample spacing, so neighbours merge into a
+                // continuous haze; concentration shows as opacity.
+                AddPuff(new Vector3(x, blockMidZ, y), _density * 1.05f, SmogColor(c, 0.35f));
                 count++;
               }
               continue;
