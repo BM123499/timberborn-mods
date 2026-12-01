@@ -145,6 +145,13 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
+    /// Local wind at a grid-space point relative to the free stream (no balance gain), from the live
+    /// air flow or the sweep; null before either is ready.
+    /// </summary>
+    public float? SampleRelative(Vector3 gridPoint) =>
+        _airFlowService.SampleNormalized(gridPoint) ?? _windFieldService.SampleNormalized(gridPoint);
+
+    /// <summary>
     /// Grid-space point at the centre of the building's footprint, in its top block (the rotor).
     /// Wind generators are not solid in the grid, so this samples the air the rotor sits in.
     /// </summary>

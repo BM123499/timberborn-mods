@@ -69,6 +69,12 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("How much air slows when it brushes along the ground, walls and roofs, per air step. "
                         + "0 = keeps windmill power at vanilla parity. Only used with live air flow."));
 
+    public ModSetting<int> EvaporationWindEffectPercent { get; } = new RangeIntModSetting(
+        50, 0, 100,
+        ModSettingDescriptor.Create("Wind effect on evaporation (%)")
+            .SetTooltip("Water evaporates faster in windy spots and slower in sheltered ones. "
+                        + "50 = from 0.5x to 1.5x of vanilla; the map average stays close to vanilla. 0 = off."));
+
     public BeaverBreezeSettings(ISettings settings,
                                 ModSettingsOwnerRegistry modSettingsOwnerRegistry,
                                 ModRepository modRepository)
