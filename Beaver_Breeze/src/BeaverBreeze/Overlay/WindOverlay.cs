@@ -94,6 +94,17 @@ namespace BeaverBreeze.Overlay {
     public void Toggle() => _settings.ShowOverlay.SetValue(!Visible);
 
     public void MoveLevel(int delta) {
+      if (_view3D) {
+        if (_topLevel < 0) {
+          _topLevel = _skyZ;
+        }
+        _topLevel = Mathf.Clamp(_topLevel + delta, 0, Mathf.Max(_skyZ, 0));
+        if (!Visible) {
+          _settings.ShowOverlay.SetValue(true);
+        }
+        Notify();
+        return;
+      }
       if (_level < 0) {
         _level = DefaultLevel();
       }
@@ -127,14 +138,140 @@ namespace BeaverBreeze.Overlay {
       if (!_gameObject.activeSelf) {
         _gameObject.SetActive(true);
       }
+      _skyZ = field.SkyZ;
       var angle = _windFieldService.CurrentFlowAngle();
+      var interval = _view3D ? Live3DRedrawInterval : LiveRedrawInterval;
       var liveChanged = _airFlowService.IsReady && _airFlowService.Version != _drawnAirVersion
-                        && Time.unscaledTime - _lastRedrawTime >= LiveRedrawInterval;
+                        && Time.unscaledTime - _lastRedrawTime >= interval;
       if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
           || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)
-          || liveChanged) {
-        Redraw(field, angle);
+          || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity) {
+        if (_view3D) {
+          Redraw3D(field, angle);
+        } else {
+          Redraw(field, angle);
+        }
       }
+    }
+
+    // ---- 3D arrow view (experimental) -------------------------------------------------------------------
+
+    /// <summary>3D view: one arrow per air cell (every _density tiles horizontally, every level).</summary>
+    private bool _view3D = true;
+    private int _density = 4;
+    private int _topLevel = -1;
+    private int _skyZ;
+    private bool _drawnView3D;
+    private int _drawnTopLevel = -2;
+    private int _drawnDensity = -1;
+    private const float Live3DRedrawInterval = 2f;
+
+    private void Redraw3D(WindField field, float angle) {
+      if (_topLevel < 0) {
+        _topLevel = field.SkyZ;
+      }
+      // Hide the coloured slice; arrows live in world space.
+      _gameObject.GetComponent<MeshRenderer>().enabled = false;
+      _gameObject.transform.position = Vector3.zero;
+      EnsureArrowObject();
+      if (_arrowObject != null) {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var count = BuildArrows3D(field, angle);
+        if (_drawnView3D != _view3D || _drawnDensity != _density || _drawnTopLevel != _topLevel) {
+          Debug.Log($"[BeaverBreeze] 3D wind arrows: {count} arrows, {_arrowVertices.Count} vertices, "
+                    + $"built in {watch.Elapsed.TotalMilliseconds:F0} ms");
+        }
+      }
+      _drawnField = field;
+      _drawnAirVersion = _airFlowService.Version;
+      _lastRedrawTime = Time.unscaledTime;
+      _drawnGeneration = _windFieldService.Generation;
+      _drawnLevel = _level;
+      _drawnAngle = angle;
+      _drawnView3D = true;
+      _drawnTopLevel = _topLevel;
+      _drawnDensity = _density;
+    }
+
+    private int BuildArrows3D(WindField field, float angle) {
+      _arrowVertices.Clear();
+      _arrowColors.Clear();
+      _arrowTriangles.Clear();
+      var g = field.Grid;
+      var threshold = field.Params.SolidThreshold / 255f;
+      var global = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+      var gain = _windFieldService.Gain;
+      var top = Mathf.Min(_topLevel, field.SkyZ);
+      var count = 0;
+      for (var z = g.BaseZ; z <= top; z++) {
+        var cz = g.CellZ(z);
+        for (var y = _density / 2; y < g.MapY; y += _density) {
+          var cy = g.CellY(y);
+          for (var x = _density / 2; x < g.MapX; x += _density) {
+            if (g.IsSolid(g.CellX(x), cy, cz, threshold)) {
+              continue;
+            }
+            var point = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+            if (!_airFlowService.TrySampleVelocity3(point, out var v)) {
+              var s = field.Sample(point.x, point.y, point.z, angle);
+              v = new Vector3(global.x * s, global.y * s, 0f);
+            }
+            var relative = v.magnitude * gain;
+            if (relative < 0.05f) {
+              continue;
+            }
+            var t = Mathf.Clamp01(relative / 1.6f);
+            var color = Ramp(relative);
+            color.a = 235;
+            // Grid (x, y, z-up) -> world (x, z-up, y).
+            AddArrow3D(new Vector3(point.x, point.z, point.y), new Vector3(v.x, v.z, v.y).normalized,
+                       _density * 0.4f * Mathf.Max(0.25f, t), 0.025f + 0.05f * t, color);
+            count++;
+          }
+        }
+      }
+      _arrowMesh.Clear();
+      _arrowMesh.SetVertices(_arrowVertices);
+      _arrowMesh.SetColors(_arrowColors);
+      _arrowMesh.SetTriangles(_arrowTriangles, 0);
+      _arrowMesh.RecalculateBounds();
+      return count;
+    }
+
+    /// <summary>Arrow made of two crossed flat arrows (horizontal + vertical plane) so it reads from any angle.</summary>
+    private void AddArrow3D(Vector3 center, Vector3 direction, float length, float halfWidth, Color32 color) {
+      var side = Vector3.Cross(direction, Vector3.up);
+      side = side.sqrMagnitude < 1e-4f ? Vector3.right : side.normalized;
+      var up = Vector3.Cross(side, direction).normalized;
+      var headLength = Mathf.Min(0.5f, length * 0.35f);
+      var tail = center - direction * (length * 0.5f);
+      var tip = center + direction * (length * 0.5f);
+      var neck = tip - direction * headLength;
+      AddFlatArrow(tail, neck, tip, side * halfWidth, color);
+      AddFlatArrow(tail, neck, tip, up * halfWidth, color);
+    }
+
+    private void AddFlatArrow(Vector3 tail, Vector3 neck, Vector3 tip, Vector3 half, Color32 color) {
+      var start = _arrowVertices.Count;
+      _arrowVertices.Add(tail + half);
+      _arrowVertices.Add(tail - half);
+      _arrowVertices.Add(neck - half);
+      _arrowVertices.Add(neck + half);
+      _arrowVertices.Add(neck + half * 3f);
+      _arrowVertices.Add(neck - half * 3f);
+      _arrowVertices.Add(tip);
+      for (var i = 0; i < 7; i++) {
+        _arrowColors.Add(color);
+      }
+      _arrowTriangles.Add(start);
+      _arrowTriangles.Add(start + 1);
+      _arrowTriangles.Add(start + 2);
+      _arrowTriangles.Add(start);
+      _arrowTriangles.Add(start + 2);
+      _arrowTriangles.Add(start + 3);
+      _arrowTriangles.Add(start + 4);
+      _arrowTriangles.Add(start + 5);
+      _arrowTriangles.Add(start + 6);
     }
 
     private void HandleKeys() {
@@ -147,6 +284,15 @@ namespace BeaverBreeze.Overlay {
         if (Visible) {
           Notify();
         }
+      } else if (keyboard.vKey.wasPressedThisFrame) {
+        _view3D = !_view3D;
+        if (!Visible) {
+          _settings.ShowOverlay.SetValue(true);
+        }
+        Notify();
+      } else if (keyboard.dKey.wasPressedThisFrame && _view3D) {
+        _density = _density == 2 ? 4 : _density == 4 ? 8 : 2;
+        Notify();
       } else if (keyboard.eKey.wasPressedThisFrame) {
         MoveLevel(+1);
       } else if (keyboard.qKey.wasPressedThisFrame) {
@@ -162,6 +308,13 @@ namespace BeaverBreeze.Overlay {
 
     private void Notify() {
       var deg = Mathf.Repeat(_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg, 360f);
+      if (_view3D) {
+        var top = _topLevel < 0 ? "all levels" : $"levels up to {_topLevel}";
+        _quickNotificationService.SendNotification(
+            $"Wind 3D arrows: {top} (Alt+Q / Alt+E), one per {_density} tiles (Alt+D), Alt+V = flat view. "
+            + $"Global wind {_windService.WindStrength:P0}, toward {deg:F0}°.");
+        return;
+      }
       _quickNotificationService.SendNotification(
           $"Wind overlay: level {_level} (Alt+Q / Alt+E). Global wind {_windService.WindStrength:P0}, "
           + $"blowing toward {deg:F0}° (0 = +x, 90 = +y).");
@@ -265,6 +418,8 @@ namespace BeaverBreeze.Overlay {
       }
       _texture.SetPixels32(_pixels);
       _texture.Apply(false);
+      _gameObject.GetComponent<MeshRenderer>().enabled = true;
+      _drawnView3D = false;
       // Grid level z spans world y [z, z+1); draw on its floor so it lies on terrain of height z.
       _gameObject.transform.position = new Vector3(0f, _level + 0.03f, 0f);
       RedrawArrows(field, angle);
@@ -359,7 +514,7 @@ namespace BeaverBreeze.Overlay {
       }
       _arrowMaterial = new Material(_material.shader) { renderQueue = 3001 };
       ConfigureTransparency(_arrowMaterial);
-      _arrowMesh = new Mesh { name = "BeaverBreezeWindArrows" };
+      _arrowMesh = new Mesh { name = "BeaverBreezeWindArrows", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
       _arrowObject = new GameObject("BeaverBreezeWindArrows");
       _arrowObject.transform.SetParent(_gameObject.transform, false);
       _arrowObject.transform.localPosition = new Vector3(0f, 0.02f, 0f);

@@ -171,6 +171,18 @@ namespace BeaverBreeze.Wind {
       return true;
     }
 
+    /// <summary>Live 3D wind (grid space: x, y horizontal, z up; free stream = 1). False if not ready or solid.</summary>
+    public bool TrySampleVelocity3(Vector3 gridPoint, out Vector3 velocity) {
+      var simulation = _simulation;
+      if (!IsReady || simulation == null
+          || !simulation.SampleVelocity(gridPoint.x, gridPoint.y, gridPoint.z, out var vx, out var vy, out var vz)) {
+        velocity = Vector3.zero;
+        return false;
+      }
+      velocity = new Vector3(vx, vy, vz);
+      return true;
+    }
+
     public void Unload() {
       _simulation = null;
       _simulatedGrid = null;
