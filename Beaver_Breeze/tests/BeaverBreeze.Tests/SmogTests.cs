@@ -1,0 +1,119 @@
+using System.Diagnostics;
+using BeaverBreeze.Core;
+using BeaverBreeze.Core.AirFlow;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace BeaverBreeze.Tests {
+  public class SmogTests {
+
+    private readonly ITestOutputHelper _out;
+
+    public SmogTests(ITestOutputHelper output) => _out = output;
+
+    private sealed class FuncVoxels : IVoxelSource {
+      private readonly Func<int, int, int, bool> _f;
+      public FuncVoxels(Func<int, int, int, bool> f) => _f = f;
+      public bool IsSolid(int x, int y, int z) => _f(x, y, z);
+    }
+
+    private static AirFlowSimulation Air(int nx, int ny, int nz, Func<int, int, int, bool> solid, float angle = 0f) {
+      var g = new WindGrid(nx, ny, nz, 1, 1, 0);
+      SolidityRasterizer.Rasterize(g, new FuncVoxels(solid), CellRegion.All(g));
+      var air = new AirFlowSimulation(g, AirFlowParams.PipeOnly);
+      air.SetReference((_, _, _) => 1f, angle, parallel: false);
+      air.ResetToReference();
+      air.Settle(parallel: false);
+      return air;
+    }
+
+    private static SmogSimulation Run(AirFlowSimulation air, int sx, int sy, int sz, int steps, float source = 1f) {
+      var smog = new SmogSimulation(air, SmogParams.Default);
+      smog.Sources[air.Grid.Index(sx, sy, sz)] = source;
+      for (var i = 0; i < steps; i++) {
+        smog.Step(parallel: false);
+      }
+      return smog;
+    }
+
+    [Fact]
+    public void Smog_BlowsDownwind() {
+      var air = Air(60, 20, 8, (_, _, z) => z == 0);
+      var smog = Run(air, 20, 10, 1, 200);
+      var down = smog.Concentration(30, 10, 1);
+      var up = smog.Concentration(10, 10, 1);
+      var side = smog.Concentration(20, 18, 1);
+      _out.WriteLine($"downwind {down:F3}, upwind {up:F3}, side {side:F3}");
+      Assert.True(down > 0.1f, $"downwind {down}");
+      Assert.True(down > 5 * up);
+      Assert.True(down > side);
+    }
+
+    [Fact]
+    public void Smog_FollowsTheWindDirection() {
+      var air = Air(40, 40, 8, (_, _, z) => z == 0, MathF.PI / 2);  // wind toward +y
+      var smog = Run(air, 20, 10, 1, 200);
+      Assert.True(smog.Concentration(20, 20, 1) > 5 * smog.Concentration(30, 10, 1));
+    }
+
+    [Fact]
+    public void Smog_BlockedBySolidWall() {
+      // A tall wall across the whole map downwind of the source: almost nothing gets behind it at ground level.
+      var air = Air(50, 20, 10, (x, _, z) => z == 0 || (x == 25 && z <= 8));
+      var smog = Run(air, 20, 10, 1, 300);
+      var before = smog.Concentration(23, 10, 1);
+      var behind = smog.Concentration(27, 10, 1);
+      _out.WriteLine($"before wall {before:F3}, behind {behind:F3}");
+      Assert.Equal(0f, smog.Concentration(25, 10, 1));
+      Assert.True(behind < 0.5f * before);
+    }
+
+    [Fact]
+    public void Smog_DecaysWithoutSource() {
+      var air = Air(40, 20, 8, (_, _, z) => z == 0);
+      var smog = Run(air, 10, 10, 1, 100);
+      float Total() {
+        var sum = 0f;
+        for (var z = 0; z < 8; z++) {
+          for (var y = 0; y < 20; y++) {
+            for (var x = 0; x < 40; x++) {
+              sum += smog.Concentration(x, y, z);
+            }
+          }
+        }
+        return sum;
+      }
+      var before = Total();
+      Array.Clear(smog.Sources, 0, smog.Sources.Length);
+      for (var i = 0; i < 300; i++) {
+        smog.Step(parallel: false);
+      }
+      var after = Total();
+      _out.WriteLine($"total before {before:F2}, after {after:F4}");
+      Assert.True(after < 0.05f * before);
+    }
+
+    [Fact]
+    public void StepCost_FullMap() {
+      var g = new WindGrid(256, 256, 23, 1, 1, 0);
+      SolidityRasterizer.Rasterize(g, new FuncVoxels((x, y, z) => z < 4 + (int) (6 * (1 + Math.Sin(x * 0.05) * Math.Cos(y * 0.07)))),
+                                   CellRegion.All(g));
+      var air = new AirFlowSimulation(g, AirFlowParams.PipeOnly);
+      air.SetReference((_, _, _) => 1f, 0.3f);
+      air.ResetToReference();
+      var smog = new SmogSimulation(air, SmogParams.Default);
+      for (var i = 0; i < 40; i++) {
+        smog.Sources[g.Index(20 + 5 * i, 30 + 4 * i, 16)] = 1f;
+      }
+      for (var i = 0; i < 100; i++) {
+        smog.Step();
+      }
+      var sw = Stopwatch.StartNew();
+      for (var i = 0; i < 20; i++) {
+        smog.Step();
+      }
+      _out.WriteLine($"256x256x23 smog step (40 sources, 100 steps in): {sw.Elapsed.TotalMilliseconds / 20:F1} ms parallel");
+    }
+
+  }
+}

@@ -54,7 +54,7 @@ namespace BeaverBreeze.Overlay {
     public WindOverlay(BeaverBreezeSettings settings, WindFieldService windFieldService,
                        LocalWindService localWindService, WindService windService,
                        ITerrainService terrainService, QuickNotificationService quickNotificationService,
-                       AirFlowService airFlowService) {
+                       AirFlowService airFlowService, SmogService smogService) {
       _settings = settings;
       _windFieldService = windFieldService;
       _localWindService = localWindService;
@@ -62,6 +62,20 @@ namespace BeaverBreeze.Overlay {
       _terrainService = terrainService;
       _quickNotificationService = quickNotificationService;
       _airFlowService = airFlowService;
+      _smogService = smogService;
+    }
+
+    private readonly SmogService _smogService;
+
+    /// <summary>Smog view (Alt+S): shows smog instead of wind speed.</summary>
+    private bool _smogView;
+    private bool _drawnSmogView;
+    private static readonly Color SmogTint = new(0.42f, 0.30f, 0.40f);
+
+    private static Color32 SmogColor(float concentration, float maxAlpha) {
+      var c = SmogTint;
+      c.a = Mathf.Clamp01(concentration * 1.5f) * maxAlpha;
+      return c;
     }
 
     public bool Visible => _settings.ShowOverlay.Value;
@@ -145,7 +159,8 @@ namespace BeaverBreeze.Overlay {
                         && Time.unscaledTime - _lastRedrawTime >= interval;
       if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
           || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)
-          || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity) {
+          || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity
+          || _smogView != _drawnSmogView) {
         if (_view3D) {
           Redraw3D(field, angle);
         } else {
@@ -177,8 +192,9 @@ namespace BeaverBreeze.Overlay {
       if (_arrowObject != null) {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var count = BuildArrows3D(field, angle);
-        if (_drawnView3D != _view3D || _drawnDensity != _density || _drawnTopLevel != _topLevel) {
-          Debug.Log($"[BeaverBreeze] 3D wind arrows: {count} arrows, {_arrowVertices.Count} vertices, "
+        if (_drawnView3D != _view3D || _drawnDensity != _density || _drawnTopLevel != _topLevel
+            || _drawnSmogView != _smogView) {
+          Debug.Log($"[BeaverBreeze] 3D {(_smogView ? "smog puffs" : "wind arrows")}: {count} items, {_arrowVertices.Count} vertices, "
                     + $"built in {watch.Elapsed.TotalMilliseconds:F0} ms");
         }
       }
@@ -189,6 +205,7 @@ namespace BeaverBreeze.Overlay {
       _drawnLevel = _level;
       _drawnAngle = angle;
       _drawnView3D = true;
+      _drawnSmogView = _smogView;
       _drawnTopLevel = _topLevel;
       _drawnDensity = _density;
     }
@@ -203,6 +220,7 @@ namespace BeaverBreeze.Overlay {
       var gain = _windFieldService.Gain;
       var top = Mathf.Min(_topLevel, field.SkyZ);
       var count = 0;
+      var smog = _smogView ? _smogService.Simulation : null;
       for (var z = g.BaseZ; z <= top; z++) {
         var cz = g.CellZ(z);
         for (var y = _density / 2; y < g.MapY; y += _density) {
@@ -212,6 +230,15 @@ namespace BeaverBreeze.Overlay {
               continue;
             }
             var point = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+            if (_smogView) {
+              var c = smog?.Sample(point.x, point.y, point.z) ?? 0f;
+              if (c >= 0.03f) {
+                AddPuff(new Vector3(point.x, point.z, point.y), _density * 0.5f * Mathf.Clamp(Mathf.Sqrt(c), 0.3f, 1f),
+                        SmogColor(c, 0.55f));
+                count++;
+              }
+              continue;
+            }
             if (!_airFlowService.TrySampleVelocity3(point, out var v)) {
               var s = field.Sample(point.x, point.y, point.z, angle);
               v = new Vector3(global.x * s, global.y * s, 0f);
@@ -236,6 +263,31 @@ namespace BeaverBreeze.Overlay {
       _arrowMesh.SetTriangles(_arrowTriangles, 0);
       _arrowMesh.RecalculateBounds();
       return count;
+    }
+
+    /// <summary>Smog puff: three crossed squares (two upright, one flat) so it reads from any angle.</summary>
+    private void AddPuff(Vector3 center, float size, Color32 color) {
+      var h = size * 0.5f;
+      AddQuad(center, new Vector3(h, 0f, 0f), new Vector3(0f, h, 0f), color);
+      AddQuad(center, new Vector3(0f, 0f, h), new Vector3(0f, h, 0f), color);
+      AddQuad(center, new Vector3(h, 0f, 0f), new Vector3(0f, 0f, h), color);
+    }
+
+    private void AddQuad(Vector3 center, Vector3 a, Vector3 b, Color32 color) {
+      var start = _arrowVertices.Count;
+      _arrowVertices.Add(center - a - b);
+      _arrowVertices.Add(center + a - b);
+      _arrowVertices.Add(center + a + b);
+      _arrowVertices.Add(center - a + b);
+      for (var i = 0; i < 4; i++) {
+        _arrowColors.Add(color);
+      }
+      _arrowTriangles.Add(start);
+      _arrowTriangles.Add(start + 1);
+      _arrowTriangles.Add(start + 2);
+      _arrowTriangles.Add(start);
+      _arrowTriangles.Add(start + 2);
+      _arrowTriangles.Add(start + 3);
     }
 
     /// <summary>Arrow made of two crossed flat arrows (horizontal + vertical plane) so it reads from any angle.</summary>
@@ -290,6 +342,12 @@ namespace BeaverBreeze.Overlay {
           _settings.ShowOverlay.SetValue(true);
         }
         Notify();
+      } else if (keyboard.sKey.wasPressedThisFrame) {
+        _smogView = !_smogView;
+        if (!Visible) {
+          _settings.ShowOverlay.SetValue(true);
+        }
+        Notify();
       } else if (keyboard.dKey.wasPressedThisFrame && _view3D) {
         _density = _density == 2 ? 4 : _density == 4 ? 8 : 2;
         Notify();
@@ -307,6 +365,16 @@ namespace BeaverBreeze.Overlay {
     }
 
     private void Notify() {
+      if (_smogView) {
+        var state = _smogService.Simulation == null
+            ? "not running (needs the Smog setting and live air flow)"
+            : $"{_smogService.ActiveEmitters} working industry building(s) emitting";
+        _quickNotificationService.SendNotification(
+            $"Smog view (Alt+S = wind): {state}. "
+            + (_view3D ? $"Levels up to {_topLevel} (Alt+Q / Alt+E), Alt+V = flat view."
+                       : $"Level {_level} (Alt+Q / Alt+E), Alt+V = 3D view."));
+        return;
+      }
       var deg = Mathf.Repeat(_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg, 360f);
       if (_view3D) {
         var top = _topLevel < 0 ? "all levels" : $"levels up to {_topLevel}";
@@ -403,6 +471,7 @@ namespace BeaverBreeze.Overlay {
       var g = field.Grid;
       var z = _level + 0.5f;
       var cz = g.CellZ(_level);
+      var smog = _smogView ? _smogService.Simulation : null;
       for (var cy = 0; cy < g.Ny; cy++) {
         for (var cx = 0; cx < g.Nx; cx++) {
           Color32 pixel;
@@ -410,8 +479,12 @@ namespace BeaverBreeze.Overlay {
             pixel = new Color32(0, 0, 0, 0);
           } else {
             var point = new Vector3((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize, z);
-            var v = _airFlowService.SampleNormalized(point) ?? field.Sample(point.x, point.y, point.z, angle);
-            pixel = Ramp(v * _windFieldService.Gain);
+            if (_smogView) {
+              pixel = SmogColor(smog?.Sample(point.x, point.y, point.z) ?? 0f, 0.85f);
+            } else {
+              var v = _airFlowService.SampleNormalized(point) ?? field.Sample(point.x, point.y, point.z, angle);
+              pixel = Ramp(v * _windFieldService.Gain);
+            }
           }
           _pixels[cy * g.Nx + cx] = pixel;
         }
@@ -420,6 +493,7 @@ namespace BeaverBreeze.Overlay {
       _texture.Apply(false);
       _gameObject.GetComponent<MeshRenderer>().enabled = true;
       _drawnView3D = false;
+      _drawnSmogView = _smogView;
       // Grid level z spans world y [z, z+1); draw on its floor so it lies on terrain of height z.
       _gameObject.transform.position = new Vector3(0f, _level + 0.03f, 0f);
       RedrawArrows(field, angle);

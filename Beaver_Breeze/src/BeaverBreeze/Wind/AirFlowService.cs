@@ -158,6 +158,9 @@ namespace BeaverBreeze.Wind {
       });
     }
 
+    /// <summary>The live simulation once warmed up (null otherwise). Read-only use; it steps on a worker.</summary>
+    public AirFlowSimulation Simulation => IsReady ? _simulation : null;
+
     /// <summary>Live normalised wind speed (free stream = 1) at a grid-space point, or null if not ready.</summary>
     public float? SampleNormalized(Vector3 gridPoint) {
       var simulation = _simulation;

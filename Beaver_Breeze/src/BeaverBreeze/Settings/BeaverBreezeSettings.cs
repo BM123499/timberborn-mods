@@ -75,6 +75,35 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Water evaporates faster in windy spots and slower in sheltered ones. "
                         + "50 = from 0.5x to 1.5x of vanilla; the map average stays close to vanilla. 0 = off."));
 
+    public ModSetting<bool> SmogEnabled { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Smog")
+            .SetTooltip("Badwater and working industry put smog into the air; the wind carries it downwind. "
+                        + "View it with Alt+S. Needs live air flow."));
+
+    public ModSetting<int> BadwaterSmogPercent { get; } = new RangeIntModSetting(
+        50, 0, 100,
+        ModSettingDescriptor.Create("Smog from badwater (%)")
+            .SetTooltip("Smog above contaminated water surfaces, relative to the water's contamination. 0 = none."));
+
+    public ModSetting<int> IndustrySmogPercent { get; } = new RangeIntModSetting(
+        100, 0, 200,
+        ModSettingDescriptor.Create("Smog from industry (%)")
+            .SetTooltip("Smog from working smelters, steam engines, refineries, explosives and grease factories, "
+                        + "metalsmiths and industrial lumber mills. 0 = none."));
+
+    public ModSetting<int> SmogSoilPercent { get; } = new RangeIntModSetting(
+        50, 0, 100,
+        ModSettingDescriptor.Create("Smog contaminates soil (%)")
+            .SetTooltip("Soil under smog becomes contaminated (up to this % of the smog level), harming plants. "
+                        + "Contamination barriers protect it. 0 = off."));
+
+    public ModSetting<int> SmogBeaverRatePercent { get; } = new RangeIntModSetting(
+        10, 0, 100,
+        ModSettingDescriptor.Create("Smog contaminates beavers (%)")
+            .SetTooltip("Chance for beavers outdoors in smog to get contaminated, compared to wading in badwater "
+                        + "of the same strength. Beavers inside buildings are safe. 0 = off."));
+
     public BeaverBreezeSettings(ISettings settings,
                                 ModSettingsOwnerRegistry modSettingsOwnerRegistry,
                                 ModRepository modRepository)
