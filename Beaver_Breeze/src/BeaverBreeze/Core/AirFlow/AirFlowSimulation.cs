@@ -13,6 +13,9 @@ namespace BeaverBreeze.Core.AirFlow {
   /// When settled, the flow is the sweep's wind made mass-conserving: blocked air builds pressure and is
   /// pushed around and over obstacles and through gaps, while low-wind shadows behind obstacles remain.
   /// Units: free stream at sky height = 1.
+  ///
+  /// Performance (Unity's Mono does little inlining): which faces are open and the reference flow
+  /// per face are precomputed; the step loops use flat index arithmetic on local variables only.
   /// </summary>
   public sealed class AirFlowSimulation {
 
@@ -28,9 +31,12 @@ namespace BeaverBreeze.Core.AirFlow {
 
     private readonly int _nx, _ny, _nz;
     private readonly float[] _pressure;
-    private readonly float[] _fx, _fy, _fz;
+    private readonly float[] _fx, _fy, _fz;          // face flows
+    private readonly float[] _refFx, _refFy;         // reference (sweep) flow per face
+    private readonly byte[] _openX, _openY, _openZ;  // 1 = air can pass the face
     private readonly float[] _refSpeed;
     private readonly bool[] _solid;
+    private readonly float[] _residuals;
     private float _dirX = 1f, _dirY;
 
     public AirFlowSimulation(WindGrid grid, AirFlowParams p) {
@@ -45,18 +51,101 @@ namespace BeaverBreeze.Core.AirFlow {
       _fx = new float[(_nx + 1) * _ny * _nz];
       _fy = new float[_nx * (_ny + 1) * _nz];
       _fz = new float[_nx * _ny * (_nz + 1)];
+      _refFx = new float[_fx.Length];
+      _refFy = new float[_fy.Length];
+      _openX = new byte[_fx.Length];
+      _openY = new byte[_fy.Length];
+      _openZ = new byte[_fz.Length];
+      _residuals = new float[_nz];
       RefreshSolidity();
     }
 
+    // Face index layouts:
+    //   x face xf (between cells xf-1 and xf) of row (cy, cz):  xf + (nx + 1) * (cy + ny * cz)
+    //   y face yf (between rows yf-1 and yf) of column cx:      cx + nx * (yf + (ny + 1) * cz)
+    //   z face zf (between levels zf-1 and zf):                  cx + nx * (cy + ny * zf)   (= cell index of the upper cell)
     private int Fx(int xf, int cy, int cz) => xf + (_nx + 1) * (cy + _ny * cz);
     private int Fy(int cx, int yf, int cz) => cx + _nx * (yf + (_ny + 1) * cz);
     private int Fz(int cx, int cy, int zf) => cx + _nx * (cy + _ny * zf);
 
     /// <summary>Re-reads solid cells from the grid (call after the grid changed).</summary>
     public void RefreshSolidity() {
-      var threshold = (byte) 128;
+      const byte threshold = 128;
+      var solidity = Grid.Solidity;
       for (var i = 0; i < _solid.Length; i++) {
-        _solid[i] = Grid.Solidity[i] >= threshold;
+        _solid[i] = solidity[i] >= threshold;
+        if (_solid[i]) {
+          _refSpeed[i] = 0f;
+        }
+      }
+      BuildFaces();
+    }
+
+    /// <summary>Recomputes open-face flags and reference face flows from _solid and _refSpeed.</summary>
+    private void BuildFaces() {
+      int nx = _nx, ny = _ny, nz = _nz;
+      var solid = _solid;
+      var refSpeed = _refSpeed;
+      for (var cz = 0; cz < nz; cz++) {
+        for (var cy = 0; cy < ny; cy++) {
+          var row = cy + ny * cz;
+          var cellBase = nx * row;
+          var faceBase = (nx + 1) * row;
+          for (var xf = 0; xf <= nx; xf++) {
+            var hasA = xf > 0;
+            var hasB = xf < nx;
+            var open = (!hasA || !solid[cellBase + xf - 1]) && (!hasB || !solid[cellBase + xf]);
+            _openX[faceBase + xf] = open ? (byte) 1 : (byte) 0;
+            float sum = 0;
+            var n = 0;
+            if (hasA) {
+              sum += refSpeed[cellBase + xf - 1];
+              n++;
+            }
+            if (hasB) {
+              sum += refSpeed[cellBase + xf];
+              n++;
+            }
+            _refFx[faceBase + xf] = open && n > 0 ? sum / n * _dirX : 0f;
+          }
+        }
+        for (var yf = 0; yf <= ny; yf++) {
+          var faceBase = nx * (yf + (ny + 1) * cz);
+          var cellA = nx * (yf - 1 + ny * cz);
+          var cellB = nx * (yf + ny * cz);
+          for (var cx = 0; cx < nx; cx++) {
+            var hasA = yf > 0;
+            var hasB = yf < ny;
+            var open = (!hasA || !solid[cellA + cx]) && (!hasB || !solid[cellB + cx]);
+            _openY[faceBase + cx] = open ? (byte) 1 : (byte) 0;
+            float sum = 0;
+            var n = 0;
+            if (hasA) {
+              sum += refSpeed[cellA + cx];
+              n++;
+            }
+            if (hasB) {
+              sum += refSpeed[cellB + cx];
+              n++;
+            }
+            _refFy[faceBase + cx] = open && n > 0 ? sum / n * _dirY : 0f;
+          }
+        }
+      }
+      // Vertical faces: ground (zf = 0) closed; top (zf = nz) open to the sky unless the cell below is solid.
+      var layer = nx * ny;
+      for (var zf = 0; zf <= nz; zf++) {
+        for (var i = 0; i < layer; i++) {
+          bool open;
+          if (zf == 0) {
+            open = false;
+          } else if (zf == nz) {
+            open = !solid[layer * (zf - 1) + i];
+          } else {
+            open = !solid[layer * (zf - 1) + i] && !solid[layer * zf + i];
+          }
+          _openZ[layer * zf + i] = open ? (byte) 1 : (byte) 0;
+        }
       }
     }
 
@@ -67,18 +156,19 @@ namespace BeaverBreeze.Core.AirFlow {
       void Slice(int cz) {
         for (var cy = 0; cy < _ny; cy++) {
           for (var cx = 0; cx < _nx; cx++) {
-            var i = Grid.Index(cx, cy, cz);
+            var i = cx + _nx * (cy + _ny * cz);
             _refSpeed[i] = _solid[i] ? 0f : speedAt(cx, cy, cz);
           }
         }
       }
       if (parallel) {
-        Parallel.For(0, _nz, Slice);
+        Parallel.For(0, _nz, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelism }, Slice);
       } else {
         for (var cz = 0; cz < _nz; cz++) {
           Slice(cz);
         }
       }
+      BuildFaces();
     }
 
     /// <summary>Reference wind taken from a precomputed sweep field.</summary>
@@ -93,18 +183,8 @@ namespace BeaverBreeze.Core.AirFlow {
     public void ResetToReference() {
       Array.Clear(_pressure, 0, _pressure.Length);
       Array.Clear(_fz, 0, _fz.Length);
-      for (var cz = 0; cz < _nz; cz++) {
-        for (var cy = 0; cy < _ny; cy++) {
-          for (var xf = 0; xf <= _nx; xf++) {
-            _fx[Fx(xf, cy, cz)] = IsBlockedX(xf, cy, cz) ? 0f : RefX(xf, cy, cz);
-          }
-        }
-        for (var yf = 0; yf <= _ny; yf++) {
-          for (var cx = 0; cx < _nx; cx++) {
-            _fy[Fy(cx, yf, cz)] = IsBlockedY(cx, yf, cz) ? 0f : RefY(cx, yf, cz);
-          }
-        }
-      }
+      Array.Copy(_refFx, _fx, _fx.Length);
+      Array.Copy(_refFy, _fy, _fy.Length);
       Steps = 0;
     }
 
@@ -121,134 +201,138 @@ namespace BeaverBreeze.Core.AirFlow {
     }
 
     public void Step(bool parallel = true) {
-      var options = new ParallelOptions { MaxDegreeOfParallelism = MaxParallelism };
+      var p = Params;
+      float alpha = p.PressureToFlow, beta = p.FlowToPressure, gamma = p.Relaxation;
       if (parallel) {
-        Parallel.For(0, _nz, options, UpdateFlows);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = MaxParallelism };
+        Parallel.For(0, _nz, options, cz => UpdateFlows(cz, alpha, gamma));
+        Parallel.For(0, _nz, options, cz => _residuals[cz] = UpdatePressure(cz, beta));
       } else {
         for (var cz = 0; cz < _nz; cz++) {
-          UpdateFlows(cz);
+          UpdateFlows(cz, alpha, gamma);
         }
-      }
-      var residuals = new float[_nz];
-      if (parallel) {
-        Parallel.For(0, _nz, options, cz => residuals[cz] = UpdatePressure(cz));
-      } else {
         for (var cz = 0; cz < _nz; cz++) {
-          residuals[cz] = UpdatePressure(cz);
+          _residuals[cz] = UpdatePressure(cz, beta);
         }
       }
       var max = 0f;
-      foreach (var r in residuals) {
-        max = Math.Max(max, r);
+      for (var cz = 0; cz < _nz; cz++) {
+        if (_residuals[cz] > max) {
+          max = _residuals[cz];
+        }
       }
       LastResidual = max;
       Steps++;
     }
 
-    // ---- Phase 1: face flows -------------------------------------------------------------------
+    // ---- Phase 1: face flows (reads pressure, writes flows) --------------------------------------
 
-    private void UpdateFlows(int cz) {
-      var alpha = Params.PressureToFlow;
-      var gamma = Params.Relaxation;
+    private void UpdateFlows(int cz, float alpha, float gamma) {
+      int nx = _nx, ny = _ny, nz = _nz;
       var keep = 1f - gamma;
-      for (var cy = 0; cy < _ny; cy++) {
-        for (var xf = 0; xf <= _nx; xf++) {
-          var f = Fx(xf, cy, cz);
-          if (IsBlockedX(xf, cy, cz)) {
-            _fx[f] = 0f;
-            continue;
-          }
-          var pa = xf > 0 ? _pressure[Grid.Index(xf - 1, cy, cz)] : 0f;
-          var pb = xf < _nx ? _pressure[Grid.Index(xf, cy, cz)] : 0f;
-          _fx[f] = keep * _fx[f] + gamma * RefX(xf, cy, cz) + alpha * (pa - pb);
+      var pressure = _pressure;
+      var fx = _fx;
+      var fy = _fy;
+      var fz = _fz;
+      var refFx = _refFx;
+      var refFy = _refFy;
+      var openX = _openX;
+      var openY = _openY;
+      var openZ = _openZ;
+
+      // x faces
+      for (var cy = 0; cy < ny; cy++) {
+        var row = cy + ny * cz;
+        var cell = nx * row;            // cell index of (0, cy, cz)
+        var face = (nx + 1) * row;      // face index of xf = 0
+        // Left edge: outside pressure 0.
+        fx[face] = openX[face] != 0 ? keep * fx[face] + gamma * refFx[face] - alpha * pressure[cell] : 0f;
+        for (var xf = 1; xf < nx; xf++) {
+          var f = face + xf;
+          fx[f] = openX[f] != 0
+              ? keep * fx[f] + gamma * refFx[f] + alpha * (pressure[cell + xf - 1] - pressure[cell + xf])
+              : 0f;
+        }
+        var last = face + nx;
+        fx[last] = openX[last] != 0 ? keep * fx[last] + gamma * refFx[last] + alpha * pressure[cell + nx - 1] : 0f;
+      }
+
+      // y faces
+      var sliceCells = nx * ny * cz;
+      var yFaceSlice = nx * (ny + 1) * cz;
+      for (var cx = 0; cx < nx; cx++) {
+        var f0 = yFaceSlice + cx;
+        fy[f0] = openY[f0] != 0 ? keep * fy[f0] + gamma * refFy[f0] - alpha * pressure[sliceCells + cx] : 0f;
+      }
+      for (var yf = 1; yf < ny; yf++) {
+        var faceRow = yFaceSlice + nx * yf;
+        var cellA = sliceCells + nx * (yf - 1);
+        var cellB = sliceCells + nx * yf;
+        for (var cx = 0; cx < nx; cx++) {
+          var f = faceRow + cx;
+          fy[f] = openY[f] != 0
+              ? keep * fy[f] + gamma * refFy[f] + alpha * (pressure[cellA + cx] - pressure[cellB + cx])
+              : 0f;
         }
       }
-      for (var yf = 0; yf <= _ny; yf++) {
-        for (var cx = 0; cx < _nx; cx++) {
-          var f = Fy(cx, yf, cz);
-          if (IsBlockedY(cx, yf, cz)) {
-            _fy[f] = 0f;
-            continue;
-          }
-          var pa = yf > 0 ? _pressure[Grid.Index(cx, yf - 1, cz)] : 0f;
-          var pb = yf < _ny ? _pressure[Grid.Index(cx, yf, cz)] : 0f;
-          _fy[f] = keep * _fy[f] + gamma * RefY(cx, yf, cz) + alpha * (pa - pb);
+      {
+        var faceRow = yFaceSlice + nx * ny;
+        var cellA = sliceCells + nx * (ny - 1);
+        for (var cx = 0; cx < nx; cx++) {
+          var f = faceRow + cx;
+          fy[f] = openY[f] != 0 ? keep * fy[f] + gamma * refFy[f] + alpha * pressure[cellA + cx] : 0f;
         }
       }
-      // Vertical faces: this slice owns its top face (zf = cz + 1). The ground face (zf = 0) stays closed.
-      var zf = cz + 1;
-      for (var cy = 0; cy < _ny; cy++) {
-        for (var cx = 0; cx < _nx; cx++) {
-          var f = Fz(cx, cy, zf);
-          var below = Grid.Index(cx, cy, cz);
-          var aboveInside = zf < _nz;
-          if (_solid[below] || (aboveInside && _solid[Grid.Index(cx, cy, zf)])) {
-            _fz[f] = 0f;
-            continue;
-          }
-          var pa = _pressure[below];
-          var pb = aboveInside ? _pressure[Grid.Index(cx, cy, zf)] : 0f;
-          _fz[f] = keep * _fz[f] + alpha * (pa - pb);
+
+      // z faces: this slice owns its top face (zf = cz + 1); vertical reference flow is 0.
+      var layer = nx * ny;
+      var below = layer * cz;
+      var top = layer * (cz + 1);
+      if (cz + 1 < nz) {
+        for (var i = 0; i < layer; i++) {
+          var f = top + i;
+          fz[f] = openZ[f] != 0 ? keep * fz[f] + alpha * (pressure[below + i] - pressure[top + i]) : 0f;
+        }
+      } else {
+        for (var i = 0; i < layer; i++) {
+          var f = top + i;
+          fz[f] = openZ[f] != 0 ? keep * fz[f] + alpha * pressure[below + i] : 0f;
         }
       }
     }
 
-    private bool IsBlockedX(int xf, int cy, int cz) =>
-        (xf > 0 && _solid[Grid.Index(xf - 1, cy, cz)]) || (xf < _nx && _solid[Grid.Index(xf, cy, cz)])
-        || (xf == 0 && _nx == 0);
+    // ---- Phase 2: pressure (reads flows, writes pressure) ---------------------------------------------
 
-    private bool IsBlockedY(int cx, int yf, int cz) =>
-        (yf > 0 && _solid[Grid.Index(cx, yf - 1, cz)]) || (yf < _ny && _solid[Grid.Index(cx, yf, cz)]);
-
-    /// <summary>Reference flow through an x face: mean reference speed of the open sides x direction.</summary>
-    private float RefX(int xf, int cy, int cz) {
-      float sum = 0;
-      var n = 0;
-      if (xf > 0) {
-        sum += _refSpeed[Grid.Index(xf - 1, cy, cz)];
-        n++;
-      }
-      if (xf < _nx) {
-        sum += _refSpeed[Grid.Index(xf, cy, cz)];
-        n++;
-      }
-      return n == 0 ? 0f : sum / n * _dirX;
-    }
-
-    private float RefY(int cx, int yf, int cz) {
-      float sum = 0;
-      var n = 0;
-      if (yf > 0) {
-        sum += _refSpeed[Grid.Index(cx, yf - 1, cz)];
-        n++;
-      }
-      if (yf < _ny) {
-        sum += _refSpeed[Grid.Index(cx, yf, cz)];
-        n++;
-      }
-      return n == 0 ? 0f : sum / n * _dirY;
-    }
-
-    // ---- Phase 2: pressure ------------------------------------------------------------------------
-
-    private float UpdatePressure(int cz) {
-      var beta = Params.FlowToPressure;
+    private float UpdatePressure(int cz, float beta) {
+      int nx = _nx, ny = _ny;
+      var pressure = _pressure;
+      var solid = _solid;
+      var fx = _fx;
+      var fy = _fy;
+      var fz = _fz;
+      var layer = nx * ny;
       var maxChange = 0f;
-      for (var cy = 0; cy < _ny; cy++) {
-        for (var cx = 0; cx < _nx; cx++) {
-          var i = Grid.Index(cx, cy, cz);
-          if (_solid[i]) {
-            _pressure[i] = 0f;
+      for (var cy = 0; cy < ny; cy++) {
+        var row = cy + ny * cz;
+        var cell = nx * row;
+        var xFace = (nx + 1) * row;
+        var yFace = nx * (cy + (ny + 1) * cz);
+        for (var cx = 0; cx < nx; cx++) {
+          var i = cell + cx;
+          if (solid[i]) {
+            pressure[i] = 0f;
             continue;
           }
-          var net = _fx[Fx(cx + 1, cy, cz)] - _fx[Fx(cx, cy, cz)]
-                    + _fy[Fy(cx, cy + 1, cz)] - _fy[Fy(cx, cy, cz)]
-                    + _fz[Fz(cx, cy, cz + 1)] - _fz[Fz(cx, cy, cz)];
+          var net = fx[xFace + cx + 1] - fx[xFace + cx]
+                    + fy[yFace + cx + nx] - fy[yFace + cx]
+                    + fz[i + layer] - fz[i];
           var change = beta * net;
-          _pressure[i] -= change;
-          var abs = Math.Abs(change);
-          if (abs > maxChange) {
-            maxChange = abs;
+          pressure[i] -= change;
+          if (change < 0f) {
+            change = -change;
+          }
+          if (change > maxChange) {
+            maxChange = change;
           }
         }
       }
