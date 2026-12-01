@@ -86,6 +86,54 @@ namespace BeaverBreeze.Wind {
       return _windService.WindStrength * GetNormalized(blockObject);
     }
 
+    /// <summary>Below this local speed (free stream = 1) the head direction blends toward the global wind.</summary>
+    private const float CalmSpeed = 0.3f;
+
+    /// <summary>Time constant (seconds) of the per-turbine direction smoothing.</summary>
+    private const float DirectionSmoothingSeconds = 3f;
+
+    private readonly ConditionalWeakTable<BaseComponent, DirectionState> _directions = new();
+
+    private sealed class DirectionState {
+      public Vector2 Direction;
+      public bool Initialized;
+    }
+
+    /// <summary>
+    /// Wind direction at a building in vanilla's WindDirection convention: the live air flow at the
+    /// rotor (bent around obstacles), blended toward the global wind in calm spots and smoothed over time.
+    /// </summary>
+    public Vector2 GetWindDirection(BaseComponent component) {
+      var global = _windService.WindDirection;
+      var blockObject = _blockObjects.GetValue(component, c => c.GetComponent<BlockObject>());
+      if (blockObject == null || !blockObject.Positioned
+          || !_airFlowService.TrySampleVelocity(RotorPointOf(blockObject), out var flow)) {
+        return global;
+      }
+      var speed = flow.magnitude;
+      var target = global;
+      if (speed > 1e-4f) {
+        // Grid flow = WindDirection * DirectionToFlow (per axis), so invert that mapping.
+        var flowToDirection = WindFieldService.DirectionToFlow;
+        var local = new Vector2(flow.x / flowToDirection.x, flow.y / flowToDirection.y).normalized;
+        var weight = Mathf.Clamp01(speed / CalmSpeed);
+        target = (global * (1f - weight) + local * weight).normalized;
+        if (target.sqrMagnitude < 1e-6f) {
+          target = global;
+        }
+      }
+      var state = _directions.GetValue(component, _ => new DirectionState());
+      if (!state.Initialized) {
+        state.Direction = target;
+        state.Initialized = true;
+      } else {
+        var t = 1f - Mathf.Exp(-Time.deltaTime / DirectionSmoothingSeconds);
+        var smoothed = Vector2.Lerp(state.Direction, target, t);
+        state.Direction = smoothed.sqrMagnitude > 1e-6f ? smoothed.normalized : target;
+      }
+      return state.Direction;
+    }
+
     /// <summary>
     /// Local wind for a building as a multiple of the global wind (balance gain included,
     /// so 1.0 = vanilla, above 1 = windier than vanilla).
