@@ -1,0 +1,213 @@
+"""Builds the "BreezeLab" test save for Beaver Breeze from a fresh Timberborn save.
+
+Usage: python make_breeze_lab.py <base.timber> <out.timber>
+
+Flat 256x256 map (ground top z = G) with: a tall wall, a wall with a gap, a hill, a tower,
+an exposed and a sheltered clean pond (evaporation), two badwater pools (smog), and finished
+large wind turbines placed to compare. Keeps the district centre and beavers of the base save.
+Packed array layout (MapIndexService.Pack): index = level * X*Y + y * X + x.
+"""
+import json
+import sys
+import uuid
+import zipfile
+from datetime import datetime
+
+G = 4  # ground top (voxels z < G are solid)
+
+base_path, out_path = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(base_path) as z:
+    world = json.loads(z.read("world.json"))
+    files = {n: z.read(n) for n in z.namelist()}
+s = world["Singletons"]
+X, Y = s["MapSize"]["Size"]["X"], s["MapSize"]["Size"]["Y"]
+N = X * Y
+Z = len(s["TerrainMap"]["Voxels"]["Array"].split(" ")) // N  # terrain levels
+H = [[G] * Y for _ in range(X)]  # H[x][y] = terrain top
+water = {}  # (x, y) -> (depth, contamination)
+labels = []
+
+
+def rect(x0, x1, y0, y1, h):
+    for x in range(x0, x1 + 1):
+        for y in range(y0, y1 + 1):
+            H[x][y] = h
+
+
+def pond(x0, x1, y0, y1, floor, depth, contamination, name):
+    rect(x0, x1, y0, y1, floor)
+    for x in range(x0, x1 + 1):
+        for y in range(y0, y1 + 1):
+            water[(x, y)] = (depth, contamination)
+    labels.append(f"{name}: x {x0}-{x1}, y {y0}-{y1}")
+
+
+# 1. Tall wall (wakes): 2 thick, 41 long, 12 high.
+rect(150, 151, 30, 70, G + 12)
+labels.append("Tall wall: x 150-151, y 30-70, 12 high")
+# 2. Wall with a 3-tile gap (speed-up through the gap).
+rect(40, 41, 15, 105, G + 10)
+rect(40, 41, 59, 61, G)
+labels.append("Gap wall: x 40-41, y 15-105, 10 high, gap at y 59-61")
+# 3. Stepped hill, flat top (radius 4), 12 high, foot radius 22.
+cx, cy = 200, 200
+for x in range(cx - 23, cx + 24):
+    for y in range(cy - 23, cy + 24):
+        r = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+        if r <= 4:
+            H[x][y] = G + 12
+        elif r < 22:
+            H[x][y] = G + max(0, round(12 * (22 - r) / 18))
+labels.append("Hill: centre (200, 200), 12 high, flat top")
+# 4. Tower 6x6, 16 high (vortex shedding).
+rect(60, 65, 180, 185, G + 16)
+labels.append("Tower: x 60-65, y 180-185, 16 high")
+# 5. Evaporation: sheltered pond inside a walled square vs an exposed one. Both 3 deep, clean.
+for x in range(150, 172):
+    for y in range(140, 162):
+        if x in (150, 171) or y in (140, 161):
+            H[x][y] = G + 8
+labels.append("Enclosure: x 150-171, y 140-161, 8 high")
+pond(158, 163, 148, 153, G - 3, 3.0, 0.0, "Sheltered pond (inside enclosure)")
+pond(120, 125, 148, 153, G - 3, 3.0, 0.0, "Exposed pond")
+# 6. Smog: badwater pool west of the district centre, and a big open pool.
+pond(80, 87, 126, 133, G - 3, 3.0, 1.0, "Badwater pool near the district centre")
+pond(100, 109, 60, 69, G - 3, 3.0, 1.0, "Open badwater pool")
+
+# 7. Smog examples (north strip, y >= 196). Permanent ones are fed by badwater sources (3x3) in
+# channels that run off the map edge, where the game drains water (no flooding).
+sources = []   # (x, y, z, strength): corner of a 3x3 BadwaterSource
+barriers = []  # (x, y): 1x1 contamination barriers on the ground
+
+
+def canal(x0, x1, y0, y1, name):
+    pond(x0, x1, y0, y1, G - 2, 0.5, 1.0, name)
+
+
+# 7a. Smog river: north-south badwater canal draining off the top edge. Downwind (+x): a barrier
+# patch (soil under it stays clean) and a wall the smog piles up against (clean air behind).
+canal(10, 12, 200, Y - 1, "Smog river (source at the south end, drains off the top edge)")
+sources.append((10, 200, G - 2, 1.0))
+for x in range(30, 36):
+    for y in range(215, 221):
+        barriers.append((x, y))
+labels.append("Barrier patch in the smog: x 30-35, y 215-220")
+rect(60, 61, 196, 252, G + 10)
+labels.append("Smog wall: x 60-61, y 196-252, 10 high")
+# 7b. Smog trap: badwater pool inside a walled square vs the same pool in the open (both static).
+for x in range(100, 122):
+    for y in range(200, 222):
+        if x in (100, 121) or y in (200, 221):
+            H[x][y] = G + 8
+labels.append("Smog trap enclosure: x 100-121, y 200-221, 8 high")
+pond(108, 113, 208, 213, G - 3, 3.0, 1.0, "Trapped badwater pool (inside the enclosure)")
+pond(135, 140, 208, 213, G - 3, 3.0, 1.0, "Open badwater pool (same size, for comparison)")
+# 7c. Smog along the wind: east-west canal (source at the west end) draining off the east edge.
+# With wind toward +x the smog keeps adding up along it.
+canal(80, X - 1, 244, 246, "Downwind canal (source at x 80, drains off the east edge)")
+sources.append((80, 244, G - 2, 1.0))
+
+# Large wind turbines (3x3, corner coordinates).
+turbines = [
+    ("wall upwind", 135, 49), ("wall lee 1", 154, 49), ("wall lee 2", 160, 49), ("wall lee 3", 168, 49),
+    ("wall lee 4", 180, 49), ("wall far", 200, 49),
+    ("gap upwind", 30, 59), ("gap exit", 43, 59), ("behind gap wall", 43, 35), ("gap far", 60, 59),
+    ("hill top", 199, 199), ("hill foot upwind", 170, 199), ("hill foot lee", 228, 199),
+    ("tower upwind", 50, 181), ("tower lee 1", 68, 181), ("tower lee 2", 76, 181),
+    ("open reference", 120, 100),
+]
+entities = []
+for name, x, y in turbines:
+    hs = {H[x + i][y + j] for i in range(3) for j in range(3)}
+    assert len(hs) == 1 and not any((x + i, y + j) in water for i in range(3) for j in range(3)), name
+    entities.append({
+        "Id": str(uuid.uuid4()), "Template": "LargeWindTurbine.Folktails",
+        "Components": {
+            "BlockObject": {"Coordinates": {"X": x, "Y": y, "Z": hs.pop()}},
+            "Inventory:ConstructionSite": {"Storage": {"Goods": [
+                {"Good": "Paper", "Amount": 30}, {"Good": "Gear", "Amount": 20}, {"Good": "Plank", "Amount": 40}]}},
+        },
+    })
+
+for x, y, z, strength in sources:
+    assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
+    entities.append({
+        "Id": str(uuid.uuid4()), "Template": "BadwaterSource",
+        "Components": {
+            "WaterSource": {"SpecifiedStrength": strength, "CurrentStrength": strength},
+            "BlockObject": {"Coordinates": {"X": x, "Y": y, "Z": z}},
+            # Disabled countdown = always on (as in the game's maps).
+            "TimeActivatedComponent": {"IsEnabled": False, "CyclesUntilCountdownActivation": 5,
+                                       "DaysUntilActivation": 10.0, "DaysPassed": 0.0},
+        },
+    })
+for x, y in barriers:
+    assert H[x][y] == G and (x, y) not in water, ("barrier not on flat dry ground", x, y)
+    entities.append({
+        "Id": str(uuid.uuid4()), "Template": "ContaminationBarrier.Folktails",
+        "Components": {
+            "BlockObject": {"Coordinates": {"X": x, "Y": y, "Z": G}},
+            "Inventory:ConstructionSite": {"Storage": {"Goods": [
+                {"Good": "MetalBlock", "Amount": 1}, {"Good": "Plank", "Amount": 5}]}},
+        },
+    })
+
+# Keep the settlement (district centre + beavers), lifted to the new ground height.
+for e in world["Entities"]:
+    t = e["Template"]
+    c = e["Components"]
+    if t.startswith("DistrictCenter."):
+        bx, by = c["BlockObject"]["Coordinates"]["X"], c["BlockObject"]["Coordinates"]["Y"]
+        assert all(H[bx + i][by + j] == G for i in range(-2, 5) for j in range(-2, 5)), "DC area not flat"
+        c["BlockObject"]["Coordinates"]["Z"] = G
+        entities.append(e)
+    elif t in ("BeaverAdult", "BeaverChild"):
+        c["Character"]["Position"]["Y"] = float(G)
+        entities.append(e)
+world["Entities"] = entities
+
+# Terrain.
+assert max(max(col) for col in H) < Z
+voxels = ["0"] * (N * Z)
+for x in range(X):
+    for y in range(Y):
+        for k in range(H[x][y]):
+            voxels[k * N + y * X + x] = "1"
+s["TerrainMap"]["Voxels"]["Array"] = " ".join(voxels)
+
+# Water: one column per tile (no overhangs); keep the saved level count, other levels empty.
+levels = s["WaterMapNew"]["Levels"]
+cols = ["0"] * (N * levels)
+for (x, y), (depth, contamination) in water.items():
+    floor = H[x][y]
+    cols[y * X + x] = f"{depth}:{contamination}:0:{floor}:{depth}"
+s["WaterMapNew"]["WaterColumns"]["Array"] = " ".join(cols)
+s["WaterMapNew"]["ColumnOutflows"]["Array"] = " ".join(["0"] * (N * levels))
+ev = s["WaterEvaporationMap"]
+ev["EvaporationModifiers"]["Array"] = " ".join(["1"] * (N * ev["Levels"]))
+sm = s["SoilMoistureSimulator"]
+sm["MoistureLevels"]["Array"] = " ".join(["0"] * (N * sm["Size"]))
+sc = s["SoilContaminationSimulator"]
+for key in ("ContaminationCandidates", "ContaminationLevels"):
+    sc[key]["Array"] = " ".join(["0"] * (N * sc["Size"]))
+for key in ("PlantingService", "TreeCuttingArea"):
+    pass  # already empty in a fresh save
+s.pop("ExplosionService", None)
+
+s["CameraService"]["CameraState"]["Target"] = {"X": 130.0, "Y": float(G), "Z": 100.0}
+s["CameraService"]["CameraState"]["ZoomLevel"] = 8.0
+
+files["world.json"] = json.dumps(world, separators=(",", ":")).encode()
+meta = json.loads(files["save_metadata.json"])
+meta["Timestamp"] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
+files["save_metadata.json"] = json.dumps(meta, separators=(",", ":")).encode()
+with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for name, data in files.items():
+        z.writestr(name, data)
+
+print(f"Map {X}x{Y}x{Z}, ground {G}; {len(entities)} entities ({len(turbines)} turbines, "
+      f"{len(sources)} badwater sources, {len(barriers)} barriers); {len(water)} water tiles")
+for line in labels:
+    print("  " + line)
+for name, x, y in turbines:
+    print(f"  turbine {name}: ({x}, {y})")
