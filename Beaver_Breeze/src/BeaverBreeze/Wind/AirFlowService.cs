@@ -156,6 +156,21 @@ namespace BeaverBreeze.Wind {
       return simulation.SampleSpeed(gridPoint.x, gridPoint.y, gridPoint.z);
     }
 
+    /// <summary>
+    /// Live horizontal wind (grid space, free stream = 1) at a grid-space point.
+    /// False if not ready or the point is inside a solid cell.
+    /// </summary>
+    public bool TrySampleVelocity(Vector3 gridPoint, out Vector2 horizontal) {
+      var simulation = _simulation;
+      if (!IsReady || simulation == null
+          || !simulation.SampleVelocity(gridPoint.x, gridPoint.y, gridPoint.z, out var vx, out var vy, out _)) {
+        horizontal = Vector2.zero;
+        return false;
+      }
+      horizontal = new Vector2(vx, vy);
+      return true;
+    }
+
     public void Unload() {
       _simulation = null;
       _simulatedGrid = null;

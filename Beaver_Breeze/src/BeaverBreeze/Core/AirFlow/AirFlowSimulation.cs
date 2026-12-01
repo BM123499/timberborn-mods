@@ -304,6 +304,22 @@ namespace BeaverBreeze.Core.AirFlow {
       return weightSum > 0f ? sum / weightSum : 0f;
     }
 
+    /// <summary>
+    /// Velocity of the cell containing a grid-space point (voxel units). False inside solid cells.
+    /// Safe to call while a step runs on another thread (may mix two steps).
+    /// </summary>
+    public bool SampleVelocity(float x, float y, float z, out float vx, out float vy, out float vz) {
+      var cx = Clamp((int) Math.Floor(Grid.CellCoordX(x)), _nx - 1);
+      var cy = Clamp((int) Math.Floor(Grid.CellCoordY(y)), _ny - 1);
+      var cz = Clamp((int) Math.Floor(Grid.CellCoordZ(z)), _nz - 1);
+      if (_solid[Grid.Index(cx, cy, cz)]) {
+        vx = vy = vz = 0f;
+        return false;
+      }
+      Velocity(cx, cy, cz, out vx, out vy, out vz);
+      return true;
+    }
+
     private static int Clamp(int v, int max) => v < 0 ? 0 : v > max ? max : v;
 
     public float Pressure(int cx, int cy, int cz) => _pressure[Grid.Index(cx, cy, cz)];

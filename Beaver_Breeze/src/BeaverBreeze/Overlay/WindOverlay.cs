@@ -83,6 +83,12 @@ namespace BeaverBreeze.Overlay {
       if (_material != null) {
         Object.Destroy(_material);
       }
+      if (_arrowMaterial != null) {
+        Object.Destroy(_arrowMaterial);
+      }
+      if (_arrowMesh != null) {
+        Object.Destroy(_arrowMesh);
+      }
     }
 
     public void Toggle() => _settings.ShowOverlay.SetValue(!Visible);
@@ -261,12 +267,107 @@ namespace BeaverBreeze.Overlay {
       _texture.Apply(false);
       // Grid level z spans world y [z, z+1); draw on its floor so it lies on terrain of height z.
       _gameObject.transform.position = new Vector3(0f, _level + 0.03f, 0f);
+      RedrawArrows(field, angle);
       _drawnField = field;
       _drawnAirVersion = _airFlowService.Version;
       _lastRedrawTime = Time.unscaledTime;
       _drawnGeneration = _windFieldService.Generation;
       _drawnLevel = _level;
       _drawnAngle = angle;
+    }
+
+    // ---- Flow arrows ------------------------------------------------------------------------------------
+
+    /// <summary>One arrow per ArrowSpacing x ArrowSpacing tiles.</summary>
+    private const int ArrowSpacing = 4;
+    private static readonly Color32 ArrowColor = new(255, 255, 255, 230);
+
+    private GameObject _arrowObject;
+    private Mesh _arrowMesh;
+    private Material _arrowMaterial;
+    private readonly System.Collections.Generic.List<Vector3> _arrowVertices = new();
+    private readonly System.Collections.Generic.List<Color32> _arrowColors = new();
+    private readonly System.Collections.Generic.List<int> _arrowTriangles = new();
+
+    /// <summary>
+    /// Flat arrows on the slice showing where air flows: live per-cell direction when the air flow
+    /// runs, otherwise the global direction. Length grows with speed (relative to vanilla).
+    /// </summary>
+    private void RedrawArrows(WindField field, float angle) {
+      EnsureArrowObject();
+      if (_arrowObject == null) {
+        return;
+      }
+      _arrowVertices.Clear();
+      _arrowColors.Clear();
+      _arrowTriangles.Clear();
+      var g = field.Grid;
+      var z = _level + 0.5f;
+      var globalDirection = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+      for (var y = ArrowSpacing / 2; y < g.MapY; y += ArrowSpacing) {
+        for (var x = ArrowSpacing / 2; x < g.MapX; x += ArrowSpacing) {
+          if (g.IsSolid(g.CellX(x), g.CellY(y), g.CellZ(_level), field.Params.SolidThreshold / 255f)) {
+            continue;
+          }
+          var point = new Vector3(x + 0.5f, y + 0.5f, z);
+          Vector2 flow;
+          if (!_airFlowService.TrySampleVelocity(point, out flow)) {
+            flow = globalDirection * field.Sample(point.x, point.y, point.z, angle);
+          }
+          var relative = flow.magnitude * _windFieldService.Gain;
+          if (relative < 0.05f) {
+            continue;
+          }
+          AddArrow(new Vector2(point.x, point.y), flow.normalized,
+                   ArrowSpacing * 0.9f * Mathf.Clamp(relative / 1.6f, 0.25f, 1f));
+        }
+      }
+      _arrowMesh.Clear();
+      _arrowMesh.SetVertices(_arrowVertices);
+      _arrowMesh.SetColors(_arrowColors);
+      _arrowMesh.SetTriangles(_arrowTriangles, 0);
+      _arrowMesh.RecalculateBounds();
+    }
+
+    /// <summary>Shaft quad + head triangle in the grid plane (grid x -> world x, grid y -> world z).</summary>
+    private void AddArrow(Vector2 center, Vector2 direction, float length) {
+      var normal = new Vector2(-direction.y, direction.x);
+      var halfWidth = 0.12f;
+      var headLength = Mathf.Min(1.2f, length * 0.4f);
+      var tail = center - direction * (length * 0.5f);
+      var tip = center + direction * (length * 0.5f);
+      var neck = tip - direction * headLength;
+      var start = _arrowVertices.Count;
+      void Vertex(Vector2 p) {
+        _arrowVertices.Add(new Vector3(p.x, 0f, p.y));
+        _arrowColors.Add(ArrowColor);
+      }
+      Vertex(tail + normal * halfWidth);
+      Vertex(tail - normal * halfWidth);
+      Vertex(neck - normal * halfWidth);
+      Vertex(neck + normal * halfWidth);
+      Vertex(neck + normal * halfWidth * 3.5f);
+      Vertex(neck - normal * halfWidth * 3.5f);
+      Vertex(tip);
+      _arrowTriangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3,
+                                       start + 4, start + 5, start + 6 });
+    }
+
+    private void EnsureArrowObject() {
+      if (_arrowObject != null || _gameObject == null || _material == null) {
+        return;
+      }
+      _arrowMaterial = new Material(_material.shader) { renderQueue = 3001 };
+      ConfigureTransparency(_arrowMaterial);
+      _arrowMesh = new Mesh { name = "BeaverBreezeWindArrows" };
+      _arrowObject = new GameObject("BeaverBreezeWindArrows");
+      _arrowObject.transform.SetParent(_gameObject.transform, false);
+      _arrowObject.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+      _arrowObject.AddComponent<MeshFilter>().sharedMesh = _arrowMesh;
+      var renderer = _arrowObject.AddComponent<MeshRenderer>();
+      renderer.sharedMaterial = _arrowMaterial;
+      renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+      renderer.receiveShadows = false;
     }
 
     /// <summary>Wind as a multiple of vanilla: 0 = calm (dark blue), 1 = vanilla (teal), >= 1.6 = strong (yellow).</summary>
