@@ -9,6 +9,7 @@ namespace BeaverBreeze.Core.AirFlow {
   ///   1. face flow  F += alpha * (p_from - p_to)            pressure pushes air (like water height)
   ///                 F += gamma * (F_ref - F)                relax toward the sweep's wind (keeps shadows)
   ///      solid faces carry nothing; the ground is closed; map edges and sky are an open reservoir (p = 0)
+  ///   0. transport  F = F(upwind backtrace) * wall friction  carries momentum: wakes, recirculation
   ///   2. pressure   p -= beta * (outflow - inflow)          like water depth
   /// When settled, the flow is the sweep's wind made mass-conserving: blocked air builds pressure and is
   /// pushed around and over obstacles and through gaps, while low-wind shadows behind obstacles remain.
@@ -34,6 +35,8 @@ namespace BeaverBreeze.Core.AirFlow {
     private readonly float[] _fx, _fy, _fz;          // face flows
     private readonly float[] _refFx, _refFy;         // reference (sweep) flow per face
     private readonly byte[] _openX, _openY, _openZ;  // 1 = air can pass the face
+    private readonly byte[] _wallX, _wallY, _wallZ;  // 1 = open face running along a solid surface
+    private readonly float[] _prevX, _prevY, _prevZ; // face flows before the transport phase
     private readonly float[] _refSpeed;
     private readonly bool[] _solid;
     private readonly float[] _residuals;
@@ -56,6 +59,12 @@ namespace BeaverBreeze.Core.AirFlow {
       _openX = new byte[_fx.Length];
       _openY = new byte[_fy.Length];
       _openZ = new byte[_fz.Length];
+      _wallX = new byte[_fx.Length];
+      _wallY = new byte[_fy.Length];
+      _wallZ = new byte[_fz.Length];
+      _prevX = new float[_fx.Length];
+      _prevY = new float[_fy.Length];
+      _prevZ = new float[_fz.Length];
       _residuals = new float[_nz];
       RefreshSolidity();
     }
@@ -147,7 +156,59 @@ namespace BeaverBreeze.Core.AirFlow {
           _openZ[layer * zf + i] = open ? (byte) 1 : (byte) 0;
         }
       }
+      BuildWalls();
     }
+
+    /// <summary>Marks open faces that run along a solid surface (for wall friction).</summary>
+    private void BuildWalls() {
+      int nx = _nx, ny = _ny, nz = _nz;
+      for (var cz = 0; cz < nz; cz++) {
+        for (var cy = 0; cy < ny; cy++) {
+          for (var xf = 0; xf <= nx; xf++) {
+            var f = Fx(xf, cy, cz);
+            var wall = false;
+            if (_openX[f] != 0) {
+              for (var cx = xf - 1; cx <= xf && !wall; cx++) {
+                wall = cx >= 0 && cx < nx && (SolidAt(cx, cy - 1, cz) || SolidAt(cx, cy + 1, cz)
+                                              || cz == 0 || SolidAt(cx, cy, cz - 1) || SolidAt(cx, cy, cz + 1));
+              }
+            }
+            _wallX[f] = wall ? (byte) 1 : (byte) 0;
+          }
+        }
+        for (var yf = 0; yf <= ny; yf++) {
+          for (var cx = 0; cx < nx; cx++) {
+            var f = Fy(cx, yf, cz);
+            var wall = false;
+            if (_openY[f] != 0) {
+              for (var cy = yf - 1; cy <= yf && !wall; cy++) {
+                wall = cy >= 0 && cy < ny && (SolidAt(cx - 1, cy, cz) || SolidAt(cx + 1, cy, cz)
+                                              || cz == 0 || SolidAt(cx, cy, cz - 1) || SolidAt(cx, cy, cz + 1));
+              }
+            }
+            _wallY[f] = wall ? (byte) 1 : (byte) 0;
+          }
+        }
+      }
+      for (var zf = 0; zf <= nz; zf++) {
+        for (var cy = 0; cy < ny; cy++) {
+          for (var cx = 0; cx < nx; cx++) {
+            var f = Fz(cx, cy, zf);
+            var wall = false;
+            if (_openZ[f] != 0) {
+              for (var cz = zf - 1; cz <= zf && !wall; cz++) {
+                wall = cz >= 0 && cz < nz && (SolidAt(cx - 1, cy, cz) || SolidAt(cx + 1, cy, cz)
+                                              || SolidAt(cx, cy - 1, cz) || SolidAt(cx, cy + 1, cz));
+              }
+            }
+            _wallZ[f] = wall ? (byte) 1 : (byte) 0;
+          }
+        }
+      }
+    }
+
+    private bool SolidAt(int cx, int cy, int cz) =>
+        cx >= 0 && cx < _nx && cy >= 0 && cy < _ny && cz >= 0 && cz < _nz && _solid[cx + _nx * (cy + _ny * cz)];
 
     /// <summary>Sets the reference wind (normalised speeds per cell + horizontal flow direction).</summary>
     public void SetReference(Func<int, int, int, float> speedAt, float flowAngle, bool parallel = true) {
@@ -203,11 +264,28 @@ namespace BeaverBreeze.Core.AirFlow {
     public void Step(bool parallel = true) {
       var p = Params;
       float alpha = p.PressureToFlow, beta = p.FlowToPressure, gamma = p.Relaxation;
+      var every = Math.Max(1, p.AdvectEvery);
+      var dt = Steps % every == 0 ? Math.Max(0f, p.Advection) * every : 0f;
+      var keepWall = 1f - Clamp01(p.WallFriction);
+      var transport = dt > 0f || keepWall < 1f;
+      if (transport) {
+        Array.Copy(_fx, _prevX, _fx.Length);
+        Array.Copy(_fy, _prevY, _fy.Length);
+        Array.Copy(_fz, _prevZ, _fz.Length);
+      }
       if (parallel) {
         var options = new ParallelOptions { MaxDegreeOfParallelism = MaxParallelism };
+        if (transport) {
+          Parallel.For(0, _nz, options, cz => Transport(cz, dt, keepWall));
+        }
         Parallel.For(0, _nz, options, cz => UpdateFlows(cz, alpha, gamma));
         Parallel.For(0, _nz, options, cz => _residuals[cz] = UpdatePressure(cz, beta));
       } else {
+        if (transport) {
+          for (var cz = 0; cz < _nz; cz++) {
+            Transport(cz, dt, keepWall);
+          }
+        }
         for (var cz = 0; cz < _nz; cz++) {
           UpdateFlows(cz, alpha, gamma);
         }
@@ -223,6 +301,142 @@ namespace BeaverBreeze.Core.AirFlow {
       }
       LastResidual = max;
       Steps++;
+    }
+
+    // ---- Phase 0: transport (reads _prev*, writes flows) ----------------------------------------------
+    //
+    // Semi-Lagrangian advection on the staggered grid: each open face takes the flow found one
+    // backtrace (dt * local velocity, clamped to one cell) upwind. This is what carries momentum, so
+    // wakes and recirculation form behind obstacles (a pure pipe model cannot make vortices).
+    // Faces along solid surfaces then lose a fraction (wall friction). Positions are in cell units
+    // (cell centre = c + 0.5): x faces sit at (xf, cy + .5, cz + .5), y faces at (cx + .5, yf, cz + .5),
+    // z faces at (cx + .5, cy + .5, zf). Each slice owns its x/y faces and its top z face.
+
+    private void Transport(int cz, float dt, float keepWall) {
+      int nx = _nx, ny = _ny, nz = _nz;
+      var layer = nx * ny;
+      float[] px = _prevX, py = _prevY, pz = _prevZ, fx = _fx, fy = _fy, fz = _fz;
+      byte[] openX = _openX, openY = _openY, openZ = _openZ, wallX = _wallX, wallY = _wallY, wallZ = _wallZ;
+      var advect = dt > 0f;
+      var zc = (float) cz;  // face-array coordinate of this slice for x and y faces
+
+      // x faces of this slice
+      for (var cy = 0; cy < ny; cy++) {
+        var face = (nx + 1) * (cy + ny * cz);
+        var yRow = nx * (cy + (ny + 1) * cz);   // y face (cx, cy) of this slice; (cx, cy + 1) is + nx
+        var zRow = nx * (cy + ny * cz);         // z face (cx, cy, cz); upper face is + layer
+        for (var xf = 0; xf <= nx; xf++) {
+          var f = face + xf;
+          if (openX[f] == 0) {
+            continue;
+          }
+          var value = px[f];
+          if (advect) {
+            int c0 = xf > 0 ? xf - 1 : 0, c1 = xf < nx ? xf : nx - 1;
+            var v = 0.25f * (py[yRow + c0] + py[yRow + c0 + nx] + py[yRow + c1] + py[yRow + c1 + nx]);
+            var w = 0.25f * (pz[zRow + c0] + pz[zRow + c0 + layer] + pz[zRow + c1] + pz[zRow + c1 + layer]);
+            value = Trilinear(px, xf - Step1(dt * value), cy - Step1(dt * v), zc - Step1(dt * w), nx + 1, ny, nz);
+          }
+          fx[f] = wallX[f] != 0 ? value * keepWall : value;
+        }
+      }
+
+      // y faces of this slice
+      for (var yf = 0; yf <= ny; yf++) {
+        int r0 = yf > 0 ? yf - 1 : 0, r1 = yf < ny ? yf : ny - 1;
+        var face = nx * (yf + (ny + 1) * cz);
+        var x0 = (nx + 1) * (r0 + ny * cz);
+        var x1 = (nx + 1) * (r1 + ny * cz);
+        var z0 = nx * (r0 + ny * cz);
+        var z1 = nx * (r1 + ny * cz);
+        for (var cx = 0; cx < nx; cx++) {
+          var f = face + cx;
+          if (openY[f] == 0) {
+            continue;
+          }
+          var value = py[f];
+          if (advect) {
+            var u = 0.25f * (px[x0 + cx] + px[x0 + cx + 1] + px[x1 + cx] + px[x1 + cx + 1]);
+            var w = 0.25f * (pz[z0 + cx] + pz[z0 + cx + layer] + pz[z1 + cx] + pz[z1 + cx + layer]);
+            value = Trilinear(py, cx - Step1(dt * u), yf - Step1(dt * value), zc - Step1(dt * w), nx, ny + 1, nz);
+          }
+          fy[f] = wallY[f] != 0 ? value * keepWall : value;
+        }
+      }
+
+      // Top z face of this slice (zf = cz + 1); the ground face (zf = 0) is always closed.
+      var zf = cz + 1;
+      int l0 = cz, l1 = zf < nz ? zf : nz - 1;
+      for (var cy = 0; cy < ny; cy++) {
+        var face = nx * (cy + ny * zf);
+        var x0 = (nx + 1) * (cy + ny * l0);
+        var x1 = (nx + 1) * (cy + ny * l1);
+        var y0 = nx * (cy + (ny + 1) * l0);
+        var y1 = nx * (cy + (ny + 1) * l1);
+        for (var cx = 0; cx < nx; cx++) {
+          var f = face + cx;
+          if (openZ[f] == 0) {
+            continue;
+          }
+          var value = pz[f];
+          if (advect) {
+            var u = 0.25f * (px[x0 + cx] + px[x0 + cx + 1] + px[x1 + cx] + px[x1 + cx + 1]);
+            var v = 0.25f * (py[y0 + cx] + py[y0 + cx + nx] + py[y1 + cx] + py[y1 + cx + nx]);
+            value = Trilinear(pz, cx - Step1(dt * u), cy - Step1(dt * v), zf - Step1(dt * value), nx, ny, nz + 1);
+          }
+          fz[f] = wallZ[f] != 0 ? value * keepWall : value;
+        }
+      }
+    }
+
+    /// <summary>Backtrace displacement, clamped to one cell (CFL).</summary>
+    private static float Step1(float d) => d < -1f ? -1f : d > 1f ? 1f : d;
+
+    private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+    /// <summary>
+    /// Trilinear sample of a face array at fractional index coordinates (a, b, c), with index
+    /// a + na * (b + nb * c); coordinates are clamped to the array (edge values extend outward).
+    /// </summary>
+    private static float Trilinear(float[] values, float a, float b, float c, int na, int nb, int nc) {
+      // Clamp to the array, then take the lower corner so that corner + 1 stays inside (all dims >= 2).
+      var maxA = na - 1;
+      var maxB = nb - 1;
+      var maxC = nc - 1;
+      a = a < 0f ? 0f : a > maxA ? maxA : a;
+      b = b < 0f ? 0f : b > maxB ? maxB : b;
+      c = c < 0f ? 0f : c > maxC ? maxC : c;
+      var a0 = (int) a;
+      var b0 = (int) b;
+      var c0 = (int) c;
+      if (a0 == maxA) {
+        a0--;
+      }
+      if (b0 == maxB) {
+        b0--;
+      }
+      if (c0 == maxC) {
+        c0--;
+      }
+      float ta = a - a0, tb = b - b0, tc = c - c0;
+      var i = a0 + na * (b0 + nb * c0);
+      var layer = na * nb;
+      var v000 = values[i];
+      var v100 = values[i + 1];
+      var v010 = values[i + na];
+      var v110 = values[i + na + 1];
+      var j = i + layer;
+      var v001 = values[j];
+      var v101 = values[j + 1];
+      var v011 = values[j + na];
+      var v111 = values[j + na + 1];
+      var x00 = v000 + ta * (v100 - v000);
+      var x10 = v010 + ta * (v110 - v010);
+      var x01 = v001 + ta * (v101 - v001);
+      var x11 = v011 + ta * (v111 - v011);
+      var y0 = x00 + tb * (x10 - x00);
+      var y1 = x01 + tb * (x11 - x01);
+      return y0 + tc * (y1 - y0);
     }
 
     // ---- Phase 1: face flows (reads pressure, writes flows) --------------------------------------

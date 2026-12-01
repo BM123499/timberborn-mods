@@ -1,4 +1,5 @@
 using BeaverBreeze.Core;
+using BeaverBreeze.Core.AirFlow;
 using ModSettings.Common;
 using ModSettings.Core;
 using Timberborn.Modding;
@@ -56,6 +57,18 @@ namespace BeaverBreeze.Settings {
         ModSettingDescriptor.Create("Air flow steps per tick")
             .SetTooltip("Higher = wind adapts faster to changes, but costs more CPU. Only used with live air flow."));
 
+    public ModSetting<bool> AirAdvection { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Air momentum (wakes and eddies)")
+            .SetTooltip("Moving air keeps going: deeper, longer wind shadows and eddies behind buildings and cliffs. "
+                        + "Costs about 4x more CPU per air step. Only used with live air flow."));
+
+    public ModSetting<int> AirWallFrictionPercent { get; } = new RangeIntModSetting(
+        0, 0, 10,
+        ModSettingDescriptor.Create("Air friction along surfaces (%)")
+            .SetTooltip("How much air slows when it brushes along the ground, walls and roofs, per air step. "
+                        + "0 = keeps windmill power at vanilla parity. Only used with live air flow."));
+
     public BeaverBreezeSettings(ISettings settings,
                                 ModSettingsOwnerRegistry modSettingsOwnerRegistry,
                                 ModRepository modRepository)
@@ -71,6 +84,15 @@ namespace BeaverBreeze.Settings {
       p.RecoveryPerTile = RecoveryPercent.Value / 100f;
       p.BaseFraction = LowWindPercent.Value / 100f;
       p.SolidNeighbourFactor = GroundDragReductionPercent.Value / 100f;
+      return p;
+    }
+
+    public AirFlowParams ToAirFlowParams() {
+      var p = AirFlowParams.Default;
+      if (!AirAdvection.Value) {
+        p.Advection = 0f;
+      }
+      p.WallFriction = AirWallFrictionPercent.Value / 100f;
       return p;
     }
 

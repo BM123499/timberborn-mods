@@ -12,7 +12,8 @@ using Debug = UnityEngine.Debug;
 namespace BeaverBreeze.Wind {
   /// <summary>
   /// Runs the water-like air-flow model live: a few steps per game tick on a worker task, for the
-  /// current wind only. Starts from the sweep's wind (its reference) and warms up after load.
+  /// current wind only. Starts from the sweep's wind (its reference) and warms up after load with the
+  /// pipe-only model; advection / wall friction (settings) apply from the first live step.
   /// Wind changes update the reference without resetting (the flow adapts over time); building /
   /// terrain changes refresh solid cells. Until warmed up, callers fall back to the sweep.
   /// </summary>
@@ -33,6 +34,7 @@ namespace BeaverBreeze.Wind {
     private int _referenceGeneration = -1;
     private float _referenceAngle = float.NaN;
     private int _solidityVersion = -1;
+    private int _liveJobs;
 
     public AirFlowService(WindGridService windGridService, WindFieldService windFieldService,
                           BeaverBreezeSettings settings) {
@@ -105,8 +107,11 @@ namespace BeaverBreeze.Wind {
         return;
       }
       var simulation = _simulation;
+      var airParams = _settings.ToAirFlowParams();
+      var logCost = _warmedUp && steps > 0 && ++_liveJobs == 20;
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
+        simulation.Params = airParams;
         if (refreshSolidity) {
           simulation.RefreshSolidity();
         }
@@ -117,16 +122,23 @@ namespace BeaverBreeze.Wind {
           simulation.Step();
         }
         LastJobMs = sw.Elapsed.TotalMilliseconds;
+        if (logCost) {
+          Debug.Log($"[BeaverBreeze] Air flow live: {steps} steps in {LastJobMs:F0} ms "
+                    + $"(advection {airParams.Advection:F2}, wall friction {airParams.WallFriction:F2})");
+        }
       });
     }
 
     private void StartSimulation(WindGrid grid, WindField sweep) {
       _warmedUp = false;
+      _liveJobs = 0;
       _simulatedGrid = grid;
       _solidityVersion = _windGridService.Version;
       _referenceGeneration = _windFieldService.Generation;
       _referenceAngle = _windFieldService.CurrentFlowAngle();
-      var simulation = new AirFlowSimulation(grid, AirFlowParams.Default) {
+      // Warm up with the cheap pipe model (settles fast); momentum (advection) takes over live,
+      // so wakes and eddies form during the first seconds of play.
+      var simulation = new AirFlowSimulation(grid, AirFlowParams.PipeOnly) {
           MaxParallelism = Math.Max(1, Environment.ProcessorCount / 2),
       };
       _simulation = simulation;
@@ -139,7 +151,6 @@ namespace BeaverBreeze.Wind {
         p.MaxSettleSteps = WarmupSteps;
         simulation.Params = p;
         var steps = simulation.Settle();
-        simulation.Params = AirFlowParams.Default;
         LastJobMs = sw.Elapsed.TotalMilliseconds;
         _warmedUp = true;
         Debug.Log($"[BeaverBreeze] Air flow warmed up: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, {steps} steps "
