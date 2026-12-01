@@ -44,6 +44,18 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Coloured wind map at one height level. Toggle in game with Alt+W, "
                         + "move the level with Alt+Q / Alt+E."));
 
+    public ModSetting<bool> LiveAirFlow { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Live air flow")
+            .SetTooltip("Simulates air like the game simulates water: wind squeezes through gaps, goes around "
+                        + "and over buildings and slows in front of walls, adapting over time. "
+                        + "Off = simpler, instant wind shadows only."));
+
+    public ModSetting<int> AirStepsPerTick { get; } = new RangeIntModSetting(
+        4, 1, 16,
+        ModSettingDescriptor.Create("Air flow steps per tick")
+            .SetTooltip("Higher = wind adapts faster to changes, but costs more CPU. Only used with live air flow."));
+
     public BeaverBreezeSettings(ISettings settings,
                                 ModSettingsOwnerRegistry modSettingsOwnerRegistry,
                                 ModRepository modRepository)

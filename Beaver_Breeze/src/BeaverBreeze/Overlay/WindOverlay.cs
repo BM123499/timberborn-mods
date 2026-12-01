@@ -43,16 +43,25 @@ namespace BeaverBreeze.Overlay {
     private int _drawnLevel = -1;
     private float _drawnAngle = float.NaN;
     private WindField _drawnField;
+    private int _drawnAirVersion = -1;
+    private float _lastRedrawTime = -10f;
+
+    /// <summary>Live air flow changes every tick; redraw it at most this often (seconds).</summary>
+    private const float LiveRedrawInterval = 1f;
+
+    private readonly AirFlowService _airFlowService;
 
     public WindOverlay(BeaverBreezeSettings settings, WindFieldService windFieldService,
                        LocalWindService localWindService, WindService windService,
-                       ITerrainService terrainService, QuickNotificationService quickNotificationService) {
+                       ITerrainService terrainService, QuickNotificationService quickNotificationService,
+                       AirFlowService airFlowService) {
       _settings = settings;
       _windFieldService = windFieldService;
       _localWindService = localWindService;
       _windService = windService;
       _terrainService = terrainService;
       _quickNotificationService = quickNotificationService;
+      _airFlowService = airFlowService;
     }
 
     public bool Visible => _settings.ShowOverlay.Value;
@@ -113,8 +122,11 @@ namespace BeaverBreeze.Overlay {
         _gameObject.SetActive(true);
       }
       var angle = _windFieldService.CurrentFlowAngle();
+      var liveChanged = _airFlowService.IsReady && _airFlowService.Version != _drawnAirVersion
+                        && Time.unscaledTime - _lastRedrawTime >= LiveRedrawInterval;
       if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
-          || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)) {
+          || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)
+          || liveChanged) {
         Redraw(field, angle);
       }
     }
@@ -238,7 +250,8 @@ namespace BeaverBreeze.Overlay {
           if (g.IsSolid(cx, cy, cz, field.Params.SolidThreshold / 255f)) {
             pixel = new Color32(0, 0, 0, 0);
           } else {
-            var v = field.Sample((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize, z, angle);
+            var point = new Vector3((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize, z);
+            var v = _airFlowService.SampleNormalized(point) ?? field.Sample(point.x, point.y, point.z, angle);
             pixel = Ramp(v * _windFieldService.Gain);
           }
           _pixels[cy * g.Nx + cx] = pixel;
@@ -249,6 +262,8 @@ namespace BeaverBreeze.Overlay {
       // Grid level z spans world y [z, z+1); draw on its floor so it lies on terrain of height z.
       _gameObject.transform.position = new Vector3(0f, _level + 0.03f, 0f);
       _drawnField = field;
+      _drawnAirVersion = _airFlowService.Version;
+      _lastRedrawTime = Time.unscaledTime;
       _drawnGeneration = _windFieldService.Generation;
       _drawnLevel = _level;
       _drawnAngle = angle;

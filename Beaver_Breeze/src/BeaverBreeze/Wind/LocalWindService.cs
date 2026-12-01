@@ -35,13 +35,16 @@ namespace BeaverBreeze.Wind {
     }
 
     private readonly EventBus _eventBus;
+    private readonly AirFlowService _airFlowService;
 
     public LocalWindService(WindService windService, ITerrainService terrainService,
-                            WindFieldService windFieldService, EventBus eventBus) {
+                            WindFieldService windFieldService, EventBus eventBus,
+                            AirFlowService airFlowService) {
       _windService = windService;
       _terrainService = terrainService;
       _windFieldService = windFieldService;
       _eventBus = eventBus;
+      _airFlowService = airFlowService;
     }
 
     public void Load() {
@@ -89,7 +92,7 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     public float GetNormalized(BlockObject blockObject) {
       var point = RotorPointOf(blockObject);
-      var sample = _windFieldService.SampleNormalized(point);
+      var sample = _airFlowService.SampleNormalized(point) ?? _windFieldService.SampleNormalized(point);
       return sample.HasValue ? sample.Value * _windFieldService.Gain : HeightProfile(point.z);
     }
 

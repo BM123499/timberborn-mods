@@ -15,12 +15,14 @@ namespace BeaverBreeze.Wind {
     private readonly WindService _windService;
     private readonly QuickNotificationService _quickNotificationService;
     private readonly BeaverBreeze.Overlay.WindOverlay _windOverlay;
+    private readonly AirFlowService _airFlowService;
 
     public WindDevModule(WindGridService windGridService, WindFieldService windFieldService,
                          LocalWindService localWindService, WindService windService,
                          QuickNotificationService quickNotificationService,
-                         BeaverBreeze.Overlay.WindOverlay windOverlay) {
+                         BeaverBreeze.Overlay.WindOverlay windOverlay, AirFlowService airFlowService) {
       _windOverlay = windOverlay;
+      _airFlowService = airFlowService;
       _windGridService = windGridService;
       _windFieldService = windFieldService;
       _localWindService = localWindService;
@@ -169,7 +171,9 @@ namespace BeaverBreeze.Wind {
         return;
       }
       var message = $"Grid {g.Nx}x{g.Ny}x{g.Nz}, v{_windGridService.Version}, skyZ {_windGridService.SkyZ}, "
-                    + $"last rebuild {_windGridService.LastRegion} in {_windGridService.LastBuildMs:F1} ms";
+                    + $"last rebuild {_windGridService.LastRegion} in {_windGridService.LastBuildMs:F1} ms; "
+                    + $"air flow {(_airFlowService.IsReady ? "live" : "not ready")}: {_airFlowService.TotalSteps} steps, "
+                    + $"residual {_airFlowService.LastResidual:E1}, last batch {_airFlowService.LastJobMs:F0} ms";
       Debug.Log("[BeaverBreeze] " + message);
       _quickNotificationService.SendNotification(message);
     }

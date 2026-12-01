@@ -23,6 +23,9 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Largest pressure change in the last step (settling indicator).</summary>
     public float LastResidual { get; private set; }
 
+    /// <summary>Thread cap for parallel steps (-1 = no cap). Keeps CPU free for the game.</summary>
+    public int MaxParallelism { get; set; } = -1;
+
     private readonly int _nx, _ny, _nz;
     private readonly float[] _pressure;
     private readonly float[] _fx, _fy, _fz;
@@ -118,8 +121,9 @@ namespace BeaverBreeze.Core.AirFlow {
     }
 
     public void Step(bool parallel = true) {
+      var options = new ParallelOptions { MaxDegreeOfParallelism = MaxParallelism };
       if (parallel) {
-        Parallel.For(0, _nz, UpdateFlows);
+        Parallel.For(0, _nz, options, UpdateFlows);
       } else {
         for (var cz = 0; cz < _nz; cz++) {
           UpdateFlows(cz);
@@ -127,7 +131,7 @@ namespace BeaverBreeze.Core.AirFlow {
       }
       var residuals = new float[_nz];
       if (parallel) {
-        Parallel.For(0, _nz, cz => residuals[cz] = UpdatePressure(cz));
+        Parallel.For(0, _nz, options, cz => residuals[cz] = UpdatePressure(cz));
       } else {
         for (var cz = 0; cz < _nz; cz++) {
           residuals[cz] = UpdatePressure(cz);
@@ -267,6 +271,40 @@ namespace BeaverBreeze.Core.AirFlow {
       vy = 0.5f * (_fy[Fy(cx, cy, cz)] + _fy[Fy(cx, cy + 1, cz)]);
       vz = 0.5f * (_fz[Fz(cx, cy, cz)] + _fz[Fz(cx, cy, cz + 1)]);
     }
+
+    /// <summary>
+    /// Speed at a grid-space point in voxel units (tile centre = x + 0.5), trilinear over
+    /// non-solid cells. Safe to call while a step runs on another thread (may mix two steps).
+    /// </summary>
+    public float SampleSpeed(float x, float y, float z) {
+      var g = Grid;
+      var u = g.CellCoordX(x) - 0.5f;
+      var v = g.CellCoordY(y) - 0.5f;
+      var w = g.CellCoordZ(z) - 0.5f;
+      int x0 = (int) Math.Floor(u), y0 = (int) Math.Floor(v), z0 = (int) Math.Floor(w);
+      float fx = u - x0, fy = v - y0, fz = w - z0;
+      float sum = 0f, weightSum = 0f;
+      for (var dz = 0; dz <= 1; dz++) {
+        var cz = Clamp(z0 + dz, _nz - 1);
+        var wz = dz == 0 ? 1f - fz : fz;
+        for (var dy = 0; dy <= 1; dy++) {
+          var cy = Clamp(y0 + dy, _ny - 1);
+          var wyz = wz * (dy == 0 ? 1f - fy : fy);
+          for (var dx = 0; dx <= 1; dx++) {
+            var cx = Clamp(x0 + dx, _nx - 1);
+            var weight = wyz * (dx == 0 ? 1f - fx : fx);
+            if (weight <= 0f || _solid[g.Index(cx, cy, cz)]) {
+              continue;
+            }
+            sum += weight * Speed(cx, cy, cz);
+            weightSum += weight;
+          }
+        }
+      }
+      return weightSum > 0f ? sum / weightSum : 0f;
+    }
+
+    private static int Clamp(int v, int max) => v < 0 ? 0 : v > max ? max : v;
 
     public float Pressure(int cx, int cy, int cz) => _pressure[Grid.Index(cx, cy, cz)];
 

@@ -11,6 +11,7 @@ namespace BeaverBreeze {
       Bind<LocalWindService>().AsSingleton();
       Bind<WindGridService>().AsSingleton();
       Bind<WindFieldService>().AsSingleton();
+      Bind<AirFlowService>().AsSingleton();
       Bind<WindOverlay>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
     }
