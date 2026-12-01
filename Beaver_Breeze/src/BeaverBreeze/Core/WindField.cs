@@ -18,10 +18,7 @@ namespace BeaverBreeze.Core {
     public SweepParams Params { get; }
     public double ComputeMs { get; private set; }
 
-    /// <summary>Stored bytes map linearly to [0, ValueScale] (1 for the sweep, ~2 for LBM: gaps exceed free stream).</summary>
-    public float ValueScale { get; private set; } = 1f;
-
-    /// <summary>Fields[k] = wind (0..255 -> 0..ValueScale) for flow angle k * 360/16 degrees (0 = +x, 90 = +y).</summary>
+    /// <summary>Fields[k] = wind (0..255) for flow angle k * 360/16 degrees (0 = +x, 90 = +y).</summary>
     public byte[][] Fields { get; }
 
     private WindField(WindGrid grid, int skyZ, SweepParams p) {
@@ -30,19 +27,6 @@ namespace BeaverBreeze.Core {
       Params = p;
       Fields = new byte[DirectionCount][];
     }
-
-    /// <summary>Wraps fields computed elsewhere (e.g. the LBM solver).</summary>
-    public static WindField FromFields(WindGrid grid, int skyZ, SweepParams p, byte[][] fields,
-                                       float valueScale, double computeMs) {
-      var field = new WindField(grid, skyZ, p) { ValueScale = valueScale, ComputeMs = computeMs };
-      for (var k = 0; k < DirectionCount; k++) {
-        field.Fields[k] = fields[k];
-      }
-      return field;
-    }
-
-    /// <summary>Direction angle (radians) of bin k.</summary>
-    public static float BinAngleOf(int k) => k * BinAngle;
 
     /// <param name="grid">A snapshot that must not change afterwards (see WindGrid.Clone).</param>
     public static WindField Compute(WindGrid grid, int skyZ, SweepParams p, bool parallel = true) {
@@ -118,7 +102,7 @@ namespace BeaverBreeze.Core {
           }
         }
       }
-      return weightSum > 0f ? sum / weightSum / 255f * ValueScale : 0f;
+      return weightSum > 0f ? sum / weightSum / 255f : 0f;
     }
 
     private static int Clamp(int v, int max) => v < 0 ? 0 : v > max ? max : v;
