@@ -20,6 +20,7 @@ namespace BeaverBreeze.Diagnostics {
 
     private readonly BeaverBreezeSettings _settings;
     private readonly WindGridService _windGridService;
+    private readonly AirFlowService _airFlowService;
 
     private GameObject _gameObject;
     private PerfPanelView _view;
@@ -30,9 +31,10 @@ namespace BeaverBreeze.Diagnostics {
     private int _ticks;
     private Snapshot _previous;
 
-    public PerfPanel(BeaverBreezeSettings settings, WindGridService windGridService) {
+    public PerfPanel(BeaverBreezeSettings settings, WindGridService windGridService, AirFlowService airFlowService) {
       _settings = settings;
       _windGridService = windGridService;
+      _airFlowService = airFlowService;
     }
 
     public void Tick() => _ticks++;
@@ -109,6 +111,21 @@ namespace BeaverBreeze.Diagnostics {
                     + $"   = {frameShare:F1}% of the time");
       sb.AppendLine();
 
+      sb.AppendLine("AIR FLOW BACKEND: " + _airFlowService.Backend);
+      var gpu = _airFlowService.Gpu;
+      if (gpu != null) {
+        var stepsPerSecond = (now.AirSteps - _previous.AirSteps) / seconds;
+        sb.AppendLine($"  air flow: {stepsPerSecond:F0} steps/s = {stepsPerSecond / Mathf.Max(_ticks / seconds, 0.01f):F1} "
+                      + $"steps/tick (setting {_settings.AirStepsPerTick.Value}), "
+                      + $"momentum {(_settings.AirAdvection.Value ? "on" : "off")}");
+        sb.AppendLine($"  smog: {(_settings.SmogEnabled.Value ? "on the GPU, 1 step/tick" : "off (Smog setting)")}");
+        sb.AppendLine($"  {gpu.MemoryMb:F0} MB of GPU memory; results copied back every 0.5 s");
+        sb.AppendLine("  (GPU time is not measured here: compare FPS with the setting on and off)");
+        if (BreezePerf.WarmupMs >= 0) {
+          sb.AppendLine($"  last warm-up {BreezePerf.WarmupMs:F0} ms (on load and after grid rebuilds)");
+        }
+        return sb.ToString();
+      }
       sb.AppendLine("BACKGROUND THREADS (extra CPU cores, not FPS)");
       if (!_settings.LiveAirFlow.Value) {
         sb.AppendLine("  air flow: off (Live air flow setting)");

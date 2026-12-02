@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using BeaverBreeze.Core.AirFlow;
 using BeaverBreeze.Diagnostics;
+using BeaverBreeze.Gpu;
 using BeaverBreeze.Settings;
 using Timberborn.BlockSystem;
 using Timberborn.GoodConsumingBuildingSystem;
@@ -143,6 +144,10 @@ namespace BeaverBreeze.Wind {
         SoilSmog = null;
         return;
       }
+      if (_job == null && _airFlowService.Gpu != null) {
+        TickGpu(_airFlowService.Gpu);
+        return;
+      }
       if (_pendingSteps >= MaxCatchUpSteps) {
         BreezePerf.SmogTickDropped();  // the previous job is still running: this tick's step is lost
       }
@@ -187,6 +192,34 @@ namespace BeaverBreeze.Wind {
                     + $"{ActiveEmitters} working industry emitter(s)");
         }
       });
+    }
+
+    // ---- GPU backend: same sources and soil on the CPU; the steps run on the GPU next to the air flow,
+    // and the concentration is read back twice a second for soil, beavers and the overlay. --------------
+
+    private const float GpuReadbackInterval = 0.5f;
+    private GpuAirFlow _smogGpu;
+    private float _lastGpuReadback;
+
+    private void TickGpu(GpuAirFlow gpu) {
+      _pendingSteps = 0;
+      if (_smog == null || _smog.Air != gpu.Host || _smogGpu != gpu) {
+        _smog = new SmogSimulation(gpu.Host, SmogParams.Default);
+        _smogGpu = gpu;
+        gpu.ClearSmog();
+        _ticks = 0;
+      }
+      if (_ticks++ % SourceInterval == 0) {
+        using var perf = BreezePerf.SmogSources.Measure();
+        _smog.Sources = BuildSources(_smog);
+        gpu.UploadSmogSources(_smog.Sources);
+        PublishSoil(_smog);
+      }
+      gpu.SmogStep(1, _smog.Params);
+      if (Time.unscaledTime - _lastGpuReadback >= GpuReadbackInterval && !gpu.SmogReadbackPending) {
+        _lastGpuReadback = Time.unscaledTime;
+        gpu.RequestSmogReadback(_smog.Concentrations, null);
+      }
     }
 
     private float[] BuildSources(SmogSimulation smog) {

@@ -1,0 +1,366 @@
+using System;
+using BeaverBreeze.Core.AirFlow;
+using BeaverBreeze.Diagnostics;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace BeaverBreeze.Gpu {
+  /// <summary>
+  /// GPU version of AirFlowSimulation (+ smog), running unity/Assets/BeaverBreeze/AirFlow.compute.
+  /// The CPU AirFlowSimulation stays the "host": it keeps solidity and the reference speeds (uploaded
+  /// here; the GPU builds open / wall flags and reference face flows itself) and receives the face flows
+  /// back by asynchronous readback, so everything that samples the wind works unchanged.
+  /// Main thread only (Unity graphics API).
+  /// </summary>
+  public sealed class GpuAirFlow : IDisposable {
+
+    private const int Group = 256;
+    private const int MaxGroupsX = 65535;
+
+    public AirFlowSimulation Host { get; }
+
+    private readonly ComputeShader _shader;
+    private readonly int _nx, _ny, _nz, _cells, _countX, _countY, _countZ;
+
+    private readonly ComputeBuffer _solidity, _refSpeed, _pressure;
+    private readonly ComputeBuffer _flagsX, _flagsY, _flagsZ, _refFx, _refFy;
+    private readonly ComputeBuffer[] _fx = new ComputeBuffer[2], _fy = new ComputeBuffer[2], _fz = new ComputeBuffer[2];
+    private readonly ComputeBuffer[] _smog = new ComputeBuffer[2];
+    private readonly ComputeBuffer _smogSources;
+    private int _current;  // which _fx/_fy/_fz holds the current flow (transport writes the other one)
+    private int _smogCurrent;
+    private uint[] _solidityUpload;
+    private bool _disposed;
+    private int _flowReadbacksLeft;
+    private bool _smogReadbackPending;
+
+    private readonly int _kBuildX, _kBuildY, _kBuildZ, _kReset, _kTransportX, _kTransportY, _kTransportZ,
+                         _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure, _kSmog;
+
+    private static readonly int NxId = Shader.PropertyToID("_Nx"), NyId = Shader.PropertyToID("_Ny"),
+                                NzId = Shader.PropertyToID("_Nz"), CountId = Shader.PropertyToID("_Count"),
+                                RowThreadsId = Shader.PropertyToID("_RowThreads"),
+                                DirXId = Shader.PropertyToID("_DirX"), DirYId = Shader.PropertyToID("_DirY"),
+                                AlphaId = Shader.PropertyToID("_Alpha"), BetaId = Shader.PropertyToID("_Beta"),
+                                GammaId = Shader.PropertyToID("_Gamma"), DtId = Shader.PropertyToID("_Dt"),
+                                KeepWallId = Shader.PropertyToID("_KeepWall"),
+                                CountXId = Shader.PropertyToID("_CountX"), CountYId = Shader.PropertyToID("_CountY"),
+                                CountZId = Shader.PropertyToID("_CountZ"),
+                                CountCellsId = Shader.PropertyToID("_CountCells"),
+                                SmogAdvectionId = Shader.PropertyToID("_SmogAdvection"),
+                                SmogDiffusionId = Shader.PropertyToID("_SmogDiffusion"),
+                                SmogKeepId = Shader.PropertyToID("_SmogKeep"),
+                                SolidityId = Shader.PropertyToID("_Solidity"),
+                                RefSpeedId = Shader.PropertyToID("_RefSpeed"),
+                                FlagsXWId = Shader.PropertyToID("_FlagsXW"), FlagsYWId = Shader.PropertyToID("_FlagsYW"),
+                                FlagsZWId = Shader.PropertyToID("_FlagsZW"),
+                                RefFxWId = Shader.PropertyToID("_RefFxW"), RefFyWId = Shader.PropertyToID("_RefFyW"),
+                                FlagsXId = Shader.PropertyToID("_FlagsX"), FlagsYId = Shader.PropertyToID("_FlagsY"),
+                                FlagsZId = Shader.PropertyToID("_FlagsZ"),
+                                RefFxId = Shader.PropertyToID("_RefFx"), RefFyId = Shader.PropertyToID("_RefFy"),
+                                PrevXId = Shader.PropertyToID("_PrevX"), PrevYId = Shader.PropertyToID("_PrevY"),
+                                PrevZId = Shader.PropertyToID("_PrevZ"),
+                                FxId = Shader.PropertyToID("_Fx"), FyId = Shader.PropertyToID("_Fy"),
+                                FzId = Shader.PropertyToID("_Fz"), PressureId = Shader.PropertyToID("_Pressure"),
+                                AirXId = Shader.PropertyToID("_AirX"), AirYId = Shader.PropertyToID("_AirY"),
+                                AirZId = Shader.PropertyToID("_AirZ"),
+                                SmogPrevId = Shader.PropertyToID("_SmogPrev"),
+                                SmogNextId = Shader.PropertyToID("_SmogNext"),
+                                SmogSourcesId = Shader.PropertyToID("_SmogSources");
+
+    public GpuAirFlow(ComputeShader shader, AirFlowSimulation host) {
+      _shader = shader;
+      Host = host;
+      var g = host.Grid;
+      _nx = g.Nx;
+      _ny = g.Ny;
+      _nz = g.Nz;
+      _cells = g.CellCount;
+      _countX = (_nx + 1) * _ny * _nz;
+      _countY = _nx * (_ny + 1) * _nz;
+      _countZ = _nx * _ny * (_nz + 1);
+
+      _solidity = new ComputeBuffer((_cells + 3) / 4, 4);
+      _refSpeed = new ComputeBuffer(_cells, 4);
+      _pressure = new ComputeBuffer(_cells, 4);
+      _flagsX = new ComputeBuffer(_countX, 4);
+      _flagsY = new ComputeBuffer(_countY, 4);
+      _flagsZ = new ComputeBuffer(_countZ, 4);
+      _refFx = new ComputeBuffer(_countX, 4);
+      _refFy = new ComputeBuffer(_countY, 4);
+      for (var i = 0; i < 2; i++) {
+        _fx[i] = new ComputeBuffer(_countX, 4);
+        _fy[i] = new ComputeBuffer(_countY, 4);
+        _fz[i] = new ComputeBuffer(_countZ, 4);
+        _smog[i] = new ComputeBuffer(_cells, 4);
+      }
+      _smogSources = new ComputeBuffer(_cells, 4);
+      ClearSmog();
+
+      _kBuildX = shader.FindKernel("BuildFacesX");
+      _kBuildY = shader.FindKernel("BuildFacesY");
+      _kBuildZ = shader.FindKernel("BuildFacesZ");
+      _kReset = shader.FindKernel("ResetFlows");
+      _kTransportX = shader.FindKernel("TransportX");
+      _kTransportY = shader.FindKernel("TransportY");
+      _kTransportZ = shader.FindKernel("TransportZ");
+      _kFlowsX = shader.FindKernel("FlowsX");
+      _kFlowsY = shader.FindKernel("FlowsY");
+      _kFlowsZ = shader.FindKernel("FlowsZ");
+      _kPressure = shader.FindKernel("UpdatePressure");
+      _kSmog = shader.FindKernel("SmogStep");
+    }
+
+    /// <summary>Approximate GPU memory used, in MB.</summary>
+    public float MemoryMb => ((_cells + 3) / 4 + _cells * 6 + (_countX + _countY + _countZ) * 3 + _countX + _countY)
+                             * 4f / (1024f * 1024f);
+
+    public bool FlowReadbackPending => _flowReadbacksLeft > 0;
+    public bool SmogReadbackPending => _smogReadbackPending;
+
+    // ---- Inputs ----------------------------------------------------------------------------------------
+
+    /// <summary>Uploads the grid's solidity (call after the grid changed, then BuildFaces).</summary>
+    public void UploadSolidity() {
+      var bytes = Host.Grid.Solidity;
+      _solidityUpload ??= new uint[(bytes.Length + 3) / 4];
+      Buffer.BlockCopy(bytes, 0, _solidityUpload, 0, bytes.Length);
+      _solidity.SetData(_solidityUpload);
+    }
+
+    /// <summary>Uploads the host's reference speeds (call after SetReference, then BuildFaces).</summary>
+    public void UploadReference() => _refSpeed.SetData(Host.ReferenceSpeeds);
+
+    /// <summary>Rebuilds open / wall flags and reference face flows on the GPU.</summary>
+    public void BuildFaces() {
+      SetGrid();
+      _shader.SetFloat(DirXId, Host.DirectionX);
+      _shader.SetFloat(DirYId, Host.DirectionY);
+      _shader.SetBuffer(_kBuildX, SolidityId, _solidity);
+      _shader.SetBuffer(_kBuildX, RefSpeedId, _refSpeed);
+      _shader.SetBuffer(_kBuildX, FlagsXWId, _flagsX);
+      _shader.SetBuffer(_kBuildX, RefFxWId, _refFx);
+      Dispatch(_kBuildX, _countX);
+      _shader.SetBuffer(_kBuildY, SolidityId, _solidity);
+      _shader.SetBuffer(_kBuildY, RefSpeedId, _refSpeed);
+      _shader.SetBuffer(_kBuildY, FlagsYWId, _flagsY);
+      _shader.SetBuffer(_kBuildY, RefFyWId, _refFy);
+      Dispatch(_kBuildY, _countY);
+      _shader.SetBuffer(_kBuildZ, SolidityId, _solidity);
+      _shader.SetBuffer(_kBuildZ, FlagsZWId, _flagsZ);
+      Dispatch(_kBuildZ, _countZ);
+    }
+
+    /// <summary>Starts from the reference flow with zero pressure (after BuildFaces).</summary>
+    public void ResetToReference() {
+      SetGrid();
+      _shader.SetInt(CountXId, _countX);
+      _shader.SetInt(CountYId, _countY);
+      _shader.SetInt(CountZId, _countZ);
+      _shader.SetInt(CountCellsId, _cells);
+      _shader.SetBuffer(_kReset, RefFxId, _refFx);
+      _shader.SetBuffer(_kReset, RefFyId, _refFy);
+      _shader.SetBuffer(_kReset, FxId, _fx[_current]);
+      _shader.SetBuffer(_kReset, FyId, _fy[_current]);
+      _shader.SetBuffer(_kReset, FzId, _fz[_current]);
+      _shader.SetBuffer(_kReset, PressureId, _pressure);
+      Dispatch(_kReset, Math.Max(Math.Max(_countX, _countY), Math.Max(_countZ, _cells)));
+    }
+
+    // ---- Steps -----------------------------------------------------------------------------------------
+
+    /// <summary>Queues `count` air steps (same phases as AirFlowSimulation.Step) and counts them on the host.</summary>
+    public void Step(int count, AirFlowParams p) {
+      SetGrid();
+      _shader.SetFloat(AlphaId, p.PressureToFlow);
+      _shader.SetFloat(BetaId, p.FlowToPressure);
+      _shader.SetFloat(GammaId, p.Relaxation);
+      var keepWall = 1f - Mathf.Clamp01(p.WallFriction);
+      _shader.SetFloat(KeepWallId, keepWall);
+      var every = Math.Max(1, p.AdvectEvery);
+      for (var s = 0; s < count; s++) {
+        var dt = (Host.Steps + s) % every == 0 ? Math.Max(0f, p.Advection) * every : 0f;
+        if (dt > 0f || keepWall < 1f) {
+          Transport(dt);
+        }
+        Flows();
+        Pressure();
+      }
+      Host.AddSteps(count);
+    }
+
+    private void Transport(float dt) {
+      var prev = _current;
+      _current = 1 - _current;
+      _shader.SetFloat(DtId, dt);
+      foreach (var kernel in new[] { _kTransportX, _kTransportY, _kTransportZ }) {
+        _shader.SetBuffer(kernel, PrevXId, _fx[prev]);
+        _shader.SetBuffer(kernel, PrevYId, _fy[prev]);
+        _shader.SetBuffer(kernel, PrevZId, _fz[prev]);
+      }
+      _shader.SetBuffer(_kTransportX, FlagsXId, _flagsX);
+      _shader.SetBuffer(_kTransportX, FxId, _fx[_current]);
+      Dispatch(_kTransportX, _countX);
+      _shader.SetBuffer(_kTransportY, FlagsYId, _flagsY);
+      _shader.SetBuffer(_kTransportY, FyId, _fy[_current]);
+      Dispatch(_kTransportY, _countY);
+      _shader.SetBuffer(_kTransportZ, FlagsZId, _flagsZ);
+      _shader.SetBuffer(_kTransportZ, FzId, _fz[_current]);
+      Dispatch(_kTransportZ, _countZ);
+    }
+
+    private void Flows() {
+      _shader.SetBuffer(_kFlowsX, FlagsXId, _flagsX);
+      _shader.SetBuffer(_kFlowsX, RefFxId, _refFx);
+      _shader.SetBuffer(_kFlowsX, PressureId, _pressure);
+      _shader.SetBuffer(_kFlowsX, FxId, _fx[_current]);
+      Dispatch(_kFlowsX, _countX);
+      _shader.SetBuffer(_kFlowsY, FlagsYId, _flagsY);
+      _shader.SetBuffer(_kFlowsY, RefFyId, _refFy);
+      _shader.SetBuffer(_kFlowsY, PressureId, _pressure);
+      _shader.SetBuffer(_kFlowsY, FyId, _fy[_current]);
+      Dispatch(_kFlowsY, _countY);
+      _shader.SetBuffer(_kFlowsZ, FlagsZId, _flagsZ);
+      _shader.SetBuffer(_kFlowsZ, PressureId, _pressure);
+      _shader.SetBuffer(_kFlowsZ, FzId, _fz[_current]);
+      Dispatch(_kFlowsZ, _countZ);
+    }
+
+    private void Pressure() {
+      _shader.SetBuffer(_kPressure, SolidityId, _solidity);
+      _shader.SetBuffer(_kPressure, FxId, _fx[_current]);
+      _shader.SetBuffer(_kPressure, FyId, _fy[_current]);
+      _shader.SetBuffer(_kPressure, FzId, _fz[_current]);
+      _shader.SetBuffer(_kPressure, PressureId, _pressure);
+      Dispatch(_kPressure, _cells);
+    }
+
+    // ---- Smog ------------------------------------------------------------------------------------------
+
+    public void ClearSmog() {
+      var zeros = new float[_cells];
+      _smog[0].SetData(zeros);
+      _smog[1].SetData(zeros);
+      _smogSources.SetData(zeros);
+    }
+
+    public void UploadSmogSources(float[] sources) => _smogSources.SetData(sources);
+
+    /// <summary>Queues `count` smog steps on the current air flow (same as SmogSimulation.Step).</summary>
+    public void SmogStep(int count, SmogParams p) {
+      SetGrid();
+      _shader.SetFloat(SmogAdvectionId, p.Advection);
+      _shader.SetFloat(SmogDiffusionId, p.Diffusion);
+      _shader.SetFloat(SmogKeepId, 1f - p.Decay);
+      _shader.SetBuffer(_kSmog, SolidityId, _solidity);
+      _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
+      _shader.SetBuffer(_kSmog, AirXId, _fx[_current]);
+      _shader.SetBuffer(_kSmog, AirYId, _fy[_current]);
+      _shader.SetBuffer(_kSmog, AirZId, _fz[_current]);
+      for (var s = 0; s < count; s++) {
+        _shader.SetBuffer(_kSmog, SmogPrevId, _smog[_smogCurrent]);
+        _shader.SetBuffer(_kSmog, SmogNextId, _smog[1 - _smogCurrent]);
+        Dispatch(_kSmog, _cells);
+        _smogCurrent = 1 - _smogCurrent;
+      }
+    }
+
+    // ---- Readback --------------------------------------------------------------------------------------
+
+    /// <summary>Copies the current face flows into the host (asynchronously, a few frames later).</summary>
+    public void RequestFlowReadback(Action done) {
+      if (_disposed || _flowReadbacksLeft > 0) {
+        return;
+      }
+      _flowReadbacksLeft = 3;
+      void Finished() {
+        if (--_flowReadbacksLeft == 0) {
+          done?.Invoke();
+        }
+      }
+      Readback(_fx[_current], Host.FlowsX, Finished);
+      Readback(_fy[_current], Host.FlowsY, Finished);
+      Readback(_fz[_current], Host.FlowsZ, Finished);
+    }
+
+    /// <summary>Copies the current smog concentration into `target` (cell order).</summary>
+    public void RequestSmogReadback(float[] target, Action done) {
+      if (_disposed || _smogReadbackPending) {
+        return;
+      }
+      _smogReadbackPending = true;
+      Readback(_smog[_smogCurrent], target, () => {
+        _smogReadbackPending = false;
+        done?.Invoke();
+      });
+    }
+
+    private void Readback(ComputeBuffer buffer, float[] target, Action finished) {
+      AsyncGPUReadback.Request(buffer, request => {
+        if (_disposed) {
+          return;
+        }
+        if (request.hasError) {
+          Debug.LogWarning("[BeaverBreeze] GPU readback failed");
+        } else {
+          using var perf = BreezePerf.GpuReadback.Measure();
+          var data = request.GetData<float>();
+          if (data.Length == target.Length) {
+            data.CopyTo(target);
+          }
+        }
+        finished();
+      });
+    }
+
+    /// <summary>Blocking readback of the flows into the host (stalls the GPU; for tests only).</summary>
+    internal void ReadFlowsBlocking() {
+      _fx[_current].GetData(Host.FlowsX);
+      _fy[_current].GetData(Host.FlowsY);
+      _fz[_current].GetData(Host.FlowsZ);
+    }
+
+    /// <summary>Blocking readback of the smog (for tests only).</summary>
+    internal void ReadSmogBlocking(float[] target) => _smog[_smogCurrent].GetData(target);
+
+    // ---- Helpers ---------------------------------------------------------------------------------------
+
+    private void SetGrid() {
+      _shader.SetInt(NxId, _nx);
+      _shader.SetInt(NyId, _ny);
+      _shader.SetInt(NzId, _nz);
+    }
+
+    private void Dispatch(int kernel, int count) {
+      var groups = (count + Group - 1) / Group;
+      var groupsX = Math.Min(groups, MaxGroupsX);
+      var groupsY = (groups + groupsX - 1) / groupsX;
+      _shader.SetInt(CountId, count);
+      _shader.SetInt(RowThreadsId, groupsX * Group);
+      _shader.Dispatch(kernel, groupsX, groupsY, 1);
+    }
+
+    public void Dispose() {
+      if (_disposed) {
+        return;
+      }
+      _disposed = true;
+      _solidity.Release();
+      _refSpeed.Release();
+      _pressure.Release();
+      _flagsX.Release();
+      _flagsY.Release();
+      _flagsZ.Release();
+      _refFx.Release();
+      _refFy.Release();
+      for (var i = 0; i < 2; i++) {
+        _fx[i].Release();
+        _fy[i].Release();
+        _fz[i].Release();
+        _smog[i].Release();
+      }
+      _smogSources.Release();
+    }
+
+  }
+}

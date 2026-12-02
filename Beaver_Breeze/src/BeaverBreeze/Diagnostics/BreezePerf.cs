@@ -64,9 +64,10 @@ namespace BeaverBreeze.Diagnostics {
     public static readonly Counter EvaporationRebuild = new("evaporation rebuild");
     public static readonly Counter EvaporationApply = new("evaporation apply");
     public static readonly Counter OverlayRedraw = new("overlay redraw");
+    public static readonly Counter GpuReadback = new("GPU readback copy");
 
     public static readonly Counter[] MainThread = {
-        WindmillWind, AirSchedule, SmogSources, EvaporationRebuild, EvaporationApply, OverlayRedraw,
+        WindmillWind, AirSchedule, SmogSources, EvaporationRebuild, EvaporationApply, OverlayRedraw, GpuReadback,
     };
 
     // Worker jobs.

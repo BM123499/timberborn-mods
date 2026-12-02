@@ -59,6 +59,9 @@ namespace BeaverBreeze.Core.AirFlow {
 
     public float Concentration(int cx, int cy, int cz) => _c[Grid.Index(cx, cy, cz)];
 
+    /// <summary>GPU backend hook: the concentration array (the GPU's readback is copied into it).</summary>
+    internal float[] Concentrations => _c;
+
     public void Clear() => Array.Clear(_c, 0, _c.Length);
 
     public void Step(bool parallel = true) {

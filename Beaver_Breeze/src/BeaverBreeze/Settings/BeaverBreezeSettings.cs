@@ -52,6 +52,12 @@ namespace BeaverBreeze.Settings {
                         + "and over buildings and slows in front of walls, adapting over time. "
                         + "Off = simpler, instant wind shadows only."));
 
+    public ModSetting<bool> UseGpu { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Run the air flow on the graphics card")
+            .SetTooltip("Much faster: full detail and every step, with little CPU use. Falls back to the CPU "
+                        + "automatically if the graphics card does not support it. Only used with live air flow."));
+
     public ModSetting<int> AirStepsPerTick { get; } = new RangeIntModSetting(
         4, 1, 16,
         ModSettingDescriptor.Create("Air flow steps per tick")

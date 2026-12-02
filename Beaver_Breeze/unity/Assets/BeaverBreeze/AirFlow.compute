@@ -1,0 +1,391 @@
+// Beaver Breeze: GPU version of Core/AirFlow/AirFlowSimulation.cs and SmogSimulation.cs.
+// Same staggered grid, index layouts, phases and edge rules as the CPU code (keep them in sync):
+//   cells    i = cx + nx * (cy + ny * cz)
+//   x faces  f = xf + (nx + 1) * (cy + ny * cz)     (face xf between cells xf-1 and xf)
+//   y faces  f = cx + nx * (yf + (ny + 1) * cz)
+//   z faces  f = cx + nx * (cy + ny * zf)            (= cell index of the upper cell)
+// One thread per face / cell, 1D (or 2D when there are more than 65535 groups): index = id.x + id.y * _RowThreads.
+
+#pragma kernel BuildFacesX
+#pragma kernel BuildFacesY
+#pragma kernel BuildFacesZ
+#pragma kernel ResetFlows
+#pragma kernel TransportX
+#pragma kernel TransportY
+#pragma kernel TransportZ
+#pragma kernel FlowsX
+#pragma kernel FlowsY
+#pragma kernel FlowsZ
+#pragma kernel UpdatePressure
+#pragma kernel SmogStep
+
+#define GROUP 256
+#define FLAG_OPEN 1u
+#define FLAG_WALL 2u
+
+uint _Nx, _Ny, _Nz;
+uint _Count;
+uint _RowThreads;
+
+float _DirX, _DirY;
+float _Alpha, _Beta, _Gamma, _Dt, _KeepWall;
+float _SmogAdvection, _SmogDiffusion, _SmogKeep;
+
+// Solidity: the WindGrid bytes packed 4 per uint (solid = byte >= 128).
+StructuredBuffer<uint> _Solidity;
+StructuredBuffer<float> _RefSpeed;
+
+RWStructuredBuffer<uint> _FlagsXW, _FlagsYW, _FlagsZW;
+RWStructuredBuffer<float> _RefFxW, _RefFyW;
+StructuredBuffer<uint> _FlagsX, _FlagsY, _FlagsZ;
+StructuredBuffer<float> _RefFx, _RefFy;
+
+StructuredBuffer<float> _PrevX, _PrevY, _PrevZ;
+RWStructuredBuffer<float> _Fx, _Fy, _Fz;
+RWStructuredBuffer<float> _Pressure;
+
+StructuredBuffer<float> _AirX, _AirY, _AirZ;
+StructuredBuffer<float> _SmogPrev, _SmogSources;
+RWStructuredBuffer<float> _SmogNext;
+
+// NOTE: HLSL may evaluate both sides of && / || and both branches of ?: (no short-circuit), so every
+// buffer read whose index can be out of range is guarded with an if.
+
+uint ThreadIndex(uint3 id) { return id.x + id.y * _RowThreads; }
+
+bool SolidCell(uint i) { return ((_Solidity[i >> 2] >> ((i & 3u) * 8u)) & 0xFFu) >= 128u; }
+
+bool InGrid(int cx, int cy, int cz) {
+  return cx >= 0 && cx < (int) _Nx && cy >= 0 && cy < (int) _Ny && cz >= 0 && cz < (int) _Nz;
+}
+
+uint CellIndex(int cx, int cy, int cz) { return (uint) cx + _Nx * ((uint) cy + _Ny * (uint) cz); }
+
+// (Single exit point in these helpers: early returns make some compilers warn about uninitialised values.)
+
+bool SolidAt(int cx, int cy, int cz) {
+  bool solid = false;
+  if (InGrid(cx, cy, cz)) {
+    solid = SolidCell(CellIndex(cx, cy, cz));
+  }
+  return solid;
+}
+
+// Pressure of a cell, 0 outside the map (the open reservoir).
+float PressureAt(int cx, int cy, int cz) {
+  float p = 0.0;
+  if (InGrid(cx, cy, cz)) {
+    p = _Pressure[CellIndex(cx, cy, cz)];
+  }
+  return p;
+}
+
+// Smog of a neighbour cell; the cell's own value c if the neighbour is outside or solid (reflect).
+float SmogNeighbour(int cx, int cy, int cz, float c) {
+  float value = c;
+  if (InGrid(cx, cy, cz)) {
+    uint j = CellIndex(cx, cy, cz);
+    if (!SolidCell(j)) {
+      value = _SmogPrev[j];
+    }
+  }
+  return value;
+}
+
+float RefAt(uint i) { return SolidCell(i) ? 0.0 : _RefSpeed[i]; }
+
+// ---- Face data (CPU: BuildFaces + BuildWalls) --------------------------------------------------------
+
+[numthreads(GROUP, 1, 1)]
+void BuildFacesX(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  uint nx = _Nx, ny = _Ny;
+  uint xf = f % (nx + 1), row = f / (nx + 1);
+  int cy = (int) (row % ny), cz = (int) (row / ny);
+  bool open = !SolidAt((int) xf - 1, cy, cz) && !SolidAt((int) xf, cy, cz);  // outside counts as open
+  float sum = 0.0;
+  float n = 0.0;
+  if (xf > 0) { sum += RefAt(nx * row + xf - 1); n += 1.0; }
+  if (xf < nx) { sum += RefAt(nx * row + xf); n += 1.0; }
+  _RefFxW[f] = open && n > 0.0 ? sum / n * _DirX : 0.0;
+  bool wall = false;
+  if (open) {
+    for (int cx = (int) xf - 1; cx <= (int) xf; cx++) {
+      if (cx >= 0 && cx < (int) nx
+          && (SolidAt(cx, cy - 1, cz) || SolidAt(cx, cy + 1, cz) || cz == 0
+              || SolidAt(cx, cy, cz - 1) || SolidAt(cx, cy, cz + 1))) {
+        wall = true;
+      }
+    }
+  }
+  _FlagsXW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u);
+}
+
+[numthreads(GROUP, 1, 1)]
+void BuildFacesY(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  uint nx = _Nx, ny = _Ny;
+  uint t = f / nx, yf = t % (ny + 1);
+  int cx = (int) (f % nx), cz = (int) (t / (ny + 1));
+  bool open = !SolidAt(cx, (int) yf - 1, cz) && !SolidAt(cx, (int) yf, cz);  // outside counts as open
+  float sum = 0.0;
+  float n = 0.0;
+  if (yf > 0) { sum += RefAt(CellIndex(cx, (int) yf - 1, cz)); n += 1.0; }
+  if (yf < ny) { sum += RefAt(CellIndex(cx, (int) yf, cz)); n += 1.0; }
+  _RefFyW[f] = open && n > 0.0 ? sum / n * _DirY : 0.0;
+  bool wall = false;
+  if (open) {
+    for (int cy = (int) yf - 1; cy <= (int) yf; cy++) {
+      if (cy >= 0 && cy < (int) ny
+          && (SolidAt(cx - 1, cy, cz) || SolidAt(cx + 1, cy, cz) || cz == 0
+              || SolidAt(cx, cy, cz - 1) || SolidAt(cx, cy, cz + 1))) {
+        wall = true;
+      }
+    }
+  }
+  _FlagsYW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u);
+}
+
+[numthreads(GROUP, 1, 1)]
+void BuildFacesZ(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  uint nx = _Nx, ny = _Ny, nz = _Nz;
+  uint layer = nx * ny;
+  uint i = f % layer, zf = f / layer;
+  int cx = (int) (i % nx), cy = (int) (i / nx);
+  // Ground (zf = 0) closed; top (zf = nz) open to the sky unless the cell below is solid.
+  bool open = false;
+  if (zf > 0) {
+    open = !SolidAt(cx, cy, (int) zf - 1) && !SolidAt(cx, cy, (int) zf);  // above the grid = sky
+  }
+  bool wall = false;
+  if (open) {
+    for (int cz = (int) zf - 1; cz <= (int) zf; cz++) {
+      if (cz >= 0 && cz < (int) nz
+          && (SolidAt(cx - 1, cy, cz) || SolidAt(cx + 1, cy, cz)
+              || SolidAt(cx, cy - 1, cz) || SolidAt(cx, cy + 1, cz))) {
+        wall = true;
+      }
+    }
+  }
+  _FlagsZW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u);
+}
+
+// ---- Start from the reference flow with zero pressure (CPU: ResetToReference) -------------------------
+// Count = the largest of the face / cell array sizes; each array is written within its own size.
+
+uint _CountX, _CountY, _CountZ, _CountCells;
+
+[numthreads(GROUP, 1, 1)]
+void ResetFlows(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  if (f < _CountX) _Fx[f] = _RefFx[f];
+  if (f < _CountY) _Fy[f] = _RefFy[f];
+  if (f < _CountZ) _Fz[f] = 0.0;
+  if (f < _CountCells) _Pressure[f] = 0.0;
+}
+
+// ---- Phase 0: transport (reads _Prev*, writes _F*) ----------------------------------------------------
+
+float Step1(float d) { return clamp(d, -1.0, 1.0); }
+
+// Trilinear sample of a face array at fractional index coordinates (a, b, c), index a + na * (b + nb * c),
+// clamped to the array (edge values extend outward); all dimensions >= 2.
+#define TRILINEAR(NAME, BUF)                                                              \
+float NAME(float a, float b, float c, uint na, uint nb, uint nc) {                        \
+  float maxA = (float) (na - 1), maxB = (float) (nb - 1), maxC = (float) (nc - 1);         \
+  a = clamp(a, 0.0, maxA); b = clamp(b, 0.0, maxB); c = clamp(c, 0.0, maxC);              \
+  uint a0 = min((uint) a, na - 2), b0 = min((uint) b, nb - 2), c0 = min((uint) c, nc - 2); \
+  float ta = a - a0, tb = b - b0, tc = c - c0;                                            \
+  uint i = a0 + na * (b0 + nb * c0);                                                      \
+  uint j = i + na * nb;                                                                   \
+  float x00 = lerp(BUF[i], BUF[i + 1], ta);                                               \
+  float x10 = lerp(BUF[i + na], BUF[i + na + 1], ta);                                     \
+  float x01 = lerp(BUF[j], BUF[j + 1], ta);                                               \
+  float x11 = lerp(BUF[j + na], BUF[j + na + 1], ta);                                     \
+  return lerp(lerp(x00, x10, tb), lerp(x01, x11, tb), tc);                                \
+}
+TRILINEAR(TrilinearPrevX, _PrevX)
+TRILINEAR(TrilinearPrevY, _PrevY)
+TRILINEAR(TrilinearPrevZ, _PrevZ)
+
+[numthreads(GROUP, 1, 1)]
+void TransportX(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  uint flags = _FlagsX[f];
+  if ((flags & FLAG_OPEN) == 0u) { _Fx[f] = 0.0; return; }
+  uint nx = _Nx, ny = _Ny, nz = _Nz, layer = nx * ny;
+  uint xf = f % (nx + 1), row = f / (nx + 1), cy = row % ny, cz = row / ny;
+  float value = _PrevX[f];
+  if (_Dt > 0.0) {
+    uint c0 = xf > 0 ? xf - 1 : 0, c1 = xf < nx ? xf : nx - 1;
+    uint yRow = nx * (cy + (ny + 1) * cz);
+    uint zRow = nx * (cy + ny * cz);
+    float v = 0.25 * (_PrevY[yRow + c0] + _PrevY[yRow + c0 + nx] + _PrevY[yRow + c1] + _PrevY[yRow + c1 + nx]);
+    float w = 0.25 * (_PrevZ[zRow + c0] + _PrevZ[zRow + c0 + layer] + _PrevZ[zRow + c1] + _PrevZ[zRow + c1 + layer]);
+    value = TrilinearPrevX(xf - Step1(_Dt * value), cy - Step1(_Dt * v), cz - Step1(_Dt * w), nx + 1, ny, nz);
+  }
+  _Fx[f] = (flags & FLAG_WALL) != 0u ? value * _KeepWall : value;
+}
+
+[numthreads(GROUP, 1, 1)]
+void TransportY(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  uint flags = _FlagsY[f];
+  if ((flags & FLAG_OPEN) == 0u) { _Fy[f] = 0.0; return; }
+  uint nx = _Nx, ny = _Ny, nz = _Nz, layer = nx * ny;
+  uint cx = f % nx, t = f / nx, yf = t % (ny + 1), cz = t / (ny + 1);
+  float value = _PrevY[f];
+  if (_Dt > 0.0) {
+    uint r0 = yf > 0 ? yf - 1 : 0, r1 = yf < ny ? yf : ny - 1;
+    uint x0 = (nx + 1) * (r0 + ny * cz), x1 = (nx + 1) * (r1 + ny * cz);
+    uint z0 = nx * (r0 + ny * cz), z1 = nx * (r1 + ny * cz);
+    float u = 0.25 * (_PrevX[x0 + cx] + _PrevX[x0 + cx + 1] + _PrevX[x1 + cx] + _PrevX[x1 + cx + 1]);
+    float w = 0.25 * (_PrevZ[z0 + cx] + _PrevZ[z0 + cx + layer] + _PrevZ[z1 + cx] + _PrevZ[z1 + cx + layer]);
+    value = TrilinearPrevY(cx - Step1(_Dt * u), yf - Step1(_Dt * value), cz - Step1(_Dt * w), nx, ny + 1, nz);
+  }
+  _Fy[f] = (flags & FLAG_WALL) != 0u ? value * _KeepWall : value;
+}
+
+[numthreads(GROUP, 1, 1)]
+void TransportZ(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  uint flags = _FlagsZ[f];
+  if ((flags & FLAG_OPEN) == 0u) { _Fz[f] = 0.0; return; }  // includes the ground faces (zf = 0)
+  uint nx = _Nx, ny = _Ny, nz = _Nz;
+  uint cx = f % nx, t = f / nx, cy = t % ny, zf = t / ny;
+  float value = _PrevZ[f];
+  if (_Dt > 0.0) {
+    uint l0 = zf - 1, l1 = zf < nz ? zf : nz - 1;
+    uint x0 = (nx + 1) * (cy + ny * l0), x1 = (nx + 1) * (cy + ny * l1);
+    uint y0 = nx * (cy + (ny + 1) * l0), y1 = nx * (cy + (ny + 1) * l1);
+    float u = 0.25 * (_PrevX[x0 + cx] + _PrevX[x0 + cx + 1] + _PrevX[x1 + cx] + _PrevX[x1 + cx + 1]);
+    float v = 0.25 * (_PrevY[y0 + cx] + _PrevY[y0 + cx + nx] + _PrevY[y1 + cx] + _PrevY[y1 + cx + nx]);
+    value = TrilinearPrevZ(cx - Step1(_Dt * u), cy - Step1(_Dt * v), zf - Step1(_Dt * value), nx, ny, nz + 1);
+  }
+  _Fz[f] = (flags & FLAG_WALL) != 0u ? value * _KeepWall : value;
+}
+
+// ---- Phase 1: face flows (reads pressure, updates _F* in place) ---------------------------------------
+// Outside the map (edges, sky) the pressure is 0.
+
+[numthreads(GROUP, 1, 1)]
+void FlowsX(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  if ((_FlagsX[f] & FLAG_OPEN) == 0u) { _Fx[f] = 0.0; return; }
+  uint nx = _Nx, ny = _Ny;
+  uint xf = f % (nx + 1), row = f / (nx + 1);
+  int cy = (int) (row % ny), cz = (int) (row / ny);
+  float pa = PressureAt((int) xf - 1, cy, cz);
+  float pb = PressureAt((int) xf, cy, cz);
+  _Fx[f] = (1.0 - _Gamma) * _Fx[f] + _Gamma * _RefFx[f] + _Alpha * (pa - pb);
+}
+
+[numthreads(GROUP, 1, 1)]
+void FlowsY(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  if ((_FlagsY[f] & FLAG_OPEN) == 0u) { _Fy[f] = 0.0; return; }
+  uint nx = _Nx, ny = _Ny;
+  uint t = f / nx;
+  int cx = (int) (f % nx), yf = (int) (t % (ny + 1)), cz = (int) (t / (ny + 1));
+  float pa = PressureAt(cx, yf - 1, cz);
+  float pb = PressureAt(cx, yf, cz);
+  _Fy[f] = (1.0 - _Gamma) * _Fy[f] + _Gamma * _RefFy[f] + _Alpha * (pa - pb);
+}
+
+[numthreads(GROUP, 1, 1)]
+void FlowsZ(uint3 id : SV_DispatchThreadID) {
+  uint f = ThreadIndex(id);
+  if (f >= _Count) return;
+  if ((_FlagsZ[f] & FLAG_OPEN) == 0u) { _Fz[f] = 0.0; return; }  // ground faces are never open
+  uint nx = _Nx, ny = _Ny, layer = nx * ny;
+  uint i = f % layer;
+  int cx = (int) (i % nx), cy = (int) (i / nx), zf = (int) (f / layer);
+  float below = PressureAt(cx, cy, zf - 1);
+  float above = PressureAt(cx, cy, zf);
+  _Fz[f] = (1.0 - _Gamma) * _Fz[f] + _Alpha * (below - above);  // vertical reference flow is 0
+}
+
+// ---- Phase 2: pressure (reads _F*, updates pressure) --------------------------------------------------
+
+[numthreads(GROUP, 1, 1)]
+void UpdatePressure(uint3 id : SV_DispatchThreadID) {
+  uint i = ThreadIndex(id);
+  if (i >= _Count) return;
+  if (SolidCell(i)) { _Pressure[i] = 0.0; return; }
+  uint nx = _Nx, ny = _Ny, layer = nx * ny;
+  uint cx = i % nx, t = i / nx, cy = t % ny, cz = t / ny;
+  uint xFace = (nx + 1) * (cy + ny * cz) + cx;
+  uint yFace = nx * (cy + (ny + 1) * cz) + cx;
+  float net = _Fx[xFace + 1] - _Fx[xFace] + _Fy[yFace + nx] - _Fy[yFace] + _Fz[i + layer] - _Fz[i];
+  _Pressure[i] -= _Beta * net;
+}
+
+// ---- Smog (CPU: SmogSimulation.StepSlice) -------------------------------------------------------------
+
+#define SMOG_EPSILON 1e-3
+
+float SampleSmog(float x, float y, float z) {
+  uint nx = _Nx, ny = _Ny, nz = _Nz;
+  float u = clamp(x - 0.5, 0.0, (float) (nx - 1));
+  float v = clamp(y - 0.5, 0.0, (float) (ny - 1));
+  float w = clamp(z - 0.5, 0.0, (float) (nz - 1));
+  uint x0 = (uint) u, y0 = (uint) v, z0 = (uint) w;
+  uint x1 = x0 < nx - 1 ? x0 + 1 : x0, y1 = y0 < ny - 1 ? y0 + 1 : y0, z1 = z0 < nz - 1 ? z0 + 1 : z0;
+  float tx = u - x0, ty = v - y0, tz = w - z0;
+  uint r00 = nx * (y0 + ny * z0), r10 = nx * (y1 + ny * z0), r01 = nx * (y0 + ny * z1), r11 = nx * (y1 + ny * z1);
+  float a = lerp(_SmogPrev[r00 + x0], _SmogPrev[r00 + x1], tx);
+  float b = lerp(_SmogPrev[r10 + x0], _SmogPrev[r10 + x1], tx);
+  float c = lerp(_SmogPrev[r01 + x0], _SmogPrev[r01 + x1], tx);
+  float d = lerp(_SmogPrev[r11 + x0], _SmogPrev[r11 + x1], tx);
+  return lerp(lerp(a, b, ty), lerp(c, d, ty), tz);
+}
+
+float LimitSmog(float d) { return clamp(d, -2.0, 2.0); }
+
+[numthreads(GROUP, 1, 1)]
+void SmogStep(uint3 id : SV_DispatchThreadID) {
+  uint i = ThreadIndex(id);
+  if (i >= _Count) return;
+  float source = _SmogSources[i];
+  if (SolidCell(i)) { _SmogNext[i] = 0.0; return; }
+  uint nx = _Nx, ny = _Ny, nz = _Nz, layer = nx * ny;
+  uint cx = i % nx, t = i / nx, cy = t % ny, cz = t / ny;
+  float c = _SmogPrev[i];
+  // Open neighbours (solid cells and the map border reflect: they count as this cell); clean sky above.
+  int x = (int) cx, y = (int) cy, z = (int) cz;
+  float xm = SmogNeighbour(x - 1, y, z, c);
+  float xp = SmogNeighbour(x + 1, y, z, c);
+  float ym = SmogNeighbour(x, y - 1, z, c);
+  float yp = SmogNeighbour(x, y + 1, z, c);
+  float zm = SmogNeighbour(x, y, z - 1, c);
+  float zp = 0.0;  // clean sky above the top layer
+  if (z < (int) nz - 1) {
+    zp = SmogNeighbour(x, y, z + 1, c);
+  }
+  if (c < SMOG_EPSILON && xm < SMOG_EPSILON && xp < SMOG_EPSILON && ym < SMOG_EPSILON && yp < SMOG_EPSILON
+      && zm < SMOG_EPSILON && zp < SMOG_EPSILON) {
+    _SmogNext[i] = source;
+    return;
+  }
+  uint xFace = (nx + 1) * (cy + ny * cz) + cx;
+  uint yFace = nx * (cy + (ny + 1) * cz) + cx;
+  float vx = 0.5 * (_AirX[xFace] + _AirX[xFace + 1]);
+  float vy = 0.5 * (_AirY[yFace] + _AirY[yFace + nx]);
+  float vz = 0.5 * (_AirZ[i] + _AirZ[i + layer]);
+  float dt = _SmogAdvection;
+  float advected = SampleSmog(cx + 0.5 - LimitSmog(dt * vx), cy + 0.5 - LimitSmog(dt * vy),
+                              cz + 0.5 - LimitSmog(dt * vz));
+  float mixed = advected + _SmogDiffusion * ((xm + xp + ym + yp + zm + zp) / 6.0 - c);
+  float value = mixed * _SmogKeep;
+  _SmogNext[i] = value > source ? max(value, 0.0) : source;
+}

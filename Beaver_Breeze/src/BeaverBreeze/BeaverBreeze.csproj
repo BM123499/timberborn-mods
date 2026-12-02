@@ -15,6 +15,7 @@
     <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" Condition="Exists('$(ManagedDir)\UnityEngine.InputLegacyModule.dll')" />
     <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.AssetBundleModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Unity.InputSystem.dll" Private="false" />
@@ -53,6 +54,11 @@
     </PropertyGroup>
     <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\mod\manifest.json" DestinationFolder="$(ModOut)" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModOut)\Scripts" />
+    <!-- Compute-shader bundles (built by tools/build_shaders.sh with the game's Unity version). -->
+    <ItemGroup>
+      <ShaderBundle Include="$(MSBuildProjectDirectory)\..\..\mod\Shaders\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ShaderBundle)" DestinationFolder="$(ModOut)\Shaders" />
     <Message Importance="high" Text="Deployed $(ModName) -> $(ModOut)" />
   </Target>
 </Project>

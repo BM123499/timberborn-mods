@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using BeaverBreeze.Core;
 using BeaverBreeze.Core.AirFlow;
 using BeaverBreeze.Diagnostics;
+using BeaverBreeze.Gpu;
 using BeaverBreeze.Settings;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -56,7 +57,7 @@ namespace BeaverBreeze.Wind {
 
     public void Tick() {
       if (_settings.LiveAirFlow.Value) {
-        if (_warmedUp && _pendingTicks >= MaxCatchUpTicks) {
+        if (_gpu == null && _warmedUp && _pendingTicks >= MaxCatchUpTicks) {
           BreezePerf.AirTickDropped();  // the previous job is still running: this tick's steps are lost
         }
         _pendingTicks = Math.Min(_pendingTicks + 1, MaxCatchUpTicks);
@@ -67,11 +68,17 @@ namespace BeaverBreeze.Wind {
       using var perf = BreezePerf.AirSchedule.Measure();
       if (_job != null) {
         if (!_job.IsCompleted) {
+          if (_gpu != null && _warmedUp) {
+            StepGpu();  // host-side reference / solidity update running: the GPU keeps stepping meanwhile
+          }
           return;
         }
         if (_job.IsFaulted) {
           Debug.LogError("[BeaverBreeze] Air flow step failed: " + _job.Exception);
+          DisposeGpu();
           _simulation = null;
+        } else if (_gpu != null) {
+          ApplyGpuUploads();
         } else {
           Version++;
         }
@@ -86,9 +93,14 @@ namespace BeaverBreeze.Wind {
         return;
       }
 
-      // New or rebuilt grid (load, cell size change, full rebuild): start over.
-      if (_simulation == null || _simulatedGrid != grid) {
-        StartSimulation(grid, sweep);
+      // New or rebuilt grid (load, cell size change, full rebuild) or backend switched: start over.
+      var wantGpu = _settings.UseGpu.Value && GpuShaders.Available;
+      if (_simulation == null || _simulatedGrid != grid || wantGpu != (_gpu != null)) {
+        StartSimulation(grid, sweep, wantGpu);
+        return;
+      }
+      if (_gpu != null) {
+        UpdateGpu(sweep);
         return;
       }
 
@@ -136,20 +148,25 @@ namespace BeaverBreeze.Wind {
       });
     }
 
-    private void StartSimulation(WindGrid grid, WindField sweep) {
+    private void StartSimulation(WindGrid grid, WindField sweep, bool useGpu) {
+      DisposeGpu();
       _warmedUp = false;
       _liveJobs = 0;
       _simulatedGrid = grid;
       _solidityVersion = _windGridService.Version;
       _referenceGeneration = _windFieldService.Generation;
       _referenceAngle = _windFieldService.CurrentFlowAngle();
+      var angle = _referenceAngle;
+      if (useGpu) {
+        StartGpu(grid, sweep, angle);
+        return;
+      }
       // Warm up with the cheap pipe model (settles fast); momentum (advection) takes over live,
       // so wakes and eddies form during the first seconds of play.
       var simulation = new AirFlowSimulation(grid, AirFlowParams.PipeOnly) {
           MaxParallelism = Math.Max(1, Environment.ProcessorCount / 2),
       };
       _simulation = simulation;
-      var angle = _referenceAngle;
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
         simulation.SetReference(sweep, angle);
@@ -206,8 +223,134 @@ namespace BeaverBreeze.Wind {
     }
 
     public void Unload() {
+      DisposeGpu();
       _simulation = null;
       _simulatedGrid = null;
+    }
+
+    // ---- GPU backend ---------------------------------------------------------------------------------------
+    //
+    // The CPU AirFlowSimulation is kept as the host (solidity + reference speeds in, sampled flows out);
+    // the GPU does the steps. Warm-up: the host samples the reference on a worker, then the GPU runs the
+    // pipe-only warm-up over a few frames and the first readback marks the flow ready.
+
+    private const int GpuWarmupStepsPerFrame = 30;
+    private const float GpuReadbackInterval = 0.5f;
+
+    private GpuAirFlow _gpu;
+    private int _gpuWarmupLeft;
+    private bool _gpuUploadSolidity, _gpuUploadReference, _gpuReset;
+    private float _lastGpuReadback;
+    private Stopwatch _gpuWarmupWatch;
+
+    /// <summary>The GPU backend once warmed up (null on the CPU backend or before ready). Main thread only.</summary>
+    public GpuAirFlow Gpu => IsReady ? _gpu : null;
+
+    /// <summary>Which backend runs the air flow, for the performance panel.</summary>
+    public string Backend => !_settings.LiveAirFlow.Value ? "off"
+        : _gpu != null ? "GPU"
+        : _settings.UseGpu.Value ? "CPU (GPU unavailable: " + GpuShaders.Status + ")" : "CPU (GPU off in settings)";
+
+    private void StartGpu(WindGrid grid, WindField sweep, float angle) {
+      _gpuWarmupWatch = Stopwatch.StartNew();
+      // Host: no CPU face data (the GPU builds its own); the reference is sampled on a worker.
+      var simulation = new AirFlowSimulation(grid, AirFlowParams.PipeOnly, buildFaceData: false);
+      _simulation = simulation;
+      _gpu = new GpuAirFlow(GpuShaders.AirFlow, simulation);
+      Debug.Log($"[BeaverBreeze] Air flow on the GPU: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, "
+                + $"{_gpu.MemoryMb:F0} MB of GPU memory");
+      _gpuUploadSolidity = _gpuUploadReference = _gpuReset = true;
+      _job = Task.Run(() => simulation.SetReference(sweep, angle));
+    }
+
+    private void ApplyGpuUploads() {
+      if (_gpuUploadSolidity) {
+        _gpu.UploadSolidity();
+      }
+      if (_gpuUploadReference) {
+        _gpu.UploadReference();
+      }
+      if (_gpuUploadSolidity || _gpuUploadReference) {
+        _gpu.BuildFaces();
+      }
+      if (_gpuReset) {
+        _gpu.ResetToReference();
+        _gpuWarmupLeft = WarmupSteps;
+      }
+      _gpuUploadSolidity = _gpuUploadReference = _gpuReset = false;
+    }
+
+    private void UpdateGpu(WindField sweep) {
+      if (_gpuWarmupLeft > 0) {
+        var n = Math.Min(GpuWarmupStepsPerFrame, _gpuWarmupLeft);
+        _gpu.Step(n, AirFlowParams.PipeOnly);
+        _gpuWarmupLeft -= n;
+        if (_gpuWarmupLeft == 0) {
+          var gpu = _gpu;
+          gpu.RequestFlowReadback(() => {
+            if (_gpu != gpu) {
+              return;
+            }
+            _warmedUp = true;
+            _pendingTicks = 0;
+            Version++;
+            LastJobMs = _gpuWarmupWatch.Elapsed.TotalMilliseconds;
+            BreezePerf.WarmupMs = LastJobMs;
+            Debug.Log($"[BeaverBreeze] Air flow warmed up on the GPU: {WarmupSteps} steps, {LastJobMs:F0} ms "
+                      + "(including the reference sampling on the CPU)");
+          });
+        }
+        return;
+      }
+      if (!_warmedUp) {
+        return;  // waiting for the first readback
+      }
+      var angle = _windFieldService.CurrentFlowAngle();
+      var newReference = _windFieldService.Generation != _referenceGeneration
+                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < 0.5f);
+      var refreshSolidity = _windGridService.Version != _solidityVersion;
+      if (newReference || refreshSolidity) {
+        // The host updates solidity / samples the new reference on a worker; uploaded when done.
+        _referenceGeneration = _windFieldService.Generation;
+        _referenceAngle = angle;
+        _solidityVersion = _windGridService.Version;
+        _gpuUploadSolidity = refreshSolidity;
+        _gpuUploadReference = newReference;
+        var simulation = _simulation;
+        _job = Task.Run(() => {
+          if (refreshSolidity) {
+            simulation.RefreshSolidity();
+          }
+          if (newReference) {
+            simulation.SetReference(sweep, angle);
+          }
+        });
+      }
+      StepGpu();
+    }
+
+    private void StepGpu() {
+      var steps = _pendingTicks * Math.Max(1, _settings.AirStepsPerTick.Value);
+      _pendingTicks = 0;
+      if (steps > 0) {
+        _gpu.Step(steps, _settings.ToAirFlowParams());
+        BreezePerf.AddAirSteps(steps);
+      }
+      if (Time.unscaledTime - _lastGpuReadback >= GpuReadbackInterval && !_gpu.FlowReadbackPending) {
+        _lastGpuReadback = Time.unscaledTime;
+        var gpu = _gpu;
+        gpu.RequestFlowReadback(() => {
+          if (_gpu == gpu) {
+            Version++;
+          }
+        });
+      }
+    }
+
+    private void DisposeGpu() {
+      _gpu?.Dispose();
+      _gpu = null;
+      _gpuWarmupLeft = 0;
     }
 
   }

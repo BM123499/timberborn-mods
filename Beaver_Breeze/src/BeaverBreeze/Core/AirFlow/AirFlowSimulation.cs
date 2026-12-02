@@ -42,9 +42,11 @@ namespace BeaverBreeze.Core.AirFlow {
     private readonly float[] _residuals;
     private float _dirX = 1f, _dirY;
 
-    public AirFlowSimulation(WindGrid grid, AirFlowParams p) {
+    /// <param name="buildFaceData">False when the GPU steps the flow (it builds its own face data).</param>
+    public AirFlowSimulation(WindGrid grid, AirFlowParams p, bool buildFaceData = true) {
       Grid = grid;
       Params = p;
+      BuildFaceData = buildFaceData;
       _nx = grid.Nx;
       _ny = grid.Ny;
       _nz = grid.Nz;
@@ -90,8 +92,27 @@ namespace BeaverBreeze.Core.AirFlow {
       BuildFaces();
     }
 
+    // ---- GPU backend hooks: the GPU steps the flow; this instance keeps solidity and the reference
+    // speeds on the CPU (inputs for the GPU) and receives the face flows back for sampling. -----------
+
+    /// <summary>False = skip the CPU face data (open / wall flags, reference face flows): the GPU builds its own.</summary>
+    internal bool BuildFaceData { get; set; } = true;
+
+    internal float[] FlowsX => _fx;
+    internal float[] FlowsY => _fy;
+    internal float[] FlowsZ => _fz;
+    internal float[] ReferenceSpeeds => _refSpeed;
+    internal float DirectionX => _dirX;
+    internal float DirectionY => _dirY;
+
+    /// <summary>Counts steps taken elsewhere (the GPU), so AdvectEvery and the step total stay in sync.</summary>
+    internal void AddSteps(int count) => Steps += count;
+
     /// <summary>Recomputes open-face flags and reference face flows from _solid and _refSpeed.</summary>
     private void BuildFaces() {
+      if (!BuildFaceData) {
+        return;
+      }
       int nx = _nx, ny = _ny, nz = _nz;
       var solid = _solid;
       var refSpeed = _refSpeed;
