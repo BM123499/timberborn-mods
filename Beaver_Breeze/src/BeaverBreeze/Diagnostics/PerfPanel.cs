@@ -118,7 +118,8 @@ namespace BeaverBreeze.Diagnostics {
         sb.AppendLine($"  air flow: {stepsPerSecond:F0} steps/s = {stepsPerSecond / Mathf.Max(_ticks / seconds, 0.01f):F1} "
                       + $"steps/tick (setting {_settings.AirStepsPerTick.Value}), "
                       + $"momentum {(_settings.AirAdvection.Value ? "on" : "off")}");
-        sb.AppendLine($"  smog: {(_settings.SmogEnabled.Value ? "on the GPU, 1 step/tick" : "off (Smog setting)")}");
+        sb.AppendLine($"  smog: {(_settings.SmogEnabled.Value ? $"on the GPU, {Math.Max(1, _settings.AirStepsPerTick.Value)} steps/tick, speed {_settings.SmogSpeedPercent.Value}%" : "off (Smog setting)")}");
+        AppendSoil(sb, now, seconds);
         sb.AppendLine($"  {gpu.MemoryMb:F0} MB of GPU memory; results copied back every 0.5 s");
         sb.AppendLine("  (GPU time is not measured here: compare FPS with the setting on and off)");
         if (BreezePerf.WarmupMs >= 0) {
@@ -145,6 +146,7 @@ namespace BeaverBreeze.Diagnostics {
         AppendJob(sb, "smog", now.Smog, _previous.Smog, seconds, $"up to {Cores(4)} cores",
                   now.SmogDropped - _previous.SmogDropped);
       }
+      AppendSoil(sb, now, seconds);
       return sb.ToString();
     }
 
@@ -166,21 +168,32 @@ namespace BeaverBreeze.Diagnostics {
           : "    keeping up with the game");
     }
 
+    private void AppendSoil(StringBuilder sb, Snapshot now, float seconds) {
+      var calls = now.Soil.Calls - _previous.Soil.Calls;
+      if (calls > 0) {
+        var total = now.Soil.TotalMs - _previous.Soil.TotalMs;
+        sb.AppendLine($"  soil smog (background thread): {total / calls:F1} ms per update "
+                      + $"(max {now.Soil.MaxMs:F1}), {calls / seconds:F1} updates/s");
+      }
+    }
+
     private static int Cores(int divisor) => Math.Max(1, Environment.ProcessorCount / divisor);
 
     private readonly struct Snapshot {
       public readonly (double TotalMs, long Calls, double MaxMs)[] Main;
       public readonly (double TotalMs, long Calls, double MaxMs) Air;
       public readonly (double TotalMs, long Calls, double MaxMs) Smog;
+      public readonly (double TotalMs, long Calls, double MaxMs) Soil;
       public readonly long AirSteps;
       public readonly long AirDropped;
       public readonly long SmogDropped;
 
       private Snapshot((double, long, double)[] main, (double, long, double) air, (double, long, double) smog,
-                       long airSteps, long airDropped, long smogDropped) {
+                       (double, long, double) soil, long airSteps, long airDropped, long smogDropped) {
         Main = main;
         Air = air;
         Smog = smog;
+        Soil = soil;
         AirSteps = airSteps;
         AirDropped = airDropped;
         SmogDropped = smogDropped;
@@ -191,7 +204,7 @@ namespace BeaverBreeze.Diagnostics {
         for (var i = 0; i < main.Length; i++) {
           main[i] = BreezePerf.MainThread[i].Read();
         }
-        return new Snapshot(main, BreezePerf.AirJob.Read(), BreezePerf.SmogJob.Read(),
+        return new Snapshot(main, BreezePerf.AirJob.Read(), BreezePerf.SmogJob.Read(), BreezePerf.SoilJob.Read(),
                             BreezePerf.AirSteps, BreezePerf.AirDroppedTicks, BreezePerf.SmogDroppedTicks);
       }
     }

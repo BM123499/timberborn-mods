@@ -129,6 +129,66 @@ for name, x, y in turbines:
         },
     })
 
+# 8. Industry smog. Two Folktails refineries (no power needed) east of the district centre, connected to
+# it by a path along y = 129 (all entrances are the tile south of the footprint, at local x given below),
+# preloaded with carrots and water: they really work, so their roofs emit smog while producing.
+# Plus an unpowered smelter and explosives factory (idle: emit only with "Debug: idle industry emits smog").
+occupied = set()
+
+
+def footprint(x, y, sx, sy):
+    return {(x + i, y + j) for i in range(sx) for j in range(sy)}
+
+
+def building(template, x, y, sx, sy, cost, extra=None):
+    tiles = footprint(x, y, sx, sy)
+    assert all(H[i][j] == G and (i, j) not in water for i, j in tiles), ("building site not flat/dry", template)
+    assert not (tiles & occupied), ("overlap", template)
+    occupied.update(tiles)
+    components = {
+        "BlockObject": {"Coordinates": {"X": x, "Y": y, "Z": G}},
+        "Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": g, "Amount": a} for g, a in cost]}},
+    }
+    components.update(extra or {})
+    entities.append({"Id": str(uuid.uuid4()), "Template": template, "Components": components})
+
+
+def workshop(workers, recipe=None, goods=()):
+    """Components every workshop needs on load (as saved by the game), fresh: no progress, empty history."""
+    idle_hour = {"MaxWorkPotential": 0, "ActualWorkPerformed": 0, "WasWorkingHour": False}
+    manufactory = {"ProductionProgress": 0.0, "IngredientsConsumed": False}
+    if recipe:
+        manufactory["CurrentRecipe"] = recipe
+    return {
+        "Workplace": {"DesiredWorkers": workers},
+        "Manufactory": manufactory,
+        "WorkshopRandomNeedApplier": {"ApplicationTriggerProgress": 0.0},
+        "WorkplaceWorkerType": {"WorkerType": "Beaver", "WasSet": True},
+        "Inventory:Manufactory": {"Storage": {"Goods": [{"Good": g, "Amount": a} for g, a in goods]}},
+        "WorkshopProductivityCounter": {"DailyProductivity": {
+            "HourlyProductivities": [dict(idle_hour) for _ in range(24)],
+            "CurrentProductivity": dict(idle_hour)}},
+    }
+
+
+def refinery(x, y):
+    building("Refinery.Folktails", x, y, 3, 2, [("Plank", 30), ("Gear", 10), ("MetalBlock", 10)],
+             workshop(2, "Biofuel.Carrot", [("Carrot", 50), ("Water", 50)]))
+
+
+occupied.update(footprint(101, 130, 3, 3))  # district centre (entrance at (102, 129))
+refinery(108, 130)  # entrance (110, 129)
+refinery(113, 130)  # entrance (115, 129)
+labels.append("Working refineries (industry smog): (108, 130) and (113, 130), path along y = 129 from the DC")
+for x in range(100, 119):
+    assert H[x][129] == G and (x, 129) not in water and (x, 129) not in occupied
+    entities.append({"Id": str(uuid.uuid4()), "Template": "Path",
+                     "Components": {"BlockObject": {"Coordinates": {"X": x, "Y": 129, "Z": G}}}})
+building("Smelter.Folktails", 60, 140, 2, 4, [("Plank", 50), ("Gear", 20), ("ScrapMetal", 30)], workshop(1))
+building("ExplosivesFactory.Folktails", 64, 140, 2, 4, [("Plank", 30), ("Gear", 30), ("MetalBlock", 30)],
+         workshop(1, "Explosives"))
+labels.append("Idle smelter (60, 140) and explosives factory (64, 140): smog only with the debug setting")
+
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
     entities.append({

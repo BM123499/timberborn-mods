@@ -1,5 +1,6 @@
 using System.Linq;
 using BeaverBreeze.Core;
+using BeaverBreeze.Core.AirFlow;
 using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Settings;
 using BeaverBreeze.Wind;
@@ -79,11 +80,42 @@ namespace BeaverBreeze.Overlay {
     /// <summary>Smog view (Alt+H): shows smog instead of wind speed.</summary>
     private bool _smogView;
     private bool _drawnSmogView;
-    private static readonly Color SmogTint = new(0.42f, 0.30f, 0.40f);
+    // Smog colour ramp on a log scale (smog spans orders of magnitude: a thin factory plume is ~0.01-0.05,
+    // over badwater it is ~0.5-1): pale yellow = thin, orange = medium, deep purple = dense.
+    private const float SmogVisibleMin = 0.005f;
+    private static readonly Color SmogThin = new(1.00f, 0.92f, 0.45f);
+    private static readonly Color SmogMedium = new(0.95f, 0.45f, 0.10f);
+    private static readonly Color SmogDense = new(0.50f, 0.05f, 0.40f);
+    private static readonly float SmogLogRange = Mathf.Log(1f / SmogVisibleMin);
+
+    /// <summary>Densest smog cell in the block of _density tiles starting at (x0, y0, z0), up to level zTop.</summary>
+    private float BlockMax(SmogSimulation smog, int x0, int y0, int z0, int zTop) {
+      var g = smog.Grid;
+      int x1 = Mathf.Min(x0 + _density, g.MapX) - 1, y1 = Mathf.Min(y0 + _density, g.MapY) - 1;
+      var z1 = Mathf.Min(z0 + _density - 1, zTop);
+      int cx0 = g.CellX(Mathf.Max(x0, 0)), cx1 = g.CellX(x1), cy0 = g.CellY(Mathf.Max(y0, 0)), cy1 = g.CellY(y1);
+      int cz0 = g.CellZ(z0), cz1 = g.CellZ(z1);
+      var max = 0f;
+      for (var cz = cz0; cz <= cz1; cz++) {
+        for (var cy = cy0; cy <= cy1; cy++) {
+          for (var cx = cx0; cx <= cx1; cx++) {
+            var c = smog.Concentration(cx, cy, cz);
+            if (c > max) {
+              max = c;
+            }
+          }
+        }
+      }
+      return max;
+    }
 
     private static Color32 SmogColor(float concentration, float maxAlpha) {
-      var c = SmogTint;
-      c.a = Mathf.Clamp01(concentration * 1.5f) * maxAlpha;
+      if (concentration < SmogVisibleMin) {
+        return new Color32(0, 0, 0, 0);
+      }
+      var t = Mathf.Clamp01(Mathf.Log(concentration / SmogVisibleMin) / SmogLogRange);  // 0.005 -> 0, 0.07 -> 0.5, 1 -> 1
+      var c = t < 0.5f ? Color.Lerp(SmogThin, SmogMedium, t * 2f) : Color.Lerp(SmogMedium, SmogDense, (t - 0.5f) * 2f);
+      c.a = Mathf.Lerp(0.35f, 1f, t) * maxAlpha;
       return c;
     }
 
@@ -243,22 +275,23 @@ namespace BeaverBreeze.Overlay {
         for (var y = _density / 2; y < g.MapY; y += _density) {
           var cy = g.CellY(y);
           for (var x = _density / 2; x < g.MapX; x += _density) {
-            if (g.IsSolid(g.CellX(x), cy, cz, threshold)) {
-              continue;
-            }
-            var point = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
             if (_smogView) {
-              // A puff stands for the block of tiles [x - d/2, x + d/2): centre it on the block (x, y), not on
-              // the sample tile's centre (x + 0.5), which shifted the haze by half a tile.
-              var c = smog?.Sample(x, y, blockMidZ) ?? 0f;
-              if (c >= 0.03f) {
-                // One puff per sample spanning the whole sample spacing, so neighbours merge into a
-                // continuous haze; concentration shows as opacity.
-                AddPuff(new Vector3(x, blockMidZ, y), _density * 1.05f, SmogColor(c, 0.35f));
+              // A puff stands for the block of tiles [x - d/2, x + d/2) x [y - d/2, y + d/2) x [z0, z0 + d),
+              // centred on the block. It shows the block's densest cell, so plumes thinner than the
+              // spacing (a factory's) never fall between samples.
+              var c = smog == null ? 0f : BlockMax(smog, x - _density / 2, y - _density / 2, z0, top);
+              if (c >= SmogVisibleMin) {
+                // One puff per block spanning the whole spacing, so neighbours merge into a continuous
+                // haze; concentration shows as colour (yellow -> orange -> purple) and opacity.
+                AddPuff(new Vector3(x, blockMidZ, y), _density * 1.05f, SmogColor(c, 0.6f));
                 count++;
               }
               continue;
             }
+            if (g.IsSolid(g.CellX(x), cy, cz, threshold)) {
+              continue;
+            }
+            var point = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
             if (!_airFlowService.TrySampleVelocity3(point, out var v)) {
               var s = field.Sample(point.x, point.y, point.z, angle);
               v = new Vector3(global.x * s, global.y * s, 0f);
@@ -390,7 +423,7 @@ namespace BeaverBreeze.Overlay {
             ? "not running (needs the Smog setting and live air flow)"
             : $"{_smogService.ActiveEmitters} working industry building(s) emitting";
         _quickNotificationService.SendNotification(
-            $"Smog view (Alt+H = wind): {state}. "
+            $"Smog view (Alt+H = wind): {state}. Yellow = thin, orange ~0.1, purple = dense (1 = over badwater). "
             + (_view3D ? $"Levels up to {_topLevel} (Alt+G / Alt+T), Alt+N = flat view."
                        : $"Level {_level} (Alt+G / Alt+T), Alt+N = 3D view."));
         return;

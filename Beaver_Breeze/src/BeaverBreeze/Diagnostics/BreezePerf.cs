@@ -60,19 +60,23 @@ namespace BeaverBreeze.Diagnostics {
     // Main thread.
     public static readonly Counter WindmillWind = new("windmill local wind");
     public static readonly Counter AirSchedule = new("air flow scheduling");
-    public static readonly Counter SmogSources = new("smog sources + soil");
+    public static readonly Counter SmogSources = new("smog sources");
+    public static readonly Counter SmogUpload = new("smog GPU upload");
+    public static readonly Counter SmogSoilSnapshot = new("soil column snapshot");
     public static readonly Counter EvaporationRebuild = new("evaporation rebuild");
     public static readonly Counter EvaporationApply = new("evaporation apply");
     public static readonly Counter OverlayRedraw = new("overlay redraw");
     public static readonly Counter GpuReadback = new("GPU readback copy");
 
     public static readonly Counter[] MainThread = {
-        WindmillWind, AirSchedule, SmogSources, EvaporationRebuild, EvaporationApply, OverlayRedraw, GpuReadback,
+        WindmillWind, AirSchedule, SmogSources, SmogUpload, SmogSoilSnapshot, EvaporationRebuild,
+        EvaporationApply, OverlayRedraw, GpuReadback,
     };
 
     // Worker jobs.
     public static readonly Counter AirJob = new("air flow");
     public static readonly Counter SmogJob = new("smog");
+    public static readonly Counter SoilJob = new("soil smog sampling");
 
     private static long _airSteps;
     private static long _airDroppedTicks;

@@ -95,16 +95,33 @@ namespace BeaverBreeze.Editor {
 
       // Smog on the (matching) flows: two sources upwind of the block and the wall.
       var smog = new SmogSimulation(cpu, SmogParams.Default);
-      smog.Sources[grid.Index(6, 14, 1)] = 1f;
-      smog.Sources[grid.Index(22, 17, 2)] = 0.6f;
-      gpu.UploadSmogSources(smog.Sources);
-      for (var s = 0; s < 80; s++) {
+      int a = grid.Index(6, 14, 1), b = grid.Index(22, 17, 2), c = grid.Index(40, 8, 3);
+      smog.Sources[a] = 1f;
+      smog.Sources[b] = 0.6f;
+      gpu.BeginSourceChanges();
+      gpu.AddSourceChange(a, 1f);
+      gpu.AddSourceChange(b, 0.6f);
+      gpu.UploadSourceChanges();
+      for (var s = 0; s < 50; s++) {
         smog.Step(parallel: false);
       }
-      gpu.SmogStep(80, SmogParams.Default);
+      gpu.SmogStep(50, SmogParams.Default);
+      // Second round, sparse: b stops, c starts, a changes.
+      smog.Sources[b] = 0f;
+      smog.Sources[c] = 0.8f;
+      smog.Sources[a] = 0.7f;
+      gpu.BeginSourceChanges();
+      gpu.AddSourceChange(b, 0f);
+      gpu.AddSourceChange(a, 0.7f);
+      gpu.AddSourceChange(c, 0.8f);
+      gpu.UploadSourceChanges();
+      for (var s = 0; s < 40; s++) {
+        smog.Step(parallel: false);
+      }
+      gpu.SmogStep(40, SmogParams.Default);
       var gpuSmog = new float[grid.CellCount];
       gpu.ReadSmogBlocking(gpuSmog);
-      ok &= CompareArrays("smog after 80 steps", smog.Concentrations, gpuSmog);
+      ok &= CompareArrays("smog after 90 steps with sparse source changes", smog.Concentrations, gpuSmog);
       Benchmark(shader);
       return ok;
     }

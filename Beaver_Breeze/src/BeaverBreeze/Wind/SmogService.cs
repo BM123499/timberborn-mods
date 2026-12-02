@@ -15,6 +15,7 @@ using Timberborn.TemplateSystem;
 using Timberborn.TerrainSystem;
 using Timberborn.TickSystem;
 using Timberborn.WaterSystem;
+using Timberborn.WindSystem;
 using Timberborn.Workshops;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -42,6 +43,14 @@ namespace BeaverBreeze.Wind {
     private const int SourceInterval = 5;   // ticks between source / soil rebuilds
     private const int MaxCatchUpSteps = 2;
 
+    // Speed: smog moves AdvectionPerTick cells per tick per unit of (normalised) air speed in average wind
+    // (game wind strength 0.5) at "Smog speed" 100%, scaled by the current wind strength (at least
+    // MinWindFactor, so smog still drifts in calm air). Each tick is split into substeps (as many as the
+    // air flow's on the GPU, 2 on the CPU); decay and mixing per substep keep their per-tick totals.
+    private const float AdvectionPerTick = 2f;
+    private const float MinWindFactor = 0.25f;
+    private const int CpuSubsteps = 2;
+
     public static SmogService Instance { get; private set; }
 
     /// <summary>
@@ -66,6 +75,7 @@ namespace BeaverBreeze.Wind {
     private readonly MapIndexService _mapIndexService;
     private readonly EventBus _eventBus;
     private readonly BeaverBreezeSettings _settings;
+    private readonly WindService _windService;
     private readonly Dictionary<BlockObject, Emitter> _emitters = new();
 
     private SmogSimulation _smog;
@@ -74,10 +84,25 @@ namespace BeaverBreeze.Wind {
     private int _ticks;
     private float[] _soilSpare;
 
+    // Sources are sparse (badwater surfaces + roofs): track the cells set in the dense array so clearing
+    // and the GPU upload touch only those, not the whole grid.
+    private List<int> _sourceCells = new();
+    private List<int> _previousSourceCells = new();
+
+    // Soil: column snapshot (rebuilt on the main thread now and then), sampled on a worker.
+    private const int SoilSnapshotEvery = 12;  // soil updates between snapshots (terrain / barriers rarely change)
+    private int[] _soilIndex = Array.Empty<int>();
+    private float[] _soilX = Array.Empty<float>(), _soilY = Array.Empty<float>(), _soilZ = Array.Empty<float>();
+    private int _soilColumns;
+    private int _soilSize;
+    private int _soilUpdates;
+    private Task<float[]> _soilJob;
+
     public SmogService(AirFlowService airFlowService, LocalWindService localWindService,
                        IThreadSafeWaterMap waterMap, IThreadSafeColumnTerrainMap terrainMap,
                        SoilBarrierMap soilBarrierMap, MapIndexService mapIndexService, EventBus eventBus,
-                       BeaverBreezeSettings settings) {
+                       BeaverBreezeSettings settings, WindService windService) {
+      _windService = windService;
       _airFlowService = airFlowService;
       _localWindService = localWindService;
       _waterMap = waterMap;
@@ -170,16 +195,19 @@ namespace BeaverBreeze.Wind {
         _smog = new SmogSimulation(air, SmogParams.Default) {
             MaxParallelism = Math.Max(1, Environment.ProcessorCount / 4),
         };
+        ResetSources();
         _ticks = 0;
       }
-      if (_ticks++ % SourceInterval == 0) {
-        using var perf = BreezePerf.SmogSources.Measure();
-        _smog.Sources = BuildSources(_smog);
-        PublishSoil(_smog);
+      var phase = _ticks++ % SourceInterval;
+      if (phase == 0) {
+        BuildSources(_smog);
+      } else if (phase == SourceInterval / 2) {
+        UpdateSoil(_smog);
       }
       var smog = _smog;
-      var steps = _pendingSteps;
+      var steps = _pendingSteps * CpuSubsteps;
       _pendingSteps = 0;
+      smog.Params = StepParams(CpuSubsteps);
       var log = _ticks == 50;
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
@@ -207,26 +235,68 @@ namespace BeaverBreeze.Wind {
         _smog = new SmogSimulation(gpu.Host, SmogParams.Default);
         _smogGpu = gpu;
         gpu.ClearSmog();
+        ResetSources();
         _ticks = 0;
       }
-      if (_ticks++ % SourceInterval == 0) {
-        using var perf = BreezePerf.SmogSources.Measure();
-        _smog.Sources = BuildSources(_smog);
-        gpu.UploadSmogSources(_smog.Sources);
-        PublishSoil(_smog);
+      var phase = _ticks++ % SourceInterval;
+      if (phase == 0) {
+        BuildSources(_smog);
+        using var perf = BreezePerf.SmogUpload.Measure();
+        UploadSourceChanges(gpu);
+      } else if (phase == SourceInterval / 2) {
+        UpdateSoil(_smog);
       }
-      gpu.SmogStep(1, _smog.Params);
+      var substeps = Math.Max(1, _settings.AirStepsPerTick.Value);
+      gpu.SmogStep(substeps, StepParams(substeps));
       if (Time.unscaledTime - _lastGpuReadback >= GpuReadbackInterval && !gpu.SmogReadbackPending) {
         _lastGpuReadback = Time.unscaledTime;
         gpu.RequestSmogReadback(_smog.Concentrations, null);
       }
     }
 
-    private float[] BuildSources(SmogSimulation smog) {
-      // No smog job runs while this is called (Tick waits for it), so the array is reused.
-      var sources = smog.Sources != null && smog.Sources.Length == smog.Grid.CellCount
-          ? smog.Sources : new float[smog.Grid.CellCount];
-      Array.Clear(sources, 0, sources.Length);
+    /// <summary>Smog parameters for one of `substeps` steps per tick (see AdvectionPerTick).</summary>
+    private SmogParams StepParams(int substeps) {
+      var perTick = SmogParams.Default;  // decay and diffusion are per tick
+      var wind = Mathf.Max(MinWindFactor, _windService.WindStrength * 2f);
+      var advection = AdvectionPerTick * wind * _settings.SmogSpeedPercent.Value / 100f;
+      var inverse = 1f / substeps;
+      return new SmogParams {
+          Advection = advection * inverse,
+          Diffusion = 1f - Mathf.Pow(1f - perTick.Diffusion, inverse),
+          Decay = 1f - Mathf.Pow(1f - perTick.Decay, inverse),
+      };
+    }
+
+    private void ResetSources() {
+      _sourceCells.Clear();
+      _previousSourceCells.Clear();
+    }
+
+    /// <summary>Sets a source cell to at least `value`, remembering newly set cells.</summary>
+    private void AddSource(float[] sources, int i, float value) {
+      if (value <= 0f) {
+        return;
+      }
+      if (sources[i] <= 0f) {
+        _sourceCells.Add(i);
+        sources[i] = value;
+      } else if (value > sources[i]) {
+        sources[i] = value;
+      }
+    }
+
+    /// <summary>
+    /// Rebuilds the smog sources in place. Only the cells set last time are cleared (sources are sparse).
+    /// No smog job runs while this is called (Tick waits for it), so the array is reused.
+    /// </summary>
+    private void BuildSources(SmogSimulation smog) {
+      using var perf = BreezePerf.SmogSources.Measure();
+      var sources = smog.Sources;
+      (_previousSourceCells, _sourceCells) = (_sourceCells, _previousSourceCells);
+      _sourceCells.Clear();
+      foreach (var i in _previousSourceCells) {
+        sources[i] = 0f;
+      }
       var water = _settings.BadwaterSmogPercent.Value / 100f;
       if (water > 0f) {
         var verticalStride = _mapIndexService.VerticalStride;
@@ -244,7 +314,7 @@ namespace BeaverBreeze.Wind {
             }
             var i = smog.CellIndexAt(index2D % stride - 1 + 0.5f, index2D / stride - 1 + 0.5f,
                                      column.Floor + column.WaterDepth + 0.5f);
-            sources[i] = Mathf.Max(sources[i], column.Contamination * water);
+            AddSource(sources, i, column.Contamination * water);
           }
         }
       }
@@ -258,13 +328,13 @@ namespace BeaverBreeze.Wind {
             (dead ??= new List<BlockObject>()).Add(blockObject);
             continue;
           }
-          if (!IsWorking(emitter)) {
+          if (!IsWorking(emitter) && !_settings.IdleIndustryEmits.Value) {
             continue;
           }
           active++;
           var roof = _localWindService.RotorPointOf(blockObject) + Vector3.forward;  // grid z + 1
           var i = smog.CellIndexAt(roof.x, roof.y, roof.z);
-          sources[i] = Mathf.Max(sources[i], emitter.Strength * industry);
+          AddSource(sources, i, emitter.Strength * industry);
         }
         if (dead != null) {
           foreach (var blockObject in dead) {
@@ -273,7 +343,21 @@ namespace BeaverBreeze.Wind {
         }
       }
       ActiveEmitters = active;
-      return sources;
+    }
+
+    /// <summary>GPU: uploads only the source cells that changed (cleared old ones, then the current ones).</summary>
+    private void UploadSourceChanges(GpuAirFlow gpu) {
+      var sources = _smog.Sources;
+      gpu.BeginSourceChanges();
+      foreach (var i in _previousSourceCells) {
+        if (sources[i] <= 0f) {
+          gpu.AddSourceChange(i, 0f);  // no longer a source (cells still set are written below)
+        }
+      }
+      foreach (var i in _sourceCells) {
+        gpu.AddSourceChange(i, sources[i]);
+      }
+      gpu.UploadSourceChanges();
     }
 
     private static bool IsWorking(Emitter emitter) {
@@ -289,21 +373,68 @@ namespace BeaverBreeze.Wind {
       return false;
     }
 
-    private void PublishSoil(SmogSimulation smog) {
+    /// <summary>
+    /// Soil smog per terrain column. The previous worker result is published; then a new one starts:
+    /// sampling the smog at every soil surface runs on a worker from a snapshot of the columns (terrain
+    /// height, barriers), rebuilt on the main thread only every few updates.
+    /// </summary>
+    private void UpdateSoil(SmogSimulation smog) {
       var factor = _settings.SmogSoilPercent.Value / 100f;
       if (factor <= 0f) {
         SoilSmog = null;
         return;
       }
+      if (_soilJob != null) {
+        if (!_soilJob.IsCompleted) {
+          return;  // still sampling: keep the current soil values one more round
+        }
+        if (_soilJob.IsFaulted) {
+          Debug.LogError("[BeaverBreeze] Soil smog update failed: " + _soilJob.Exception);
+        } else {
+          // Alternate two arrays: the one published before is no longer read by the game's soil task.
+          _soilSpare = SoilSmog;
+          SoilSmog = _soilJob.Result;
+        }
+        _soilJob = null;
+      }
+      var size = _mapIndexService.VerticalStride * Mathf.Max(1, _terrainMap.MaxColumnCount);
+      if (_soilUpdates++ % SoilSnapshotEvery == 0 || size != _soilSize) {
+        using var perf = BreezePerf.SmogSoilSnapshot.Measure();
+        SnapshotSoilColumns(size);
+      }
+      var soil = _soilSpare != null && _soilSpare.Length == size && _soilSpare != SoilSmog
+          ? _soilSpare : new float[size];
+      int columns = _soilColumns;
+      int[] index = _soilIndex;
+      float[] xs = _soilX, ys = _soilY, zs = _soilZ;
+      // Threshold like badwater's: smog below it leaves soil clean, above it scales from 0 to 1.
+      var threshold = Mathf.Clamp(_settings.SmogSoilThresholdPercent.Value / 100f, 0f, 0.99f);
+      var scale = factor / (1f - threshold);
+      _soilJob = Task.Run(() => {
+        var sw = Stopwatch.StartNew();
+        Array.Clear(soil, 0, soil.Length);
+        for (var k = 0; k < columns; k++) {
+          var excess = smog.Sample(xs[k], ys[k], zs[k]) - threshold;
+          if (excess <= 0f) {
+            continue;
+          }
+          var value = excess * scale;
+          soil[index[k]] = value > 1f ? 1f : value;
+        }
+        BreezePerf.SoilJob.Add(sw.Elapsed.TotalMilliseconds);
+        return soil;
+      });
+    }
+
+    /// <summary>Lists the soil surfaces (terrain column tops without a contamination barrier).</summary>
+    private void SnapshotSoilColumns(int size) {
+      _soilSize = size;
       var verticalStride = _mapIndexService.VerticalStride;
       var stride = _mapIndexService.Stride;
-      var size = verticalStride * Mathf.Max(1, _terrainMap.MaxColumnCount);
-      // Alternate two arrays: the one published SourceInterval ticks ago is no longer read.
-      var soil = _soilSpare != null && _soilSpare.Length == size ? _soilSpare : new float[size];
-      Array.Clear(soil, 0, soil.Length);
       var counts = _terrainMap.ColumnCounts;
-      var columns = _terrainMap.TerrainColumns;
+      var terrain = _terrainMap.TerrainColumns;
       var barriers = _soilBarrierMap.ContaminationBarriers.AsSpan;
+      var n = 0;
       var enumerator = _mapIndexService.Indices2D.GetEnumerator();
       while (enumerator.MoveNext()) {
         var index2D = enumerator.Current;
@@ -311,17 +442,26 @@ namespace BeaverBreeze.Wind {
         float x = index2D % stride - 1 + 0.5f, y = index2D / stride - 1 + 0.5f;
         for (var c = 0; c < count; c++) {
           var index3D = index2D + c * verticalStride;
-          var ceiling = columns[index3D].Ceiling;
+          var ceiling = terrain[index3D].Ceiling;
           var barrierIndex = ceiling * verticalStride + index2D;
           if (barrierIndex < barriers.Length && barriers[barrierIndex]) {
             continue;
           }
-          var value = smog.Sample(x, y, ceiling + 0.5f) * factor;
-          soil[index3D] = value > 1f ? 1f : value;
+          if (n == _soilIndex.Length) {
+            var capacity = Math.Max(1024, n * 2);
+            Array.Resize(ref _soilIndex, capacity);
+            Array.Resize(ref _soilX, capacity);
+            Array.Resize(ref _soilY, capacity);
+            Array.Resize(ref _soilZ, capacity);
+          }
+          _soilIndex[n] = index3D;
+          _soilX[n] = x;
+          _soilY[n] = y;
+          _soilZ[n] = ceiling + 0.5f;
+          n++;
         }
       }
-      _soilSpare = SoilSmog;
-      SoilSmog = soil;
+      _soilColumns = n;
     }
 
   }

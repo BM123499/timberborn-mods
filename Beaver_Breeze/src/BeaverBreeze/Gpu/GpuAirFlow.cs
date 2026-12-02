@@ -27,6 +27,14 @@ namespace BeaverBreeze.Gpu {
     private readonly ComputeBuffer[] _fx = new ComputeBuffer[2], _fy = new ComputeBuffer[2], _fz = new ComputeBuffer[2];
     private readonly ComputeBuffer[] _smog = new ComputeBuffer[2];
     private readonly ComputeBuffer _smogSources;
+    private ComputeBuffer _sourceChangesBuffer;
+    private SourceChange[] _sourceChanges = new SourceChange[256];
+    private int _sourceChangeCount;
+
+    private struct SourceChange {
+      public uint Index;
+      public float Value;
+    }
     private int _current;  // which _fx/_fy/_fz holds the current flow (transport writes the other one)
     private int _smogCurrent;
     private uint[] _solidityUpload;
@@ -35,7 +43,7 @@ namespace BeaverBreeze.Gpu {
     private bool _smogReadbackPending;
 
     private readonly int _kBuildX, _kBuildY, _kBuildZ, _kReset, _kTransportX, _kTransportY, _kTransportZ,
-                         _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure, _kSmog;
+                         _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure, _kSmog, _kScatter;
 
     private static readonly int NxId = Shader.PropertyToID("_Nx"), NyId = Shader.PropertyToID("_Ny"),
                                 NzId = Shader.PropertyToID("_Nz"), CountId = Shader.PropertyToID("_Count"),
@@ -66,7 +74,9 @@ namespace BeaverBreeze.Gpu {
                                 AirZId = Shader.PropertyToID("_AirZ"),
                                 SmogPrevId = Shader.PropertyToID("_SmogPrev"),
                                 SmogNextId = Shader.PropertyToID("_SmogNext"),
-                                SmogSourcesId = Shader.PropertyToID("_SmogSources");
+                                SmogSourcesId = Shader.PropertyToID("_SmogSources"),
+                                SourceChangesId = Shader.PropertyToID("_SourceChanges"),
+                                SmogSourcesWId = Shader.PropertyToID("_SmogSourcesW");
 
     public GpuAirFlow(ComputeShader shader, AirFlowSimulation host) {
       _shader = shader;
@@ -109,6 +119,7 @@ namespace BeaverBreeze.Gpu {
       _kFlowsZ = shader.FindKernel("FlowsZ");
       _kPressure = shader.FindKernel("UpdatePressure");
       _kSmog = shader.FindKernel("SmogStep");
+      _kScatter = shader.FindKernel("ScatterSources");
     }
 
     /// <summary>Approximate GPU memory used, in MB.</summary>
@@ -244,7 +255,34 @@ namespace BeaverBreeze.Gpu {
       _smogSources.SetData(zeros);
     }
 
+    /// <summary>Replaces all sources (dense; for tests and resets).</summary>
     public void UploadSmogSources(float[] sources) => _smogSources.SetData(sources);
+
+    // Sparse source updates: Begin, Add each changed cell once, Upload (a few KB instead of the whole grid).
+
+    public void BeginSourceChanges() => _sourceChangeCount = 0;
+
+    public void AddSourceChange(int cell, float value) {
+      if (_sourceChangeCount == _sourceChanges.Length) {
+        Array.Resize(ref _sourceChanges, _sourceChanges.Length * 2);
+      }
+      _sourceChanges[_sourceChangeCount++] = new SourceChange { Index = (uint) cell, Value = value };
+    }
+
+    public void UploadSourceChanges() {
+      var count = _sourceChangeCount;
+      if (count == 0) {
+        return;
+      }
+      if (_sourceChangesBuffer == null || _sourceChangesBuffer.count < count) {
+        _sourceChangesBuffer?.Release();
+        _sourceChangesBuffer = new ComputeBuffer(Math.Max(count, _sourceChanges.Length), 8);
+      }
+      _sourceChangesBuffer.SetData(_sourceChanges, 0, 0, count);
+      _shader.SetBuffer(_kScatter, SourceChangesId, _sourceChangesBuffer);
+      _shader.SetBuffer(_kScatter, SmogSourcesWId, _smogSources);
+      Dispatch(_kScatter, count);
+    }
 
     /// <summary>Queues `count` smog steps on the current air flow (same as SmogSimulation.Step).</summary>
     public void SmogStep(int count, SmogParams p) {
@@ -360,6 +398,7 @@ namespace BeaverBreeze.Gpu {
         _smog[i].Release();
       }
       _smogSources.Release();
+      _sourceChangesBuffer?.Release();
     }
 
   }

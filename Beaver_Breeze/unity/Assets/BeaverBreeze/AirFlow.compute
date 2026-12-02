@@ -18,6 +18,7 @@
 #pragma kernel FlowsZ
 #pragma kernel UpdatePressure
 #pragma kernel SmogStep
+#pragma kernel ScatterSources
 
 #define GROUP 256
 #define FLAG_OPEN 1u
@@ -47,6 +48,14 @@ RWStructuredBuffer<float> _Pressure;
 StructuredBuffer<float> _AirX, _AirY, _AirZ;
 StructuredBuffer<float> _SmogPrev, _SmogSources;
 RWStructuredBuffer<float> _SmogNext;
+
+// Sparse source updates: (cell index, new strength); indices are unique within one upload.
+struct SourceChange {
+  uint index;
+  float value;
+};
+StructuredBuffer<SourceChange> _SourceChanges;
+RWStructuredBuffer<float> _SmogSourcesW;
 
 // NOTE: HLSL may evaluate both sides of && / || and both branches of ?: (no short-circuit), so every
 // buffer read whose index can be out of range is guarded with an if.
@@ -351,6 +360,14 @@ float SampleSmog(float x, float y, float z) {
 }
 
 float LimitSmog(float d) { return clamp(d, -2.0, 2.0); }
+
+[numthreads(GROUP, 1, 1)]
+void ScatterSources(uint3 id : SV_DispatchThreadID) {
+  uint k = ThreadIndex(id);
+  if (k >= _Count) return;
+  SourceChange change = _SourceChanges[k];
+  _SmogSourcesW[change.index] = change.value;
+}
 
 [numthreads(GROUP, 1, 1)]
 void SmogStep(uint3 id : SV_DispatchThreadID) {

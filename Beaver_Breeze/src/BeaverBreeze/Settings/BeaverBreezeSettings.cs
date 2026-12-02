@@ -87,6 +87,12 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Badwater and working industry put smog into the air; the wind carries it downwind. "
                         + "View it with Alt+H. Needs live air flow."));
 
+    public ModSetting<int> SmogSpeedPercent { get; } = new RangeIntModSetting(
+        100, 25, 400,
+        ModSettingDescriptor.Create("Smog speed (%)")
+            .SetTooltip("How fast the wind carries smog. It also follows the weather: strong wind blows smog "
+                        + "away quickly, in calm air it lingers. 100 = about 2 tiles per tick in average wind."));
+
     public ModSetting<int> BadwaterSmogPercent { get; } = new RangeIntModSetting(
         50, 0, 100,
         ModSettingDescriptor.Create("Smog from badwater (%)")
@@ -104,11 +110,23 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Soil under smog becomes contaminated (up to this % of the smog level), harming plants. "
                         + "Contamination barriers protect it. 0 = off."));
 
+    public ModSetting<int> SmogSoilThresholdPercent { get; } = new RangeIntModSetting(
+        15, 0, 50,
+        ModSettingDescriptor.Create("Smog needed to contaminate soil (%)")
+            .SetTooltip("Thinner smog leaves soil clean; above it, contamination grows with the smog "
+                        + "(like badwater, which needs 50% contamination). 0 = any trace of smog counts."));
+
     public ModSetting<int> SmogBeaverRatePercent { get; } = new RangeIntModSetting(
         10, 0, 100,
         ModSettingDescriptor.Create("Smog contaminates beavers (%)")
             .SetTooltip("Chance for beavers outdoors in smog to get contaminated, compared to wading in badwater "
                         + "of the same strength. Beavers inside buildings are safe. 0 = off."));
+
+    public ModSetting<bool> IdleIndustryEmits { get; } = new(
+        false,
+        ModSettingDescriptor.Create("Debug: idle industry emits smog")
+            .SetTooltip("Every finished smelter, steam engine, refinery, explosives or grease factory, metalsmith "
+                        + "and industrial lumber mill emits smog even when not working (to test plumes)."));
 
     public ModSetting<bool> ManualWind { get; } = new(
         false,

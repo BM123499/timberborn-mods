@@ -14,7 +14,7 @@ namespace BeaverBreeze.Gpu {
 
     internal static readonly string[] Kernels = {
         "BuildFacesX", "BuildFacesY", "BuildFacesZ", "ResetFlows", "TransportX", "TransportY", "TransportZ",
-        "FlowsX", "FlowsY", "FlowsZ", "UpdatePressure", "SmogStep",
+        "FlowsX", "FlowsY", "FlowsZ", "UpdatePressure", "SmogStep", "ScatterSources",
     };
 
     /// <summary>The mod folder (set by ModStarter).</summary>
