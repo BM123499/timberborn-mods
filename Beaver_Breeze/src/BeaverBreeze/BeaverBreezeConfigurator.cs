@@ -1,6 +1,7 @@
 using BeaverBreeze.Automation;
 using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Overlay;
+using BeaverBreeze.Visuals;
 using BeaverBreeze.Wind;
 using Bindito.Core;
 using Timberborn.AutomationBuildings;
@@ -21,6 +22,7 @@ namespace BeaverBreeze {
       Bind<SmogService>().AsSingleton();
       Bind<ManualWindService>().AsSingleton();
       Bind<WindOverlay>().AsSingleton();
+      Bind<AirVisualsService>().AsSingleton();
       Bind<PerfPanel>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
       Bind<LocalAirStation>().AsTransient();

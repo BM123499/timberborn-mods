@@ -4,9 +4,10 @@ using UnityEngine;
 
 namespace BeaverBreeze.Gpu {
   /// <summary>
-  /// Loads the compute shaders from the mod's Shaders/ folder (asset bundles built by unity/ with the
-  /// game's Unity version, one per platform). Loaded once per game session and kept: a bundle cannot be
-  /// loaded twice. If anything is missing or unsupported, Available is false and Status says why.
+  /// Loads the shaders from the mod's Shaders/ folder (asset bundles built by unity/ with the game's Unity
+  /// version, one per platform): the air-flow compute shader and the air visuals' shaders. The bundle is
+  /// opened once per game session and kept: a bundle cannot be loaded twice. If the compute shader is missing
+  /// or unsupported, Available is false and Status says why.
   /// </summary>
   public static class GpuShaders {
 
@@ -22,6 +23,9 @@ namespace BeaverBreeze.Gpu {
 
     private static bool _tried;
     private static ComputeShader _airFlow;
+    private static bool _bundleTried;
+    private static AssetBundle _bundle;
+    private static string _bundleStatus;
 
     public static string Status { get; private set; } = "not loaded yet";
 
@@ -52,20 +56,14 @@ namespace BeaverBreeze.Gpu {
         Status = $"no asynchronous GPU readback on this device ({SystemInfo.graphicsDeviceType})";
         return null;
       }
-      var suffix = Application.platform == RuntimePlatform.OSXPlayer ? "_mac" : "_win";
-      var path = Path.Combine(ModPath ?? "", "Shaders", BundleBaseName + suffix);
-      if (!File.Exists(path)) {
-        Status = "shader bundle missing: " + path;
-        return null;
-      }
-      var bundle = AssetBundle.LoadFromFile(path);
+      var bundle = Bundle;
       if (bundle == null) {
-        Status = "could not open the shader bundle (built with another Unity version?): " + path;
+        Status = _bundleStatus;
         return null;
       }
       var shader = bundle.LoadAsset<ComputeShader>("AirFlow");
       if (shader == null) {
-        Status = "AirFlow compute shader not found in " + path;
+        Status = "AirFlow compute shader not found in the shader bundle";
         return null;
       }
       foreach (var kernel in Kernels) {
@@ -79,6 +77,53 @@ namespace BeaverBreeze.Gpu {
         }
       }
       Status = $"ready on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType})";
+      return shader;
+    }
+
+    /// <summary>The shader bundle, opened on first use (null if missing; the reason is logged).</summary>
+    private static AssetBundle Bundle {
+      get {
+        if (_bundleTried) {
+          return _bundle;
+        }
+        _bundleTried = true;
+        var suffix = Application.platform == RuntimePlatform.OSXPlayer ? "_mac" : "_win";
+        var path = Path.Combine(ModPath ?? "", "Shaders", BundleBaseName + suffix);
+        try {
+          if (!File.Exists(path)) {
+            _bundleStatus = "shader bundle missing: " + path;
+          } else {
+            _bundle = AssetBundle.LoadFromFile(path);
+            if (_bundle == null) {
+              _bundleStatus = "could not open the shader bundle (built with another Unity version?): " + path;
+            }
+          }
+        } catch (Exception e) {
+          _bundle = null;
+          _bundleStatus = "failed to open the shader bundle: " + e.Message;
+        }
+        if (_bundle == null) {
+          Debug.Log("[BeaverBreeze] " + _bundleStatus);
+        }
+        return _bundle;
+      }
+    }
+
+    /// <summary>A render shader from the bundle (e.g. "SmogHaze"), or null if missing or unsupported.</summary>
+    public static Shader RenderShader(string assetName) {
+      Shader shader = null;
+      try {
+        shader = Bundle?.LoadAsset<Shader>(assetName);
+      } catch (Exception e) {
+        Debug.Log($"[BeaverBreeze] shader {assetName}: {e.Message}");
+      }
+      if (shader != null && !shader.isSupported) {
+        Debug.Log($"[BeaverBreeze] shader {assetName} not supported on {SystemInfo.graphicsDeviceType}");
+        return null;
+      }
+      if (shader == null) {
+        Debug.Log($"[BeaverBreeze] shader {assetName} not found in the shader bundle (rebuild the bundles)");
+      }
       return shader;
     }
 

@@ -45,6 +45,37 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Coloured wind map at one height level. Toggle in game with Alt+O, "
                         + "move the level with Alt+G / Alt+T, Alt+N = 3D view, Alt+H = smog view."));
 
+    public ModSetting<int> AirVisuals { get; } = new RangeIntModSetting(
+        2, 0, 2,
+        ModSettingDescriptor.Create("Air visuals (0 off, 1 low, 2 high)")
+            .SetTooltip("Shows the air in the world: smog haze and drifting smoke puffs, wind streaks, leaves "
+                        + "and dust, and building smoke bent by the local wind. Low = fewer particles and a "
+                        + "lighter haze. Hidden while the wind overlay (Alt+O) is shown."));
+
+    public ModSetting<int> AirParticlePercent { get; } = new RangeIntModSetting(
+        100, 10, 400,
+        ModSettingDescriptor.Create("Air visuals: amount of particles (%)")
+            .SetTooltip("How many wind streaks, leaves and smoke puffs can exist at once, as a percentage of "
+                        + "the quality setting's amount (100% = 200 streaks, 75 leaves, 125 puffs on high). "
+                        + "Fewer is calmer to look at and a little cheaper."));
+
+    public ModSetting<int> AirParticleOpacityPercent { get; } = new RangeIntModSetting(
+        70, 10, 150,
+        ModSettingDescriptor.Create("Air visuals: particle opacity (%)")
+            .SetTooltip("How strongly each wind streak, leaf and smoke puff shows. Lower makes them fainter "
+                        + "without changing how many there are."));
+
+    public ModSetting<bool> WindStreaks { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Air visuals: wind streaks")
+            .SetTooltip("Thin white streaks that drift with the local wind: many in gaps and tunnels, none "
+                        + "in calm air or shelter."));
+
+    public ModSetting<bool> WindLeaves { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Air visuals: leaves and dust")
+            .SetTooltip("Leaves and dust carried along the ground where the local wind is strong."));
+
     public ModSetting<bool> LiveAirFlow { get; } = new(
         true,
         ModSettingDescriptor.Create("Live air flow")

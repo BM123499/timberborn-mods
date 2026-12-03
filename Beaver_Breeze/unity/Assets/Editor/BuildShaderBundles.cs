@@ -14,7 +14,10 @@ namespace BeaverBreeze.Editor {
   public static class BuildShaderBundles {
 
     private const string BundleBaseName = "beaverbreeze_shaders";
-    private static readonly string[] Assets = { "Assets/BeaverBreeze/AirFlow.compute" };
+    private static readonly string[] Assets = {
+        "Assets/BeaverBreeze/AirFlow.compute", "Assets/BeaverBreeze/SmogHaze.shader",
+        "Assets/BeaverBreeze/AirParticle.shader",
+    };
 
     [MenuItem("Beaver Breeze/Build shader bundles")]
     public static void Build() {

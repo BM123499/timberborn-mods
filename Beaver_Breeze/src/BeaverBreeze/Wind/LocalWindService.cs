@@ -18,6 +18,9 @@ namespace BeaverBreeze.Wind {
 
     public static LocalWindService Instance { get; private set; }
 
+    /// <summary>The game's (global) wind.</summary>
+    public WindService WindService => _windService;
+
     private readonly WindService _windService;
     private readonly ITerrainService _terrainService;
     private readonly WindFieldService _windFieldService;
