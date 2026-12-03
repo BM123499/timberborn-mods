@@ -136,15 +136,20 @@ namespace BeaverBreeze.Tests {
     }
 
     [Fact]
-    public void Smog_SettlingIsAbsorbedByTheGround() {
-      // Without a source, settling only removes smog (onto the ground), never adds it.
+    public void Smog_SettlingPoolsOnTheGround() {
+      // Settling moves smog down without losing any: it collects in the lowest layer.
       var air = Air(40, 20, 8, (_, _, z) => z == 0);
       var p = Emitting(1f);
       var smog = RunWith(air, p, 10, 10, 3, 100);
       Array.Clear(smog.Sources, 0, smog.Sources.Length);
+      float Layer(int z) {
+        var sum = 0f;
+        for (var y = 0; y < 20; y++) for (var x = 0; x < 40; x++) sum += smog.Concentration(x, y, z);
+        return sum;
+      }
       float Total() {
         var sum = 0f;
-        for (var z = 0; z < 8; z++) for (var y = 0; y < 20; y++) for (var x = 0; x < 40; x++) sum += smog.Concentration(x, y, z);
+        for (var z = 0; z < 8; z++) sum += Layer(z);
         return sum;
       }
       p.Settling = 0.3f;
@@ -153,11 +158,14 @@ namespace BeaverBreeze.Tests {
       p.Advection = 0f;  // settling alone
       smog.Params = p;
       var before = Total();
-      smog.Step(parallel: false);
+      var groundBefore = Layer(1);
+      for (var i = 0; i < 50; i++) {
+        smog.Step(parallel: false);
+      }
       var after = Total();
-      _out.WriteLine($"total before {before:F3}, after one settling step {after:F3}");
-      Assert.True(after < before);
-      Assert.True(after > 0.5f * before);
+      _out.WriteLine($"total {before:F3} -> {after:F3}, ground layer {groundBefore:F3} -> {Layer(1):F3}");
+      Assert.True(Math.Abs(after - before) < 0.03f * before);  // only traces below the epsilon are dropped
+      Assert.True(Layer(1) > 0.9f * after);
     }
 
     [Fact]

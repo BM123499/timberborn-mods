@@ -50,8 +50,8 @@ namespace BeaverBreeze.Core.AirFlow {
   ///   c = backtrace(c) + diffusion * (weighted mean of open neighbours - c)
   ///       - fall(here) * c + fall(above) * c_above       (settling, from the previous state)
   ///   then * (1 - decay), then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
-  /// fall = settling / (1 + speed^2 / calm^2): smog sinks in still or sheltered air. What falls onto the
-  /// ground or a roof is removed (deposited); what falls into an open cell moves there.
+  /// fall = settling / (1 + speed^2 / calm^2): smog sinks in still or sheltered air into the open cell below;
+  /// on the ground or a roof it stays (pools in the lowest layer until the wind or decay removes it).
   /// Solid cells hold no smog. Concentrations are comparable with water contamination (0..1).
   /// Reads the air flow while it may be stepping on another thread (velocities may mix two steps).
   /// </summary>
@@ -140,7 +140,9 @@ namespace BeaverBreeze.Core.AirFlow {
           var mixed = advected
                       + p.Diffusion * ((xm + xp + ym + yp + vm * (zm + zp)) / 6f - (4f + 2f * vm) / 6f * c);
           if (p.Settling > 0f) {
-            mixed -= Fall(vx, vy, vz, p) * c;
+            if (cz > 0 && !air.IsSolid(i - layer)) {
+              mixed -= Fall(vx, vy, vz, p) * c;  // sinks into the open cell below (on the ground it stays)
+            }
             if (zp > 0f) {
               air.Velocity(cx, cy, cz + 1, out var ax, out var ay, out var az);
               mixed += Fall(ax, ay, az, p) * zp;

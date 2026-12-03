@@ -91,14 +91,14 @@ namespace BeaverBreeze.Settings {
         100, 25, 400,
         ModSettingDescriptor.Create("Smog speed (%)")
             .SetTooltip("How fast the wind carries smog. It also follows the weather: strong wind blows smog "
-                        + "away quickly, in calm air it lingers. 100 = about 2 tiles per tick in average wind."));
+                        + "away quickly, light wind barely moves it and with no wind it stays put. 100 = about 2 tiles per tick in average wind."));
 
     public ModSetting<int> SmogSettlingPercent { get; } = new RangeIntModSetting(
         30, 0, 100,
         ModSettingDescriptor.Create("Smog settling in calm air")
             .SetTooltip("How fast smog sinks where the air is still, in hundredths of a level per tick: in calm "
                         + "weather and in the lee of buildings and cliffs smog comes down and collects near the "
-                        + "ground, in wind it stays up and travels. Smog reaching the ground is absorbed. 0 = off."));
+                        + "ground, in wind it stays up and travels. 0 = off."));
 
     public ModSetting<int> SmogVerticalMixingPercent { get; } = new RangeIntModSetting(
         25, 0, 100,

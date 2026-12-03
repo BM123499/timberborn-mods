@@ -45,11 +45,10 @@ namespace BeaverBreeze.Wind {
     private const int MaxCatchUpSteps = 2;
 
     // Speed: smog moves AdvectionPerTick cells per tick per unit of (normalised) air speed in average wind
-    // (game wind strength 0.5) at "Smog speed" 100%, scaled by the current wind strength (at least
-    // MinWindFactor, so smog still drifts in calm air). Each tick is split into substeps (as many as the
+    // (game wind strength 0.5) at "Smog speed" 100%, scaled by the current wind strength (0 = no wind: smog
+    // stays put, spreading only by mixing, until the wind returns). Each tick is split into substeps (as many as the
     // air flow's on the GPU, 2 on the CPU); decay and mixing per substep keep their per-tick totals.
     private const float AdvectionPerTick = 2f;
-    private const float MinWindFactor = 0.25f;
     private const int CpuSubsteps = 2;
 
     // Emission: a source of strength s adds s * EmissionPerTick per tick. Where the air replaces the cell
@@ -295,8 +294,7 @@ namespace BeaverBreeze.Wind {
     private SmogParams StepParams(int substeps) {
       var perTick = SmogParams.Default;  // decay and diffusion are per tick
       var weatherWind = _windService.WindStrength * 2f;  // 1 = average wind
-      var wind = Mathf.Max(MinWindFactor, weatherWind);
-      var advection = AdvectionPerTick * wind * _settings.SmogSpeedPercent.Value / 100f;
+      var advection = AdvectionPerTick * weatherWind * _settings.SmogSpeedPercent.Value / 100f;
       var inverse = 1f / substeps;
       // Settling: the local air speed (free stream = 1) times the weather's wind, against CalmSpeed.
       var calmScale = weatherWind / CalmSpeed;
