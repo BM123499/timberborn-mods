@@ -181,6 +181,16 @@ namespace BeaverBreeze.Patches {
     /// <summary>Thinner smog does not bother beavers.</summary>
     private const float MinSmog = 0.1f;
 
+    // The needs panel's Freeze (dev mode) stops a need's own updates (Need._updateEnabled) but not effects:
+    // read the flag so smog leaves a frozen Fresh air bar alone too. Null when not found: always applies.
+    private static readonly AccessTools.FieldRef<Need, bool> UpdateEnabled =
+        AccessTools.Field(typeof(Need), "_updateEnabled") != null
+            ? AccessTools.FieldRefAccess<Need, bool>("_updateEnabled") : null;
+    private static readonly System.Func<NeedManager, string, Need> GetNeed =
+        AccessTools.Method(typeof(NeedManager), "GetNeed", new[] { typeof(string) }) != null
+            ? AccessTools.MethodDelegate<System.Func<NeedManager, string, Need>>(
+                AccessTools.Method(typeof(NeedManager), "GetNeed", new[] { typeof(string) })) : null;
+
     private static MethodBase Target() =>
         AccessTools.Method(AccessTools.TypeByName("Timberborn.BeaverContaminationSystem.ContaminationApplier"), "Tick");
 
@@ -205,8 +215,14 @@ namespace BeaverBreeze.Patches {
       if (smog < MinSmog || !beaver.TryGetComponent<NeedManager>(out var needs)) {
         return;
       }
+      if (IsFrozen(needs)) {
+        return;
+      }
       needs.ApplyEffect(new InstantEffect(NeedId, -smog * rate, 1));
     }
+
+    private static bool IsFrozen(NeedManager needs) =>
+        UpdateEnabled != null && GetNeed?.Invoke(needs, NeedId) is { } need && !UpdateEnabled(need);
 
   }
 }
