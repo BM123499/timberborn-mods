@@ -3,8 +3,9 @@
 Usage: python make_breeze_lab.py <base.timber> <out.timber>
 
 Flat 256x256 map (ground top z = G) with: a tall wall, a wall with a gap, a hill, a tower,
-an exposed and a sheltered clean pond (evaporation), two badwater pools (smog), and finished
-large wind turbines placed to compare. Keeps the district centre and beavers of the base save.
+an exposed and a sheltered clean pond (evaporation), badwater pools and canals (smog), working
+industry, a smog yard next to the district centre (beavers breathe smog), weather stations reading
+the local air, and finished large wind turbines placed to compare. Keeps the district centre and beavers of the base save.
 Packed array layout (MapIndexService.Pack): index = level * X*Y + y * X + x.
 """
 import json
@@ -189,6 +190,38 @@ building("ExplosivesFactory.Folktails", 64, 140, 2, 4, [("Plank", 30), ("Gear", 
          workshop(1, "Explosives"))
 labels.append("Idle smelter (60, 140) and explosives factory (64, 140): smog only with the debug setting")
 
+# 9. Smog yard: a static badwater pool right upwind (west) of the district centre, with low walls on its
+# west, north and south sides so the smog lingers. Idle beavers hang around the district centre and
+# three start next to the pool, so they breathe smog and use up their Fresh air need (with the
+# hardcore setting on they can also catch the contamination illness).
+pond(92, 96, 133, 137, G - 3, 3.0, 1.0, "Smog yard pool (upwind of the district centre)")
+rect(89, 89, 128, 140, G + 3)
+rect(89, 97, 140, 140, G + 3)
+rect(89, 97, 128, 128, G + 3)
+labels.append("Smog yard walls: x 89-97, y 128-140, 3 high, open toward the district centre (east)")
+SMOG_YARD_BEAVERS = [(93.5, 131.5), (95.5, 130.5), (97.5, 132.5)]
+
+# 10. Weather stations (Beaver Breeze reads the local wind and smog; signal source preset per station).
+# Signal: 0 = local wind, 1 = local smog ("weather" = the toggle off). Mode: 0 = above, 1 = below.
+LOCAL_SIGNALS = {"weather": 1, "wind": 0, "smog": 1}
+
+
+def weather_station(name, x, y, source, threshold):
+    extra = {"BeaverBreeze.LocalAirStation": {
+        "UseLocalAir": source != "weather", "Signal": LOCAL_SIGNALS[source], "Mode": 0,
+        "WindThreshold": threshold if source == "wind" else 0.5,
+        "SmogThreshold": threshold if source == "smog" else 0.2}}
+    building("WeatherStation.Folktails", x, y, 3, 1, [("Gear", 10), ("TreatedPlank", 8)], extra)
+    labels.append(f"Weather station {name}: ({x}, {y}), signal {source}"
+                  + ("" if source == "weather" else f" above {round(threshold * 100)}%"))
+
+
+weather_station("smog yard", 93, 139, "smog", 0.1)
+weather_station("downwind of the refineries", 120, 131, "smog", 0.1)
+weather_station("open (next to the reference turbine)", 125, 101, "wind", 0.5)
+weather_station("lee of the tall wall", 154, 56, "wind", 0.5)
+weather_station("smog river", 20, 225, "smog", 0.2)
+
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
     entities.append({
@@ -223,6 +256,9 @@ for e in world["Entities"]:
         entities.append(e)
     elif t in ("BeaverAdult", "BeaverChild"):
         c["Character"]["Position"]["Y"] = float(G)
+        if t == "BeaverAdult" and SMOG_YARD_BEAVERS:
+            px, py = SMOG_YARD_BEAVERS.pop(0)
+            c["Character"]["Position"]["X"], c["Character"]["Position"]["Z"] = px, py
         entities.append(e)
 world["Entities"] = entities
 

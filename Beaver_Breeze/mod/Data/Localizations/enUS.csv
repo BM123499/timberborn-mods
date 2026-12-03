@@ -1,2 +1,11 @@
 ID,Text,Comment
 Need.FreshAir.DisplayName,Fresh air,Beaver Breeze: used up outdoors in smog; below 60% of the bar it costs 3 wellbeing and slows beavers
+BeaverBreeze.LocalAir.Source.Weather,Weather,Beaver Breeze weather station: signal on the weather (vanilla)
+BeaverBreeze.LocalAir.Source.LocalWind,Local wind,Weather station: signal on the wind strength at the station
+BeaverBreeze.LocalAir.Source.LocalSmog,Local smog,Weather station: signal on the smog at the station
+BeaverBreeze.LocalAir.Readings,"Wind: {0}, smog: {1}",Live local readings shown in Weather mode
+BeaverBreeze.LocalAir.MeasurementToward,{0} toward {1},"{0} = the game's measurement text, {1} = compass point"
+BeaverBreeze.LocalAir.PercentToward,{0} toward {1},
+BeaverBreeze.LocalAir.Calm,calm,
+BeaverBreeze.LocalAir.Off,off,
+BeaverBreeze.LocalAir.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, comma-separated, starting north and going clockwise"

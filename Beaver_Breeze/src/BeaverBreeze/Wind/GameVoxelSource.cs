@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using BeaverBreeze.Core;
+using Timberborn.AutomationBuildings;
 using Timberborn.BlockSystem;
 using Timberborn.NaturalResources;
 using Timberborn.PowerGeneration;
@@ -61,13 +62,15 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// Ignored for wind: natural resources (trees, crops) and wind generators
-    /// (a spinning rotor lets wind through and must not shelter itself).
+    /// Ignored for wind: natural resources (trees, crops), wind generators (a spinning rotor lets
+    /// wind through and must not shelter itself) and weather stations (a thin mast that measures the
+    /// air it stands in).
     /// </summary>
     private bool IsIgnored(BlockObject blockObject) {
       return (bool) _ignored.GetValue(blockObject,
                                       bo => bo.GetComponent<NaturalResource>() != null
                                             || bo.GetComponent<WindPoweredGenerator>() != null
+                                            || bo.GetComponent<WeatherStation>() != null
                                                 ? Yes
                                                 : No);
     }

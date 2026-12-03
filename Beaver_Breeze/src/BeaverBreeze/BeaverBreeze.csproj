@@ -17,6 +17,7 @@
     <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.AssetBundleModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.UIElementsModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Unity.InputSystem.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
