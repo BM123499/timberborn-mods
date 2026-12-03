@@ -58,6 +58,10 @@ namespace BeaverBreeze.Gpu {
                                 SmogAdvectionId = Shader.PropertyToID("_SmogAdvection"),
                                 SmogDiffusionId = Shader.PropertyToID("_SmogDiffusion"),
                                 SmogKeepId = Shader.PropertyToID("_SmogKeep"),
+                                SmogSourceRateId = Shader.PropertyToID("_SmogSourceRate"),
+                                SmogSettlingId = Shader.PropertyToID("_SmogSettling"),
+                                SmogInvCalm2Id = Shader.PropertyToID("_SmogInvCalm2"),
+                                SmogVerticalId = Shader.PropertyToID("_SmogVertical"),
                                 SolidityId = Shader.PropertyToID("_Solidity"),
                                 RefSpeedId = Shader.PropertyToID("_RefSpeed"),
                                 FlagsXWId = Shader.PropertyToID("_FlagsXW"), FlagsYWId = Shader.PropertyToID("_FlagsYW"),
@@ -290,6 +294,10 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(SmogAdvectionId, p.Advection);
       _shader.SetFloat(SmogDiffusionId, p.Diffusion);
       _shader.SetFloat(SmogKeepId, 1f - p.Decay);
+      _shader.SetFloat(SmogSourceRateId, p.SourceRate);
+      _shader.SetFloat(SmogSettlingId, p.Settling);
+      _shader.SetFloat(SmogInvCalm2Id, p.SettlingInvCalm2);
+      _shader.SetFloat(SmogVerticalId, p.VerticalMixing);
       _shader.SetBuffer(_kSmog, SolidityId, _solidity);
       _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
       _shader.SetBuffer(_kSmog, AirXId, _fx[_current]);

@@ -14,6 +14,7 @@ using Timberborn.SoilBarrierSystem;
 using Timberborn.TemplateSystem;
 using Timberborn.TerrainSystem;
 using Timberborn.TickSystem;
+using Timberborn.TimeSystem;
 using Timberborn.WaterSystem;
 using Timberborn.WindSystem;
 using Timberborn.Workshops;
@@ -51,6 +52,16 @@ namespace BeaverBreeze.Wind {
     private const float MinWindFactor = 0.25f;
     private const int CpuSubsteps = 2;
 
+    // Emission: a source of strength s adds s * EmissionPerTick per tick. Where the air replaces the cell
+    // u times per tick, its smog settles near s * EmissionPerTick / u: about s in average wind near the
+    // ground, more in calm air (build-up, capped at 1), less in strong wind.
+    private const float EmissionPerTick = 1.5f;
+
+    // Settling ("Smog settling in calm air", levels per tick) is divided by 1 + (speed / CalmSpeed)^2,
+    // speed = local air speed x weather wind (1 = free stream in average wind): full in still air and in
+    // the lee of obstacles, about a tenth in the open in average wind.
+    private const float CalmSpeed = 0.3f;
+
     public static SmogService Instance { get; private set; }
 
     /// <summary>
@@ -76,6 +87,7 @@ namespace BeaverBreeze.Wind {
     private readonly EventBus _eventBus;
     private readonly BeaverBreezeSettings _settings;
     private readonly WindService _windService;
+    private readonly IDayNightCycle _dayNightCycle;
     private readonly Dictionary<BlockObject, Emitter> _emitters = new();
 
     private SmogSimulation _smog;
@@ -101,8 +113,9 @@ namespace BeaverBreeze.Wind {
     public SmogService(AirFlowService airFlowService, LocalWindService localWindService,
                        IThreadSafeWaterMap waterMap, IThreadSafeColumnTerrainMap terrainMap,
                        SoilBarrierMap soilBarrierMap, MapIndexService mapIndexService, EventBus eventBus,
-                       BeaverBreezeSettings settings, WindService windService) {
+                       BeaverBreezeSettings settings, WindService windService, IDayNightCycle dayNightCycle) {
       _windService = windService;
+      _dayNightCycle = dayNightCycle;
       _airFlowService = airFlowService;
       _localWindService = localWindService;
       _waterMap = waterMap;
@@ -120,6 +133,18 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>Beaver contamination rate relative to badwater (0 = off).</summary>
     public float BeaverRate => _settings.SmogEnabled.Value ? _settings.SmogBeaverRatePercent.Value / 100f : 0f;
+
+    /// <summary>
+    /// "Fresh air" need points used up per game hour in smog of level 1 at 100%: the 0.6 buffer above the
+    /// not-fine line lasts about 2 hours in thick smog, about 7 hours in smog of 0.3.
+    /// </summary>
+    private const float DiscomfortPerHour = 0.3f;
+
+    /// <summary>"Fresh air" points used up per tick per unit of smog (0 = off).</summary>
+    public float DiscomfortPerTick =>
+        _settings.SmogEnabled.Value
+            ? _settings.SmogDiscomfortPercent.Value / 100f * DiscomfortPerHour * _dayNightCycle.FixedDeltaTimeInHours
+            : 0f;
 
     public void Load() {
       Instance = this;
@@ -165,8 +190,7 @@ namespace BeaverBreeze.Wind {
 
     public void Tick() {
       if (!_settings.SmogEnabled.Value) {
-        _smog = null;
-        SoilSmog = null;
+        StopSmog();
         return;
       }
       if (_job == null && _airFlowService.Gpu != null) {
@@ -189,6 +213,9 @@ namespace BeaverBreeze.Wind {
       }
       var air = _airFlowService.Simulation;
       if (air == null) {
+        // No live air flow (setting off, or warming up after a load / grid rebuild): no smog at all, so
+        // nothing frozen keeps contaminating soil and beavers. A new air flow starts with clean air anyway.
+        StopSmog();
         return;
       }
       if (_smog == null || _smog.Air != air) {
@@ -220,6 +247,16 @@ namespace BeaverBreeze.Wind {
                     + $"{ActiveEmitters} working industry emitter(s)");
         }
       });
+    }
+
+    /// <summary>Drops the smog and its soil values (soil and beavers see clean air).</summary>
+    private void StopSmog() {
+      _smog = null;
+      _smogGpu = null;
+      SoilSmog = null;
+      // A soil job still running may write into the spare array: forget both, start fresh next time.
+      _soilJob = null;
+      _soilSpare = null;
     }
 
     // ---- GPU backend: same sources and soil on the CPU; the steps run on the GPU next to the air flow,
@@ -257,13 +294,20 @@ namespace BeaverBreeze.Wind {
     /// <summary>Smog parameters for one of `substeps` steps per tick (see AdvectionPerTick).</summary>
     private SmogParams StepParams(int substeps) {
       var perTick = SmogParams.Default;  // decay and diffusion are per tick
-      var wind = Mathf.Max(MinWindFactor, _windService.WindStrength * 2f);
+      var weatherWind = _windService.WindStrength * 2f;  // 1 = average wind
+      var wind = Mathf.Max(MinWindFactor, weatherWind);
       var advection = AdvectionPerTick * wind * _settings.SmogSpeedPercent.Value / 100f;
       var inverse = 1f / substeps;
+      // Settling: the local air speed (free stream = 1) times the weather's wind, against CalmSpeed.
+      var calmScale = weatherWind / CalmSpeed;
       return new SmogParams {
           Advection = advection * inverse,
           Diffusion = 1f - Mathf.Pow(1f - perTick.Diffusion, inverse),
           Decay = 1f - Mathf.Pow(1f - perTick.Decay, inverse),
+          SourceRate = _settings.SmogFixedSources.Value ? 0f : EmissionPerTick * inverse,
+          Settling = _settings.SmogSettlingPercent.Value / 100f * inverse,
+          SettlingInvCalm2 = calmScale * calmScale,
+          VerticalMixing = _settings.SmogVerticalMixingPercent.Value / 100f,
       };
     }
 

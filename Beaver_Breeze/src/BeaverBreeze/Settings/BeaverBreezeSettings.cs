@@ -93,6 +93,19 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("How fast the wind carries smog. It also follows the weather: strong wind blows smog "
                         + "away quickly, in calm air it lingers. 100 = about 2 tiles per tick in average wind."));
 
+    public ModSetting<int> SmogSettlingPercent { get; } = new RangeIntModSetting(
+        30, 0, 100,
+        ModSettingDescriptor.Create("Smog settling in calm air")
+            .SetTooltip("How fast smog sinks where the air is still, in hundredths of a level per tick: in calm "
+                        + "weather and in the lee of buildings and cliffs smog comes down and collects near the "
+                        + "ground, in wind it stays up and travels. Smog reaching the ground is absorbed. 0 = off."));
+
+    public ModSetting<int> SmogVerticalMixingPercent { get; } = new RangeIntModSetting(
+        25, 0, 100,
+        ModSettingDescriptor.Create("Smog vertical mixing (%)")
+            .SetTooltip("How much smog spreads up and down compared to sideways. Low = it stays in a layer near "
+                        + "the ground and fills hollows instead of escaping to the sky. 100 = the same in all directions."));
+
     public ModSetting<int> BadwaterSmogPercent { get; } = new RangeIntModSetting(
         50, 0, 100,
         ModSettingDescriptor.Create("Smog from badwater (%)")
@@ -116,17 +129,31 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Thinner smog leaves soil clean; above it, contamination grows with the smog "
                         + "(like badwater, which needs 50% contamination). 0 = any trace of smog counts."));
 
+    public ModSetting<int> SmogDiscomfortPercent { get; } = new RangeIntModSetting(
+        100, 0, 200,
+        ModSettingDescriptor.Create("Smog uses up fresh air (%)")
+            .SetTooltip("Beavers outdoors in smog use up their Fresh air need. Below 60% of the bar they lose "
+                        + "3 wellbeing, move 20% slower and work 10% slower; it refills in clean air within a day. "
+                        + "100 = about 2 hours in thick smog. Inside buildings is safe. 0 = off."));
+
     public ModSetting<int> SmogBeaverRatePercent { get; } = new RangeIntModSetting(
-        10, 0, 100,
-        ModSettingDescriptor.Create("Smog contaminates beavers (%)")
-            .SetTooltip("Chance for beavers outdoors in smog to get contaminated, compared to wading in badwater "
-                        + "of the same strength. Beavers inside buildings are safe. 0 = off."));
+        0, 0, 100,
+        ModSettingDescriptor.Create("Hardcore: smog contaminates beavers (%)")
+            .SetTooltip("Chance for beavers outdoors in smog to get the badwater contamination illness, compared "
+                        + "to wading in badwater of the same strength. Beavers inside buildings are safe. 0 = off."));
 
     public ModSetting<bool> IdleIndustryEmits { get; } = new(
         false,
         ModSettingDescriptor.Create("Debug: idle industry emits smog")
             .SetTooltip("Every finished smelter, steam engine, refinery, explosives or grease factory, metalsmith "
                         + "and industrial lumber mill emits smog even when not working (to test plumes)."));
+
+    public ModSetting<bool> SmogFixedSources { get; } = new(
+        false,
+        ModSettingDescriptor.Create("Debug: smog sources at a fixed level")
+            .SetTooltip("The original model: badwater and industry keep the smog in their cell at a fixed level "
+                        + "whatever the wind, instead of emitting at a rate (which builds up in calm air and is "
+                        + "diluted by wind). For comparison."));
 
     public ModSetting<bool> ManualWind { get; } = new(
         false,

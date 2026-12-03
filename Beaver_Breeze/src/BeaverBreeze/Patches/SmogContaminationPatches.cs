@@ -4,7 +4,9 @@ using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BeaverContaminationSystem;
+using Timberborn.Effects;
 using Timberborn.EnterableSystem;
+using Timberborn.NeedSystem;
 using Timberborn.Navigation;
 using Timberborn.WaterSystem;
 using UnityEngine;
@@ -142,12 +144,7 @@ namespace BeaverBreeze.Patches {
           || incubator.IsIncubating || contaminable.IsContaminated) {
         return;
       }
-      var component = (BaseComponent) __instance;
-      if (component.TryGetComponent<Enterer>(out var enterer) && enterer.IsInside) {
-        return;
-      }
-      var cell = NavigationCoordinateSystem.WorldToGridInt(component.Transform.position);
-      var smog = service.SampleAt(new Vector3(cell.x + 0.5f, cell.y + 0.5f, cell.z + 0.5f));
+      var smog = OutdoorSmog(service, (BaseComponent) __instance);
       if (smog < MinSmog) {
         return;
       }
@@ -155,6 +152,60 @@ namespace BeaverBreeze.Patches {
       if (Random.value < probability) {
         incubator.StartIncubation();
       }
+    }
+
+    /// <summary>Smog in the beaver's cell, or 0 inside a building.</summary>
+    internal static float OutdoorSmog(SmogService service, BaseComponent beaver) {
+      if (beaver.TryGetComponent<Enterer>(out var enterer) && enterer.IsInside) {
+        return 0f;
+      }
+      var cell = NavigationCoordinateSystem.WorldToGridInt(beaver.Transform.position);
+      return service.SampleAt(new Vector3(cell.x + 0.5f, cell.y + 0.5f, cell.z + 0.5f));
+    }
+
+  }
+
+  /// <summary>
+  /// Beavers outdoors in smog use up the "Fresh air" need (Data/Needs/Need.Beaver.FreshAir): a bar from
+  /// 0.6 (full) to -0.4, fine above 0 and not fine below, like the game's Sleep need. Not fine: -3 wellbeing
+  /// and the blueprint's penalties (movement speed -20%, working speed -10%, applied by the game's
+  /// NeedPenaltyManager). It
+  /// refills by itself in clean air (DailyDelta). Hooked on the per-beaver contamination tick, which every
+  /// beaver has.
+  /// </summary>
+  [HarmonyPatch]
+  internal static class SmogNeedPatch {
+
+    internal const string NeedId = "FreshAir";
+
+    /// <summary>Thinner smog does not bother beavers.</summary>
+    private const float MinSmog = 0.1f;
+
+    private static MethodBase Target() =>
+        AccessTools.Method(AccessTools.TypeByName("Timberborn.BeaverContaminationSystem.ContaminationApplier"), "Tick");
+
+    private static bool Prepare() {
+      if (Target() != null) {
+        return true;
+      }
+      Debug.LogWarning("[BeaverBreeze] ContaminationApplier not found: smog will not bother beavers");
+      return false;
+    }
+
+    private static MethodBase TargetMethod() => Target();
+
+    private static void Postfix(object __instance) {
+      var service = SmogService.Instance;
+      var rate = service?.DiscomfortPerTick ?? 0f;
+      if (rate <= 0f) {
+        return;
+      }
+      var beaver = (BaseComponent) __instance;
+      var smog = SmogBeaverPatch.OutdoorSmog(service, beaver);
+      if (smog < MinSmog || !beaver.TryGetComponent<NeedManager>(out var needs)) {
+        return;
+      }
+      needs.ApplyEffect(new InstantEffect(NeedId, -smog * rate, 1));
     }
 
   }

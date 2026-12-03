@@ -11,23 +11,48 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Fraction per step that each cell mixes with the mean of its open neighbours.</summary>
     public float Diffusion;
 
-    /// <summary>Fraction lost per step (settling, dilution into the sky).</summary>
+    /// <summary>Fraction lost per step (dilution, chemistry).</summary>
     public float Decay;
 
+    /// <summary>
+    /// Emission per step: sources add strength * SourceRate to their cell (capped at 1), so wind dilutes
+    /// them and calm air lets smog build up. 0 = fixed level: sources hold their cell at least at strength.
+    /// </summary>
+    public float SourceRate;
+
+    /// <summary>Downward drift in still air, in cells per step (0 = off).</summary>
+    public float Settling;
+
+    /// <summary>
+    /// 1 / calm speed squared, in the air flow's velocity units: settling = Settling / (1 + speed^2 * this),
+    /// so smog sinks in still or sheltered air and stays up in wind. 0 = same settling everywhere.
+    /// </summary>
+    public float SettlingInvCalm2;
+
+    /// <summary>Weight of the cells above and below in the mixing (1 = same as sideways).</summary>
+    public float VerticalMixing;
+
+    /// <summary>Fixed-level sources, no settling, even mixing (the original model).</summary>
     public static SmogParams Default => new() {
         Advection = 1f,
         Diffusion = 0.08f,
         Decay = 0.015f,
+        SourceRate = 0f,
+        Settling = 0f,
+        SettlingInvCalm2 = 0f,
+        VerticalMixing = 1f,
     };
 
   }
 
   /// <summary>
   /// Smog concentration on the air-flow cells, carried by the air flow's velocity:
-  ///   c = backtrace(c) + diffusion * (mean of open neighbours - c), then * (1 - decay),
-  ///   then sources hold their cell at least at their strength (c = max(c, source)).
-  /// Solid cells hold no smog. A source of 1 (fully contaminated badwater) keeps its cell at 1,
-  /// so concentrations are directly comparable with water contamination.
+  ///   c = backtrace(c) + diffusion * (weighted mean of open neighbours - c)
+  ///       - fall(here) * c + fall(above) * c_above       (settling, from the previous state)
+  ///   then * (1 - decay), then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
+  /// fall = settling / (1 + speed^2 / calm^2): smog sinks in still or sheltered air. What falls onto the
+  /// ground or a roof is removed (deposited); what falls into an open cell moves there.
+  /// Solid cells hold no smog. Concentrations are comparable with water contamination (0..1).
   /// Reads the air flow while it may be stepping on another thread (velocities may mix two steps).
   /// </summary>
   public sealed class SmogSimulation {
@@ -100,21 +125,45 @@ namespace BeaverBreeze.Core.AirFlow {
           var ym = cy > 0 && !air.IsSolid(i - nx) ? prev[i - nx] : c;
           var yp = cy < ny - 1 && !air.IsSolid(i + nx) ? prev[i + nx] : c;
           var zm = cz > 0 && !air.IsSolid(i - layer) ? prev[i - layer] : c;
-          var zp = cz < nz - 1 && !air.IsSolid(i + layer) ? prev[i + layer] : 0f;  // clean sky above
+          // Clean sky above the top layer; nothing falls from a solid cell above.
+          var zp = cz < nz - 1 && !air.IsSolid(i + layer) ? prev[i + layer] : 0f;
           if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
               && zp < Epsilon) {
-            next[i] = source;  // nothing nearby: skip the (costly) backtrace
+            next[i] = Emit(0f, source, p.SourceRate);  // nothing nearby: skip the (costly) backtrace
             continue;
           }
           air.Velocity(cx, cy, cz, out var vx, out var vy, out var vz);
           var dt = p.Advection;
           var advected = SampleCells(prev, cx + 0.5f - Limit(dt * vx), cy + 0.5f - Limit(dt * vy),
                                      cz + 0.5f - Limit(dt * vz));
-          var mixed = advected + p.Diffusion * ((xm + xp + ym + yp + zm + zp) / 6f - c);
-          var value = mixed * keep;
-          next[i] = value > source ? (value > 0f ? value : 0f) : source;
+          var vm = p.VerticalMixing;
+          var mixed = advected
+                      + p.Diffusion * ((xm + xp + ym + yp + vm * (zm + zp)) / 6f - (4f + 2f * vm) / 6f * c);
+          if (p.Settling > 0f) {
+            mixed -= Fall(vx, vy, vz, p) * c;
+            if (zp > 0f) {
+              air.Velocity(cx, cy, cz + 1, out var ax, out var ay, out var az);
+              mixed += Fall(ax, ay, az, p) * zp;
+            }
+          }
+          next[i] = Emit(mixed * keep, source, p.SourceRate);
         }
       }
+    }
+
+    /// <summary>Sources: add source * rate (capped at 1), or hold at least source when rate is 0.</summary>
+    private static float Emit(float value, float source, float rate) {
+      if (rate > 0f) {
+        var v = (value > 0f ? value : 0f) + source * rate;
+        return v < 1f ? v : 1f;
+      }
+      return value > source ? (value > 0f ? value : 0f) : source;
+    }
+
+    /// <summary>Fraction of a cell's smog that sinks into the cell below in one step.</summary>
+    private static float Fall(float vx, float vy, float vz, SmogParams p) {
+      var fall = p.Settling / (1f + (vx * vx + vy * vy + vz * vz) * p.SettlingInvCalm2);
+      return fall < 1f ? fall : 1f;
     }
 
     /// <summary>Backtrace limit (2 cells): semi-Lagrangian is stable, this only bounds the error.</summary>

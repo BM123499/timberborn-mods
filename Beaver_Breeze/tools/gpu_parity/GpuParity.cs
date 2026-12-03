@@ -94,7 +94,13 @@ namespace BeaverBreeze.Editor {
       ok &= Compare("+120 steps with advection and wall friction", cpu, host);
 
       // Smog on the (matching) flows: two sources upwind of the block and the wall.
-      var smog = new SmogSimulation(cpu, SmogParams.Default);
+      // Round 1: emission, settling (depending on the local speed), weak vertical mixing.
+      var smogParams = SmogParams.Default;
+      smogParams.SourceRate = 0.4f;
+      smogParams.Settling = 0.1f;
+      smogParams.SettlingInvCalm2 = 1f / (0.3f * 0.3f);
+      smogParams.VerticalMixing = 0.25f;
+      var smog = new SmogSimulation(cpu, smogParams);
       int a = grid.Index(6, 14, 1), b = grid.Index(22, 17, 2), c = grid.Index(40, 8, 3);
       smog.Sources[a] = 1f;
       smog.Sources[b] = 0.6f;
@@ -105,8 +111,11 @@ namespace BeaverBreeze.Editor {
       for (var s = 0; s < 50; s++) {
         smog.Step(parallel: false);
       }
-      gpu.SmogStep(50, SmogParams.Default);
-      // Second round, sparse: b stops, c starts, a changes.
+      gpu.SmogStep(50, smogParams);
+      // Round 2, sparse: b stops, c starts, a changes; fixed-level sources, settling everywhere.
+      smogParams.SourceRate = 0f;
+      smogParams.SettlingInvCalm2 = 0f;
+      smog.Params = smogParams;
       smog.Sources[b] = 0f;
       smog.Sources[c] = 0.8f;
       smog.Sources[a] = 0.7f;
@@ -118,7 +127,7 @@ namespace BeaverBreeze.Editor {
       for (var s = 0; s < 40; s++) {
         smog.Step(parallel: false);
       }
-      gpu.SmogStep(40, SmogParams.Default);
+      gpu.SmogStep(40, smogParams);
       var gpuSmog = new float[grid.CellCount];
       gpu.ReadSmogBlocking(gpuSmog);
       ok &= CompareArrays("smog after 90 steps with sparse source changes", smog.Concentrations, gpuSmog);
@@ -149,8 +158,12 @@ namespace BeaverBreeze.Editor {
       const int steps = 200;
       var watch = System.Diagnostics.Stopwatch.StartNew();
       gpu.Step(steps, AirFlowParams.Default);
-      var smogParams = SmogParams.Default;
-      gpu.SmogStep(steps / 4, smogParams);
+      var benchSmog = SmogParams.Default;
+      benchSmog.SourceRate = 0.4f;
+      benchSmog.Settling = 0.1f;
+      benchSmog.SettlingInvCalm2 = 10f;
+      benchSmog.VerticalMixing = 0.25f;
+      gpu.SmogStep(steps / 4, benchSmog);
       gpu.ReadFlowsBlocking();
       var ms = watch.Elapsed.TotalMilliseconds;
       Debug.Log($"[Parity] benchmark {grid.Nx}x{grid.Ny}x{grid.Nz} = {grid.CellCount:N0} cells: {steps} air steps "

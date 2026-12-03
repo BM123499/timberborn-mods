@@ -93,6 +93,86 @@ namespace BeaverBreeze.Tests {
       Assert.True(after < 0.05f * before);
     }
 
+    private static SmogSimulation RunWith(AirFlowSimulation air, SmogParams p, int sx, int sy, int sz, int steps) {
+      var smog = new SmogSimulation(air, p);
+      smog.Sources[air.Grid.Index(sx, sy, sz)] = 1f;
+      for (var i = 0; i < steps; i++) {
+        smog.Step(parallel: false);
+      }
+      return smog;
+    }
+
+    private static SmogParams Emitting(float advection) {
+      var p = SmogParams.Default;
+      p.Advection = advection;
+      p.SourceRate = 0.1f;
+      return p;
+    }
+
+    [Fact]
+    public void Smog_EmissionBuildsUpInCalmAir() {
+      var air = Air(60, 20, 8, (_, _, z) => z == 0);
+      var calm = RunWith(air, Emitting(0.1f), 20, 10, 1, 400).Concentration(21, 10, 1);
+      var windy = RunWith(air, Emitting(1f), 20, 10, 1, 400).Concentration(21, 10, 1);
+      _out.WriteLine($"next to the source: calm {calm:F3}, windy {windy:F3}");
+      Assert.True(calm > 2 * windy);
+      Assert.True(calm <= 1f);
+    }
+
+    [Fact]
+    public void Smog_SettlesInStillAir() {
+      // A source high up: with settling, more smog reaches the ground layer downwind.
+      var air = Air(60, 20, 12, (_, _, z) => z == 0);
+      var p = Emitting(1f);
+      p.SourceRate = 1f;
+      var none = RunWith(air, p, 10, 10, 6, 300).Concentration(30, 10, 1);
+      p.Settling = 0.3f;
+      var still = RunWith(air, p, 10, 10, 6, 300).Concentration(30, 10, 1);
+      p.SettlingInvCalm2 = 1f / (0.1f * 0.1f);  // free stream (speed 1) is 10x the calm speed
+      var windy = RunWith(air, p, 10, 10, 6, 300).Concentration(30, 10, 1);
+      _out.WriteLine($"ground downwind: no settling {none:F4}, still air {still:F4}, windy {windy:F4}");
+      Assert.True(still > 3 * none + 1e-3f);
+      Assert.True(windy < 0.5f * still);
+    }
+
+    [Fact]
+    public void Smog_SettlingIsAbsorbedByTheGround() {
+      // Without a source, settling only removes smog (onto the ground), never adds it.
+      var air = Air(40, 20, 8, (_, _, z) => z == 0);
+      var p = Emitting(1f);
+      var smog = RunWith(air, p, 10, 10, 3, 100);
+      Array.Clear(smog.Sources, 0, smog.Sources.Length);
+      float Total() {
+        var sum = 0f;
+        for (var z = 0; z < 8; z++) for (var y = 0; y < 20; y++) for (var x = 0; x < 40; x++) sum += smog.Concentration(x, y, z);
+        return sum;
+      }
+      p.Settling = 0.3f;
+      p.Decay = 0f;
+      p.Diffusion = 0f;
+      p.Advection = 0f;  // settling alone
+      smog.Params = p;
+      var before = Total();
+      smog.Step(parallel: false);
+      var after = Total();
+      _out.WriteLine($"total before {before:F3}, after one settling step {after:F3}");
+      Assert.True(after < before);
+      Assert.True(after > 0.5f * before);
+    }
+
+    [Fact]
+    public void Smog_WeakVerticalMixingKeepsItLow() {
+      var air = Air(60, 20, 10, (_, _, z) => z == 0);
+      var p = Emitting(1f);
+      p.SourceRate = 1f;
+      var even = RunWith(air, p, 20, 10, 1, 300);
+      p.VerticalMixing = 0.1f;
+      var low = RunWith(air, p, 20, 10, 1, 300);
+      float Ratio(SmogSimulation s) => s.Concentration(28, 10, 3) / Math.Max(1e-6f, s.Concentration(28, 10, 1));
+      _out.WriteLine($"level 4 / level 1 downwind: even {Ratio(even):F3}, weak vertical {Ratio(low):F3}");
+      Assert.True(Ratio(low) < Ratio(even));
+    }
+
     [Fact]
     public void StepCost_FullMap() {
       var g = new WindGrid(256, 256, 23, 1, 1, 0);

@@ -59,6 +59,11 @@
       <ShaderBundle Include="$(MSBuildProjectDirectory)\..\..\mod\Shaders\*" />
     </ItemGroup>
     <Copy SourceFiles="@(ShaderBundle)" DestinationFolder="$(ModOut)\Shaders" />
+    <!-- Game data (blueprints, localizations), at the same relative paths as the game's. -->
+    <ItemGroup>
+      <ModData Include="$(MSBuildProjectDirectory)\..\..\mod\Data\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModData)" DestinationFiles="@(ModData->'$(ModOut)\%(RecursiveDir)%(Filename)%(Extension)')" />
     <Message Importance="high" Text="Deployed $(ModName) -> $(ModOut)" />
   </Target>
 </Project>
