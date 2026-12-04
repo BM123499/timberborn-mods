@@ -46,7 +46,6 @@ namespace BeaverBreeze.Wind {
       }
     }
 
-    private readonly Dictionary<float, float> _ratedByCutIn = new();
     private float[] _tileBuffer = new float[32];
 
     private readonly EventBus _eventBus;
@@ -187,8 +186,9 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// Fraction of a windmill's max power (0..1) from the wind on its rotor: tile by tile with the cube rule
-    /// ("Realistic windmill power"), else the rotor's average strength as vanilla; nothing below the minimum.
+    /// Fraction of a windmill's max power from the wind on its rotor: tile by tile with the cube rule
+    /// ("Realistic windmill power", up to "Windmill max output", so above 1 for high rotors in strong wind), else
+    /// the rotor's average strength as vanilla (0..1); nothing below the minimum.
     /// </summary>
     public float PowerFraction(BaseComponent component, float cutIn) {
       var blockObject = _blockObjects.GetValue(component, c => c.GetComponent<BlockObject>());
@@ -197,10 +197,11 @@ namespace BeaverBreeze.Wind {
         return s > cutIn ? s : 0f;
       }
       var count = ReadRotor(blockObject);
-      if (!_ratedByCutIn.TryGetValue(cutIn, out var rated)) {
-        _ratedByCutIn[cutIn] = rated = WindmillPower.RatedFor(cutIn);
-      }
-      return WindmillPower.Fraction(_tileBuffer, count, cutIn, rated, _settings.RealisticWindmillPower.Value);
+      // Full power at a set strength (default 1.0, vanilla's strongest wind), not the one that would keep vanilla's
+      // average (about 0.7): with that, every windmill on open ground ran at full power in strong weather.
+      var rated = Mathf.Max(0.05f, _settings.WindmillFullPowerPercent.Value / 100f);
+      var cap = Mathf.Max(1f, _settings.WindmillMaxOutputPercent.Value / 100f);
+      return WindmillPower.Fraction(_tileBuffer, count, cutIn, rated, _settings.RealisticWindmillPower.Value, cap);
     }
 
     /// <summary>

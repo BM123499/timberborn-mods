@@ -120,9 +120,25 @@ namespace BeaverBreeze.Settings {
         ModSettingDescriptor.Create("Realistic windmill power")
             .SetTooltip("Windmills make power like real ones: from the wind on every tile of their rotor (the "
                         + "large windmill's rotor is twice the small one's), growing with the cube of the speed "
-                        + "until full power at about 7 m/s (strength 0.7). Over time they make as much as in vanilla, "
-                        + "but little in light wind and full power in strong wind. Off = vanilla: power follows the "
-                        + "speed in a straight line."));
+                        + "until full power (see \"Windmill full power at wind\"): little in light wind, much more in "
+                        + "strong wind. Off = vanilla: power follows the speed in a straight line."));
+
+    public ModSetting<int> WindmillFullPowerPercent { get; } = new RangeIntModSetting(
+        100, 50, 150,
+        ModSettingDescriptor.Create("Windmill full power at wind (%)")
+            .SetTooltip("With realistic windmill power: the wind strength on the rotor at which a windmill makes full "
+                        + "power (100 = vanilla's strongest wind). At 100, a windmill on open ground makes about 70-85% "
+                        + "in the strongest weather and only tall, exposed rotors reach full power; over time windmills "
+                        + "make a bit more than half of vanilla's energy. At 70 they make as much as in vanilla over "
+                        + "time, but most reach full power in strong wind. The minimum wind to start is unchanged."));
+
+    public ModSetting<int> WindmillMaxOutputPercent { get; } = new RangeIntModSetting(
+        150, 100, 200,
+        ModSettingDescriptor.Create("Windmill max output (%)")
+            .SetTooltip("With realistic windmill power: above full-power wind a windmill keeps gaining, up to this "
+                        + "much of its normal max power, so high, exposed rotors pay off. At 150 (with full power at "
+                        + "100%), over time a windmill on the ground makes about 40% of vanilla's energy, at mid height "
+                        + "about 100% and near the top of the air about 150%. 100 = never above max power."));
 
     public ModSetting<int> WindGustsPercent { get; } = new RangeIntModSetting(
         30, 0, 60,
