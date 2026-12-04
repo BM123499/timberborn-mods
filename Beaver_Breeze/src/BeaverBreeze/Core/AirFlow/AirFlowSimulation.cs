@@ -181,6 +181,8 @@ namespace BeaverBreeze.Core.AirFlow {
     internal float[] FlowsX => _fx;
     internal float[] FlowsY => _fy;
     internal float[] FlowsZ => _fz;
+    /// <summary>Pressure per cell (the GPU backend reads its pressure back into this for the overlay).</summary>
+    internal float[] PressureValues => _pressure;
     internal float[] ReferenceSpeeds => _refSpeed;
     internal float DirectionX => _dirX;
     internal float DirectionY => _dirY;
@@ -868,6 +870,40 @@ namespace BeaverBreeze.Core.AirFlow {
     public bool IsSolid(int cellIndex) => _solid[cellIndex];
 
     public float Pressure(int cx, int cy, int cz) => _pressure[Grid.Index(cx, cy, cz)];
+
+    /// <summary>
+    /// Pressure at a grid-space point (voxel units), trilinear over non-solid cells, relative to the open
+    /// sky and map edges (0): high where air is pushed against something, low in the lee. Same shape as
+    /// SampleSpeed; safe to call while a step runs on another thread.
+    /// </summary>
+    public float SamplePressure(float x, float y, float z) {
+      var g = Grid;
+      var u = g.CellCoordX(x) - 0.5f;
+      var v = g.CellCoordY(y) - 0.5f;
+      var w = g.CellCoordZ(z) - 0.5f;
+      int x0 = (int) Math.Floor(u), y0 = (int) Math.Floor(v), z0 = (int) Math.Floor(w);
+      float fx = u - x0, fy = v - y0, fz = w - z0;
+      float sum = 0f, weightSum = 0f;
+      for (var dz = 0; dz <= 1; dz++) {
+        var cz = Clamp(z0 + dz, _nz - 1);
+        var wz = dz == 0 ? 1f - fz : fz;
+        for (var dy = 0; dy <= 1; dy++) {
+          var cy = Clamp(y0 + dy, _ny - 1);
+          var wyz = wz * (dy == 0 ? 1f - fy : fy);
+          for (var dx = 0; dx <= 1; dx++) {
+            var cx = Clamp(x0 + dx, _nx - 1);
+            var weight = wyz * (dx == 0 ? 1f - fx : fx);
+            var i = g.Index(cx, cy, cz);
+            if (weight <= 0f || _solid[i]) {
+              continue;
+            }
+            sum += weight * _pressure[i];
+            weightSum += weight;
+          }
+        }
+      }
+      return weightSum > 0f ? sum / weightSum : 0f;
+    }
 
     public float ReferenceSpeed(int cx, int cy, int cz) => _refSpeed[Grid.Index(cx, cy, cz)];
 

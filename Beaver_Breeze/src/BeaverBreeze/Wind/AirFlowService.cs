@@ -266,6 +266,35 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
+    /// Set by the overlay while its pressure view is shown: the GPU backend then also reads the pressure back
+    /// (the CPU backend always has it).
+    /// </summary>
+    public bool WantPressure { get; set; }
+
+    /// <summary>
+    /// Live air pressure at a grid-space point (average-wind units, relative to the open sky: high where air
+    /// is pushed against something, low in the lee), or null if not ready.
+    /// </summary>
+    public float? SamplePressure(Vector3 gridPoint) {
+      var simulation = _simulation;
+      if (!IsReady || simulation == null) {
+        return null;
+      }
+      return simulation.SamplePressure(gridPoint.x, gridPoint.y, gridPoint.z);
+    }
+
+    /// <summary>Live pressure of one cell; false if not ready or the cell is solid.</summary>
+    public bool TryPressureCell(int cx, int cy, int cz, out float pressure) {
+      var simulation = _simulation;
+      if (!IsReady || simulation == null || simulation.IsSolid(simulation.Grid.Index(cx, cy, cz))) {
+        pressure = 0f;
+        return false;
+      }
+      pressure = simulation.Pressure(cx, cy, cz);
+      return true;
+    }
+
+    /// <summary>
     /// Speed of the weather's wind alone at a cell (average-wind units): the sweep's reference times AirScale,
     /// what the cell would have without fans. 0 when not ready. Main thread.
     /// </summary>
@@ -441,7 +470,7 @@ namespace BeaverBreeze.Wind {
             Version++;
             LogState();
           }
-        });
+        }, WantPressure);
       }
     }
 

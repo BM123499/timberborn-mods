@@ -359,12 +359,15 @@ namespace BeaverBreeze.Gpu {
 
     // ---- Readback --------------------------------------------------------------------------------------
 
-    /// <summary>Copies the current face flows into the host (asynchronously, a few frames later).</summary>
-    public void RequestFlowReadback(Action done) {
+    /// <summary>
+    /// Copies the current face flows into the host (asynchronously, a few frames later), and the pressure
+    /// too when asked (only the overlay's pressure view needs it).
+    /// </summary>
+    public void RequestFlowReadback(Action done, bool withPressure = false) {
       if (_disposed || _flowReadbacksLeft > 0) {
         return;
       }
-      _flowReadbacksLeft = 3;
+      _flowReadbacksLeft = withPressure ? 4 : 3;
       void Finished() {
         if (--_flowReadbacksLeft == 0) {
           done?.Invoke();
@@ -373,6 +376,9 @@ namespace BeaverBreeze.Gpu {
       Readback(_fx[_current], Host.FlowsX, Finished);
       Readback(_fy[_current], Host.FlowsY, Finished);
       Readback(_fz[_current], Host.FlowsZ, Finished);
+      if (withPressure) {
+        Readback(_pressure, Host.PressureValues, Finished);
+      }
     }
 
     /// <summary>Copies the current smog concentration into `target` (cell order).</summary>

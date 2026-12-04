@@ -82,6 +82,21 @@ namespace BeaverBreeze.Tests {
     }
 
     [Fact]
+    public void Pressure_HighInFront_LowInTheLee() {
+      // The overlay's pressure view relies on this sign: red on windward faces, blue behind.
+      var g = Build(48, 32, 12, (x, y, z) => z == 0 || (x is >= 20 and <= 23 && y is >= 12 and <= 19 && z <= 5));
+      var sim = SettleUniform(g);
+      var front = sim.Pressure(19, 16, 3);
+      var lee = sim.Pressure(24, 16, 3);
+      var far = sim.Pressure(2, 16, 9);
+      _out.WriteLine($"pressure in front {front:F3}, lee {lee:F3}, far upwind {far:F3}");
+      Assert.True(front > 0f, $"front {front}");
+      Assert.True(lee < 0f, $"lee {lee}");
+      Assert.True(front > 3f * Math.Abs(far));
+      Assert.Equal(front, sim.SamplePressure(19.5f, 16.5f, 3.5f), 4);
+    }
+
+    [Fact]
     public void WithSweepReference_ShadowsSurvive() {
       var g = Build(60, 24, 14, (x, y, z) => z == 0 || (x == 15 && y is >= 4 and <= 19 && z <= 6));
       var sweep = WindField.Compute(g, 10, SweepParams.Default, parallel: false);

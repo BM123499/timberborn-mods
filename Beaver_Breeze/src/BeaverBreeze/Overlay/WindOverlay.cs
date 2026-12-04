@@ -16,10 +16,10 @@ using UnityEngine.InputSystem;
 
 namespace BeaverBreeze.Overlay {
   /// <summary>
-  /// Horizontal wind map at one height level: a single quad over the whole map with one
-  /// texture pixel per grid cell. Calm = dark blue, vanilla-level = teal, strong (1.6x+) = yellow;
-  /// solid cells are transparent.
-  /// Alt+O toggles, Alt+G / Alt+T move the level down / up, Alt+N flat / 3D, Alt+H wind / smog,
+  /// Air overlay: 3D arrows / puffs, or a flat map at one height level (a single quad over the whole map with
+  /// one texture pixel per grid cell, blended between cells). Wind: calm = dark blue, average wind = teal,
+  /// 1.6x = yellow, 3.4x (about a 100% wind) = magenta; solid cells are transparent.
+  /// Alt+O toggles, Alt+G / Alt+T move the level down / up, Alt+N flat / 3D, Alt+H wind / pressure / smog,
   /// Alt+C 3D spacing, Alt+B actual wind / pattern. (Not W/A/S/D/Q/E/V: the game still reads those with Alt held.)
   /// </summary>
   public class WindOverlay : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
@@ -28,10 +28,37 @@ namespace BeaverBreeze.Overlay {
         "Sprites/Default", "Universal Render Pipeline/Unlit", "Unlit/Transparent", "UI/Default",
     };
 
+    private enum OverlayView { Wind, Pressure, Smog }
+
     private const float Alpha = 0.6f;
     private static readonly Color Calm = new(0.05f, 0.10f, 0.45f);
     private static readonly Color Medium = new(0.00f, 0.65f, 0.65f);
     private static readonly Color Strong = new(1.00f, 0.90f, 0.10f);
+    private static readonly Color Extreme = new(0.85f, 0.15f, 0.55f);
+
+    /// <summary>Speed (average-wind units) drawn as the top colour and full arrow length: about a 100% wind.</summary>
+    private const float MaxRelative = 3.4f;
+
+    /// <summary>Arrow length / width factor: square root, so average-wind arrows stay about half length.</summary>
+    private static float ArrowScale(float relative) => Mathf.Clamp(Mathf.Sqrt(Mathf.Max(0f, relative) / MaxRelative), 0.25f, 1f);
+
+    // Pressure (relative to the open sky and map edges, average-wind units). At the average wind on BreezeLab
+    // |p| is ~0.01-0.04 typically, 0.1-0.5 near terrain (p90), 1-2 at windward walls (p99), max ~3
+    // (PressureScaleReport). Square-root scale so the common range shows.
+    private const float PressureFullScale = 2f;
+    private static readonly Color PressureNeutral = new(0.85f, 0.85f, 0.85f);
+    private static readonly Color PressureHigh = new(0.90f, 0.25f, 0.15f);
+    private static readonly Color PressureLow = new(0.20f, 0.45f, 0.95f);
+
+    private static Color32 PressureColor(float pressure, float maxAlpha) {
+      var t = Mathf.Sqrt(Mathf.Clamp01(Mathf.Abs(pressure) / PressureFullScale));
+      if (!(t >= 0.1f)) {  // |p| < 0.02, or NaN
+        return new Color32(0, 0, 0, 0);
+      }
+      var c = Color.Lerp(PressureNeutral, pressure > 0f ? PressureHigh : PressureLow, Mathf.Clamp01(t * 1.5f));
+      c.a = Mathf.Lerp(0.3f, 1f, t) * maxAlpha;
+      return c;
+    }
 
     private readonly BeaverBreezeSettings _settings;
     private readonly WindFieldService _windFieldService;
@@ -97,9 +124,39 @@ namespace BeaverBreeze.Overlay {
     private readonly ILevelVisibilityService _levelVisibilityService;
     private int _drawnMaxVisibleLevel = int.MinValue;
 
-    /// <summary>Smog view (Alt+H): shows smog instead of wind speed.</summary>
-    private bool _smogView;
-    private bool _drawnSmogView;
+    /// <summary>What is drawn (Alt+H cycles): wind speed, air pressure or smog.</summary>
+    private OverlayView _view = OverlayView.Wind;
+    private OverlayView _drawnView;
+    private bool SmogView => _view == OverlayView.Smog;
+    private bool PressureView => _view == OverlayView.Pressure;
+
+    /// <summary>
+    /// Pressure with the largest magnitude (signed) in the block of _density tiles starting at (x0, y0, z0), up
+    /// to level zTop, so a thin layer against a wall face is not missed.
+    /// </summary>
+    private float BlockPressure(AirFlowSimulation sim, int x0, int y0, int z0, int zTop) {
+      var g = sim.Grid;
+      int x1 = Mathf.Min(x0 + _density, g.MapX) - 1, y1 = Mathf.Min(y0 + _density, g.MapY) - 1;
+      var z1 = Mathf.Min(z0 + _density - 1, zTop);
+      int cx0 = g.CellX(Mathf.Max(x0, 0)), cx1 = g.CellX(x1), cy0 = g.CellY(Mathf.Max(y0, 0)), cy1 = g.CellY(y1);
+      int cz0 = g.CellZ(z0), cz1 = g.CellZ(z1);
+      var best = 0f;
+      for (var cz = cz0; cz <= cz1; cz++) {
+        for (var cy = cy0; cy <= cy1; cy++) {
+          for (var cx = cx0; cx <= cx1; cx++) {
+            var i = g.Index(cx, cy, cz);
+            if (sim.IsSolid(i)) {
+              continue;
+            }
+            var p = sim.Pressure(cx, cy, cz);
+            if (Mathf.Abs(p) > Mathf.Abs(best)) {
+              best = p;
+            }
+          }
+        }
+      }
+      return best;
+    }
     // Smog colour ramp on a log scale (smog spans orders of magnitude: a thin factory plume is ~0.01-0.05,
     // over badwater it is ~0.5-1): pale yellow = thin, orange = medium, deep purple = dense.
     private const float SmogVisibleMin = 0.005f;
@@ -193,6 +250,7 @@ namespace BeaverBreeze.Overlay {
 
     public void UpdateSingleton() {
       HandleKeys();
+      _airFlowService.WantPressure = Visible && PressureView;
       if (!Visible) {
         if (_gameObject != null && _gameObject.activeSelf) {
           _gameObject.SetActive(false);
@@ -221,7 +279,7 @@ namespace BeaverBreeze.Overlay {
       if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
           || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)
           || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity
-          || _smogView != _drawnSmogView || FanVersion() != _drawnFanVersion
+          || _view != _drawnView || FanVersion() != _drawnFanVersion
           || Mathf.Abs(WindScale() - _drawnScale) > 0.01f
           || (_view3D && _levelVisibilityService.MaxVisibleLevel != _drawnMaxVisibleLevel)) {
         using var perf = BreezePerf.OverlayRedraw.Measure();
@@ -257,8 +315,9 @@ namespace BeaverBreeze.Overlay {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var count = BuildArrows3D(field, angle);
         if (_drawnView3D != _view3D || _drawnDensity != _density || _drawnTopLevel != _topLevel
-            || _drawnSmogView != _smogView) {
-          Debug.Log($"[BeaverBreeze] 3D {(_smogView ? "smog puffs" : "wind arrows")}: {count} items, {_arrowVertices.Count} vertices, "
+            || _drawnView != _view) {
+          var what = _view switch { OverlayView.Smog => "smog puffs", OverlayView.Pressure => "pressure puffs", _ => "wind arrows" };
+          Debug.Log($"[BeaverBreeze] 3D {what}: {count} items, {_arrowVertices.Count} vertices, "
                     + $"built in {watch.Elapsed.TotalMilliseconds:F0} ms");
         }
       }
@@ -271,7 +330,7 @@ namespace BeaverBreeze.Overlay {
       _drawnLevel = _level;
       _drawnAngle = angle;
       _drawnView3D = true;
-      _drawnSmogView = _smogView;
+      _drawnView = _view;
       _drawnTopLevel = _topLevel;
       _drawnDensity = _density;
     }
@@ -289,7 +348,8 @@ namespace BeaverBreeze.Overlay {
       _drawnMaxVisibleLevel = _levelVisibilityService.MaxVisibleLevel;
       var top = Mathf.Min(Mathf.Min(_topLevel, field.SkyZ), _drawnMaxVisibleLevel);
       var count = 0;
-      var smog = _smogView ? _smogService.Simulation : null;
+      var smog = SmogView ? _smogService.Simulation : null;
+      var air = PressureView ? _airFlowService.Simulation : null;
       // Same spacing vertically as horizontally: one item per block of d x d x d tiles, sampled at the
       // block's middle level (blocks start at the lowest level).
       for (var z0 = g.BaseZ; z0 <= top; z0 += _density) {
@@ -299,7 +359,7 @@ namespace BeaverBreeze.Overlay {
         for (var y = _density / 2; y < g.MapY; y += _density) {
           var cy = g.CellY(y);
           for (var x = _density / 2; x < g.MapX; x += _density) {
-            if (_smogView) {
+            if (SmogView) {
               // A puff stands for the block of tiles [x - d/2, x + d/2) x [y - d/2, y + d/2) x [z0, z0 + d),
               // centred on the block. It shows the block's densest cell, so plumes thinner than the
               // spacing (a factory's) never fall between samples.
@@ -308,6 +368,16 @@ namespace BeaverBreeze.Overlay {
                 // One puff per block spanning the whole spacing, so neighbours merge into a continuous
                 // haze; concentration shows as colour (yellow -> orange -> purple) and opacity.
                 AddPuff(new Vector3(x, blockMidZ, y), _density * 1.05f, SmogColor(c, 0.6f));
+                count++;
+              }
+              continue;
+            }
+            if (PressureView) {
+              // Same blocks as the smog puffs: red = air pushed together, blue = suction.
+              var pressure = air == null ? 0f : BlockPressure(air, x - _density / 2, y - _density / 2, z0, top) * liveGain;
+              var color32 = PressureColor(pressure, 0.6f);
+              if (color32.a > 0) {
+                AddPuff(new Vector3(x, blockMidZ, y), _density * 1.05f, color32);
                 count++;
               }
               continue;
@@ -327,17 +397,17 @@ namespace BeaverBreeze.Overlay {
             if (relative < 0.05f) {
               continue;
             }
-            var t = Mathf.Clamp01(relative / 1.6f);
+            var t = ArrowScale(relative);
             var color = Ramp(relative);
             color.a = 235;
             // Grid (x, y, z-up) -> world (x, z-up, y).
             AddArrow3D(new Vector3(point.x, point.z, point.y), new Vector3(v.x, v.z, v.y).normalized,
-                       _density * 0.4f * Mathf.Max(0.25f, t), 0.025f + 0.05f * t, color);
+                       _density * 0.4f * t, 0.025f + 0.05f * t, color);
             count++;
           }
         }
       }
-      if (!_smogView) {
+      if (_view == OverlayView.Wind) {
         count += AddFanArrows3D(top);
       }
       _arrowMesh.Clear();
@@ -426,7 +496,9 @@ namespace BeaverBreeze.Overlay {
         }
         Notify();
       } else if (keyboard.hKey.wasPressedThisFrame) {
-        _smogView = !_smogView;
+        _view = _view switch {
+            OverlayView.Wind => OverlayView.Pressure, OverlayView.Pressure => OverlayView.Smog, _ => OverlayView.Wind,
+        };
         if (!Visible) {
           _settings.ShowOverlay.SetValue(true);
         }
@@ -454,7 +526,7 @@ namespace BeaverBreeze.Overlay {
     }
 
     private void Notify() {
-      if (_smogView) {
+      if (SmogView) {
         var state = _smogService.Simulation == null
             ? "not running (needs the Smog setting and live air flow)"
             : $"{_smogService.ActiveEmitters} working industry building(s) emitting";
@@ -464,10 +536,24 @@ namespace BeaverBreeze.Overlay {
                        : $"Level {_level} (Alt+G / Alt+T), Alt+N = 3D view."));
         return;
       }
+      var levels = _view3D ? $"Levels up to {_topLevel} (Alt+G / Alt+T), one puff per {_density} tiles (Alt+C), Alt+N = flat view."
+                           : $"Level {_level} (Alt+G / Alt+T), Alt+N = 3D view.";
+      if (PressureView) {
+        var state = _airFlowService.IsReady ? "" : "Needs the live air flow (not running). ";
+        _quickNotificationService.SendNotification(
+            "Pressure view (Alt+H = smog): red = air pushed together (windward faces, in front of fans), "
+            + "blue = suction (lee, behind fans), clear = near the open sky's. "
+            + (_actualWind ? "Actual, strongest at 2 (Alt+B = per weather strength). "
+                           : "As at the average wind, any strength (Alt+B = actual). ")
+            + state + levels);
+        return;
+      }
       var deg = Mathf.Repeat(_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg, 360f);
       var mode = _actualWind
-          ? "Actual wind (teal = average wind, orange = fan jets; Alt+B = pattern). "
-          : "Wind pattern (teal = as strong as the weather's wind, any strength; Alt+B = actual wind). ";
+          ? "Actual wind (blue = calm, teal = average wind, yellow = 1.6x, magenta = 3.4x, about a 100% wind; "
+            + "Alt+B = pattern, Alt+H = pressure). "
+          : "Wind pattern (teal = as strong as the weather's wind, any strength, yellow = 1.6x, magenta = 3.4x; "
+            + "Alt+B = actual wind, Alt+H = pressure). ";
       if (_view3D) {
         var top = _topLevel < 0 ? "all levels" : $"levels up to {_topLevel}";
         _quickNotificationService.SendNotification(
@@ -507,7 +593,7 @@ namespace BeaverBreeze.Overlay {
           Object.Destroy(_texture);
         }
         _texture = new Texture2D(g.Nx, g.Ny, TextureFormat.RGBA32, false) {
-            filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "BeaverBreezeWindOverlay",
+            filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "BeaverBreezeWindOverlay",
         };
         _pixels = new Color32[g.Nx * g.Ny];
         _material.mainTexture = _texture;
@@ -563,7 +649,7 @@ namespace BeaverBreeze.Overlay {
       var g = field.Grid;
       var z = _level + 0.5f;
       var cz = g.CellZ(_level);
-      var smog = _smogView ? _smogService.Simulation : null;
+      var smog = SmogView ? _smogService.Simulation : null;
       for (var cy = 0; cy < g.Ny; cy++) {
         for (var cx = 0; cx < g.Nx; cx++) {
           Color32 pixel;
@@ -571,8 +657,10 @@ namespace BeaverBreeze.Overlay {
             pixel = new Color32(0, 0, 0, 0);
           } else {
             var point = new Vector3((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize, z);
-            if (_smogView) {
+            if (SmogView) {
               pixel = SmogColor(smog?.Sample(point.x, point.y, point.z) ?? 0f, 0.85f);
+            } else if (PressureView) {
+              pixel = PressureColor((_airFlowService.SamplePressure(point) ?? 0f) * LiveScale(), 0.85f);
             } else {
               var live = _airFlowService.SampleAirSpeed(point);
               pixel = Ramp(live.HasValue
@@ -583,11 +671,12 @@ namespace BeaverBreeze.Overlay {
           _pixels[cy * g.Nx + cx] = pixel;
         }
       }
+      BleedIntoClear(_pixels, g.Nx, g.Ny);
       _texture.SetPixels32(_pixels);
       _texture.Apply(false);
       _gameObject.GetComponent<MeshRenderer>().enabled = true;
       _drawnView3D = false;
-      _drawnSmogView = _smogView;
+      _drawnView = _view;
       // Grid level z spans world y [z, z+1); draw on its floor so it lies on terrain of height z.
       _gameObject.transform.position = new Vector3(0f, _level + 0.03f, 0f);
       RedrawArrows(field, angle);
@@ -599,6 +688,34 @@ namespace BeaverBreeze.Overlay {
       _drawnScale = WindScale();
       _drawnLevel = _level;
       _drawnAngle = angle;
+    }
+
+    /// <summary>
+    /// The slice is drawn with bilinear filtering; a clear pixel (solid cell, or nothing to show) takes the colour
+    /// of an open neighbour, alpha kept 0, so the blend fades out at walls instead of darkening toward black.
+    /// </summary>
+    private static void BleedIntoClear(Color32[] pixels, int nx, int ny) {
+      for (var cy = 0; cy < ny; cy++) {
+        for (var cx = 0; cx < nx; cx++) {
+          var i = cy * nx + cx;
+          if (pixels[i].a != 0) {
+            continue;
+          }
+          Color32 source;
+          if (cx > 0 && pixels[i - 1].a != 0) {
+            source = pixels[i - 1];
+          } else if (cx + 1 < nx && pixels[i + 1].a != 0) {
+            source = pixels[i + 1];
+          } else if (cy > 0 && pixels[i - nx].a != 0) {
+            source = pixels[i - nx];
+          } else if (cy + 1 < ny && pixels[i + nx].a != 0) {
+            source = pixels[i + nx];
+          } else {
+            continue;
+          }
+          pixels[i] = new Color32(source.r, source.g, source.b, 0);
+        }
+      }
     }
 
     // ---- Flow arrows ------------------------------------------------------------------------------------
@@ -645,8 +762,14 @@ namespace BeaverBreeze.Overlay {
           if (relative < 0.05f) {
             continue;
           }
-          AddArrow(new Vector2(point.x, point.y), flow.normalized,
-                   ArrowSpacing * 0.9f * Mathf.Clamp(relative / 1.6f, 0.25f, 1f));
+          // Wind view: tinted by speed (outlined, so they read on a slice of the same colours); other views white.
+          Color32 color = ArrowColor;
+          if (_view == OverlayView.Wind) {
+            color = Ramp(relative);
+            color.a = 255;
+          }
+          AddOutlinedArrow(new Vector2(point.x, point.y), flow.normalized,
+                           ArrowSpacing * 0.9f * ArrowScale(relative), color, 0.12f);
         }
       }
       AddFanArrows2D();
@@ -707,7 +830,7 @@ namespace BeaverBreeze.Overlay {
         if (z > top) {
           continue;
         }
-        var t = Mathf.Clamp01(speed / 1.6f);
+        var t = Mathf.Sqrt(Mathf.Clamp01(speed / MaxRelative));
         AddArrow3D(new Vector3((cx + 0.5f) * g.CellSize, z + 0.5f, (cy + 0.5f) * g.CellSize),
                    new Vector3(dir.x, 0f, dir.y), g.CellSize * 0.85f * Mathf.Max(0.4f, t), 0.03f + 0.04f * t,
                    FanColor);
@@ -722,14 +845,19 @@ namespace BeaverBreeze.Overlay {
         return;
       }
       foreach (var (cx, cy, _, dir, speed) in FanCells(g.CellZ(_level))) {
-        AddArrow(new Vector2((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize), dir,
-                 g.CellSize * 0.85f * Mathf.Clamp(speed / 1.6f, 0.4f, 1f), FanColor, 0.08f);
+        AddOutlinedArrow(new Vector2((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize), dir,
+                         g.CellSize * 0.85f * Mathf.Max(0.4f, Mathf.Sqrt(Mathf.Clamp01(speed / MaxRelative))),
+                         FanColor, 0.08f);
       }
     }
 
-    /// <summary>Shaft quad + head triangle in the grid plane (grid x -> world x, grid y -> world z).</summary>
-    private void AddArrow(Vector2 center, Vector2 direction, float length) =>
-        AddArrow(center, direction, length, ArrowColor, 0.12f);
+    private static readonly Color32 OutlineColor = new(0, 0, 0, 200);
+
+    /// <summary>A dark, slightly larger arrow under the arrow, so it stands out on any slice colour.</summary>
+    private void AddOutlinedArrow(Vector2 center, Vector2 direction, float length, Color32 color, float halfWidth) {
+      AddArrow(center, direction, length + 0.25f, OutlineColor, halfWidth + 0.06f);
+      AddArrow(center, direction, length, color, halfWidth);
+    }
 
     private void AddArrow(Vector2 center, Vector2 direction, float length, Color32 color, float halfWidth) {
       var normal = new Vector2(-direction.y, direction.x);
@@ -770,11 +898,14 @@ namespace BeaverBreeze.Overlay {
       renderer.receiveShadows = false;
     }
 
-    /// <summary>Wind as a multiple of vanilla: 0 = calm (dark blue), 1 = vanilla (teal), >= 1.6 = strong (yellow).</summary>
+    /// <summary>
+    /// Wind as a multiple of the average wind: 0 = calm (dark blue), 1 = average (teal), 1.6 = strong (yellow),
+    /// >= 3.4 = about a 100% wind (magenta).
+    /// </summary>
     private static Color32 Ramp(float relative) {
-      var c = relative < 1f
-          ? Color.Lerp(Calm, Medium, Mathf.Clamp01(relative))
-          : Color.Lerp(Medium, Strong, Mathf.Clamp01((relative - 1f) / 0.6f));
+      var c = relative < 1f ? Color.Lerp(Calm, Medium, Mathf.Clamp01(relative))
+          : relative < 1.6f ? Color.Lerp(Medium, Strong, (relative - 1f) / 0.6f)
+          : Color.Lerp(Strong, Extreme, Mathf.Clamp01((relative - 1.6f) / (MaxRelative - 1.6f)));
       c.a = Alpha;
       return c;
     }
