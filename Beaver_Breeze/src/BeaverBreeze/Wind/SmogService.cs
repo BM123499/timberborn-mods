@@ -63,6 +63,7 @@ namespace BeaverBreeze.Wind {
     // the lee of obstacles, about a tenth in the open in average wind.
     private const float CalmSpeed = 0.3f;
 
+
     public static SmogService Instance { get; private set; }
 
     /// <summary>
@@ -137,6 +138,12 @@ namespace BeaverBreeze.Wind {
 
     public int ActiveEmitters { get; private set; }
 
+    /// <summary>
+    /// Smog level from which it harms (Fresh air, illness, soil) and shows clearly (setting "Smog becomes
+    /// harmful at").
+    /// </summary>
+    public float HarmfulLevel => Mathf.Clamp(_settings.SmogHarmfulPercent.Value / 100f, 0.01f, 0.99f);
+
     /// <summary>Beaver contamination rate relative to badwater (0 = off).</summary>
     public float BeaverRate => _settings.SmogEnabled.Value ? _settings.SmogBeaverRatePercent.Value / 100f : 0f;
 
@@ -208,6 +215,19 @@ namespace BeaverBreeze.Wind {
     /// <summary>Industry buildings venting their smog through a chimney (empty if none). Main thread.</summary>
     public IReadOnlyList<BlockObject> VentedThrough(BlockObject chimney) =>
         _vented.TryGetValue(chimney, out var list) ? list : NoEmitters;
+
+    /// <summary>
+    /// Smog breathed inside a building: a share of the smog on its doorstep (it gets in through the door; a
+    /// tall chimney keeps it away by venting high up). 0 for buildings without a door.
+    /// </summary>
+    public float IndoorSmog(BlockObject building) {
+      if (Simulation == null || !building || !building.HasEntrance) {
+        return 0f;
+      }
+      var door = building.PositionedEntrance.DoorstepCoordinates;
+      var share = _settings.SmogIndoorPercent.Value / 100f;
+      return share <= 0f ? 0f : share * SampleAt(new Vector3(door.x + 0.5f, door.y + 0.5f, door.z + 0.5f));
+    }
 
     /// <summary>Smog at a grid-space point (0 when off / not ready).</summary>
     public float SampleAt(Vector3 gridPoint) {
@@ -543,8 +563,8 @@ namespace BeaverBreeze.Wind {
       int columns = _soilColumns;
       int[] index = _soilIndex;
       float[] xs = _soilX, ys = _soilY, zs = _soilZ;
-      // Threshold like badwater's: smog below it leaves soil clean, above it scales from 0 to 1.
-      var threshold = Mathf.Clamp(_settings.SmogSoilThresholdPercent.Value / 100f, 0f, 0.99f);
+      // Threshold like badwater's: smog below the harmful level leaves soil clean, above it scales from 0 to 1.
+      var threshold = HarmfulLevel;
       var scale = factor / (1f - threshold);
       _soilJob = Task.Run(() => {
         var sw = Stopwatch.StartNew();

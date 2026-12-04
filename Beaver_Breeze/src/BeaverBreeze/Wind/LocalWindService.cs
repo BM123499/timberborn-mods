@@ -1,8 +1,12 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using BeaverBreeze.Core;
+using BeaverBreeze.Core.AirFlow;
+using BeaverBreeze.Settings;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
+using Timberborn.PowerGeneration;
 using Timberborn.SingletonSystem;
 using Timberborn.TerrainSystem;
 using Timberborn.WindSystem;
@@ -40,28 +44,96 @@ namespace BeaverBreeze.Wind {
 
     private readonly EventBus _eventBus;
     private readonly AirFlowService _airFlowService;
+    private readonly WindGridService _windGridService;
+    private readonly BeaverBreezeSettings _settings;
+    private readonly ConditionalWeakTable<BlockObject, object> _windmills = new();
+    private static readonly object IsWindmill = new(), NotWindmill = new();
+
+    // A windmill's rotor cell is porous (GameVoxelSource): its own reading divided by these keeps a lone
+    // windmill's power (RotorDrag). Measured on a worker when the setting changes.
+    private RotorDrag.Factors _selfFactors = RotorDrag.Factors.None;
+    private float _selfPorosity;
+    private int _selfRequest;
 
     public LocalWindService(WindService windService, ITerrainService terrainService,
                             WindFieldService windFieldService, EventBus eventBus,
-                            AirFlowService airFlowService) {
+                            AirFlowService airFlowService, WindGridService windGridService,
+                            BeaverBreezeSettings settings) {
       _windService = windService;
       _terrainService = terrainService;
       _windFieldService = windFieldService;
       _eventBus = eventBus;
       _airFlowService = airFlowService;
+      _windGridService = windGridService;
+      _settings = settings;
     }
 
     public void Load() {
       Instance = this;
       _eventBus.Register(this);
+      _settings.WindmillResistancePercent.ValueChanged += OnWindmillResistanceChanged;
+      MeasureSelfFactors();
     }
 
     public void Unload() {
       if (Instance == this) {
         Instance = null;
       }
+      _settings.WindmillResistancePercent.ValueChanged -= OnWindmillResistanceChanged;
       _eventBus.Unregister(this);
       _rotors.Clear();
+    }
+
+    private void OnWindmillResistanceChanged(object sender, int percent) => MeasureSelfFactors();
+
+    private void MeasureSelfFactors() {
+      var porosity = _settings.WindmillResistancePercent.Value / 100f;
+      var request = ++_selfRequest;
+      if (porosity <= 0f) {
+        _selfFactors = RotorDrag.Factors.None;
+        _selfPorosity = 0f;
+        return;
+      }
+      var sweep = _settings.ToSweepParams();
+      var air = _settings.ToAirFlowParams();
+      Task.Run(() => RotorDrag.Measure(porosity, sweep, air)).ContinueWith(t => {
+        if (t.IsFaulted) {
+          Debug.LogError("[BeaverBreeze] Windmill resistance measure failed: " + t.Exception);
+          return;
+        }
+        if (request != _selfRequest) {
+          return;  // the setting changed again meanwhile
+        }
+        var m = t.Result;
+        _selfFactors = m.Self;
+        _selfPorosity = porosity;
+        Debug.Log($"[BeaverBreeze] Windmill resistance {porosity:P0}: own reading x{m.Self.Live:F2} live, "
+                  + $"x{m.Self.Sweep:F2} sweep (compensated); wake 1/3/6 tiles behind "
+                  + $"{m.Wake[0]:F2} / {m.Wake[2]:F2} / {m.Wake[5]:F2}");
+      });
+    }
+
+    /// <summary>
+    /// What a windmill's own rotor drag takes from its reading (1 = nothing): the measured factor, scaled by
+    /// the drag actually in its cell (several windmills share a coarse cell, or a partial one).
+    /// </summary>
+    private float SelfFactor(BlockObject blockObject, Vector3 point, bool live) {
+      if (_selfPorosity <= 0f) {
+        return 1f;
+      }
+      var windmill = _windmills.GetValue(blockObject,
+                                         b => b.GetComponent<WindPoweredGenerator>() != null ? IsWindmill : NotWindmill);
+      var grid = _windGridService.Grid;
+      if (windmill != IsWindmill || grid == null) {
+        return 1f;
+      }
+      var drag = grid.Drag[grid.Index(grid.CellX(Mathf.FloorToInt(point.x)), grid.CellY(Mathf.FloorToInt(point.y)),
+                                      grid.CellZ(Mathf.FloorToInt(point.z)))] / 255f;
+      if (drag <= 0f) {
+        return 1f;
+      }
+      var factor = live ? _selfFactors.Live : _selfFactors.Sweep;
+      return Mathf.Max(0.05f, 1f - (1f - factor) * Mathf.Min(1f, drag / _selfPorosity));
     }
 
     [OnEvent]
@@ -95,10 +167,10 @@ namespace BeaverBreeze.Wind {
       var fans = FanService.Instance;
       var air = _airFlowService.SampleAirSpeed(point);
       if (air.HasValue) {
-        var strength = air.Value * FanService.AverageWindStrength;
+        var strength = air.Value / SelfFactor(blockObject, point, true) * FanService.AverageWindStrength;
         return fans != null ? fans.LimitLiveStrength(point, strength) : strength;
       }
-      var wind = _windService.WindStrength * SweepNormalized(point);
+      var wind = _windService.WindStrength * SweepNormalized(point) / SelfFactor(blockObject, point, false);
       // A fan's fixed jet gives at least its (capped) strength; jets never add to the wind (FanService).
       return fans != null ? Mathf.Max(wind, fans.WindmillStrengthAt(point, out _)) : wind;
     }
@@ -165,7 +237,11 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     public float GetNormalized(BlockObject blockObject) {
       var global = _windService.WindStrength;
-      return global > 0.01f ? StrengthAt(blockObject) / global : SweepNormalized(RotorPointOf(blockObject));
+      if (global > 0.01f) {
+        return StrengthAt(blockObject) / global;
+      }
+      var point = RotorPointOf(blockObject);
+      return SweepNormalized(point) / SelfFactor(blockObject, point, false);
     }
 
     /// <summary>The sweep's pattern x the balance gain at a point (height profile before the first field).</summary>

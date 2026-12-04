@@ -5,6 +5,7 @@ using Timberborn.AutomationBuildings;
 using Timberborn.BlockSystem;
 using Timberborn.NaturalResources;
 using Timberborn.PowerGeneration;
+using Timberborn.TemplateSystem;
 using Timberborn.TerrainSystem;
 using UnityEngine;
 
@@ -13,9 +14,19 @@ namespace BeaverBreeze.Wind {
   /// Answers "does this voxel block wind?" from live game state:
   /// terrain, plus finished buildings whose block occupies more than floor/path.
   /// Natural resources (trees, bushes, crops) are ignored for now. Windbreak hedges are porous (open, with
-  /// drag), masts and chimneys are transparent.
+  /// drag), and so are windmill rotors (RotorPorosity); chimneys and walkways (platforms, overhangs, bridges,
+  /// stairs) are transparent.
   /// </summary>
   internal sealed class GameVoxelSource : IPorousVoxelSource {
+
+    /// <summary>
+    /// Walkways the air passes under, around and through (template name before the faction suffix, or a prefix
+    /// for the sized families): platforms, overhangs, suspension bridges and stairs.
+    /// </summary>
+    private static readonly string[] SeeThroughPrefixes = {
+        "Platform", "DoublePlatform", "TriplePlatform", "MetalPlatform", "Overhang", "SuspensionBridge", "Stairs",
+        "SpiralStairs",
+    };
 
     private const BlockOccupations WindBlocking =
         BlockOccupations.Bottom | BlockOccupations.Middle | BlockOccupations.Top;
@@ -30,11 +41,17 @@ namespace BeaverBreeze.Wind {
       public static readonly Kind Ignored = new(true, 0f);
       public readonly bool Ignore;
       public readonly float Porosity;
-      public Kind(bool ignore, float porosity) {
+      /// <summary>Wind generators: z of the top blocks (the rotor), porous by RotorPorosity; else int.MinValue.</summary>
+      public readonly int RotorZ;
+      public Kind(bool ignore, float porosity, int rotorZ = int.MinValue) {
         Ignore = ignore;
         Porosity = porosity;
+        RotorZ = rotorZ;
       }
     }
+
+    /// <summary>Porosity of a wind generator's rotor blocks (setting "Windmill air resistance"; 0 = free air).</summary>
+    public float RotorPorosity { get; set; }
 
     /// <summary>Highest solid voxel z seen since the last reset (-1 if none).</summary>
     public int MaxSolidZ { get; private set; } = -1;
@@ -73,7 +90,10 @@ namespace BeaverBreeze.Wind {
       return false;
     }
 
-    /// <summary>Porosity of an open voxel: the largest of the finished windbreaks occupying it (0 = free air).</summary>
+    /// <summary>
+    /// Porosity of an open voxel: the largest of the finished windbreaks and windmill rotors occupying it
+    /// (0 = free air).
+    /// </summary>
     public float Porosity(int x, int y, int z) {
       var coords = new Vector3Int(x, y, z);
       var objects = _blockService.GetObjectsAt(coords);
@@ -84,9 +104,10 @@ namespace BeaverBreeze.Wind {
           continue;
         }
         var kind = KindOf(blockObject);
-        if (kind.Porosity > porosity && blockObject.PositionedBlocks.TryGetBlock(coords, out var block)
+        var p = z == kind.RotorZ ? RotorPorosity : kind.Porosity;
+        if (p > porosity && blockObject.PositionedBlocks.TryGetBlock(coords, out var block)
             && !block.Underground) {
-          porosity = kind.Porosity;
+          porosity = p;
         }
       }
       return porosity;
@@ -96,7 +117,7 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>
     /// Ignored for wind: natural resources (trees, crops), wind generators (a spinning rotor lets
-    /// wind through and must not shelter itself), weather stations (a thin mast that measures the
+    /// wind through, only slowing it a little: porous top blocks), weather stations (a thin mast that measures the
     /// air it stands in) and thin structures (masts, chimneys). Windbreaks are porous.
     /// </summary>
     private Kind KindOf(BlockObject blockObject) {
@@ -104,13 +125,38 @@ namespace BeaverBreeze.Wind {
         if (bo.GetComponent<BreezeWindbreakSpec>() is { } windbreak) {
           return new Kind(true, Mathf.Clamp01(windbreak.Porosity));
         }
+        if (bo.GetComponent<WindPoweredGenerator>() != null) {
+          var top = int.MinValue;
+          foreach (var c in bo.PositionedBlocks.GetAllCoordinates()) {
+            top = Mathf.Max(top, c.z);
+          }
+          return new Kind(true, 0f, top);
+        }
         return bo.GetComponent<NaturalResource>() != null
                || bo.GetComponent<WindPoweredGenerator>() != null
                || bo.GetComponent<WeatherStation>() != null
                || bo.GetComponent<BreezeWindTransparentSpec>() != null
+               || IsSeeThrough(bo)
                    ? Kind.Ignored
                    : Kind.Solid;
       });
+    }
+
+    private static bool IsSeeThrough(BlockObject blockObject) {
+      if (!blockObject.TryGetComponent<TemplateSpec>(out var template) || template.TemplateName == null) {
+        return false;
+      }
+      var name = template.TemplateName;
+      var dot = name.IndexOf('.');
+      var baseName = dot >= 0 ? name.Substring(0, dot) : name;
+      foreach (var prefix in SeeThroughPrefixes) {
+        // Exact name, or a sized variant (Overhang3x1, MetalPlatform5x5): the prefix then a digit.
+        if (baseName.StartsWith(prefix, System.StringComparison.Ordinal)
+            && (baseName.Length == prefix.Length || char.IsDigit(baseName[prefix.Length]))) {
+          return true;
+        }
+      }
+      return false;
     }
 
     /// <summary>Why a voxel is (not) solid, for the probe tool.</summary>

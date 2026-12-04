@@ -56,6 +56,8 @@ namespace BeaverBreeze.Wind {
     public void PostLoad() {
       CellSize = Math.Max(1, _settings.CellSize.Value);
       _settings.CellSize.ValueChanged += OnCellSizeChanged;
+      _voxelSource.RotorPorosity = _settings.WindmillResistancePercent.Value / 100f;
+      _settings.WindmillResistancePercent.ValueChanged += OnWindmillResistanceChanged;
       FullRebuild();
       _eventBus.Register(this);
       _terrainService.TerrainHeightChanged += OnTerrainHeightChanged;
@@ -64,6 +66,7 @@ namespace BeaverBreeze.Wind {
 
     public void Unload() {
       _settings.CellSize.ValueChanged -= OnCellSizeChanged;
+      _settings.WindmillResistancePercent.ValueChanged -= OnWindmillResistanceChanged;
       _eventBus.Unregister(this);
       _terrainService.TerrainHeightChanged -= OnTerrainHeightChanged;
       _terrainService.MinMaxTerrainHeightChanged -= OnMinMaxTerrainHeightChanged;
@@ -73,6 +76,11 @@ namespace BeaverBreeze.Wind {
 
     private void OnCellSizeChanged(object sender, int cellSize) {
       CellSize = Math.Max(1, cellSize);
+      RequestFullRebuild();
+    }
+
+    private void OnWindmillResistanceChanged(object sender, int percent) {
+      _voxelSource.RotorPorosity = percent / 100f;
       RequestFullRebuild();
     }
 

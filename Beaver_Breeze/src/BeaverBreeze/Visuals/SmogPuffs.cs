@@ -5,7 +5,8 @@ using Random = UnityEngine.Random;
 
 namespace BeaverBreeze.Visuals {
   /// <summary>
-  /// Slow puffs of smoke where the smog is thick: grey-brown, bigger and darker in denser smog, drifting
+  /// Slow puffs of smoke where there is smog: few and pale below the harmful level, many, bigger and darker
+  /// above it (Density), grey-brown, drifting
   /// with the local air (standing still in calm air), steered every SteerInterval like the wind particles.
   /// </summary>
   internal sealed class SmogPuffs : IDisposable {
@@ -65,7 +66,7 @@ namespace BeaverBreeze.Visuals {
         if (c < MinConcentration) {
           continue;
         }
-        var t = Density(c);
+        var t = Density(c, _air.Smog.HarmfulLevel);
         if (Random.value > t * 1.3f) {
           continue;
         }
@@ -88,9 +89,31 @@ namespace BeaverBreeze.Visuals {
       }
     }
 
-    /// <summary>Concentration to 0..1 on the overlay's log scale (0.005 -> 0, about 0.07 -> 0.5, 1 -> 1).</summary>
-    public static float Density(float concentration) =>
-        concentration <= 0.005f ? 0f : Mathf.Clamp01(Mathf.Log(concentration / 0.005f) / Mathf.Log(200f));
+    private const float Faintest = 0.005f;   // thinner smog is not drawn
+    private const float FaintTop = 0.22f;    // density just below the harmful level: a light veil
+    private const float HarmfulDensity = 0.5f;
+    private const float RampStart = 0.75f;   // the step up to HarmfulDensity starts at this share of the level
+
+    /// <summary>
+    /// Concentration to 0..1 for the haze and puffs, around the harmful level h (smog harms beavers and soil
+    /// from h): a faint log ramp from 0.005 to 0.75 h (up to 0.22), a quick rise to 0.5 at h so the harmful
+    /// area stands out, then a log ramp to 1 at full smog.
+    /// </summary>
+    public static float Density(float concentration, float harmful) {
+      if (concentration <= Faintest) {
+        return 0f;
+      }
+      var h = Mathf.Max(harmful, Faintest * 2f);
+      if (concentration >= h) {
+        return h >= 1f ? 1f
+            : Mathf.Clamp01(HarmfulDensity + (1f - HarmfulDensity) * Mathf.Log(concentration / h) / Mathf.Log(1f / h));
+      }
+      var rampStart = Mathf.Max(RampStart * h, Faintest * 1.5f);
+      if (concentration >= rampStart) {
+        return FaintTop + (HarmfulDensity - FaintTop) * (concentration - rampStart) / (h - rampStart);
+      }
+      return FaintTop * Mathf.Log(concentration / Faintest) / Mathf.Log(rampStart / Faintest);
+    }
 
     private void Steer(float top) {
       var count = _puffs.particleCount;

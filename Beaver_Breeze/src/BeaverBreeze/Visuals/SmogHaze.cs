@@ -30,7 +30,9 @@ namespace BeaverBreeze.Visuals {
     private static readonly int DenseId = Shader.PropertyToID("_DenseColor");
 
     /// <summary>Density byte per sqrt(concentration) step (sqrt spreads the thin end, where it matters).</summary>
-    private static readonly byte[] Lut = BuildLut();
+    // Concentration (square-root index) to density byte; rebuilt when the harmful level changes.
+    private byte[] _lut;
+    private float _lutHarmful = -1f;
 
     private readonly AirVisualsService _air;
     private readonly Material _material;
@@ -87,7 +89,13 @@ namespace BeaverBreeze.Visuals {
         var values = smog.Concentrations;
         var bytes = _bytes;
         var grid = _grid;
-        _job = Task.Run(() => Convert(values, bytes, grid));
+        var harmful = _air.Smog.HarmfulLevel;
+        if (_lut == null || !Mathf.Approximately(harmful, _lutHarmful)) {
+          _lut = BuildLut(harmful);
+          _lutHarmful = harmful;
+        }
+        var lut = _lut;
+        _job = Task.Run(() => Convert(values, bytes, grid, lut));
       }
       _object.SetActive(_topCell >= 0);
       if (_topCell < 0) {
@@ -118,7 +126,7 @@ namespace BeaverBreeze.Visuals {
         };
 
     /// <summary>Concentrations to density bytes; returns the highest cell level holding visible smog.</summary>
-    private static int Convert(float[] values, byte[] bytes, WindGrid g) {
+    private static int Convert(float[] values, byte[] bytes, WindGrid g, byte[] lut) {
       var top = -1;
       var perLevel = g.Nx * g.Ny;
       var n = Math.Min(values.Length, bytes.Length);
@@ -127,7 +135,7 @@ namespace BeaverBreeze.Visuals {
         byte b = 0;
         if (c > 0f) {
           var k = (int) (Math.Sqrt(c < 1f ? c : 1f) * (LutSize - 1));
-          b = Lut[k];
+          b = lut[k];
         }
         bytes[i] = b;
         if (b != 0) {
@@ -183,11 +191,11 @@ namespace BeaverBreeze.Visuals {
                                 new Vector3(sx, Mathf.Max(1f, topHeight - g.BaseZ), sy));
     }
 
-    private static byte[] BuildLut() {
+    private static byte[] BuildLut(float harmful) {
       var lut = new byte[LutSize];
       for (var k = 0; k < LutSize; k++) {
         var s = k / (float) (LutSize - 1);
-        lut[k] = (byte) Mathf.RoundToInt(255f * SmogPuffs.Density(s * s));
+        lut[k] = (byte) Mathf.RoundToInt(255f * SmogPuffs.Density(s * s, harmful));
       }
       return lut;
     }

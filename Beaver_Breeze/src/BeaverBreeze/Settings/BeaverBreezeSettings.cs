@@ -106,6 +106,13 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("How much air slows when it brushes along the ground, walls and roofs, per air step. "
                         + "0 = keeps windmill power at vanilla parity. Only used with live air flow."));
 
+    public ModSetting<int> WindmillResistancePercent { get; } = new RangeIntModSetting(
+        8, 0, 40,
+        ModSettingDescriptor.Create("Windmill air resistance (%)")
+            .SetTooltip("Turning rotors take some speed out of the air passing through them, so windmills right "
+                        + "behind other windmills get less wind (at 8%: about 13% less one tile behind, 6% less six "
+                        + "tiles behind). A windmill on its own keeps its full power. 0 = off."));
+
     public ModSetting<int> EvaporationWindEffectPercent { get; } = new RangeIntModSetting(
         50, 0, 100,
         ModSettingDescriptor.Create("Wind effect on evaporation (%)")
@@ -138,9 +145,10 @@ namespace BeaverBreeze.Settings {
                         + "the ground and fills hollows instead of escaping to the sky. 100 = the same in all directions."));
 
     public ModSetting<int> BadwaterSmogPercent { get; } = new RangeIntModSetting(
-        50, 0, 100,
+        10, 0, 100,
         ModSettingDescriptor.Create("Smog from badwater (%)")
-            .SetTooltip("Smog above contaminated water surfaces, relative to the water's contamination. 0 = none."));
+            .SetTooltip("Smog above contaminated water surfaces, relative to the water's contamination. Every "
+                        + "polluted water tile emits at ground level, so ponds and lakes add up quickly. 0 = none."));
 
     public ModSetting<int> IndustrySmogPercent { get; } = new RangeIntModSetting(
         100, 0, 200,
@@ -154,24 +162,34 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Soil under smog becomes contaminated (up to this % of the smog level), harming plants. "
                         + "Contamination barriers protect it. 0 = off."));
 
-    public ModSetting<int> SmogSoilThresholdPercent { get; } = new RangeIntModSetting(
-        15, 0, 50,
-        ModSettingDescriptor.Create("Smog needed to contaminate soil (%)")
-            .SetTooltip("Thinner smog leaves soil clean; above it, contamination grows with the smog "
-                        + "(like badwater, which needs 50% contamination). 0 = any trace of smog counts."));
+    public ModSetting<int> SmogHarmfulPercent { get; } = new RangeIntModSetting(
+        15, 1, 50,
+        ModSettingDescriptor.Create("Smog becomes harmful at (%)")
+            .SetTooltip("Thinner smog is harmless and shows only as a faint haze. From this level on it uses up "
+                        + "beavers' Fresh air, can make them ill (hardcore setting) and contaminates soil (growing "
+                        + "with the smog, like badwater, which needs 50% contamination), and the haze turns clearly "
+                        + "visible."));
 
     public ModSetting<int> SmogDiscomfortPercent { get; } = new RangeIntModSetting(
         100, 0, 200,
         ModSettingDescriptor.Create("Smog uses up fresh air (%)")
-            .SetTooltip("Beavers outdoors in smog use up their Fresh air need. Below 60% of the bar they lose "
+            .SetTooltip("Beavers in smog use up their Fresh air need. Below 60% of the bar they lose "
                         + "3 wellbeing, move 20% slower and work 10% slower; it refills in clean air within a day. "
-                        + "100 = about 2 hours in thick smog. Inside buildings is safe. 0 = off."));
+                        + "100 = about 2 hours in thick smog. Inside a building beavers breathe part of the smog at "
+                        + "its door (setting below). 0 = off."));
+
+    public ModSetting<int> SmogIndoorPercent { get; } = new RangeIntModSetting(
+        60, 0, 100,
+        ModSettingDescriptor.Create("Smog getting inside buildings (%)")
+            .SetTooltip("Beavers inside a building breathe this share of the smog at its door (for Fresh air and "
+                        + "the hardcore illness). 0 = buildings are safe, 100 = as bad as outdoors."));
 
     public ModSetting<int> SmogBeaverRatePercent { get; } = new RangeIntModSetting(
         0, 0, 100,
         ModSettingDescriptor.Create("Hardcore: smog contaminates beavers (%)")
             .SetTooltip("Chance for beavers outdoors in smog to get the badwater contamination illness, compared "
-                        + "to wading in badwater of the same strength. Beavers inside buildings are safe. 0 = off."));
+                        + "to wading in badwater of the same strength. Inside a building beavers breathe part of the "
+                        + "smog at its door (setting above). 0 = off."));
 
     public ModSetting<bool> IdleIndustryEmits { get; } = new(
         false,

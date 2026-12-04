@@ -12,7 +12,7 @@ BeaverBreeze.LocalAir.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, 
 Building.BreezeFan.DisplayName,Fan,Beaver Breeze: powered fan that blows a jet of air
 Building.BreezeFan.Description,"Blows a jet of air about 10 tiles from its front, even when there is no wind, carrying smog away. Turn its angle in the panel. A windmill in the jet turns, but always gives back less power than the fan uses.",
 Building.BreezeChimney.DisplayName,Tall Chimney,Beaver Breeze: vents the smog of industry touching it high up
-Building.BreezeChimney.Description,"Smoke-making buildings touching this chimney send their smog out of its top, high above homes and fields. Select it to see which buildings use it.",
+Building.BreezeChimney.Description,"Smoke-making buildings touching this chimney send their smog out of its top, high above homes, fields and their own doors. Select it to see which buildings use it.",
 BeaverBreeze.Chimney.Connected,Venting: {0},"{0} = names of the industry buildings using this chimney"
 BeaverBreeze.Chimney.None,No smoke-making building touching this chimney,
 BeaverBreeze.Fan.Blowing,Blowing at {0},

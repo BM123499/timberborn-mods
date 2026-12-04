@@ -4,6 +4,7 @@ using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BeaverContaminationSystem;
+using Timberborn.BlockSystem;
 using Timberborn.Effects;
 using Timberborn.EnterableSystem;
 using Timberborn.NeedSystem;
@@ -99,9 +100,10 @@ namespace BeaverBreeze.Patches {
   }
 
   /// <summary>
-  /// Beavers outdoors in smog may start the game's contamination incubation (3 days, then the
+  /// Beavers in smog may start the game's contamination incubation (3 days, then the
   /// BadwaterContamination need), like wading in badwater but at a lower rate (setting).
-  /// Beavers inside buildings and water-resistant ones (bots) are safe.
+  /// Inside a building beavers breathe part of the smog at its door (ExposureOf); water-resistant ones
+  /// (bots) are always safe.
   /// </summary>
   [HarmonyPatch]
   internal static class SmogBeaverPatch {
@@ -110,8 +112,6 @@ namespace BeaverBreeze.Patches {
 
     /// <summary>Vanilla: chance per tick = water contamination * 0.01 (ContaminationApplier).</summary>
     private const float VanillaProbability = 0.01f;
-
-    private const float MinSmog = 0.05f;
 
     private static AccessTools.FieldRef<object, IWaterResistor> _waterResistor;
     private static AccessTools.FieldRef<object, ContaminationIncubator> _incubator;
@@ -144,8 +144,8 @@ namespace BeaverBreeze.Patches {
           || incubator.IsIncubating || contaminable.IsContaminated) {
         return;
       }
-      var smog = OutdoorSmog(service, (BaseComponent) __instance);
-      if (smog < MinSmog) {
+      var smog = ExposureOf(service, (BaseComponent) __instance);
+      if (smog < service.HarmfulLevel) {
         return;
       }
       var probability = smog * VanillaProbability * rate;
@@ -154,10 +154,17 @@ namespace BeaverBreeze.Patches {
       }
     }
 
-    /// <summary>Smog in the beaver's cell, or 0 inside a building.</summary>
-    internal static float OutdoorSmog(SmogService service, BaseComponent beaver) {
+    // The building of each Enterable (a beaver's tick asks every tick).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Enterable, BlockObject> Buildings = new();
+
+    /// <summary>
+    /// Smog a beaver breathes: outdoors the smog in its cell; inside a building, part of the smog at its door
+    /// (SmogService.IndoorSmog).
+    /// </summary>
+    internal static float ExposureOf(SmogService service, BaseComponent beaver) {
       if (beaver.TryGetComponent<Enterer>(out var enterer) && enterer.IsInside) {
-        return 0f;
+        var building = Buildings.GetValue(enterer.CurrentBuilding, e => e.GetComponent<BlockObject>());
+        return service.IndoorSmog(building);
       }
       var cell = NavigationCoordinateSystem.WorldToGridInt(beaver.Transform.position);
       return service.SampleAt(new Vector3(cell.x + 0.5f, cell.y + 0.5f, cell.z + 0.5f));
@@ -166,7 +173,7 @@ namespace BeaverBreeze.Patches {
   }
 
   /// <summary>
-  /// Beavers outdoors in smog use up the "Fresh air" need (Data/Needs/Need.Beaver.FreshAir): a bar from
+  /// Beavers in smog (outdoors, or inside a building with smog at its door) use up the "Fresh air" need (Data/Needs/Need.Beaver.FreshAir): a bar from
   /// 0.6 (full) to -0.4, fine above 0 and not fine below, like the game's Sleep need. Not fine: -3 wellbeing
   /// and the blueprint's penalties (movement speed -20%, working speed -10%, applied by the game's
   /// NeedPenaltyManager). It
@@ -177,9 +184,6 @@ namespace BeaverBreeze.Patches {
   internal static class SmogNeedPatch {
 
     internal const string NeedId = "FreshAir";
-
-    /// <summary>Thinner smog does not bother beavers.</summary>
-    private const float MinSmog = 0.1f;
 
     // The needs panel's Freeze (dev mode) stops a need's own updates (Need._updateEnabled) but not effects:
     // read the flag so smog leaves a frozen Fresh air bar alone too. Null when not found: always applies.
@@ -211,8 +215,8 @@ namespace BeaverBreeze.Patches {
         return;
       }
       var beaver = (BaseComponent) __instance;
-      var smog = SmogBeaverPatch.OutdoorSmog(service, beaver);
-      if (smog < MinSmog || !beaver.TryGetComponent<NeedManager>(out var needs)) {
+      var smog = SmogBeaverPatch.ExposureOf(service, beaver);
+      if (smog < service.HarmfulLevel || !beaver.TryGetComponent<NeedManager>(out var needs)) {
         return;
       }
       if (IsFrozen(needs)) {
