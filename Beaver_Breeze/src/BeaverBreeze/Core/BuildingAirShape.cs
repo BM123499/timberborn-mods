@@ -47,6 +47,15 @@ namespace BeaverBreeze.Core {
     }
 
     /// <summary>
+    /// Model parts left out of the air shape: ones that move far during play, so where they sit when the shape is
+    /// measured says nothing (the gravity battery's weight and its rope travel the whole tower with the charge).
+    /// Not every "#" part: floodgates' gates, domes and pump bodies are "#" parts too and do block the air.
+    /// </summary>
+    public static bool IsMovingPart(string partName) =>
+        partName != null && (partName.StartsWith("#Weight", StringComparison.Ordinal)
+                             || partName.StartsWith("#Rope", StringComparison.Ordinal));
+
+    /// <summary>
     /// Adds goods stacked from the lowest level up to `fill` of the tiles' height: a tile whose side the goods
     /// cover by f keeps 1 - (1 - covered) x (1 - f) open across the wind.
     /// </summary>

@@ -101,6 +101,15 @@ namespace BeaverBreeze.Tests {
     }
   
     [Fact]
+    public void MovingParts_BatteryWeightOnly() {
+      Assert.True(BuildingAirShape.IsMovingPart("#Weight.FolktailsMisc"));
+      Assert.True(BuildingAirShape.IsMovingPart("#Rope.FolktailsMisc"));
+      Assert.False(BuildingAirShape.IsMovingPart("#Floodgate1x1Folktails"));
+      Assert.False(BuildingAirShape.IsMovingPart("#ObservatoryDomeMisc"));
+      Assert.False(BuildingAirShape.IsMovingPart("GravityBattery.Folktails"));
+    }
+
+    [Fact]
     public void GoodsStorage_HalfFull() {
       Assert.True(BuildingAirShape.IsGoodsStorage("LargeWarehouse.Folktails"));
       Assert.True(BuildingAirShape.IsGoodsStorage("SmallPile.IronTeeth"));

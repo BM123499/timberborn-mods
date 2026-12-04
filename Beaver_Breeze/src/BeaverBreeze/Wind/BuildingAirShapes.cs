@@ -82,7 +82,7 @@ namespace BeaverBreeze.Wind {
     /// <summary>Triangles of the active meshes under root, in grid tiles relative to anchor (x, y, z up).</summary>
     private static void Collect(Transform t, Transform root, Vector3Int anchor, List<float> positions,
                                 List<int> triangles, ref int unreadable) {
-      if (t != root && !t.gameObject.activeSelf) {
+      if (t != root && (!t.gameObject.activeSelf || BuildingAirShape.IsMovingPart(t.name))) {
         return;
       }
       var mesh = t.GetComponent<MeshFilter>()?.sharedMesh ?? t.GetComponent<SkinnedMeshRenderer>()?.sharedMesh;

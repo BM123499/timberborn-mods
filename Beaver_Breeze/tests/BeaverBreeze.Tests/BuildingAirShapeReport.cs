@@ -50,6 +50,9 @@ namespace BeaverBreeze.Tests {
           if (part.TryGetProperty("off", out var off) && off.ValueKind == JsonValueKind.True) {
             continue;
           }
+          if (part.GetProperty("path").GetString()!.Split('/').Skip(1).Any(BuildingAirShape.IsMovingPart)) {
+            continue;
+          }
           triangles.AddRange(part.GetProperty("t").EnumerateArray().Select(e => e.GetInt32()));
         }
         triangleTotal += triangles.Count / 3;
