@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -202,17 +203,58 @@ namespace BeaverBreeze.Wind {
       return WindmillPower.Fraction(_tileBuffer, count, cutIn, rated, _settings.RealisticWindmillPower.Value);
     }
 
-    /// <summary>Fills _tileBuffer with the strength on each rotor tile; returns how many.</summary>
+    /// <summary>
+    /// Fills _tileBuffer with the strength on each rotor tile; returns how many. Cached per windmill until the
+    /// air changes: the live air only changes when a new flow arrives (AirFlowService.Version, every 0.5 s on the
+    /// GPU), so the many reads per second (power every tick, animation every frame) reuse one reading. Without
+    /// the live air the reading follows the weather's strength and the sweep, so those are in the key too.
+    /// </summary>
     private int ReadRotor(BlockObject blockObject) {
       var tiles = RotorTilesOf(blockObject);
       if (_tileBuffer.Length < tiles.Length) {
         _tileBuffer = new float[tiles.Length];
       }
-      for (var i = 0; i < tiles.Length; i++) {
-        _tileBuffer[i] = StrengthAt(blockObject, tiles[i]);
+      var live = _airFlowService.IsReady;
+      var key = new RotorKey {
+          Live = live,
+          AirVersion = _airFlowService.Version,
+          Strength = live ? 0f : _windService.WindStrength,
+          FieldGeneration = _windFieldService.Generation,
+          Coordinates = blockObject.Coordinates,
+          Fans = FanService.Instance?.PinsVersion ?? 0,
+      };
+      var cache = _rotorReadings.GetValue(blockObject, _ => new RotorReading());
+      if (cache.Values == null || cache.Values.Length != tiles.Length || !cache.Key.Equals(key)) {
+        cache.Values ??= new float[tiles.Length];
+        if (cache.Values.Length != tiles.Length) {
+          cache.Values = new float[tiles.Length];
+        }
+        for (var i = 0; i < tiles.Length; i++) {
+          cache.Values[i] = StrengthAt(blockObject, tiles[i]);
+        }
+        cache.Key = key;
       }
+      Array.Copy(cache.Values, _tileBuffer, tiles.Length);
       return tiles.Length;
     }
+
+    private struct RotorKey : IEquatable<RotorKey> {
+      public bool Live;
+      public int AirVersion, FieldGeneration, Fans;
+      public float Strength;
+      public Vector3Int Coordinates;
+
+      public bool Equals(RotorKey o) => Live == o.Live && AirVersion == o.AirVersion && Fans == o.Fans
+                                        && FieldGeneration == o.FieldGeneration && Strength == o.Strength
+                                        && Coordinates == o.Coordinates;
+    }
+
+    private sealed class RotorReading {
+      public RotorKey Key;
+      public float[] Values;
+    }
+
+    private readonly ConditionalWeakTable<BlockObject, RotorReading> _rotorReadings = new();
 
     private bool IsWindmillObject(BlockObject blockObject) =>
         _windmills.GetValue(blockObject, b => b.GetComponent<WindPoweredGenerator>() != null ? IsWindmill : NotWindmill)
