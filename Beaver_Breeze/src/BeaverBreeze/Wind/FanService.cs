@@ -4,8 +4,10 @@ using BeaverBreeze.Buildings;
 using BeaverBreeze.Core;
 using BeaverBreeze.Core.AirFlow;
 using BeaverBreeze.Settings;
+using Timberborn.Attractions;
 using Timberborn.BlockSystem;
 using Timberborn.Coordinates;
+using Timberborn.EnterableSystem;
 using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.MechanicalSystem;
 using Timberborn.PowerGeneration;
@@ -26,6 +28,10 @@ namespace BeaverBreeze.Wind {
   ///
   /// Steam engines are a special kind of fan: while burning fuel they blow a weak exhaust out of their back
   /// (away from the door), as wide as the engine, at its top level and above its roof, at no power cost.
+  ///
+  /// Carousels in use (usable, a beaver riding) stir the air on the levels of their spinning top: a swirl around
+  /// the rim and a gentle outward puff (CarouselPins), fading out as the weather's wind reaches the average wind.
+  /// Live air flow only (no fixed-jet fallback).
   /// </summary>
   public class FanService : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton {
 
@@ -42,6 +48,13 @@ namespace BeaverBreeze.Wind {
     private const int ExhaustLength = 6;     // tiles
     private const int ExhaustLevels = 2;     // the top level and the one above the roof (where its smog leaves)
 
+    // Carousel: template name before the faction suffix, and its breeze (average-wind units) in calm weather.
+    // Calm: 0.29 one tile out, 0.17 two, 0.07 three (CarouselAirTests).
+    private const string CarouselTemplate = "Carousel";
+    private const float CarouselSwirl = 0.5f;
+    private const float CarouselOutward = 0.35f;
+    private const int CarouselSpinLevels = 2;  // its spinning top: the two levels above the base
+
     public static FanService Instance { get; private set; }
 
     private readonly EventBus _eventBus;
@@ -51,6 +64,8 @@ namespace BeaverBreeze.Wind {
     private readonly AirFlowService _airFlowService;
     private readonly Dictionary<BlockObject, Fan> _fans = new();
     private readonly Dictionary<BlockObject, GoodConsumingBuilding> _engines = new();
+    private readonly Dictionary<BlockObject, (Attraction Attraction, Enterable Enterable)> _carousels = new();
+    private readonly List<CarouselSpin> _spins = new();
     private readonly List<FacePin> _pins = new();
     private readonly HashSet<BlockObject> _windmills = new();
     private readonly List<FanJet> _jets = new();
@@ -107,6 +122,7 @@ namespace BeaverBreeze.Wind {
       _eventBus.Unregister(this);
       _fans.Clear();
       _engines.Clear();
+      _carousels.Clear();
       _windmills.Clear();
       _field = null;
     }
@@ -125,19 +141,25 @@ namespace BeaverBreeze.Wind {
         _windmills.Add(blockObject);
         _dirty = true;
       }
-      if (IsSteamEngine(blockObject) && blockObject.TryGetComponent<GoodConsumingBuilding>(out var consumer)) {
+      if (IsTemplate(blockObject, ExhaustTemplate) && blockObject.TryGetComponent<GoodConsumingBuilding>(out var consumer)) {
         _engines[blockObject] = consumer;
+        _dirty = true;
+      }
+      if (IsTemplate(blockObject, CarouselTemplate) && blockObject.TryGetComponent<Attraction>(out var attraction)
+          && blockObject.TryGetComponent<Enterable>(out var enterable)) {
+        _carousels[blockObject] = (attraction, enterable);
         _dirty = true;
       }
     }
 
-    private static bool IsSteamEngine(BlockObject blockObject) {
+    /// <summary>Whether the building's template name, before the faction suffix, is <paramref name="baseName"/>.</summary>
+    private static bool IsTemplate(BlockObject blockObject, string baseName) {
       if (!blockObject.TryGetComponent<TemplateSpec>(out var template)) {
         return false;
       }
       var name = template.TemplateName ?? "";
       var dot = name.IndexOf('.');
-      return (dot >= 0 ? name.Substring(0, dot) : name) == ExhaustTemplate;
+      return (dot >= 0 ? name.Substring(0, dot) : name) == baseName;
     }
 
     [OnEvent]
@@ -145,6 +167,7 @@ namespace BeaverBreeze.Wind {
       _dirty |= _fans.Remove(e.BlockObject);
       _dirty |= _windmills.Remove(e.BlockObject);
       _dirty |= _engines.Remove(e.BlockObject);
+      _dirty |= _carousels.Remove(e.BlockObject);
     }
 
     public void Tick() {
@@ -162,6 +185,7 @@ namespace BeaverBreeze.Wind {
         _lastHash = 0;
       }
       CollectJets(grid);
+      CollectSpins(grid);
       CollectRotors(grid);
       var hash = Hash(grid);
       if (hash == _lastHash && !force) {
@@ -172,6 +196,9 @@ namespace BeaverBreeze.Wind {
       var drag = grid.Drag;
       _field.Rebuild(_jets, i => solidity[i] >= 128, i => _rotorCells.Contains(i), i => drag[i] / 255f);
       FanPins.Build(grid, _jets, _pins);
+      foreach (var spin in _spins) {
+        CarouselPins.Add(grid, spin, _pins);
+      }
       PinGrid = grid;
       PinsVersion++;
     }
@@ -262,6 +289,53 @@ namespace BeaverBreeze.Wind {
       };
     }
 
+    /// <summary>The carousels in use, with the weather's wind alone around their rim (rounded like the fans').</summary>
+    private void CollectSpins(WindGrid grid) {
+      _spins.Clear();
+      if (!_settings.LiveAirFlow.Value) {
+        return;
+      }
+      foreach (var (blockObject, (attraction, enterable)) in _carousels) {
+        if (!blockObject || !blockObject.Positioned || attraction == null || enterable == null
+            || !attraction.IsUsable || enterable.NumberOfEnterersInside == 0) {
+          continue;
+        }
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
+        foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
+          minX = Math.Min(minX, c.x);
+          minY = Math.Min(minY, c.y);
+          maxX = Math.Max(maxX, c.x);
+          maxY = Math.Max(maxY, c.y);
+          maxZ = Math.Max(maxZ, c.z);
+        }
+        var spin = new CarouselSpin {
+            X0 = grid.CellX(minX), Y0 = grid.CellY(minY), X1 = grid.CellX(maxX), Y1 = grid.CellY(maxY),
+            Z0 = grid.CellZ(maxZ - CarouselSpinLevels + 1), Z1 = grid.CellZ(maxZ),
+            Swirl = CarouselSwirl, Outward = CarouselOutward,
+        };
+        // The weather's wind alone (no fans, so no feedback), averaged over the rim cells of the spinning top.
+        float wx = 0f, wy = 0f;
+        var n = 0;
+        for (var cz = spin.Z0; cz <= spin.Z1; cz++) {
+          for (var cx = spin.X0; cx <= spin.X1; cx++) {
+            for (var cy = spin.Y0; cy <= spin.Y1; cy++) {
+              if (cx == spin.X0 || cx == spin.X1 || cy == spin.Y0 || cy == spin.Y1) {
+                var i = grid.Index(cx, cy, cz);
+                wx += _airFlowService.TailwindAt(i, Vector2.right);
+                wy += _airFlowService.TailwindAt(i, Vector2.up);
+                n++;
+              }
+            }
+          }
+        }
+        if (n > 0) {
+          spin.WindX = Mathf.Round(wx / n * 20f) / 20f;
+          spin.WindY = Mathf.Round(wy / n * 20f) / 20f;
+        }
+        _spins.Add(spin);
+      }
+    }
+
     private void CollectRotors(WindGrid grid) {
       _rotorCells.Clear();
       foreach (var windmill in _windmills) {
@@ -291,7 +365,14 @@ namespace BeaverBreeze.Wind {
           h = h * 31 + jet.Length;
           h = h * 31 + (long) (jet.Speed * 1000f);
         }
-        return _jets.Count == 0 ? h * 31 + 1 : h;
+        foreach (var spin in _spins) {
+          h = h * 31 + spin.X0;
+          h = h * 31 + spin.Y0;
+          h = h * 31 + spin.Z1;
+          h = h * 31 + (long) (spin.WindX * 1000f);
+          h = h * 31 + (long) (spin.WindY * 1000f);
+        }
+        return _jets.Count == 0 && _spins.Count == 0 ? h * 31 + 1 : h;
       }
     }
 
