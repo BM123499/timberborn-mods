@@ -8,8 +8,9 @@ using UnityEngine;
 namespace BeaverBreeze.Editor {
   /// <summary>
   /// GPU vs CPU parity check, run by tools/gpu_parity.sh inside the Unity editor (batch mode with a real
-  /// graphics device). Same small scene on both backends: walls, a block, a gap, diagonal wind; pipe-only
-  /// warm-up, then live steps with advection and wall friction, then smog. Compares every face flow and
+  /// graphics device). Same small scene on both backends: walls, a block, a gap, a porous hedge, diagonal
+  /// wind; pipe-only warm-up, then live steps with advection and wall friction, smog, then fans (pinned
+  /// faces) in a stronger weather wind (reference scale), and smog again. Compares every face flow and
   /// every smog cell; exits with 0 on success, 1 on failure.
   /// </summary>
   public static class GpuParity {
@@ -56,6 +57,12 @@ namespace BeaverBreeze.Editor {
         }
       }
       grid.Solidity[grid.Index(5, 5, 3)] = 100;  // partly solid: below the threshold, stays air
+      for (var y = 2; y <= 12; y++) {            // a porous hedge (2 high), plus one denser porous cell
+        for (var z = 1; z <= 2; z++) {
+          grid.Drag[grid.Index(24, y, z)] = 153;
+        }
+      }
+      grid.Drag[grid.Index(8, 25, 4)] = 255;
 
       const float angle = 0.35f;
       float Speed(int cx, int cy, int cz) => 0.45f + 0.05f * cz + 0.01f * (cx % 5);
@@ -70,7 +77,7 @@ namespace BeaverBreeze.Editor {
       gpu.UploadSolidity();
       gpu.UploadReference();
       gpu.BuildFaces();
-      gpu.ResetToReference();
+      gpu.ResetToReference(1f);
 
       var ok = true;
       gpu.ReadFlowsBlocking();
@@ -128,9 +135,41 @@ namespace BeaverBreeze.Editor {
         smog.Step(parallel: false);
       }
       gpu.SmogStep(40, smogParams);
+      // Fans in the wind: two fans (one slanted, wide and deep) pinned in the same flow, the weather's wind
+      // scaled up (reference scale 1.6).
+      var jets = new[] {
+          FanJet.Axis(24, 14, 2, 0, -1, 10, 1.5f),
+          new FanJet {
+              Ox = 8f, Oy = 20.5f, Cz = 2, Dx = 0.866f, Dy = 0.5f, Width = 2, Levels = 3, Length = 10, Speed = 1.2f,
+              NormalX = 1, Depth = 2,
+          },
+      };
+      var pins = FanPins.Build(grid, jets);
+      var windy = live;
+      windy.ReferenceScale = 1.6f;
+      cpu.Params = windy;
+      cpu.SetPins(pins);
+      host.SetPins(pins);
+      gpu.UploadPins(host.Pins);
+      for (var s = 0; s < 150; s++) {
+        cpu.Step(parallel: false);
+      }
+      gpu.Step(150, windy);
+      gpu.ReadFlowsBlocking();
+      ok &= Compare($"+150 steps with fans ({pins.Count} pinned faces) in a x1.6 wind", cpu, host);
+      // Round 3, on the flows with the fans: a smog wind scale, emission again.
+      smogParams.SourceRate = 0.4f;
+      smogParams.SettlingInvCalm2 = 1f / (0.3f * 0.3f);
+      smogParams.WindScale = 0.5f;
+      smog.Params = smogParams;
+      for (var s = 0; s < 30; s++) {
+        smog.Step(parallel: false);
+      }
+      gpu.SmogStep(30, smogParams);
       var gpuSmog = new float[grid.CellCount];
       gpu.ReadSmogBlocking(gpuSmog);
-      ok &= CompareArrays("smog after 90 steps with sparse source changes", smog.Concentrations, gpuSmog);
+      ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans)", smog.Concentrations,
+                          gpuSmog);
       Benchmark(shader);
       return ok;
     }
@@ -152,7 +191,7 @@ namespace BeaverBreeze.Editor {
       gpu.UploadSolidity();
       gpu.UploadReference();
       gpu.BuildFaces();
-      gpu.ResetToReference();
+      gpu.ResetToReference(1f);
       gpu.Step(10, AirFlowParams.Default);
       gpu.ReadFlowsBlocking();  // warm caches / pipeline
       const int steps = 200;

@@ -125,9 +125,11 @@ namespace BeaverBreeze.Visuals {
       strength = 0f;
       Vector3 v;
       if (_airFlowService.IsReady) {
-        if (!_airFlowService.TrySampleVelocity3(gridPoint, out v)) {
+        // The live air (average-wind units, fans included): streaks and puffs follow fan jets in any weather.
+        if (!_airFlowService.TrySampleAir3(gridPoint, out v)) {
           return false;
         }
+        v *= FanService.AverageWindStrength;  // game strength units
       } else {
         var field = _windFieldService.Current;
         if (field == null) {
@@ -136,8 +138,8 @@ namespace BeaverBreeze.Visuals {
         var angle = _windFieldService.CurrentFlowAngle();
         var s = field.Sample(gridPoint.x, gridPoint.y, gridPoint.z, angle);
         v = new Vector3(Mathf.Cos(angle) * s, Mathf.Sin(angle) * s, 0f);
+        v *= _windFieldService.Gain * _windService.WindStrength;  // game strength units
       }
-      v *= _windFieldService.Gain * _windService.WindStrength;  // game strength units
       strength = v.magnitude;
       worldVelocity = new Vector3(v.x, v.z, v.y) * TilesPerSecondAtFullStrength;
       return true;

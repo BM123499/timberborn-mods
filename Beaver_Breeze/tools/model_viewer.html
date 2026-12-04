@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Building model parts</title>
+<style>
+/* VOICE: a workbench tool, quiet and exact.
+   IDEA: a carpenter's exploded drawing: one model, every part labelled, any part lifted away.
+   PICTURE: the model itself, turnable, with front, side and top elevations on a tile grid.
+   COLOUR and TYPE: paper white or deep pine at night; parts in distinct wood-stain colours; Figtree.
+   LAYOUT: viewer first and large, parts list beside it (below on phones). */
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#111814);--panel:light-dark(#f1efe9,#18221c);--ink:light-dark(#1b1f1c,#e7ece8);
+--mute:light-dark(#68706a,#93a098);--line:light-dark(#d9d6cd,#2b3a31);--grid:light-dark(#0000001a,#ffffff1c);--acc:light-dark(#1f6f4a,#5fd09a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px max(3vw,14px);border-bottom:1px solid var(--line)}
+h1{font-size:22px;line-height:1.1;margin:0 auto 0 0}
+header select,header input{flex:1 1 200px;max-width:340px}
+select,input[type=search],button{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 10px}
+button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:16px;padding:16px max(3vw,14px)}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fig{position:relative;background:var(--panel);border-radius:10px;overflow:hidden;aspect-ratio:1}
+.fig.big{grid-column:1/-1;aspect-ratio:auto;height:min(58vh,560px);cursor:grab}.fig.big:active{cursor:grabbing}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig .t{position:absolute;left:10px;top:6px;font-size:13px;color:var(--mute);pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:3px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
+.cut{display:flex;gap:10px;align-items:center;margin:12px 0 4px;font-size:14px;flex-wrap:wrap}
+.cut input{flex:1;min-width:160px;accent-color:var(--acc);height:32px}.cut b{font-variant-numeric:tabular-nums;min-width:6.5em}
+aside{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 110px);position:sticky;top:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+ul{list-style:none;margin:0;padding:0;overflow:auto;border:1px solid var(--line);border-radius:10px}
+li{display:grid;grid-template-columns:auto 14px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);font-size:13.5px}
+li:last-child{border-bottom:0}li:hover,li.hl{background:var(--panel)}
+li input{width:18px;height:18px;accent-color:var(--acc);margin:0}
+li .sw{width:14px;height:14px;border-radius:3px}
+li .n{overflow-wrap:anywhere}li .n small{display:block;color:var(--mute)}
+li .solo{min-height:30px;font-size:13px;padding:0 8px}
+.note{color:var(--mute);font-size:13px;margin:0}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}aside{position:static;max-height:none}ul{max-height:60vh}.fig.big{height:52vh}}
+@media(max-width:520px){.views{grid-template-columns:minmax(0,1fr)}.fig.big{height:auto;aspect-ratio:1}header select,header input{max-width:none}}
+</style></head><body>
+<header><h1>Building model parts</h1>
+<select id="pick" aria-label="Building"></select>
+<input id="find" type="search" placeholder="Find a building" aria-label="Find a building"></header>
+<main><section>
+<div class="views">
+<div class="fig big" id="v3"><canvas></canvas><span class="t">Drag to turn, wheel to zoom, point at a part to name it</span><div class="tip"></div></div>
+<div class="fig" id="vf"><canvas></canvas><span class="t">Front (x, up)</span></div>
+<div class="fig" id="vs"><canvas></canvas><span class="t">Side (z, up)</span></div>
+<div class="fig" id="vt"><canvas></canvas><span class="t">Top (x, z)</span></div>
+</div>
+<div class="cut"><label for="cut">Hide everything starting above</label><input id="cut" type="range" min="0" max="1" step="0.01"><b id="cutv"></b></div>
+<p class="note">Grid lines are 1 tile; the dashed outline is the building's footprint and height. A part whose mesh holds pieces stacked
+on each other is cut at every height no triangle crosses (the pieces are named with their height range), so each can be hidden on its own.</p>
+</section>
+<aside><div class="row"><button id="all">Show all</button><button id="none">Hide all</button></div>
+<ul id="list"></ul></aside></main>
+<script>
+{
+const COLORS=["#d9622b","#2a9d8f","#4f6dd8","#d6a419","#b4508f","#5aa02c","#8a6f5a","#3fa7c9","#e04f5f","#7a5cc9","#9aa83a","#c97a3a","#3a8fd9","#d94f9c","#4fb38a","#a0522d"];
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let models={},cur=null,vis=[],hl=-1,yaw=-0.7,pitch=0.5,zoom=1,cut=1e9;
+const views=[...document.querySelectorAll('.fig')].map(el=>({el,c:el.querySelector('canvas'),id:el.id,hits:[]}));
+function shade(hex,k){const n=parseInt(hex.slice(1),16);const f=v=>Math.max(0,Math.min(255,Math.round(v*k)));
+  return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
+function bounds(m){const v=m.v;let b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(let i=0;i<v.length;i+=3)for(let a=0;a<3;a++){b[a]=Math.min(b[a],v[i+a]);b[a+3]=Math.max(b[a+3],v[i+a])}
+  const s=m.size;b[0]=Math.min(b[0],0);b[2]=Math.min(b[2],0);b[1]=Math.min(b[1],0);b[3]=Math.max(b[3],s[0]);b[5]=Math.max(b[5],s[1]);b[4]=Math.max(b[4],s[2]);return b}
+// project(p) -> [sx, sy, depth]; light direction for flat shading.
+function projector(id,b,W,H){
+  const cx=(b[0]+b[3])/2,cy=(b[1]+b[4])/2,cz=(b[2]+b[5])/2;
+  if(id==='v3'){const cyw=Math.cos(yaw),syw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const r=Math.hypot(b[3]-b[0],b[4]-b[1],b[5]-b[2])/2||1,k=Math.min(W,H)/(2.2*r)*zoom;
+    return p=>{const x=p[0]-cx,y=p[1]-cy,z=p[2]-cz;const x1=x*cyw-z*syw,z1=x*syw+z*cyw;const y2=y*cp+z1*sp,z2=y*sp-z1*cp;  // camera above, on the -z side; z2 = nearness
+      return [W/2+x1*k,H/2-y2*k,z2]}}
+  // Unity is left-handed: from -z (front) x runs right; from +x (side) z runs right; from above, x right and z up.
+  const ax=id==='vf'?[0,1,2,1]:id==='vs'?[2,1,0,1]:[0,2,1,1];  // horizontal, vertical, depth, flip
+  const span=Math.max(b[ax[0]+3]-b[ax[0]],b[ax[1]+3]-b[ax[1]])||1,pad=26,k=(Math.min(W,H)-2*pad)/span;
+  const c0=(b[ax[0]]+b[ax[0]+3])/2,c1=(b[ax[1]]+b[ax[1]+3])/2,top=id==='vt';
+  return p=>[W/2+(p[ax[0]]-c0)*k*ax[3],H/2-(p[ax[1]]-c1)*k,top?p[1]:(id==='vf'?-p[2]:p[0])]}
+function draw(){if(!cur)return;const m=cur,b=bounds(m),V=m.v;
+  for(const vw of views){const r=vw.c.getBoundingClientRect(),dpr=devicePixelRatio||1,W=r.width,H=r.height;if(!W)continue;
+    vw.c.width=W*dpr;vw.c.height=H*dpr;const g=vw.c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+    const P=projector(vw.id,b,W,H),st=getComputedStyle(document.body);
+    gridLines(g,vw.id,b,P,st);
+    const tris=[];
+    m.parts.forEach((pt,pi)=>{if(!vis[pi])return;const t=pt.t,col=COLORS[pi%COLORS.length];
+      for(let i=0;i<t.length;i+=3){const a=[V[t[i]*3],V[t[i]*3+1],V[t[i]*3+2]],c=[V[t[i+1]*3],V[t[i+1]*3+1],V[t[i+1]*3+2]],d=[V[t[i+2]*3],V[t[i+2]*3+1],V[t[i+2]*3+2]];
+        if(Math.min(a[1],c[1],d[1])>cut+1e-4)continue;
+        const pa=P(a),pc=P(c),pd=P(d);
+        const ux=c[0]-a[0],uy=c[1]-a[1],uz=c[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+        const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,nl=Math.hypot(nx,ny,nz)||1;
+        const light=0.62+0.38*Math.abs((nx*0.35+ny*0.8+nz*0.48)/nl);
+        tris.push([(pa[2]+pc[2]+pd[2])/3,pi,pa,pc,pd,shade(col,light)])}});
+    tris.sort((x,y)=>x[0]-y[0]);
+    for(const t of tris){g.beginPath();g.moveTo(t[2][0],t[2][1]);g.lineTo(t[3][0],t[3][1]);g.lineTo(t[4][0],t[4][1]);g.closePath();
+      g.globalAlpha=hl<0||hl===t[1]?1:0.18;g.fillStyle=t[5];g.fill();g.strokeStyle=t[5];g.lineWidth=0.4;g.stroke()}
+    g.globalAlpha=1;footprint(g,vw.id,m.size,P,st);vw.hits=tris}}
+function line(g,P,a,b){const p=P(a),q=P(b);g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()}
+function gridLines(g,id,b,P,st){g.strokeStyle=st.getPropertyValue('--grid');g.lineWidth=1;g.fillStyle=st.getPropertyValue('--mute');g.font='11px Figtree,sans-serif';
+  const x0=Math.floor(b[0]),x1=Math.ceil(b[3]),y0=Math.floor(b[1]),y1=Math.ceil(b[4]),z0=Math.floor(b[2]),z1=Math.ceil(b[5]);
+  if(id==='v3'){for(let x=x0;x<=x1;x++)line(g,P,[x,0,z0],[x,0,z1]);for(let z=z0;z<=z1;z++)line(g,P,[x0,0,z],[x1,0,z]);return}
+  const h=id==='vs'?2:0,v=id==='vt'?2:1,lo=[x0,y0,z0],hi=[x1,y1,z1];
+  for(let i=lo[h];i<=hi[h];i++){const a=[0,0,0],c=[0,0,0];a[h]=c[h]=i;a[v]=lo[v];c[v]=hi[v];line(g,P,a,c)}
+  for(let j=lo[v];j<=hi[v];j++){const a=[0,0,0],c=[0,0,0];a[v]=c[v]=j;a[h]=lo[h];c[h]=hi[h];line(g,P,a,c);
+    if(id!=='vt'){const p=P(a);g.fillText(j,4,p[1]-2)}}
+  if(id!=='vt'&&cut<1e8){g.save();g.strokeStyle=st.getPropertyValue('--acc');g.setLineDash([6,4]);const a=[0,cut,0],c=[0,cut,0];a[h]=lo[h];c[h]=hi[h];line(g,P,a,c);g.restore()}}
+function footprint(g,id,s,P,st){g.save();g.strokeStyle=st.getPropertyValue('--ink');g.globalAlpha=0.55;g.setLineDash([4,4]);g.lineWidth=1;
+  const C=[[0,0,0],[s[0],0,0],[s[0],0,s[1]],[0,0,s[1]]];const T=C.map(c=>[c[0],s[2],c[2]]);
+  for(let i=0;i<4;i++){line(g,P,C[i],C[(i+1)%4]);line(g,P,T[i],T[(i+1)%4]);line(g,P,C[i],T[i])}g.restore()}
+function inTri(x,y,a,b,c){const d=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(!d)return false;
+  const l1=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/d,l2=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/d;return l1>=0&&l2>=0&&l1+l2<=1}
+function list(){const ul=$('#list');
+  ul.innerHTML=cur.parts.map((p,i)=>{const depth=(p.path.match(/\//g)||[]).length,leaf=p.name.split('/').pop();
+    return `<li data-i="${i}" style="padding-left:${8+depth*12}px"><input type="checkbox" id="p${i}" ${vis[i]?'checked':''}>
+    <span class="sw" style="background:${COLORS[i%COLORS.length]}"></span><label class="n" for="p${i}">${esc(leaf)}<small>height ${p.y[0].toFixed(2)} to ${p.y[1].toFixed(2)} · ${p.t.length/3} triangles${p.off?' · hidden in game':''}</small></label>
+    <button class="solo" title="Show only this part">Only</button></li>`}).join('')}
+function choose(name){cur=models[name];if(!cur)return;vis=cur.parts.map(p=>!p.off);hl=-1;
+  const b=bounds(cur),r=$('#cut');r.min=Math.floor(b[1]*20)/20;r.max=Math.ceil(b[4]*20)/20;r.value=r.max;cut=1e9;$('#cutv').textContent='nothing hidden';
+  try{localStorage.setItem('bb-model',name)}catch(e){}list();draw()}
+function fill(){const q=$('#find').value.toLowerCase(),names=Object.keys(models).filter(n=>n.toLowerCase().includes(q)),pick=$('#pick');
+  pick.innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option disabled>No match</option>';
+  if(names.length&&!names.includes(cur&&cur._name)){pick.value=names[0];choose(names[0])}else if(cur)pick.value=cur._name}
+$('#pick').addEventListener('change',e=>choose(e.target.value));
+$('#find').addEventListener('input',fill);
+$('#all').addEventListener('click',()=>{vis=vis.map(()=>true);list();draw()});
+$('#none').addEventListener('click',()=>{vis=vis.map(()=>false);list();draw()});
+$('#cut').addEventListener('input',e=>{const r=e.target,v=+r.value;cut=v>=+r.max?1e9:v;$('#cutv').textContent=cut>1e8?'nothing hidden':`height ${v.toFixed(2)}`;draw()});
+$('#list').addEventListener('change',e=>{const li=e.target.closest('li');if(li){vis[+li.dataset.i]=e.target.checked;draw()}});
+$('#list').addEventListener('click',e=>{if(!e.target.classList.contains('solo'))return;const i=+e.target.closest('li').dataset.i;vis=vis.map((_,j)=>j===i);list();draw()});
+$('#list').addEventListener('mouseover',e=>{const li=e.target.closest('li');const i=li?+li.dataset.i:-1;if(i!==hl){hl=i;draw()}});
+$('#list').addEventListener('mouseleave',()=>{hl=-1;draw()});
+const v3=views[0],tip=v3.el.querySelector('.tip');let drag=null;
+v3.el.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,yaw,pitch];v3.el.setPointerCapture(e.pointerId)});
+v3.el.addEventListener('pointerup',()=>drag=null);
+v3.el.addEventListener('pointermove',e=>{const r=v3.c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  if(drag){yaw=drag[2]+(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,drag[3]+(e.clientY-drag[1])*0.01));tip.style.display='none';draw();return}
+  let hit=-1;for(let i=v3.hits.length-1;i>=0;i--){const t=v3.hits[i];if(inTri(x,y,t[2],t[3],t[4])){hit=t[1];break}}
+  if(hit<0){tip.style.display='none';return}tip.textContent=cur.parts[hit].name;tip.style.display='block';
+  tip.style.left=Math.min(x+12,r.width-tip.offsetWidth-4)+'px';tip.style.top=(y+14)+'px'});
+v3.el.addEventListener('pointerleave',()=>tip.style.display='none');
+v3.el.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(0.4,Math.min(6,zoom*Math.exp(-e.deltaY*0.0015)));draw()},{passive:false});
+v3.el.addEventListener('dblclick',()=>{yaw=-0.7;pitch=0.5;zoom=1;draw()});
+const ro=new ResizeObserver(()=>draw());views.forEach(v=>ro.observe(v.el));
+fetch('models.json').then(r=>r.json()).then(d=>{models=d;for(const k in d)d[k]._name=k;let saved=null;try{saved=localStorage.getItem('bb-model')}catch(e){}
+  fill();const start=models[saved]?saved:Object.keys(models).find(k=>k.startsWith('WindTurbine'));if(start){$('#pick').value=start;choose(start)}}).catch(()=>{$('#list').innerHTML='<li>Could not load models.json</li>'});
+}
+</script></body></html>

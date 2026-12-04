@@ -5,6 +5,7 @@ namespace BeaverBreeze.Core {
   /// Phase 1 wind model: a single upwind-to-downwind pass over the grid.
   ///
   ///   solid cell        : w = 0
+  ///   porous cell       : w as below, times (1 - drag)
   ///   otherwise         : raw = 0.5 * U(z) + 0.25 * (U(z+1) + U(z-1))
   ///                       w   = raw + (T(z) - raw) * R
   ///   U(z)              : upwind value at level z, mixing the x- and y-upwind neighbours by
@@ -78,6 +79,10 @@ namespace BeaverBreeze.Core {
             var raw = 0.5f * same + 0.25f * (above + below);
             var w = raw + (target[cz] - raw) * recovery;
             w = w < 0f ? 0f : w > 1f ? 1f : w;
+            var drag = grid.Drag[index];
+            if (drag != 0) {
+              w *= 1f - drag / 255f;  // a porous cell (hedge) lets part of the wind through
+            }
             cur[colBase + cz] = w;
             output[index] = (byte) (w * 255f + 0.5f);
           }

@@ -23,6 +23,12 @@ namespace BeaverBreeze.Core {
     /// <summary>Fraction of solid voxels per cell, 0 (air) .. 255 (fully solid).</summary>
     public byte[] Solidity { get; }
 
+    /// <summary>
+    /// Porous drag per open cell, 0 (free air) .. 255 (fully porous material such as a windbreak hedge):
+    /// the fraction of the wind a porous cell takes away. Solid cells ignore it. All zero = no porous cells.
+    /// </summary>
+    public byte[] Drag { get; }
+
     public WindGrid(int mapX, int mapY, int mapZ, int cellSize, int layerHeight, int baseZ) {
       if (cellSize < 1 || layerHeight < 1) {
         throw new ArgumentException("cellSize and layerHeight must be >= 1");
@@ -37,12 +43,14 @@ namespace BeaverBreeze.Core {
       Ny = CeilDiv(mapY, cellSize);
       Nz = Math.Max(1, CeilDiv(mapZ - BaseZ, layerHeight));
       Solidity = new byte[CellCount];
+      Drag = new byte[CellCount];
     }
 
     /// <summary>Deep copy (geometry + solidity) for use as an immutable snapshot on a worker thread.</summary>
     public WindGrid Clone() {
       var copy = new WindGrid(MapX, MapY, MapZ, CellSize, LayerHeight, BaseZ);
       Buffer.BlockCopy(Solidity, 0, copy.Solidity, 0, Solidity.Length);
+      Buffer.BlockCopy(Drag, 0, copy.Drag, 0, Drag.Length);
       return copy;
     }
 
@@ -70,6 +78,9 @@ namespace BeaverBreeze.Core {
     public float CellCoordZ(float z) => (z - BaseZ) / LayerHeight;
 
     public float SolidFraction(int cx, int cy, int cz) => Solidity[Index(cx, cy, cz)] / 255f;
+
+    /// <summary>Porous drag of a cell, 0..1.</summary>
+    public float DragFraction(int cx, int cy, int cz) => Drag[Index(cx, cy, cz)] / 255f;
 
     public bool IsSolid(int cx, int cy, int cz, float threshold = 0.5f) =>
         SolidFraction(cx, cy, cz) >= threshold;

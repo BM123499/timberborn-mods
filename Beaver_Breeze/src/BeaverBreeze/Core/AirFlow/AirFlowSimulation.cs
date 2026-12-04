@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace BeaverBreeze.Core.AirFlow {
@@ -7,13 +8,16 @@ namespace BeaverBreeze.Core.AirFlow {
   ///
   /// State: pressure per cell, flow per cell face (x, y and vertical). Each step:
   ///   1. face flow  F += alpha * (p_from - p_to)            pressure pushes air (like water height)
-  ///                 F += gamma * (F_ref - F)                relax toward the sweep's wind (keeps shadows)
+  ///                 F += gamma * (scale * F_ref - F)        relax toward the sweep's wind (keeps shadows)
+  ///      pinned faces (fans) are then set to their flow     a fan drives air through itself
   ///      solid faces carry nothing; the ground is closed; map edges and sky are an open reservoir (p = 0)
   ///   0. transport  F = F(upwind backtrace) * wall friction  carries momentum: wakes, recirculation
   ///   2. pressure   p -= beta * (outflow - inflow)          like water depth
   /// When settled, the flow is the sweep's wind made mass-conserving: blocked air builds pressure and is
   /// pushed around and over obstacles and through gaps, while low-wind shadows behind obstacles remain.
-  /// Units: free stream at sky height = 1.
+  /// Units: the reference's units times Params.ReferenceScale. Offline / tests: free stream at sky height = 1.
+  /// Live: average-wind units (ReferenceScale = the weather's wind), so the fans' pinned flows and the wind
+  /// are one flow: jets bend in a crosswind, a headwind pushes them back, fans pull air in from behind.
   ///
   /// Performance (Unity's Mono does little inlining): which faces are open and the reference flow
   /// per face are precomputed; the step loops use flat index arithmetic on local variables only.
@@ -40,6 +44,8 @@ namespace BeaverBreeze.Core.AirFlow {
     private readonly float[] _refSpeed;
     private readonly bool[] _solid;
     private readonly float[] _residuals;
+    // Porous drag per face (max of the two cells' WindGrid.Drag), null while the grid has no porous cells.
+    private byte[] _dragX, _dragY, _dragZ;
     private float _dirX = 1f, _dirY;
 
     /// <param name="buildFaceData">False when the GPU steps the flow (it builds its own face data).</param>
@@ -104,6 +110,34 @@ namespace BeaverBreeze.Core.AirFlow {
     internal float[] ReferenceSpeeds => _refSpeed;
     internal float DirectionX => _dirX;
     internal float DirectionY => _dirY;
+
+    // ---- Fans: pinned face flows (FanPins), held fixed after every flow update. ----------------------------
+
+    private FacePin[] _pins = Array.Empty<FacePin>();
+
+    /// <summary>Face flows held fixed after every flow update (the fans). Replaces the previous pins.</summary>
+    public void SetPins(IReadOnlyList<FacePin> pins) {
+      var copy = new FacePin[pins.Count];
+      for (var i = 0; i < copy.Length; i++) {
+        copy[i] = pins[i];
+      }
+      _pins = copy;  // swapped whole, so a step running on a worker sees the old or the new set
+    }
+
+    public int PinCount => _pins.Length;
+
+    internal FacePin[] Pins => _pins;
+
+    private void ApplyPins() {
+      var pins = _pins;
+      for (var k = 0; k < pins.Length; k++) {
+        var pin = pins[k];
+        var target = pin.Axis == 0u ? _fx : pin.Axis == 1u ? _fy : _fz;
+        if (pin.Face < (uint) target.Length) {
+          target[pin.Face] = pin.Flow;
+        }
+      }
+    }
 
     /// <summary>Counts steps taken elsewhere (the GPU), so AdvectEvery and the step total stay in sync.</summary>
     internal void AddSteps(int count) => Steps += count;
@@ -178,6 +212,54 @@ namespace BeaverBreeze.Core.AirFlow {
         }
       }
       BuildWalls();
+      BuildDrag();
+    }
+
+    /// <summary>Per-face porous drag: the larger of the two cells' drag (outside the map = 0).</summary>
+    private void BuildDrag() {
+      var drag = Grid.Drag;
+      var any = false;
+      for (var i = 0; i < drag.Length; i++) {
+        if (drag[i] != 0) {
+          any = true;
+          break;
+        }
+      }
+      if (!any) {
+        _dragX = _dragY = _dragZ = null;
+        return;
+      }
+      int nx = _nx, ny = _ny, nz = _nz;
+      _dragX ??= new byte[_fx.Length];
+      _dragY ??= new byte[_fy.Length];
+      _dragZ ??= new byte[_fz.Length];
+      for (var cz = 0; cz < nz; cz++) {
+        for (var cy = 0; cy < ny; cy++) {
+          var cellBase = nx * (cy + ny * cz);
+          var faceBase = (nx + 1) * (cy + ny * cz);
+          for (var xf = 0; xf <= nx; xf++) {
+            var a = xf > 0 ? drag[cellBase + xf - 1] : (byte) 0;
+            var b = xf < nx ? drag[cellBase + xf] : (byte) 0;
+            _dragX[faceBase + xf] = a > b ? a : b;
+          }
+        }
+        for (var yf = 0; yf <= ny; yf++) {
+          var faceBase = nx * (yf + (ny + 1) * cz);
+          for (var cx = 0; cx < nx; cx++) {
+            var a = yf > 0 ? drag[cx + nx * (yf - 1 + ny * cz)] : (byte) 0;
+            var b = yf < ny ? drag[cx + nx * (yf + ny * cz)] : (byte) 0;
+            _dragY[faceBase + cx] = a > b ? a : b;
+          }
+        }
+      }
+      var layer = nx * ny;
+      for (var zf = 0; zf <= nz; zf++) {
+        for (var i = 0; i < layer; i++) {
+          var a = zf > 0 ? drag[layer * (zf - 1) + i] : (byte) 0;
+          var b = zf < nz ? drag[layer * zf + i] : (byte) 0;
+          _dragZ[layer * zf + i] = a > b ? a : b;
+        }
+      }
     }
 
     /// <summary>Marks open faces that run along a solid surface (for wall friction).</summary>
@@ -261,12 +343,17 @@ namespace BeaverBreeze.Core.AirFlow {
                    flowAngle, parallel);
     }
 
-    /// <summary>Starts from the reference flow with zero pressure.</summary>
+    /// <summary>Starts from the reference flow (times Params.ReferenceScale) with zero pressure.</summary>
     public void ResetToReference() {
       Array.Clear(_pressure, 0, _pressure.Length);
       Array.Clear(_fz, 0, _fz.Length);
-      Array.Copy(_refFx, _fx, _fx.Length);
-      Array.Copy(_refFy, _fy, _fy.Length);
+      var scale = Params.ReferenceScale;
+      for (var i = 0; i < _fx.Length; i++) {
+        _fx[i] = _refFx[i] * scale;
+      }
+      for (var i = 0; i < _fy.Length; i++) {
+        _fy[i] = _refFy[i] * scale;
+      }
       Steps = 0;
     }
 
@@ -285,6 +372,7 @@ namespace BeaverBreeze.Core.AirFlow {
     public void Step(bool parallel = true) {
       var p = Params;
       float alpha = p.PressureToFlow, beta = p.FlowToPressure, gamma = p.Relaxation;
+      var toward = gamma * p.ReferenceScale;  // relaxation weight of the reference face flows
       var every = Math.Max(1, p.AdvectEvery);
       var dt = Steps % every == 0 ? Math.Max(0f, p.Advection) * every : 0f;
       var keepWall = 1f - Clamp01(p.WallFriction);
@@ -299,7 +387,8 @@ namespace BeaverBreeze.Core.AirFlow {
         if (transport) {
           Parallel.For(0, _nz, options, cz => Transport(cz, dt, keepWall));
         }
-        Parallel.For(0, _nz, options, cz => UpdateFlows(cz, alpha, gamma));
+        Parallel.For(0, _nz, options, cz => UpdateFlows(cz, alpha, gamma, toward));
+        ApplyPins();
         Parallel.For(0, _nz, options, cz => _residuals[cz] = UpdatePressure(cz, beta));
       } else {
         if (transport) {
@@ -308,8 +397,9 @@ namespace BeaverBreeze.Core.AirFlow {
           }
         }
         for (var cz = 0; cz < _nz; cz++) {
-          UpdateFlows(cz, alpha, gamma);
+          UpdateFlows(cz, alpha, gamma, toward);
         }
+        ApplyPins();
         for (var cz = 0; cz < _nz; cz++) {
           _residuals[cz] = UpdatePressure(cz, beta);
         }
@@ -462,7 +552,12 @@ namespace BeaverBreeze.Core.AirFlow {
 
     // ---- Phase 1: face flows (reads pressure, writes flows) --------------------------------------
 
-    private void UpdateFlows(int cz, float alpha, float gamma) {
+    // toward = gamma * ReferenceScale: the reference face flows' weight.
+    private void UpdateFlows(int cz, float alpha, float gamma, float toward) {
+      if (_dragX != null) {
+        UpdateFlowsPorous(cz, alpha, gamma, toward, Params.PorousDrag / 255f);
+        return;
+      }
       int nx = _nx, ny = _ny, nz = _nz;
       var keep = 1f - gamma;
       var pressure = _pressure;
@@ -481,15 +576,15 @@ namespace BeaverBreeze.Core.AirFlow {
         var cell = nx * row;            // cell index of (0, cy, cz)
         var face = (nx + 1) * row;      // face index of xf = 0
         // Left edge: outside pressure 0.
-        fx[face] = openX[face] != 0 ? keep * fx[face] + gamma * refFx[face] - alpha * pressure[cell] : 0f;
+        fx[face] = openX[face] != 0 ? keep * fx[face] + toward * refFx[face] - alpha * pressure[cell] : 0f;
         for (var xf = 1; xf < nx; xf++) {
           var f = face + xf;
           fx[f] = openX[f] != 0
-              ? keep * fx[f] + gamma * refFx[f] + alpha * (pressure[cell + xf - 1] - pressure[cell + xf])
+              ? keep * fx[f] + toward * refFx[f] + alpha * (pressure[cell + xf - 1] - pressure[cell + xf])
               : 0f;
         }
         var last = face + nx;
-        fx[last] = openX[last] != 0 ? keep * fx[last] + gamma * refFx[last] + alpha * pressure[cell + nx - 1] : 0f;
+        fx[last] = openX[last] != 0 ? keep * fx[last] + toward * refFx[last] + alpha * pressure[cell + nx - 1] : 0f;
       }
 
       // y faces
@@ -497,7 +592,7 @@ namespace BeaverBreeze.Core.AirFlow {
       var yFaceSlice = nx * (ny + 1) * cz;
       for (var cx = 0; cx < nx; cx++) {
         var f0 = yFaceSlice + cx;
-        fy[f0] = openY[f0] != 0 ? keep * fy[f0] + gamma * refFy[f0] - alpha * pressure[sliceCells + cx] : 0f;
+        fy[f0] = openY[f0] != 0 ? keep * fy[f0] + toward * refFy[f0] - alpha * pressure[sliceCells + cx] : 0f;
       }
       for (var yf = 1; yf < ny; yf++) {
         var faceRow = yFaceSlice + nx * yf;
@@ -506,7 +601,7 @@ namespace BeaverBreeze.Core.AirFlow {
         for (var cx = 0; cx < nx; cx++) {
           var f = faceRow + cx;
           fy[f] = openY[f] != 0
-              ? keep * fy[f] + gamma * refFy[f] + alpha * (pressure[cellA + cx] - pressure[cellB + cx])
+              ? keep * fy[f] + toward * refFy[f] + alpha * (pressure[cellA + cx] - pressure[cellB + cx])
               : 0f;
         }
       }
@@ -515,7 +610,7 @@ namespace BeaverBreeze.Core.AirFlow {
         var cellA = sliceCells + nx * (ny - 1);
         for (var cx = 0; cx < nx; cx++) {
           var f = faceRow + cx;
-          fy[f] = openY[f] != 0 ? keep * fy[f] + gamma * refFy[f] + alpha * pressure[cellA + cx] : 0f;
+          fy[f] = openY[f] != 0 ? keep * fy[f] + toward * refFy[f] + alpha * pressure[cellA + cx] : 0f;
         }
       }
 
@@ -533,6 +628,58 @@ namespace BeaverBreeze.Core.AirFlow {
           var f = top + i;
           fz[f] = openZ[f] != 0 ? keep * fz[f] + alpha * pressure[below + i] : 0f;
         }
+      }
+    }
+
+    /// <summary>
+    /// UpdateFlows with porous drag: a face's carried flow keeps (1 - gamma) * (1 - rate * drag)
+    /// (the reference nudge and the pressure push are unchanged). Kept separate so the common case stays lean.
+    /// </summary>
+    private void UpdateFlowsPorous(int cz, float alpha, float gamma, float toward, float rate) {
+      int nx = _nx, ny = _ny, nz = _nz;
+      var keep = 1f - gamma;
+      float[] pressure = _pressure, fx = _fx, fy = _fy, fz = _fz, refFx = _refFx, refFy = _refFy;
+      byte[] openX = _openX, openY = _openY, openZ = _openZ, dragX = _dragX, dragY = _dragY, dragZ = _dragZ;
+      for (var cy = 0; cy < ny; cy++) {
+        var row = cy + ny * cz;
+        var cell = nx * row;
+        var face = (nx + 1) * row;
+        for (var xf = 0; xf <= nx; xf++) {
+          var f = face + xf;
+          if (openX[f] == 0) {
+            fx[f] = 0f;
+            continue;
+          }
+          var pa = xf > 0 ? pressure[cell + xf - 1] : 0f;
+          var pb = xf < nx ? pressure[cell + xf] : 0f;
+          fx[f] = keep * (1f - rate * dragX[f]) * fx[f] + toward * refFx[f] + alpha * (pa - pb);
+        }
+      }
+      var sliceCells = nx * ny * cz;
+      var yFaceSlice = nx * (ny + 1) * cz;
+      for (var yf = 0; yf <= ny; yf++) {
+        for (var cx = 0; cx < nx; cx++) {
+          var f = yFaceSlice + nx * yf + cx;
+          if (openY[f] == 0) {
+            fy[f] = 0f;
+            continue;
+          }
+          var pa = yf > 0 ? pressure[sliceCells + nx * (yf - 1) + cx] : 0f;
+          var pb = yf < ny ? pressure[sliceCells + nx * yf + cx] : 0f;
+          fy[f] = keep * (1f - rate * dragY[f]) * fy[f] + toward * refFy[f] + alpha * (pa - pb);
+        }
+      }
+      var layer = nx * ny;
+      var below = layer * cz;
+      var top = layer * (cz + 1);
+      for (var i = 0; i < layer; i++) {
+        var f = top + i;
+        if (openZ[f] == 0) {
+          fz[f] = 0f;
+          continue;
+        }
+        var pAbove = cz + 1 < nz ? pressure[top + i] : 0f;
+        fz[f] = keep * (1f - rate * dragZ[f]) * fz[f] + alpha * (pressure[below + i] - pAbove);
       }
     }
 
@@ -646,6 +793,9 @@ namespace BeaverBreeze.Core.AirFlow {
     public float Pressure(int cx, int cy, int cz) => _pressure[Grid.Index(cx, cy, cz)];
 
     public float ReferenceSpeed(int cx, int cy, int cz) => _refSpeed[Grid.Index(cx, cy, cz)];
+
+    /// <summary>Reference speed (the sweep's pattern, before ReferenceScale) of a cell index.</summary>
+    public float ReferenceSpeedAt(int cellIndex) => _refSpeed[cellIndex];
 
     /// <summary>Net air leaving a cell (0 when mass-conserving).</summary>
     public float Divergence(int cx, int cy, int cz) =>

@@ -43,7 +43,7 @@ namespace BeaverBreeze.Settings {
         false,
         ModSettingDescriptor.Create("Show wind overlay")
             .SetTooltip("Coloured wind map at one height level. Toggle in game with Alt+O, "
-                        + "move the level with Alt+G / Alt+T, Alt+N = 3D view, Alt+H = smog view."));
+                        + "move the level with Alt+G / Alt+T, Alt+N = 3D view, Alt+H = smog view, Alt+B = actual wind / pattern."));
 
     public ModSetting<int> AirVisuals { get; } = new RangeIntModSetting(
         2, 0, 2,
@@ -178,6 +178,11 @@ namespace BeaverBreeze.Settings {
         ModSettingDescriptor.Create("Debug: idle industry emits smog")
             .SetTooltip("Every finished smelter, steam engine, refinery, explosives or grease factory, metalsmith "
                         + "and industrial lumber mill emits smog even when not working (to test plumes)."));
+
+    public ModSetting<bool> FansWithoutPower { get; } = new(
+        false,
+        ModSettingDescriptor.Create("Debug: fans run without power")
+            .SetTooltip("Every finished fan blows at full speed, powered or not (to test jets in calm air)."));
 
     public ModSetting<bool> SmogFixedSources { get; } = new(
         false,

@@ -10,9 +10,10 @@ using UnityEngine;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Local wind strength at a building = global strength x WindField sample at the rotor.
-  /// Falls back to the height-only profile until the first field is computed.
-  /// Exposed statically because Harmony patches are static.
+  /// Local wind strength at a building: the live air at the rotor (real speeds, weather and fans included,
+  /// limited near fans by FanService), or global strength x the sweep's pattern while the live air flow is
+  /// off or warming up (then fans add their fixed jets). Falls back to the height-only profile until the
+  /// first field is computed. Exposed statically because Harmony patches are static.
   /// </summary>
   public class LocalWindService : ILoadableSingleton, IUnloadableSingleton {
 
@@ -86,11 +87,30 @@ namespace BeaverBreeze.Wind {
       if (blockObject == null || !blockObject.Positioned) {
         return _windService.WindStrength;
       }
-      return _windService.WindStrength * GetNormalized(blockObject);
+      return StrengthAt(blockObject);
     }
 
-    /// <summary>Below this local speed (free stream = 1) the head direction blends toward the global wind.</summary>
+    private float StrengthAt(BlockObject blockObject) {
+      var point = RotorPointOf(blockObject);
+      var fans = FanService.Instance;
+      var air = _airFlowService.SampleAirSpeed(point);
+      if (air.HasValue) {
+        var strength = air.Value * FanService.AverageWindStrength;
+        return fans != null ? fans.LimitLiveStrength(point, strength) : strength;
+      }
+      var wind = _windService.WindStrength * SweepNormalized(point);
+      // A fan's fixed jet gives at least its (capped) strength; jets never add to the wind (FanService).
+      return fans != null ? Mathf.Max(wind, fans.WindmillStrengthAt(point, out _)) : wind;
+    }
+
+    /// <summary>
+    /// Below this local speed (a fraction of the weather's free stream) the head direction blends toward the
+    /// global wind.
+    /// </summary>
     private const float CalmSpeed = 0.3f;
+
+    /// <summary>Floor of the calm speed (average-wind units), so fans turn heads in still weather.</summary>
+    private const float MinCalmSpeed = 0.1f;
 
     /// <summary>Time constant (seconds) of the per-turbine direction smoothing.</summary>
     private const float DirectionSmoothingSeconds = 3f;
@@ -110,16 +130,18 @@ namespace BeaverBreeze.Wind {
       var global = _windService.WindDirection;
       var blockObject = _blockObjects.GetValue(component, c => c.GetComponent<BlockObject>());
       if (blockObject == null || !blockObject.Positioned
-          || !_airFlowService.TrySampleVelocity(RotorPointOf(blockObject), out var flow)) {
+          || !_airFlowService.TrySampleAir(RotorPointOf(blockObject), out var flow)) {
         return global;
       }
+      // The live air includes the fans: in a jet the head turns to the jet.
       var speed = flow.magnitude;
       var target = global;
       if (speed > 1e-4f) {
         // Grid flow = WindDirection * DirectionToFlow (per axis), so invert that mapping.
         var flowToDirection = WindFieldService.DirectionToFlow;
         var local = new Vector2(flow.x / flowToDirection.x, flow.y / flowToDirection.y).normalized;
-        var weight = Mathf.Clamp01(speed / CalmSpeed);
+        var calm = Mathf.Max(CalmSpeed * _airFlowService.AirScale, MinCalmSpeed);
+        var weight = Mathf.Clamp01(speed / calm);
         target = (global * (1f - weight) + local * weight).normalized;
         if (target.sqrMagnitude < 1e-6f) {
           target = global;
@@ -138,21 +160,31 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// Local wind for a building as a multiple of the global wind (balance gain included,
-    /// so 1.0 = vanilla, above 1 = windier than vanilla).
+    /// Local wind for a building as a multiple of the global wind (balance gain and fans included,
+    /// so 1.0 = vanilla, above 1 = windier than vanilla). In still weather: the sweep's pattern.
     /// </summary>
     public float GetNormalized(BlockObject blockObject) {
-      var point = RotorPointOf(blockObject);
-      var sample = _airFlowService.SampleNormalized(point) ?? _windFieldService.SampleNormalized(point);
+      var global = _windService.WindStrength;
+      return global > 0.01f ? StrengthAt(blockObject) / global : SweepNormalized(RotorPointOf(blockObject));
+    }
+
+    /// <summary>The sweep's pattern x the balance gain at a point (height profile before the first field).</summary>
+    private float SweepNormalized(Vector3 point) {
+      var sample = _windFieldService.SampleNormalized(point);
       return sample.HasValue ? sample.Value * _windFieldService.Gain : HeightProfile(point.z);
     }
 
     /// <summary>
-    /// Local wind at a grid-space point relative to the free stream (no balance gain), from the live
-    /// air flow or the sweep; null before either is ready.
+    /// Local wind at a grid-space point, only for comparing places with each other: the live air's speed
+    /// (fans included), or the sweep's pattern while the live air flow isn't ready or the weather is nearly
+    /// still (then the live air is mostly leftovers); null before either is ready.
     /// </summary>
     public float? SampleRelative(Vector3 gridPoint) =>
-        _airFlowService.SampleNormalized(gridPoint) ?? _windFieldService.SampleNormalized(gridPoint);
+        (_airFlowService.AirScale >= MinRelativeScale ? _airFlowService.SampleAirSpeed(gridPoint) : null)
+        ?? _windFieldService.SampleNormalized(gridPoint);
+
+    /// <summary>Weather wind (average-wind units) below which SampleRelative uses the sweep's pattern.</summary>
+    private const float MinRelativeScale = 0.2f;
 
     /// <summary>
     /// Grid-space point at the centre of the building's footprint, in its top block (the rotor).

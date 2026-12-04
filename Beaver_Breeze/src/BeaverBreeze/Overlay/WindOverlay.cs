@@ -1,3 +1,5 @@
+using Math = System.Math;
+using System.Collections.Generic;
 using System.Linq;
 using BeaverBreeze.Core;
 using BeaverBreeze.Core.AirFlow;
@@ -18,7 +20,7 @@ namespace BeaverBreeze.Overlay {
   /// texture pixel per grid cell. Calm = dark blue, vanilla-level = teal, strong (1.6x+) = yellow;
   /// solid cells are transparent.
   /// Alt+O toggles, Alt+G / Alt+T move the level down / up, Alt+N flat / 3D, Alt+H wind / smog,
-  /// Alt+C 3D spacing. (Not W/A/S/D/Q/E/V: the game still reads those with Alt held.)
+  /// Alt+C 3D spacing, Alt+B actual wind / pattern. (Not W/A/S/D/Q/E/V: the game still reads those with Alt held.)
   /// </summary>
   public class WindOverlay : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
@@ -44,6 +46,24 @@ namespace BeaverBreeze.Overlay {
     private Color32[] _pixels;
     private int _level = -1;
     private int _drawnGeneration = -1;
+    private int _drawnFanVersion = -1;
+
+    /// <summary>
+    /// Alt+B. Actual wind: speeds as a multiple of the average wind (the weather's strength included, so calm
+    /// shows nothing but fan jets). Off: the pattern, as a multiple of the weather's wind (same at any strength).
+    /// </summary>
+    private bool _actualWind = true;
+    private float _drawnScale = -1f;
+
+    /// <summary>Factor turning the sweep's pattern (free stream = 1) into what is drawn.</summary>
+    private float WindScale() => _actualWind ? _windService.WindStrength / FanService.AverageWindStrength : 1f;
+
+    /// <summary>
+    /// Factor turning the live air (average-wind units, weather and fans included) into what is drawn: as is,
+    /// or divided by the weather's wind for the pattern view (fans then look stronger in weak wind).
+    /// </summary>
+    private float LiveScale() =>
+        _actualWind ? 1f : FanService.AverageWindStrength / Mathf.Max(0.05f, _windService.WindStrength);
     private int _drawnLevel = -1;
     private float _drawnAngle = float.NaN;
     private WindField _drawnField;
@@ -201,7 +221,8 @@ namespace BeaverBreeze.Overlay {
       if (field != _drawnField || _windFieldService.Generation != _drawnGeneration || _level != _drawnLevel
           || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _drawnAngle * Mathf.Rad2Deg)) < 0.5f)
           || liveChanged || _view3D != _drawnView3D || _topLevel != _drawnTopLevel || _density != _drawnDensity
-          || _smogView != _drawnSmogView
+          || _smogView != _drawnSmogView || FanVersion() != _drawnFanVersion
+          || Mathf.Abs(WindScale() - _drawnScale) > 0.01f
           || (_view3D && _levelVisibilityService.MaxVisibleLevel != _drawnMaxVisibleLevel)) {
         using var perf = BreezePerf.OverlayRedraw.Measure();
         if (_view3D) {
@@ -245,6 +266,8 @@ namespace BeaverBreeze.Overlay {
       _drawnAirVersion = _airFlowService.Version;
       _lastRedrawTime = Time.unscaledTime;
       _drawnGeneration = _windFieldService.Generation;
+      _drawnFanVersion = FanVersion();
+      _drawnScale = WindScale();
       _drawnLevel = _level;
       _drawnAngle = angle;
       _drawnView3D = true;
@@ -260,7 +283,8 @@ namespace BeaverBreeze.Overlay {
       var g = field.Grid;
       var threshold = field.Params.SolidThreshold / 255f;
       var global = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-      var gain = _windFieldService.Gain;
+      var gain = _windFieldService.Gain * WindScale();
+      var liveGain = LiveScale();
       // Respect the game's layer cut: tiles at z <= MaxVisibleLevel are shown.
       _drawnMaxVisibleLevel = _levelVisibilityService.MaxVisibleLevel;
       var top = Mathf.Min(Mathf.Min(_topLevel, field.SkyZ), _drawnMaxVisibleLevel);
@@ -292,11 +316,14 @@ namespace BeaverBreeze.Overlay {
               continue;
             }
             var point = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
-            if (!_airFlowService.TrySampleVelocity3(point, out var v)) {
+            var relative = 0f;
+            if (_airFlowService.TrySampleAir3(point, out var v)) {
+              relative = v.magnitude * liveGain;
+            } else {
               var s = field.Sample(point.x, point.y, point.z, angle);
               v = new Vector3(global.x * s, global.y * s, 0f);
+              relative = v.magnitude * gain;
             }
-            var relative = v.magnitude * gain;
             if (relative < 0.05f) {
               continue;
             }
@@ -309,6 +336,9 @@ namespace BeaverBreeze.Overlay {
             count++;
           }
         }
+      }
+      if (!_smogView) {
+        count += AddFanArrows3D(top);
       }
       _arrowMesh.Clear();
       _arrowMesh.SetVertices(_arrowVertices);
@@ -404,6 +434,12 @@ namespace BeaverBreeze.Overlay {
       } else if (keyboard.cKey.wasPressedThisFrame && _view3D) {
         _density = _density == 2 ? 4 : _density == 4 ? 8 : 2;
         Notify();
+      } else if (keyboard.bKey.wasPressedThisFrame) {
+        _actualWind = !_actualWind;
+        if (!Visible) {
+          _settings.ShowOverlay.SetValue(true);
+        }
+        Notify();
       } else if (keyboard.tKey.wasPressedThisFrame) {
         MoveLevel(+1);
       } else if (keyboard.gKey.wasPressedThisFrame) {
@@ -429,15 +465,18 @@ namespace BeaverBreeze.Overlay {
         return;
       }
       var deg = Mathf.Repeat(_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg, 360f);
+      var mode = _actualWind
+          ? "Actual wind (teal = average wind, orange = fan jets; Alt+B = pattern). "
+          : "Wind pattern (teal = as strong as the weather's wind, any strength; Alt+B = actual wind). ";
       if (_view3D) {
         var top = _topLevel < 0 ? "all levels" : $"levels up to {_topLevel}";
         _quickNotificationService.SendNotification(
-            $"Wind 3D arrows: {top} (Alt+G / Alt+T), one per {_density} tiles (Alt+C), Alt+N = flat view. "
+            mode + $"Wind 3D arrows: {top} (Alt+G / Alt+T), one per {_density} tiles (Alt+C), Alt+N = flat view. "
             + $"Global wind {_windService.WindStrength:P0}, toward {deg:F0}°.");
         return;
       }
       _quickNotificationService.SendNotification(
-          $"Wind overlay: level {_level} (Alt+G / Alt+T). Global wind {_windService.WindStrength:P0}, "
+          mode + $"Wind overlay: level {_level} (Alt+G / Alt+T). Global wind {_windService.WindStrength:P0}, "
           + $"blowing toward {deg:F0}° (0 = +x, 90 = +y).");
     }
 
@@ -535,8 +574,10 @@ namespace BeaverBreeze.Overlay {
             if (_smogView) {
               pixel = SmogColor(smog?.Sample(point.x, point.y, point.z) ?? 0f, 0.85f);
             } else {
-              var v = _airFlowService.SampleNormalized(point) ?? field.Sample(point.x, point.y, point.z, angle);
-              pixel = Ramp(v * _windFieldService.Gain);
+              var live = _airFlowService.SampleAirSpeed(point);
+              pixel = Ramp(live.HasValue
+                               ? live.Value * LiveScale()
+                               : field.Sample(point.x, point.y, point.z, angle) * _windFieldService.Gain * WindScale());
             }
           }
           _pixels[cy * g.Nx + cx] = pixel;
@@ -554,6 +595,8 @@ namespace BeaverBreeze.Overlay {
       _drawnAirVersion = _airFlowService.Version;
       _lastRedrawTime = Time.unscaledTime;
       _drawnGeneration = _windFieldService.Generation;
+      _drawnFanVersion = FanVersion();
+      _drawnScale = WindScale();
       _drawnLevel = _level;
       _drawnAngle = angle;
     }
@@ -592,11 +635,13 @@ namespace BeaverBreeze.Overlay {
             continue;
           }
           var point = new Vector3(x + 0.5f, y + 0.5f, z);
-          Vector2 flow;
-          if (!_airFlowService.TrySampleVelocity(point, out flow)) {
+          float relative;
+          if (_airFlowService.TrySampleAir(point, out var flow)) {
+            relative = flow.magnitude * LiveScale();
+          } else {
             flow = globalDirection * field.Sample(point.x, point.y, point.z, angle);
+            relative = flow.magnitude * _windFieldService.Gain * WindScale();
           }
-          var relative = flow.magnitude * _windFieldService.Gain;
           if (relative < 0.05f) {
             continue;
           }
@@ -604,6 +649,7 @@ namespace BeaverBreeze.Overlay {
                    ArrowSpacing * 0.9f * Mathf.Clamp(relative / 1.6f, 0.25f, 1f));
         }
       }
+      AddFanArrows2D();
       _arrowMesh.Clear();
       _arrowMesh.SetVertices(_arrowVertices);
       _arrowMesh.SetColors(_arrowColors);
@@ -611,10 +657,82 @@ namespace BeaverBreeze.Overlay {
       _arrowMesh.RecalculateBounds();
     }
 
+    // ---- Fan jets ----------------------------------------------------------------------------------------
+
+    /// <summary>Fixed jets (live air flow off) are drawn apart from the wind: orange, one arrow per cell, since
+    /// they are not part of the wind pattern. With the live air flow the fans are in the air itself, so the
+    /// normal arrows show them and nothing extra is drawn.</summary>
+    private static readonly Color32 FanColor = new(255, 140, 30, 240);
+
+    private int FanVersion() {
+      var fans = _airFlowService.IsReady ? null : FanService.Instance?.Field;
+      return fans == null ? -1 : fans.Version * 4 + (fans.Active ? 1 : 0);
+    }
+
+    /// <summary>
+    /// Cells of the fixed jets (cell coordinates, horizontal direction, speed in average-wind units), on one
+    /// cell level or all (level &lt; 0); none while the live air flow runs.
+    /// </summary>
+    private IEnumerable<(int cx, int cy, int cz, Vector2 dir, float speed)> FanCells(int level) {
+      var service = FanService.Instance;
+      if (service == null || _airFlowService.IsReady) {
+        yield break;
+      }
+      var fans = service.Field;
+      if (fans == null || !fans.Active) {
+        yield break;
+      }
+      var fg = fans.Grid;
+      foreach (var i in fans.Cells) {
+        var cz = i / (fg.Nx * fg.Ny);
+        if (level >= 0 && cz != level) {
+          continue;
+        }
+        fans.Velocity(i, out var vx, out var vy, out _);
+        var speed = Mathf.Sqrt(vx * vx + vy * vy);
+        if (speed >= 0.05f) {
+          yield return (i % fg.Nx, i / fg.Nx % fg.Ny, cz, new Vector2(vx / speed, vy / speed), speed);
+        }
+      }
+    }
+
+    private int AddFanArrows3D(int top) {
+      var g = _windFieldService.Current?.Grid;
+      if (g == null) {
+        return 0;
+      }
+      var count = 0;
+      foreach (var (cx, cy, cz, dir, speed) in FanCells(-1)) {
+        var z = g.BaseZ + cz * g.LayerHeight;
+        if (z > top) {
+          continue;
+        }
+        var t = Mathf.Clamp01(speed / 1.6f);
+        AddArrow3D(new Vector3((cx + 0.5f) * g.CellSize, z + 0.5f, (cy + 0.5f) * g.CellSize),
+                   new Vector3(dir.x, 0f, dir.y), g.CellSize * 0.85f * Mathf.Max(0.4f, t), 0.03f + 0.04f * t,
+                   FanColor);
+        count++;
+      }
+      return count;
+    }
+
+    private void AddFanArrows2D() {
+      var g = _windFieldService.Current?.Grid;
+      if (g == null) {
+        return;
+      }
+      foreach (var (cx, cy, _, dir, speed) in FanCells(g.CellZ(_level))) {
+        AddArrow(new Vector2((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize), dir,
+                 g.CellSize * 0.85f * Mathf.Clamp(speed / 1.6f, 0.4f, 1f), FanColor, 0.08f);
+      }
+    }
+
     /// <summary>Shaft quad + head triangle in the grid plane (grid x -> world x, grid y -> world z).</summary>
-    private void AddArrow(Vector2 center, Vector2 direction, float length) {
+    private void AddArrow(Vector2 center, Vector2 direction, float length) =>
+        AddArrow(center, direction, length, ArrowColor, 0.12f);
+
+    private void AddArrow(Vector2 center, Vector2 direction, float length, Color32 color, float halfWidth) {
       var normal = new Vector2(-direction.y, direction.x);
-      var halfWidth = 0.12f;
       var headLength = Mathf.Min(1.2f, length * 0.4f);
       var tail = center - direction * (length * 0.5f);
       var tip = center + direction * (length * 0.5f);
@@ -622,7 +740,7 @@ namespace BeaverBreeze.Overlay {
       var start = _arrowVertices.Count;
       void Vertex(Vector2 p) {
         _arrowVertices.Add(new Vector3(p.x, 0f, p.y));
-        _arrowColors.Add(ArrowColor);
+        _arrowColors.Add(color);
       }
       Vertex(tail + normal * halfWidth);
       Vertex(tail - normal * halfWidth);

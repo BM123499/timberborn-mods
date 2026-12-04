@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text;
 using Timberborn.Debugging;
+using Timberborn.BlockObjectTools;
+using Timberborn.TemplateSystem;
 using Timberborn.QuickNotificationSystem;
 using Timberborn.WindSystem;
 using UnityEngine;
@@ -16,11 +18,16 @@ namespace BeaverBreeze.Wind {
     private readonly QuickNotificationService _quickNotificationService;
     private readonly BeaverBreeze.Overlay.WindOverlay _windOverlay;
     private readonly AirFlowService _airFlowService;
+    private readonly TemplateService _templateService;
+    private readonly PreviewFactory _previewFactory;
 
     public WindDevModule(WindGridService windGridService, WindFieldService windFieldService,
                          LocalWindService localWindService, WindService windService,
                          QuickNotificationService quickNotificationService,
-                         BeaverBreeze.Overlay.WindOverlay windOverlay, AirFlowService airFlowService) {
+                         BeaverBreeze.Overlay.WindOverlay windOverlay, AirFlowService airFlowService,
+                         TemplateService templateService, PreviewFactory previewFactory) {
+      _templateService = templateService;
+      _previewFactory = previewFactory;
       _windOverlay = windOverlay;
       _airFlowService = airFlowService;
       _windGridService = windGridService;
@@ -38,10 +45,16 @@ namespace BeaverBreeze.Wind {
           .AddMethod(DevMethod.Create("Beaver Breeze: windmill report", WindmillReport))
           .AddMethod(DevMethod.Create("Beaver Breeze: probe windmills", ProbeWindmills))
           .AddMethod(DevMethod.Create("Beaver Breeze: rebuild grid", Rebuild))
+          .AddMethod(DevMethod.Create("Beaver Breeze: dump building models", DumpModels))
           .AddMethod(DevMethod.Create("Beaver Breeze: overlay toggle [Alt+O]", () => _windOverlay.Toggle()))
           .AddMethod(DevMethod.Create("Beaver Breeze: overlay level up [Alt+T]", () => _windOverlay.MoveLevel(+1)))
           .AddMethod(DevMethod.Create("Beaver Breeze: overlay level down [Alt+G]", () => _windOverlay.MoveLevel(-1)))
           .Build();
+    }
+
+    private void DumpModels() {
+      var (count, folder) = Diagnostics.ModelDump.DumpBuildings(_templateService, _previewFactory);
+      _quickNotificationService.SendNotification($"Beaver Breeze: {count} building models written to {folder}");
     }
 
     private string WindHeader() {

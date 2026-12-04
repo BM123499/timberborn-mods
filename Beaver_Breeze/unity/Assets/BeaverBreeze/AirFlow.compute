@@ -19,10 +19,12 @@
 #pragma kernel UpdatePressure
 #pragma kernel SmogStep
 #pragma kernel ScatterSources
+#pragma kernel ApplyPins
 
 #define GROUP 256
 #define FLAG_OPEN 1u
 #define FLAG_WALL 2u
+#define DRAG_SHIFT 8u   // flags bits 8..15: the face's porous drag byte (max of its two cells)
 
 uint _Nx, _Ny, _Nz;
 uint _Count;
@@ -30,11 +32,16 @@ uint _RowThreads;
 
 float _DirX, _DirY;
 float _Alpha, _Beta, _Gamma, _Dt, _KeepWall;
+float _RefScale;    // AirFlowParams.ReferenceScale: the reference face flows are multiplied by it
+float _PorousRate;  // AirFlowParams.PorousDrag / 255 (per drag byte)
 float _SmogAdvection, _SmogDiffusion, _SmogKeep;
 float _SmogSourceRate, _SmogSettling, _SmogInvCalm2, _SmogVertical;
+float _SmogWindScale;
 
 // Solidity: the WindGrid bytes packed 4 per uint (solid = byte >= 128).
 StructuredBuffer<uint> _Solidity;
+// Porous drag: the WindGrid.Drag bytes, packed like the solidity.
+StructuredBuffer<uint> _Drag;
 StructuredBuffer<float> _RefSpeed;
 
 RWStructuredBuffer<uint> _FlagsXW, _FlagsYW, _FlagsZW;
@@ -58,12 +65,22 @@ struct SourceChange {
 StructuredBuffer<SourceChange> _SourceChanges;
 RWStructuredBuffer<float> _SmogSourcesW;
 
+// Pinned face flows (the fans), written after every flow update (CPU: AirFlowSimulation.ApplyPins).
+struct FacePin {
+  uint axis;   // 0 = x face, 1 = y face, 2 = z face
+  uint face;
+  float flow;
+};
+StructuredBuffer<FacePin> _Pins;
+
 // NOTE: HLSL may evaluate both sides of && / || and both branches of ?: (no short-circuit), so every
 // buffer read whose index can be out of range is guarded with an if.
 
 uint ThreadIndex(uint3 id) { return id.x + id.y * _RowThreads; }
 
 bool SolidCell(uint i) { return ((_Solidity[i >> 2] >> ((i & 3u) * 8u)) & 0xFFu) >= 128u; }
+
+uint DragCell(uint i) { return (_Drag[i >> 2] >> ((i & 3u) * 8u)) & 0xFFu; }
 
 bool InGrid(int cx, int cy, int cz) {
   return cx >= 0 && cx < (int) _Nx && cy >= 0 && cy < (int) _Ny && cz >= 0 && cz < (int) _Nz;
@@ -79,6 +96,15 @@ bool SolidAt(int cx, int cy, int cz) {
     solid = SolidCell(CellIndex(cx, cy, cz));
   }
   return solid;
+}
+
+// Porous drag byte of a cell, 0 outside the map.
+uint DragAt(int cx, int cy, int cz) {
+  uint d = 0u;
+  if (InGrid(cx, cy, cz)) {
+    d = DragCell(CellIndex(cx, cy, cz));
+  }
+  return d;
 }
 
 // Pressure of a cell, 0 outside the map (the open reservoir).
@@ -129,7 +155,8 @@ void BuildFacesX(uint3 id : SV_DispatchThreadID) {
       }
     }
   }
-  _FlagsXW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u);
+  uint drag = max(DragAt((int) xf - 1, cy, cz), DragAt((int) xf, cy, cz));
+  _FlagsXW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u) | (drag << DRAG_SHIFT);
 }
 
 [numthreads(GROUP, 1, 1)]
@@ -155,7 +182,8 @@ void BuildFacesY(uint3 id : SV_DispatchThreadID) {
       }
     }
   }
-  _FlagsYW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u);
+  uint drag = max(DragAt(cx, (int) yf - 1, cz), DragAt(cx, (int) yf, cz));
+  _FlagsYW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u) | (drag << DRAG_SHIFT);
 }
 
 [numthreads(GROUP, 1, 1)]
@@ -181,7 +209,8 @@ void BuildFacesZ(uint3 id : SV_DispatchThreadID) {
       }
     }
   }
-  _FlagsZW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u);
+  uint drag = max(DragAt(cx, cy, (int) zf - 1), DragAt(cx, cy, (int) zf));
+  _FlagsZW[f] = (open ? FLAG_OPEN : 0u) | (wall ? FLAG_WALL : 0u) | (drag << DRAG_SHIFT);
 }
 
 // ---- Start from the reference flow with zero pressure (CPU: ResetToReference) -------------------------
@@ -193,8 +222,8 @@ uint _CountX, _CountY, _CountZ, _CountCells;
 void ResetFlows(uint3 id : SV_DispatchThreadID) {
   uint f = ThreadIndex(id);
   if (f >= _Count) return;
-  if (f < _CountX) _Fx[f] = _RefFx[f];
-  if (f < _CountY) _Fy[f] = _RefFy[f];
+  if (f < _CountX) _Fx[f] = _RefFx[f] * _RefScale;
+  if (f < _CountY) _Fy[f] = _RefFy[f] * _RefScale;
   if (f < _CountZ) _Fz[f] = 0.0;
   if (f < _CountCells) _Pressure[f] = 0.0;
 }
@@ -284,45 +313,51 @@ void TransportZ(uint3 id : SV_DispatchThreadID) {
 }
 
 // ---- Phase 1: face flows (reads pressure, updates _F* in place) ---------------------------------------
-// Outside the map (edges, sky) the pressure is 0.
+// Outside the map (edges, sky) the pressure is 0. Porous faces keep less of their carried flow
+// (CPU: UpdateFlowsPorous; 1 when the face has no drag).
+
+float KeepPorous(uint flags) { return 1.0 - _PorousRate * (float) ((flags >> DRAG_SHIFT) & 0xFFu); }
 
 [numthreads(GROUP, 1, 1)]
 void FlowsX(uint3 id : SV_DispatchThreadID) {
   uint f = ThreadIndex(id);
   if (f >= _Count) return;
-  if ((_FlagsX[f] & FLAG_OPEN) == 0u) { _Fx[f] = 0.0; return; }
+  uint flags = _FlagsX[f];
+  if ((flags & FLAG_OPEN) == 0u) { _Fx[f] = 0.0; return; }
   uint nx = _Nx, ny = _Ny;
   uint xf = f % (nx + 1), row = f / (nx + 1);
   int cy = (int) (row % ny), cz = (int) (row / ny);
   float pa = PressureAt((int) xf - 1, cy, cz);
   float pb = PressureAt((int) xf, cy, cz);
-  _Fx[f] = (1.0 - _Gamma) * _Fx[f] + _Gamma * _RefFx[f] + _Alpha * (pa - pb);
+  _Fx[f] = (1.0 - _Gamma) * KeepPorous(flags) * _Fx[f] + _Gamma * _RefScale * _RefFx[f] + _Alpha * (pa - pb);
 }
 
 [numthreads(GROUP, 1, 1)]
 void FlowsY(uint3 id : SV_DispatchThreadID) {
   uint f = ThreadIndex(id);
   if (f >= _Count) return;
-  if ((_FlagsY[f] & FLAG_OPEN) == 0u) { _Fy[f] = 0.0; return; }
+  uint flags = _FlagsY[f];
+  if ((flags & FLAG_OPEN) == 0u) { _Fy[f] = 0.0; return; }
   uint nx = _Nx, ny = _Ny;
   uint t = f / nx;
   int cx = (int) (f % nx), yf = (int) (t % (ny + 1)), cz = (int) (t / (ny + 1));
   float pa = PressureAt(cx, yf - 1, cz);
   float pb = PressureAt(cx, yf, cz);
-  _Fy[f] = (1.0 - _Gamma) * _Fy[f] + _Gamma * _RefFy[f] + _Alpha * (pa - pb);
+  _Fy[f] = (1.0 - _Gamma) * KeepPorous(flags) * _Fy[f] + _Gamma * _RefScale * _RefFy[f] + _Alpha * (pa - pb);
 }
 
 [numthreads(GROUP, 1, 1)]
 void FlowsZ(uint3 id : SV_DispatchThreadID) {
   uint f = ThreadIndex(id);
   if (f >= _Count) return;
-  if ((_FlagsZ[f] & FLAG_OPEN) == 0u) { _Fz[f] = 0.0; return; }  // ground faces are never open
+  uint flags = _FlagsZ[f];
+  if ((flags & FLAG_OPEN) == 0u) { _Fz[f] = 0.0; return; }  // ground faces are never open
   uint nx = _Nx, ny = _Ny, layer = nx * ny;
   uint i = f % layer;
   int cx = (int) (i % nx), cy = (int) (i / nx), zf = (int) (f / layer);
   float below = PressureAt(cx, cy, zf - 1);
   float above = PressureAt(cx, cy, zf);
-  _Fz[f] = (1.0 - _Gamma) * _Fz[f] + _Alpha * (below - above);  // vertical reference flow is 0
+  _Fz[f] = (1.0 - _Gamma) * KeepPorous(flags) * _Fz[f] + _Alpha * (below - above);  // vertical reference flow is 0
 }
 
 // ---- Phase 2: pressure (reads _F*, updates pressure) --------------------------------------------------
@@ -383,6 +418,11 @@ float3 CellVelocity(uint cx, uint cy, uint cz) {
                 0.5 * (_AirZ[i] + _AirZ[i + layer]));
 }
 
+// Wind at a cell centre: the air flow (fans included) times the smog's wind scale (CPU: StepSlice).
+float3 SmogWind(uint cx, uint cy, uint cz) {
+  return CellVelocity(cx, cy, cz) * _SmogWindScale;
+}
+
 // Fraction of a cell's smog that sinks into the cell below in one step (CPU: Fall).
 float FallSmog(float3 v) {
   return min(_SmogSettling / (1.0 + (v.x * v.x + v.y * v.y + v.z * v.z) * _SmogInvCalm2), 1.0);
@@ -394,6 +434,20 @@ void ScatterSources(uint3 id : SV_DispatchThreadID) {
   if (k >= _Count) return;
   SourceChange change = _SourceChanges[k];
   _SmogSourcesW[change.index] = change.value;
+}
+
+[numthreads(GROUP, 1, 1)]
+void ApplyPins(uint3 id : SV_DispatchThreadID) {
+  uint k = ThreadIndex(id);
+  if (k >= _Count) return;
+  FacePin pin = _Pins[k];
+  if (pin.axis == 0u) {
+    _Fx[pin.face] = pin.flow;
+  } else if (pin.axis == 1u) {
+    _Fy[pin.face] = pin.flow;
+  } else {
+    _Fz[pin.face] = pin.flow;
+  }
 }
 
 [numthreads(GROUP, 1, 1)]
@@ -425,7 +479,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
     _SmogNext[i] = EmitSmog(0.0, source);
     return;
   }
-  float3 v = CellVelocity(cx, cy, cz);
+  float3 v = SmogWind(cx, cy, cz);
   float dt = _SmogAdvection;
   float advected = SampleSmog(cx + 0.5 - LimitSmog(dt * v.x), cy + 0.5 - LimitSmog(dt * v.y),
                               cz + 0.5 - LimitSmog(dt * v.z));
@@ -437,7 +491,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
       mixed -= FallSmog(v) * c;  // sinks into the open cell below (on the ground it stays)
     }
     if (zp > 0.0) {
-      mixed += FallSmog(CellVelocity(cx, cy, cz + 1)) * zp;
+      mixed += FallSmog(SmogWind(cx, cy, cz + 1)) * zp;
     }
   }
   _SmogNext[i] = EmitSmog(mixed * _SmogKeep, source);

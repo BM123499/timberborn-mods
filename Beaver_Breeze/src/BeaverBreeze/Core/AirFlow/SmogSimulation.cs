@@ -8,6 +8,12 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Backtrace length per step per unit wind speed, in cells (semi-Lagrangian advection).</summary>
     public float Advection;
 
+    /// <summary>
+    /// Multiplier of the air flow's velocity: wind speed = WindScale * air. Live the air flow is already in
+    /// average-wind units with the fans in it (WindScale = 1). Advection and SettlingInvCalm2 apply to that speed.
+    /// </summary>
+    public float WindScale;
+
     /// <summary>Fraction per step that each cell mixes with the mean of its open neighbours.</summary>
     public float Diffusion;
 
@@ -35,6 +41,7 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Fixed-level sources, no settling, even mixing (the original model).</summary>
     public static SmogParams Default => new() {
         Advection = 1f,
+        WindScale = 1f,
         Diffusion = 0.08f,
         Decay = 0.015f,
         SourceRate = 0f,
@@ -46,7 +53,7 @@ namespace BeaverBreeze.Core.AirFlow {
   }
 
   /// <summary>
-  /// Smog concentration on the air-flow cells, carried by the air flow's velocity:
+  /// Smog concentration on the air-flow cells, carried by the wind = WindScale x air flow velocity:
   ///   c = backtrace(c) + diffusion * (weighted mean of open neighbours - c)
   ///       - fall(here) * c + fall(above) * c_above       (settling, from the previous state)
   ///   then * (1 - decay), then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
@@ -110,6 +117,7 @@ namespace BeaverBreeze.Core.AirFlow {
       var next = _c;
       var air = Air;
       var keep = 1f - p.Decay;
+      var scale = p.WindScale;
       for (var cy = 0; cy < ny; cy++) {
         for (var cx = 0; cx < nx; cx++) {
           var i = cx + nx * (cy + ny * cz);
@@ -133,6 +141,9 @@ namespace BeaverBreeze.Core.AirFlow {
             continue;
           }
           air.Velocity(cx, cy, cz, out var vx, out var vy, out var vz);
+          vx *= scale;
+          vy *= scale;
+          vz *= scale;
           var dt = p.Advection;
           var advected = SampleCells(prev, cx + 0.5f - Limit(dt * vx), cy + 0.5f - Limit(dt * vy),
                                      cz + 0.5f - Limit(dt * vz));
@@ -145,6 +156,9 @@ namespace BeaverBreeze.Core.AirFlow {
             }
             if (zp > 0f) {
               air.Velocity(cx, cy, cz + 1, out var ax, out var ay, out var az);
+              ax *= scale;
+              ay *= scale;
+              az *= scale;
               mixed += Fall(ax, ay, az, p) * zp;
             }
           }

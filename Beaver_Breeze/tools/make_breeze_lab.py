@@ -222,6 +222,30 @@ weather_station("open (next to the reference turbine)", 125, 101, "wind", 0.5)
 weather_station("lee of the tall wall", 154, 56, "wind", 0.5)
 weather_station("smog river", 20, 225, "smog", 0.2)
 
+# 11. Buildings yard (Beaver Breeze buildings, east of the open reference turbine; wind toward +x assumed):
+# fans in the smog yard and over the badwater pool. All placed finished.
+def place(template, x, y, tiles, cost, z=G, orientation=None, ground=True):
+    """tiles: the footprint (world x, y) taken on the ground (checked flat, dry and free)."""
+    if ground:
+        assert all(H[i][j] == G and (i, j) not in water for i, j in tiles), ("site not flat/dry", template, x, y)
+        assert not (set(tiles) & occupied), ("overlap", template, x, y)
+        occupied.update(tiles)
+    block = {"Coordinates": {"X": x, "Y": y, "Z": z}}
+    if orientation:
+        block["Orientation"] = orientation
+    entities.append({"Id": str(uuid.uuid4()), "Template": template, "Components": {
+        "BlockObject": block,
+        "Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": g, "Amount": a} for g, a in cost]}}}})
+
+
+# Fan at the west end of the smog yard blowing +x (Cw270) across the pool and out of the open side. It
+# needs power: turn on "Debug: fans run without power" (or the jet shows nothing).
+place("BreezeFan.Folktails", 90, 135, [(90, 135)], [("Plank", 20), ("Gear", 6)], orientation="Cw270")
+labels.append("Fan (90, 135) in the smog yard blowing +x (needs 'Debug: fans run without power')")
+# Fan west of the open badwater pool, blowing +x over it.
+place("BreezeFan.Folktails", 97, 64, [(97, 64)], [("Plank", 20), ("Gear", 6)], orientation="Cw270")
+labels.append("Fan (97, 64) blowing +x over the open badwater pool")
+
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
     entities.append({

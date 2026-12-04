@@ -16,14 +16,14 @@ using Timberborn.TerrainSystem;
 using Timberborn.TickSystem;
 using Timberborn.TimeSystem;
 using Timberborn.WaterSystem;
-using Timberborn.WindSystem;
 using Timberborn.Workshops;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Smog carried by the live air flow. Sources: contaminated water surfaces and working industry.
+  /// Smog carried by the live air flow and the fans' jets. Sources: contaminated water surfaces and working
+  /// industry.
   /// Steps once per game tick on a worker task. Publishes, for the game's parallel soil task, the
   /// smog level per terrain column (SoilSmog) and samples smog for beavers (SampleAt).
   /// </summary>
@@ -85,7 +85,6 @@ namespace BeaverBreeze.Wind {
     private readonly MapIndexService _mapIndexService;
     private readonly EventBus _eventBus;
     private readonly BeaverBreezeSettings _settings;
-    private readonly WindService _windService;
     private readonly IDayNightCycle _dayNightCycle;
     private readonly Dictionary<BlockObject, Emitter> _emitters = new();
 
@@ -112,8 +111,7 @@ namespace BeaverBreeze.Wind {
     public SmogService(AirFlowService airFlowService, LocalWindService localWindService,
                        IThreadSafeWaterMap waterMap, IThreadSafeColumnTerrainMap terrainMap,
                        SoilBarrierMap soilBarrierMap, MapIndexService mapIndexService, EventBus eventBus,
-                       BeaverBreezeSettings settings, WindService windService, IDayNightCycle dayNightCycle) {
-      _windService = windService;
+                       BeaverBreezeSettings settings, IDayNightCycle dayNightCycle) {
       _dayNightCycle = dayNightCycle;
       _airFlowService = airFlowService;
       _localWindService = localWindService;
@@ -293,18 +291,18 @@ namespace BeaverBreeze.Wind {
     /// <summary>Smog parameters for one of `substeps` steps per tick (see AdvectionPerTick).</summary>
     private SmogParams StepParams(int substeps) {
       var perTick = SmogParams.Default;  // decay and diffusion are per tick
-      var weatherWind = _windService.WindStrength * 2f;  // 1 = average wind
-      var advection = AdvectionPerTick * weatherWind * _settings.SmogSpeedPercent.Value / 100f;
+      var advection = AdvectionPerTick * _settings.SmogSpeedPercent.Value / 100f;
       var inverse = 1f / substeps;
-      // Settling: the local air speed (free stream = 1) times the weather's wind, against CalmSpeed.
-      var calmScale = weatherWind / CalmSpeed;
+      // Wind = the air flow (average-wind units, weather and fans included); settling compares its speed
+      // with CalmSpeed.
       return new SmogParams {
           Advection = advection * inverse,
+          WindScale = 1f,
           Diffusion = 1f - Mathf.Pow(1f - perTick.Diffusion, inverse),
           Decay = 1f - Mathf.Pow(1f - perTick.Decay, inverse),
           SourceRate = _settings.SmogFixedSources.Value ? 0f : EmissionPerTick * inverse,
           Settling = _settings.SmogSettlingPercent.Value / 100f * inverse,
-          SettlingInvCalm2 = calmScale * calmScale,
+          SettlingInvCalm2 = 1f / (CalmSpeed * CalmSpeed),
           VerticalMixing = _settings.SmogVerticalMixingPercent.Value / 100f,
       };
     }

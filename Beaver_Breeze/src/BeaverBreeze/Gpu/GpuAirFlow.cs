@@ -22,7 +22,10 @@ namespace BeaverBreeze.Gpu {
     private readonly ComputeShader _shader;
     private readonly int _nx, _ny, _nz, _cells, _countX, _countY, _countZ;
 
-    private readonly ComputeBuffer _solidity, _refSpeed, _pressure;
+    private readonly ComputeBuffer _solidity, _drag, _refSpeed, _pressure;
+    // Pinned face flows (the fans), applied after every flow update.
+    private ComputeBuffer _pins;
+    private int _pinCount;
     private readonly ComputeBuffer _flagsX, _flagsY, _flagsZ, _refFx, _refFy;
     private readonly ComputeBuffer[] _fx = new ComputeBuffer[2], _fy = new ComputeBuffer[2], _fz = new ComputeBuffer[2];
     private readonly ComputeBuffer[] _smog = new ComputeBuffer[2];
@@ -37,13 +40,13 @@ namespace BeaverBreeze.Gpu {
     }
     private int _current;  // which _fx/_fy/_fz holds the current flow (transport writes the other one)
     private int _smogCurrent;
-    private uint[] _solidityUpload;
+    private uint[] _solidityUpload, _dragUpload;
     private bool _disposed;
     private int _flowReadbacksLeft;
     private bool _smogReadbackPending;
 
     private readonly int _kBuildX, _kBuildY, _kBuildZ, _kReset, _kTransportX, _kTransportY, _kTransportZ,
-                         _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure, _kSmog, _kScatter;
+                         _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure, _kSmog, _kScatter, _kPins;
 
     private static readonly int NxId = Shader.PropertyToID("_Nx"), NyId = Shader.PropertyToID("_Ny"),
                                 NzId = Shader.PropertyToID("_Nz"), CountId = Shader.PropertyToID("_Count"),
@@ -51,7 +54,12 @@ namespace BeaverBreeze.Gpu {
                                 DirXId = Shader.PropertyToID("_DirX"), DirYId = Shader.PropertyToID("_DirY"),
                                 AlphaId = Shader.PropertyToID("_Alpha"), BetaId = Shader.PropertyToID("_Beta"),
                                 GammaId = Shader.PropertyToID("_Gamma"), DtId = Shader.PropertyToID("_Dt"),
+                                RefScaleId = Shader.PropertyToID("_RefScale"),
                                 KeepWallId = Shader.PropertyToID("_KeepWall"),
+                                PorousRateId = Shader.PropertyToID("_PorousRate"),
+                                DragId = Shader.PropertyToID("_Drag"),
+                                SmogWindScaleId = Shader.PropertyToID("_SmogWindScale"),
+                                PinsId = Shader.PropertyToID("_Pins"),
                                 CountXId = Shader.PropertyToID("_CountX"), CountYId = Shader.PropertyToID("_CountY"),
                                 CountZId = Shader.PropertyToID("_CountZ"),
                                 CountCellsId = Shader.PropertyToID("_CountCells"),
@@ -95,6 +103,7 @@ namespace BeaverBreeze.Gpu {
       _countZ = _nx * _ny * (_nz + 1);
 
       _solidity = new ComputeBuffer((_cells + 3) / 4, 4);
+      _drag = new ComputeBuffer((_cells + 3) / 4, 4);
       _refSpeed = new ComputeBuffer(_cells, 4);
       _pressure = new ComputeBuffer(_cells, 4);
       _flagsX = new ComputeBuffer(_countX, 4);
@@ -124,11 +133,12 @@ namespace BeaverBreeze.Gpu {
       _kPressure = shader.FindKernel("UpdatePressure");
       _kSmog = shader.FindKernel("SmogStep");
       _kScatter = shader.FindKernel("ScatterSources");
+      _kPins = shader.FindKernel("ApplyPins");
     }
 
     /// <summary>Approximate GPU memory used, in MB.</summary>
-    public float MemoryMb => ((_cells + 3) / 4 + _cells * 6 + (_countX + _countY + _countZ) * 3 + _countX + _countY)
-                             * 4f / (1024f * 1024f);
+    public float MemoryMb => ((_cells + 3) / 2 + _cells * 5 + (_countX + _countY + _countZ) * 3
+                              + _countX + _countY) * 4f / (1024f * 1024f);
 
     public bool FlowReadbackPending => _flowReadbacksLeft > 0;
     public bool SmogReadbackPending => _smogReadbackPending;
@@ -141,6 +151,23 @@ namespace BeaverBreeze.Gpu {
       _solidityUpload ??= new uint[(bytes.Length + 3) / 4];
       Buffer.BlockCopy(bytes, 0, _solidityUpload, 0, bytes.Length);
       _solidity.SetData(_solidityUpload);
+      var drag = Host.Grid.Drag;
+      _dragUpload ??= new uint[(drag.Length + 3) / 4];
+      Buffer.BlockCopy(drag, 0, _dragUpload, 0, drag.Length);
+      _drag.SetData(_dragUpload);
+    }
+
+    /// <summary>Uploads the pinned face flows (the fans), applied after every flow update.</summary>
+    public void UploadPins(FacePin[] pins) {
+      _pinCount = pins.Length;
+      if (_pinCount == 0) {
+        return;
+      }
+      if (_pins == null || _pins.count < _pinCount) {
+        _pins?.Release();
+        _pins = new ComputeBuffer(Math.Max(_pinCount, 64), 12);
+      }
+      _pins.SetData(pins, 0, 0, _pinCount);
     }
 
     /// <summary>Uploads the host's reference speeds (call after SetReference, then BuildFaces).</summary>
@@ -152,23 +179,27 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(DirXId, Host.DirectionX);
       _shader.SetFloat(DirYId, Host.DirectionY);
       _shader.SetBuffer(_kBuildX, SolidityId, _solidity);
+      _shader.SetBuffer(_kBuildX, DragId, _drag);
       _shader.SetBuffer(_kBuildX, RefSpeedId, _refSpeed);
       _shader.SetBuffer(_kBuildX, FlagsXWId, _flagsX);
       _shader.SetBuffer(_kBuildX, RefFxWId, _refFx);
       Dispatch(_kBuildX, _countX);
       _shader.SetBuffer(_kBuildY, SolidityId, _solidity);
+      _shader.SetBuffer(_kBuildY, DragId, _drag);
       _shader.SetBuffer(_kBuildY, RefSpeedId, _refSpeed);
       _shader.SetBuffer(_kBuildY, FlagsYWId, _flagsY);
       _shader.SetBuffer(_kBuildY, RefFyWId, _refFy);
       Dispatch(_kBuildY, _countY);
       _shader.SetBuffer(_kBuildZ, SolidityId, _solidity);
+      _shader.SetBuffer(_kBuildZ, DragId, _drag);
       _shader.SetBuffer(_kBuildZ, FlagsZWId, _flagsZ);
       Dispatch(_kBuildZ, _countZ);
     }
 
-    /// <summary>Starts from the reference flow with zero pressure (after BuildFaces).</summary>
-    public void ResetToReference() {
+    /// <summary>Starts from the reference flow (times referenceScale) with zero pressure (after BuildFaces).</summary>
+    public void ResetToReference(float referenceScale) {
       SetGrid();
+      _shader.SetFloat(RefScaleId, referenceScale);
       _shader.SetInt(CountXId, _countX);
       _shader.SetInt(CountYId, _countY);
       _shader.SetInt(CountZId, _countZ);
@@ -190,8 +221,10 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(AlphaId, p.PressureToFlow);
       _shader.SetFloat(BetaId, p.FlowToPressure);
       _shader.SetFloat(GammaId, p.Relaxation);
+      _shader.SetFloat(RefScaleId, p.ReferenceScale);
       var keepWall = 1f - Mathf.Clamp01(p.WallFriction);
       _shader.SetFloat(KeepWallId, keepWall);
+      _shader.SetFloat(PorousRateId, p.PorousDrag / 255f);
       var every = Math.Max(1, p.AdvectEvery);
       for (var s = 0; s < count; s++) {
         var dt = (Host.Steps + s) % every == 0 ? Math.Max(0f, p.Advection) * every : 0f;
@@ -199,6 +232,7 @@ namespace BeaverBreeze.Gpu {
           Transport(dt);
         }
         Flows();
+        ApplyPins();
         Pressure();
       }
       Host.AddSteps(count);
@@ -239,6 +273,17 @@ namespace BeaverBreeze.Gpu {
       _shader.SetBuffer(_kFlowsZ, PressureId, _pressure);
       _shader.SetBuffer(_kFlowsZ, FzId, _fz[_current]);
       Dispatch(_kFlowsZ, _countZ);
+    }
+
+    private void ApplyPins() {
+      if (_pinCount == 0) {
+        return;
+      }
+      _shader.SetBuffer(_kPins, PinsId, _pins);
+      _shader.SetBuffer(_kPins, FxId, _fx[_current]);
+      _shader.SetBuffer(_kPins, FyId, _fy[_current]);
+      _shader.SetBuffer(_kPins, FzId, _fz[_current]);
+      Dispatch(_kPins, _pinCount);
     }
 
     private void Pressure() {
@@ -298,6 +343,7 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(SmogSettlingId, p.Settling);
       _shader.SetFloat(SmogInvCalm2Id, p.SettlingInvCalm2);
       _shader.SetFloat(SmogVerticalId, p.VerticalMixing);
+      _shader.SetFloat(SmogWindScaleId, p.WindScale);
       _shader.SetBuffer(_kSmog, SolidityId, _solidity);
       _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
       _shader.SetBuffer(_kSmog, AirXId, _fx[_current]);
@@ -392,6 +438,8 @@ namespace BeaverBreeze.Gpu {
       }
       _disposed = true;
       _solidity.Release();
+      _drag.Release();
+      _pins?.Release();
       _refSpeed.Release();
       _pressure.Release();
       _flagsX.Release();

@@ -1,0 +1,146 @@
+"""Generates the Beaver Breeze building blueprints (mod/Data/Buildings/BeaverBreeze/...) and the faction
+template collections that add them to the toolbar.
+
+Models are vanilla Timbermesh models composed with TransformSpec (position / rotation / scale), so the mod
+ships no art. Blocks are listed x fastest, then y, then z (BlockObjectSpec order). Model space: X = grid x,
+Z = grid y, Y = up.
+
+Run: python tools/make_buildings.py
+"""
+import json
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "mod", "Data")
+FOLKTAILS, IRON_TEETH = "Folktails", "IronTeeth"
+
+
+def vec(x=0.0, y=0.0, z=0.0):
+    return {"X": float(x), "Y": float(y), "Z": float(z)}
+
+
+def model(path, pos=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), boxes=()):
+    node = {"TimbermeshSpec": {"Model": path},
+            "TransformSpec": {"Position": vec(*pos), "Rotation": vec(*rot), "Scale": vec(*scale)}}
+    if boxes:
+        node["CollidersSpec"] = {"BoxColliders": [{"Center": vec(*c), "Size": vec(*s)} for c, s in boxes],
+                                 "SphereColliders": [], "CapsuleColliders": []}
+    return node
+
+
+def block(occupations="None", matter_below="Any", stackable="None"):
+    return {"MatterBelow": matter_below, "Occupations": occupations, "Stackable": stackable,
+            "OccupyAllBelow": False, "Underground": False}
+
+
+SOLID = "Bottom, Top, Corners, Path, Middle"
+
+
+def blueprint(name, faction, size, blocks, finished, base, cost, science, group, order, icon,
+              extra=None, navmesh=None, layout="Single", stage0=None):
+    sx, sy, sz = size
+    assert len(blocks) == sx * sy * sz, (name, len(blocks))
+    unfinished = {"ConstructionBase#nested": {"BlueprintPath": f"ConstructionBases/{base}/{base}.blueprint"}}
+    if stage0:
+        unfinished["ConstructionStage0"] = stage0
+    bp = {
+        "BuildingSpec": {"SelectionSoundName": "Default", "LoopingSoundName": "",
+                         "BuildingCost": [{"Id": good, "Amount": amount} for good, amount in cost],
+                         "ScienceCost": science, "PlaceFinished": False, "FinishableWithBeaversOnSite": False,
+                         "DrawRangeBoundsOnIt": False},
+        "BuildingModelSpec": {"FinishedModelName": "#Finished", "UnfinishedModelName": "#Unfinished",
+                              "FinishedUncoveredModelName": "", "UndergroundModelName": "",
+                              "ConstructionModeModel": "Finished", "UndergroundModelDepth": 0},
+        "TemplateSpec": {"TemplateName": f"Breeze{name}.{faction}", "BackwardCompatibleTemplateNames": [],
+                         "RequiredFeatureToggle": "", "DisablingFeatureToggle": ""},
+        "BlockObjectSpec": {"Size": {"X": sx, "Y": sy, "Z": sz}, "Blocks": blocks,
+                            "Entrance": {"HasEntrance": False, "Coordinates": {"X": 0, "Y": 0, "Z": 0}},
+                            "BaseZ": 0, "Overridable": False, "Flippable": False},
+        "PlaceableBlockObjectSpec": {"ToolGroupId": group, "ToolOrder": order, "ToolShape": "Square",
+                                     "Layout": layout,
+                                     "CustomPivot": {"HasCustomPivot": False,
+                                                     "Coordinates": {"X": 0.0, "Y": 0.0, "Z": 0.0}},
+                                     "CanBeAttachedToTerrainSide": False, "DevModeTool": False},
+        "LabeledEntitySpec": {"DisplayNameLocKey": f"Building.Breeze{name}.DisplayName",
+                              "DescriptionLocKey": f"Building.Breeze{name}.Description",
+                              "FlavorDescriptionLocKey": "", "Icon": icon},
+        "ConstructionSiteProgressVisualizerSpec": {"ProgressThresholds": [0.0]},
+        "Children": {"#Finished": {"Children": finished}, "#Unfinished": {"Children": unfinished}},
+    }
+    if navmesh:
+        bp["BlockObjectNavMeshSettingsSpec"] = navmesh
+    if extra:
+        bp.update(extra)
+    return bp
+
+
+# ---- Fan (both): 1x1x2. Two copies of the small windmill model (3x3, 4 tall at scale 1), cut by FanModel:
+# Base at scale 1 keeps only the windmill's box, which is exactly the fan's tile, so shafts plug into it like
+# into a windmill; Head at HEAD_SCALE keeps the tower legs, platform and head without the tail vane, its legs
+# standing on the box. Blows from the front (-y before rotation); the jet covers the fan's levels.
+WINDMILL = "Buildings/Power/WindTurbine/WindTurbine.Folktails.Model"
+WINDMILL_BOX_TOP = 1.0  # the box spans x/z 1-2 and height 0-1 in the windmill model
+
+
+def fan_blueprint(name, faction, size, scale, jet_length, power, cost, science, order):
+    sx, sy, sz = size
+    assert (sx, sy) == (1, 1), "the windmill box is one tile"
+    off = 0.5 - 1.5 * scale  # centres the shrunk 3x3 model on the tile
+    head_y = WINDMILL_BOX_TOP - WINDMILL_BOX_TOP * scale  # windmill height 1 (top of the box) lands on the box
+    finished = {
+        "Base": model(WINDMILL, pos=(-1, 0, -1), boxes=[((1.5, 0.5, 1.5), (1, 1, 1))]),
+        "Head": model(WINDMILL, pos=(off, head_y, off), scale=(scale, scale, scale),
+                      boxes=[(((0.5 - off) / scale, ((1 + sz) / 2 - head_y) / scale, (0.5 - off) / scale),
+                              (0.9 / scale, (sz - 1) / scale, 0.9 / scale))]),
+    }
+    blocks = []
+    for z in range(sz):
+        blocks.append(block(SOLID, "GroundOrStackable") if z == 0 else block("Middle"))
+    # Shafts connect to the box on every side but the front (Down), and from below.
+    transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Left, Up, Right, Bottom",
+                  "ReverseRotation": False}]
+    extra = {
+        "BreezeFanSpec": {"JetLength": jet_length, "JetSpeed": 1.5, "JetLevels": sz},
+        "BreezeWindTransparentSpec": {},
+        "MechanicalBuildingSpec": {},
+        "MechanicalNodeSpec": {"PowerOutput": 0, "PowerInput": power, "IsShaft": False},
+        "TransputProviderSpec": {"Transputs": transputs, "IgnoreRotation": False},
+        "MechanicalConnectorTargetSpec": {},
+    }
+    return blueprint(name, faction, size, blocks, finished, "ConstructionBase1x1", cost, science, "Power", order,
+                     "Buildings/Power/WindTurbine/WindTurbineIcon", extra=extra,
+                     stage0=model("Buildings/Power/WindTurbine/WindTurbine.Folktails.ConstructionStage0.Model",
+                                  pos=(off, 0, off), scale=(scale, scale, scale)))
+
+
+def fan(faction):
+    return fan_blueprint("Fan", faction, (1, 1, 2), 0.4, 10, 200, [("Plank", 20), ("Gear", 6)], 400, 212)
+
+
+BUILDINGS = {
+    FOLKTAILS: [("Fan", fan)],
+    IRON_TEETH: [("Fan", fan)],
+}
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+
+
+def main():
+    for faction, buildings in BUILDINGS.items():
+        paths = []
+        for name, make in buildings:
+            rel = f"Buildings/BeaverBreeze/{name}/Breeze{name}.{faction}.blueprint"
+            write(os.path.join(DATA, rel + ".json"), make(faction))
+            paths.append(rel)
+        write(os.path.join(DATA, "TemplateCollections", f"TemplateCollection.Buildings.{faction}.blueprint.json"),
+              {"TemplateCollectionSpec": {"CollectionId": f"Buildings.{faction}", "Blueprints#append": paths}})
+        print(f"{faction}: {', '.join(n for n, _ in buildings)}")
+
+
+if __name__ == "__main__":
+    main()

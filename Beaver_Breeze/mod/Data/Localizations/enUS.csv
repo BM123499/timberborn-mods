@@ -9,3 +9,11 @@ BeaverBreeze.LocalAir.PercentToward,{0} toward {1},
 BeaverBreeze.LocalAir.Calm,calm,
 BeaverBreeze.LocalAir.Off,off,
 BeaverBreeze.LocalAir.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, comma-separated, starting north and going clockwise"
+Building.BreezeFan.DisplayName,Fan,Beaver Breeze: powered fan that blows a jet of air
+Building.BreezeFan.Description,"Blows a jet of air about 10 tiles from its front, even when there is no wind, carrying smog away. Turn its angle in the panel. A windmill in the jet turns, but always gives back less power than the fan uses.",
+BeaverBreeze.Fan.Blowing,Blowing at {0},
+BeaverBreeze.Fan.Off,"Not blowing (no power, or paused)",
+BeaverBreeze.Fan.Angle,Blows {0},
+BeaverBreeze.Fan.Straight,straight ahead,
+BeaverBreeze.Fan.Left,{0}° to the left,
+BeaverBreeze.Fan.Right,{0}° to the right,

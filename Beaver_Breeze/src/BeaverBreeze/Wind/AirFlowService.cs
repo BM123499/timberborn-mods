@@ -8,6 +8,7 @@ using BeaverBreeze.Gpu;
 using BeaverBreeze.Settings;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
+using Timberborn.WindSystem;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
@@ -18,6 +19,10 @@ namespace BeaverBreeze.Wind {
   /// pipe-only model; advection / wall friction (settings) apply from the first live step.
   /// Wind changes update the reference without resetting (the flow adapts over time); building /
   /// terrain changes refresh solid cells. Until warmed up, callers fall back to the sweep.
+  ///
+  /// One flow for everything, in real speeds (average-wind units: 1 = the average weather wind): the
+  /// sweep's pattern is scaled by the weather (AirScale) and the fans are pinned face flows in the same
+  /// flow (FanService.Pins), so jets bend in a crosswind, a headwind pushes back and fans pull air in.
   /// </summary>
   public class AirFlowService : ITickableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
@@ -27,6 +32,7 @@ namespace BeaverBreeze.Wind {
     private readonly WindGridService _windGridService;
     private readonly WindFieldService _windFieldService;
     private readonly BeaverBreezeSettings _settings;
+    private readonly WindService _windService;
 
     private AirFlowSimulation _simulation;
     private WindGrid _simulatedGrid;
@@ -37,12 +43,56 @@ namespace BeaverBreeze.Wind {
     private float _referenceAngle = float.NaN;
     private int _solidityVersion = -1;
     private int _liveJobs;
+    private int _pinsVersion = -1;
 
     public AirFlowService(WindGridService windGridService, WindFieldService windFieldService,
-                          BeaverBreezeSettings settings) {
+                          BeaverBreezeSettings settings, WindService windService) {
       _windGridService = windGridService;
       _windFieldService = windFieldService;
       _settings = settings;
+      _windService = windService;
+    }
+
+    /// <summary>
+    /// The weather's wind in the flow's units: the sweep's pattern (free stream = 1) times this is the wind
+    /// the flow relaxes toward (balance gain x weather strength / average strength). Main thread.
+    /// </summary>
+    public float AirScale => _windFieldService.Gain * _windService.WindStrength / FanService.AverageWindStrength;
+
+    /// <summary>The live parameters: the settings with the weather's scale.</summary>
+    private AirFlowParams LiveParams() {
+      var p = _settings.ToAirFlowParams();
+      p.ReferenceScale = AirScale;
+      return p;
+    }
+
+    /// <summary>Warm-up parameters: the pipe-only model with the weather's scale.</summary>
+    private AirFlowParams WarmupParams() {
+      var p = AirFlowParams.PipeOnly;
+      p.ReferenceScale = AirScale;
+      return p;
+    }
+
+    /// <summary>
+    /// The fans' pinned face flows for this grid (empty when none blows), if they changed since the last
+    /// call; null when unchanged.
+    /// </summary>
+    private FacePin[] TakeNewPins(WindGrid grid) {
+      var fans = FanService.Instance;
+      var version = fans != null && fans.PinGrid == grid ? fans.PinsVersion : -2;
+      if (version == _pinsVersion) {
+        return null;
+      }
+      _pinsVersion = version;
+      if (version == -2) {
+        return Array.Empty<FacePin>();
+      }
+      var source = fans.Pins;
+      var pins = new FacePin[source.Count];
+      for (var i = 0; i < pins.Length; i++) {
+        pins[i] = source[i];
+      }
+      return pins;
     }
 
     /// <summary>True when the live flow is warmed up and enabled.</summary>
@@ -124,11 +174,15 @@ namespace BeaverBreeze.Wind {
         return;
       }
       var simulation = _simulation;
-      var airParams = _settings.ToAirFlowParams();
+      var airParams = LiveParams();
       var logCost = _warmedUp && steps > 0 && ++_liveJobs == 20;
+      var pins = TakeNewPins(grid);
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
         simulation.Params = airParams;
+        if (pins != null) {
+          simulation.SetPins(pins);
+        }
         if (refreshSolidity) {
           simulation.RefreshSolidity();
         }
@@ -151,6 +205,7 @@ namespace BeaverBreeze.Wind {
     private void StartSimulation(WindGrid grid, WindField sweep, bool useGpu) {
       DisposeGpu();
       _warmedUp = false;
+      _pinsVersion = -1;
       _liveJobs = 0;
       _simulatedGrid = grid;
       _solidityVersion = _windGridService.Version;
@@ -163,7 +218,7 @@ namespace BeaverBreeze.Wind {
       }
       // Warm up with the cheap pipe model (settles fast); momentum (advection) takes over live,
       // so wakes and eddies form during the first seconds of play.
-      var simulation = new AirFlowSimulation(grid, AirFlowParams.PipeOnly) {
+      var simulation = new AirFlowSimulation(grid, WarmupParams()) {
           MaxParallelism = Math.Max(1, Environment.ProcessorCount / 2),
       };
       _simulation = simulation;
@@ -186,8 +241,11 @@ namespace BeaverBreeze.Wind {
     /// <summary>The live simulation once warmed up (null otherwise). Read-only use; it steps on a worker.</summary>
     public AirFlowSimulation Simulation => IsReady ? _simulation : null;
 
-    /// <summary>Live normalised wind speed (free stream = 1) at a grid-space point, or null if not ready.</summary>
-    public float? SampleNormalized(Vector3 gridPoint) {
+    /// <summary>
+    /// Live air speed (average-wind units, weather and fans included) at a grid-space point, or null if not
+    /// ready. Game wind strength = this x FanService.AverageWindStrength.
+    /// </summary>
+    public float? SampleAirSpeed(Vector3 gridPoint) {
       var simulation = _simulation;
       if (!IsReady || simulation == null) {
         return null;
@@ -196,10 +254,19 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// Live horizontal wind (grid space, free stream = 1) at a grid-space point.
+    /// Speed of the weather's wind alone at a cell (average-wind units): the sweep's reference times AirScale,
+    /// what the cell would have without fans. 0 when not ready. Main thread.
+    /// </summary>
+    public float WindAloneAt(int cellIndex) {
+      var simulation = _simulation;
+      return IsReady && simulation != null ? simulation.ReferenceSpeedAt(cellIndex) * AirScale : 0f;
+    }
+
+    /// <summary>
+    /// Live horizontal air (grid space, average-wind units) at a grid-space point.
     /// False if not ready or the point is inside a solid cell.
     /// </summary>
-    public bool TrySampleVelocity(Vector3 gridPoint, out Vector2 horizontal) {
+    public bool TrySampleAir(Vector3 gridPoint, out Vector2 horizontal) {
       var simulation = _simulation;
       if (!IsReady || simulation == null
           || !simulation.SampleVelocity(gridPoint.x, gridPoint.y, gridPoint.z, out var vx, out var vy, out _)) {
@@ -210,8 +277,8 @@ namespace BeaverBreeze.Wind {
       return true;
     }
 
-    /// <summary>Live 3D wind (grid space: x, y horizontal, z up; free stream = 1). False if not ready or solid.</summary>
-    public bool TrySampleVelocity3(Vector3 gridPoint, out Vector3 velocity) {
+    /// <summary>Live 3D air (grid space: x, y horizontal, z up; average-wind units). False if not ready or solid.</summary>
+    public bool TrySampleAir3(Vector3 gridPoint, out Vector3 velocity) {
       var simulation = _simulation;
       if (!IsReady || simulation == null
           || !simulation.SampleVelocity(gridPoint.x, gridPoint.y, gridPoint.z, out var vx, out var vy, out var vz)) {
@@ -254,7 +321,7 @@ namespace BeaverBreeze.Wind {
     private void StartGpu(WindGrid grid, WindField sweep, float angle) {
       _gpuWarmupWatch = Stopwatch.StartNew();
       // Host: no CPU face data (the GPU builds its own); the reference is sampled on a worker.
-      var simulation = new AirFlowSimulation(grid, AirFlowParams.PipeOnly, buildFaceData: false);
+      var simulation = new AirFlowSimulation(grid, WarmupParams(), buildFaceData: false);
       _simulation = simulation;
       _gpu = new GpuAirFlow(GpuShaders.AirFlow, simulation);
       Debug.Log($"[BeaverBreeze] Air flow on the GPU: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, "
@@ -274,7 +341,7 @@ namespace BeaverBreeze.Wind {
         _gpu.BuildFaces();
       }
       if (_gpuReset) {
-        _gpu.ResetToReference();
+        _gpu.ResetToReference(AirScale);
         _gpuWarmupLeft = WarmupSteps;
       }
       _gpuUploadSolidity = _gpuUploadReference = _gpuReset = false;
@@ -283,7 +350,7 @@ namespace BeaverBreeze.Wind {
     private void UpdateGpu(WindField sweep) {
       if (_gpuWarmupLeft > 0) {
         var n = Math.Min(GpuWarmupStepsPerFrame, _gpuWarmupLeft);
-        _gpu.Step(n, AirFlowParams.PipeOnly);
+        _gpu.Step(n, WarmupParams());
         _gpuWarmupLeft -= n;
         if (_gpuWarmupLeft == 0) {
           var gpu = _gpu;
@@ -332,8 +399,13 @@ namespace BeaverBreeze.Wind {
     private void StepGpu() {
       var steps = _pendingTicks * Math.Max(1, _settings.AirStepsPerTick.Value);
       _pendingTicks = 0;
+      var pins = TakeNewPins(_simulatedGrid);
+      if (pins != null) {
+        _simulation.SetPins(pins);
+        _gpu.UploadPins(_simulation.Pins);
+      }
       if (steps > 0) {
-        _gpu.Step(steps, _settings.ToAirFlowParams());
+        _gpu.Step(steps, LiveParams());
         BreezePerf.AddAirSteps(steps);
       }
       if (Time.unscaledTime - _lastGpuReadback >= GpuReadbackInterval && !_gpu.FlowReadbackPending) {

@@ -37,6 +37,19 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Fraction per step removed from face flows that run along a solid surface (ground, walls, roofs).</summary>
     public float WallFriction;
 
+    /// <summary>
+    /// Porous cells (windbreak hedges): fraction per step removed from the carried flow of a face, per unit
+    /// of the cell's drag (WindGrid.Drag / 255). The sweep's reference already thins the wind behind them.
+    /// </summary>
+    public float PorousDrag;
+
+    /// <summary>
+    /// Multiplier of the reference (sweep) flow: the weather's wind in the flow's units. The live air flow
+    /// runs in real speeds (average-wind units) so fans (pinned faces) and wind share one flow; the sweep's
+    /// pattern (free stream = 1) is scaled by gain x weather strength / average strength. 1 = the pattern.
+    /// </summary>
+    public float ReferenceScale;
+
     public static AirFlowParams Default => new() {
         PressureToFlow = 0.25f,
         FlowToPressure = 0.25f,
@@ -46,6 +59,8 @@ namespace BeaverBreeze.Core.AirFlow {
         Advection = 0.5f,
         AdvectEvery = 1,
         WallFriction = 0f,
+        PorousDrag = 0.4f,
+        ReferenceScale = 1f,
     };
 
     /// <summary>The pure pipe model (no advection, no wall friction).</summary>
