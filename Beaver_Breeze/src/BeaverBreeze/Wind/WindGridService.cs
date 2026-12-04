@@ -136,13 +136,17 @@ namespace BeaverBreeze.Wind {
       Grid = new WindGrid(size.x, size.y, size.z, CellSize, LayerHeight, _terrainService.MinTerrainHeight);
       _voxelSource.ResetMaxSolidZ();
       var region = CellRegion.All(Grid);
+      var shapesBefore = Diagnostics.BreezePerf.AirShapes.Read();
       var solid = Rebuild(region);
+      var shapes = Diagnostics.BreezePerf.AirShapes.Read();
       Debug.Log($"[BeaverBreeze] Wind grid built: map {size.x}x{size.y}x{size.z}, "
                 + $"cells {Grid.Nx}x{Grid.Ny}x{Grid.Nz} (size {CellSize}, layer {LayerHeight}, baseZ {Grid.BaseZ}), "
-                + $"skyZ {SkyZ}, solid voxels {solid}, {LastBuildMs:F1} ms");
+                + $"skyZ {SkyZ}, solid voxels {solid}, {LastBuildMs:F1} ms (building air shapes: "
+                + $"{shapes.Calls - shapesBefore.Calls} measured in {shapes.TotalMs - shapesBefore.TotalMs:F0} ms)");
     }
 
     private long Rebuild(CellRegion region) {
+      using var perf = Diagnostics.BreezePerf.WindGridRebuild.Measure();
       var sw = Stopwatch.StartNew();
       var solid = SolidityRasterizer.Rasterize(Grid, _voxelSource, region);
       SkyZ = Math.Max(_voxelSource.MaxSolidZ + 1, _terrainService.MaxTerrainHeight) + SkyMargin;

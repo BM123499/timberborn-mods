@@ -4,6 +4,8 @@
 Usage: python tools/model_viewer.py <dump folder> <out folder>
   The dump folder is %USERPROFILE%/AppData/LocalLow/Mechanistry/Timberborn/BeaverBreeze_models.
   Writes <out>/index.html and <out>/models.json.
+  For the air resistance layer, also write <out>/airshape.json with the C# report (the game's own code):
+    BREEZE_MODELS=<out>/models.json BREEZE_AIRSHAPE_OUT=<out>/airshape.json       dotnet test tests/BeaverBreeze.Tests --filter FullyQualifiedName~BuildingAirShapeReport
 
 A part whose mesh holds pieces stacked on each other (the windmill's box and tower legs are one mesh) is cut
 where its pieces stack on each other, so each can be hidden on its own.

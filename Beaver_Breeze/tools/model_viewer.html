@@ -10,6 +10,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap');
 :root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#111814);--panel:light-dark(#f1efe9,#18221c);--ink:light-dark(#1b1f1c,#e7ece8);
 --mute:light-dark(#68706a,#93a098);--line:light-dark(#d9d6cd,#2b3a31);--grid:light-dark(#0000001a,#ffffff1c);--acc:light-dark(#1f6f4a,#5fd09a)}
+:root{--solid:light-dark(#173f5f,#9ccbea);--light:light-dark(#b9dcea,#2c4f62);--heavy:light-dark(#3f7fa6,#6aa8cf)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
@@ -37,6 +38,11 @@ li .sw{width:14px;height:14px;border-radius:3px}
 li .n{overflow-wrap:anywhere}li .n small{display:block;color:var(--mute)}
 li .solo{min-height:30px;font-size:13px;padding:0 8px}
 .note{color:var(--mute);font-size:13px;margin:0}
+.air{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;font-size:14px;margin:10px 0 2px}
+.air label{display:flex;gap:6px;align-items:center;cursor:pointer}.air input{width:18px;height:18px;accent-color:var(--acc);margin:0}
+.key{display:inline-flex;gap:5px;align-items:center;color:var(--mute);font-size:13px}.key i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.airsum{font-size:13.5px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.airsum b{font-variant-numeric:tabular-nums}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}aside{position:static;max-height:none}ul{max-height:60vh}.fig.big{height:52vh}}
 @media(max-width:520px){.views{grid-template-columns:minmax(0,1fr)}.fig.big{height:auto;aspect-ratio:1}header select,header input{max-width:none}}
 </style></head><body>
@@ -50,17 +56,23 @@ li .solo{min-height:30px;font-size:13px;padding:0 8px}
 <div class="fig" id="vs"><canvas></canvas><span class="t">Side (z, up)</span></div>
 <div class="fig" id="vt"><canvas></canvas><span class="t">Top (x, z)</span></div>
 </div>
+<div class="air"><label><input type="checkbox" id="airon" checked>Air resistance per tile</label>
+<span class="key"><i style="background:var(--solid)"></i>solid</span>
+<span class="key"><i style="background:linear-gradient(90deg,var(--light),var(--heavy))"></i>porous, light to heavy drag</span>
+<span class="key"><i style="border:1px dashed var(--mute)"></i>open air (not drawn)</span></div>
 <div class="cut"><label for="cut">Hide everything starting above</label><input id="cut" type="range" min="0" max="1" step="0.01"><b id="cutv"></b></div>
-<p class="note">Grid lines are 1 tile; the dashed outline is the building's footprint and height. A part whose mesh holds pieces stacked
+<p class="note">Air resistance: each tile the model covers at least 70% of across the wind (either horizontal side) is solid,
+from 10% it slows the air by the covered share, below that it is open air. Tiles closed in by walls and a roof are solid too.
+Point at a tile to see its numbers. Grid lines are 1 tile; the dashed outline is the building's footprint and height. A part whose mesh holds pieces stacked
 on each other is cut at every height no triangle crosses (the pieces are named with their height range), so each can be hidden on its own.</p>
 </section>
-<aside><div class="row"><button id="all">Show all</button><button id="none">Hide all</button></div>
+<aside><p class="airsum" id="airsum"></p><div class="row"><button id="all">Show all</button><button id="none">Hide all</button></div>
 <ul id="list"></ul></aside></main>
 <script>
 {
 const COLORS=["#d9622b","#2a9d8f","#4f6dd8","#d6a419","#b4508f","#5aa02c","#8a6f5a","#3fa7c9","#e04f5f","#7a5cc9","#9aa83a","#c97a3a","#3a8fd9","#d94f9c","#4fb38a","#a0522d"];
 const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-let models={},cur=null,vis=[],hl=-1,yaw=-0.7,pitch=0.5,zoom=1,cut=1e9;
+let models={},shapes={},showAir=true,cur=null,vis=[],hl=-1,yaw=-0.7,pitch=0.5,zoom=1,cut=1e9;
 const views=[...document.querySelectorAll('.fig')].map(el=>({el,c:el.querySelector('canvas'),id:el.id,hits:[]}));
 function shade(hex,k){const n=parseInt(hex.slice(1),16);const f=v=>Math.max(0,Math.min(255,Math.round(v*k)));
   return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
@@ -84,7 +96,8 @@ function draw(){if(!cur)return;const m=cur,b=bounds(m),V=m.v;
     const P=projector(vw.id,b,W,H),st=getComputedStyle(document.body);
     gridLines(g,vw.id,b,P,st);
     const tris=[];
-    m.parts.forEach((pt,pi)=>{if(!vis[pi])return;const t=pt.t,col=COLORS[pi%COLORS.length];
+    const air=showAir?shapes[m._name]:null;
+    m.parts.forEach((pt,pi)=>{if(!vis[pi])return;const t=pt.t,col=air?'#9a9790':COLORS[pi%COLORS.length];
       for(let i=0;i<t.length;i+=3){const a=[V[t[i]*3],V[t[i]*3+1],V[t[i]*3+2]],c=[V[t[i+1]*3],V[t[i+1]*3+1],V[t[i+1]*3+2]],d=[V[t[i+2]*3],V[t[i+2]*3+1],V[t[i+2]*3+2]];
         if(Math.min(a[1],c[1],d[1])>cut+1e-4)continue;
         const pa=P(a),pc=P(c),pd=P(d);
@@ -92,10 +105,32 @@ function draw(){if(!cur)return;const m=cur,b=bounds(m),V=m.v;
         const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,nl=Math.hypot(nx,ny,nz)||1;
         const light=0.62+0.38*Math.abs((nx*0.35+ny*0.8+nz*0.48)/nl);
         tris.push([(pa[2]+pc[2]+pd[2])/3,pi,pa,pc,pd,shade(col,light)])}});
+    if(air)airCells(air,P,tris,st);
     tris.sort((x,y)=>x[0]-y[0]);
     for(const t of tris){g.beginPath();g.moveTo(t[2][0],t[2][1]);g.lineTo(t[3][0],t[3][1]);g.lineTo(t[4][0],t[4][1]);g.closePath();
-      g.globalAlpha=hl<0||hl===t[1]?1:0.18;g.fillStyle=t[5];g.fill();g.strokeStyle=t[5];g.lineWidth=0.4;g.stroke()}
+      if(t[1]<=-100){g.globalAlpha=t[6];g.fillStyle=t[5];g.fill();g.globalAlpha=Math.min(1,t[6]*1.6);g.strokeStyle=t[5];g.lineWidth=0.6;g.stroke();continue}
+      g.globalAlpha=(hl<0||hl===t[1]?1:0.18)*(showAir&&shapes[m._name]?0.45:1);g.fillStyle=t[5];g.fill();g.strokeStyle=t[5];g.lineWidth=0.4;g.stroke()}
     g.globalAlpha=1;footprint(g,vw.id,m.size,P,st);vw.hits=tris}}
+// Air shape tiles (grid x, y, z up) as translucent cubes in model axes (x, y up, z = grid y).
+const FACES=[[0,2,6,4],[1,3,7,5],[0,1,5,4],[2,3,7,6],[0,1,3,2],[4,5,7,6]];
+function airCells(a,P,tris,st){const [sx,sy]=a.size,solid=st.getPropertyValue('--solid').trim(),lo=st.getPropertyValue('--light').trim(),hi=st.getPropertyValue('--heavy').trim();
+  a.values.forEach((v,i)=>{if(!v)return;const x=i%sx,y=Math.floor(i/sx)%sy,z=Math.floor(i/(sx*sy));if(z>cut+1e-4)return;
+    const k=v>=255?1:v/255/0.7,col=v>=255?solid:mix(lo,hi,k),alpha=v>=255?0.5:0.16+0.3*k,e=0.03;
+    const C=[];for(let c=0;c<8;c++)C.push(P([x+(c&1?1-e:e),z+(c&4?1-e:e),y+(c&2?1-e:e)]));
+    for(const f of FACES){const q=f.map(j=>C[j]),d=(q[0][2]+q[1][2]+q[2][2]+q[3][2])/4;
+      tris.push([d,-100-i,q[0],q[1],q[2],col,alpha]);tris.push([d,-100-i,q[0],q[2],q[3],col,alpha])}})}
+function mix(a,b,k){const p=s=>{const c=document.createElement('canvas').getContext('2d');c.fillStyle=s;const h=c.fillStyle;return [1,3,5].map(o=>parseInt(h.slice(o,o+2),16))};
+  const A=mixCache[a]||(mixCache[a]=p(a)),B=mixCache[b]||(mixCache[b]=p(b));return `rgb(${A.map((c,j)=>Math.round(c+(B[j]-c)*Math.min(1,k))).join(',')})`}
+const mixCache={};
+function airText(a,i){const v=a.values[i],[sx,sy]=a.size,x=i%sx,y=Math.floor(i/sx)%sy,z=Math.floor(i/(sx*sy));
+  const kind=v>=255?(a.across[i]>=0.7?'solid':'solid (closed in)'):v?`porous, drag ${(v/255).toFixed(2)}`:'open air';
+  return `tile ${x}, ${y}, level ${z}: ${kind} · covers ${Math.round(a.across[i]*100)}% across, ${Math.round(a.above[i]*100)}% from above`
+    +(a.goods?` (goods stacked ${Math.round(a.goods*100)}% full)`:'')}
+function airSummary(){const a=shapes[cur&&cur._name],el=$('#airsum');
+  if(!a){el.textContent=Object.keys(shapes).length?'No air shape for this building (it keeps its block rules).':'Air shapes not loaded.';return}
+  const n=a.values.length,s=a.values.filter(v=>v>=255).length,o=a.values.filter(v=>!v).length;
+  el.innerHTML=`Air: <b>${s}</b> solid, <b>${n-s-o}</b> porous, <b>${o}</b> open of ${n} tiles`
+    +(a.goods?`, with goods stacked ${Math.round(a.goods*100)}% full (the game always counts storage as half full)`:'')}
 function line(g,P,a,b){const p=P(a),q=P(b);g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()}
 function gridLines(g,id,b,P,st){g.strokeStyle=st.getPropertyValue('--grid');g.lineWidth=1;g.fillStyle=st.getPropertyValue('--mute');g.font='11px Figtree,sans-serif';
   const x0=Math.floor(b[0]),x1=Math.ceil(b[3]),y0=Math.floor(b[1]),y1=Math.ceil(b[4]),z0=Math.floor(b[2]),z1=Math.ceil(b[5]);
@@ -117,7 +152,7 @@ function list(){const ul=$('#list');
     <button class="solo" title="Show only this part">Only</button></li>`}).join('')}
 function choose(name){cur=models[name];if(!cur)return;vis=cur.parts.map(p=>!p.off);hl=-1;
   const b=bounds(cur),r=$('#cut');r.min=Math.floor(b[1]*20)/20;r.max=Math.ceil(b[4]*20)/20;r.value=r.max;cut=1e9;$('#cutv').textContent='nothing hidden';
-  try{localStorage.setItem('bb-model',name)}catch(e){}list();draw()}
+  try{localStorage.setItem('bb-model',name)}catch(e){}list();airSummary();draw()}
 function fill(){const q=$('#find').value.toLowerCase(),names=Object.keys(models).filter(n=>n.toLowerCase().includes(q)),pick=$('#pick');
   pick.innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option disabled>No match</option>';
   if(names.length&&!names.includes(cur&&cur._name)){pick.value=names[0];choose(names[0])}else if(cur)pick.value=cur._name}
@@ -135,14 +170,17 @@ v3.el.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,yaw,pitch];v3
 v3.el.addEventListener('pointerup',()=>drag=null);
 v3.el.addEventListener('pointermove',e=>{const r=v3.c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
   if(drag){yaw=drag[2]+(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,drag[3]+(e.clientY-drag[1])*0.01));tip.style.display='none';draw();return}
-  let hit=-1;for(let i=v3.hits.length-1;i>=0;i--){const t=v3.hits[i];if(inTri(x,y,t[2],t[3],t[4])){hit=t[1];break}}
-  if(hit<0){tip.style.display='none';return}tip.textContent=cur.parts[hit].name;tip.style.display='block';
+  let hit=null;for(let i=v3.hits.length-1;i>=0;i--){const t=v3.hits[i];if(inTri(x,y,t[2],t[3],t[4])){hit=t[1];break}}
+  if(hit===null){tip.style.display='none';return}
+  tip.textContent=hit<=-100?airText(shapes[cur._name],-100-hit):cur.parts[hit].name;tip.style.display='block';
   tip.style.left=Math.min(x+12,r.width-tip.offsetWidth-4)+'px';tip.style.top=(y+14)+'px'});
 v3.el.addEventListener('pointerleave',()=>tip.style.display='none');
 v3.el.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(0.4,Math.min(6,zoom*Math.exp(-e.deltaY*0.0015)));draw()},{passive:false});
 v3.el.addEventListener('dblclick',()=>{yaw=-0.7;pitch=0.5;zoom=1;draw()});
+$('#airon').addEventListener('change',e=>{showAir=e.target.checked;draw()});
 const ro=new ResizeObserver(()=>draw());views.forEach(v=>ro.observe(v.el));
+fetch('airshape.json').then(r=>r.ok?r.json():{}).then(d=>{shapes=d;airSummary();draw()}).catch(()=>{});
 fetch('models.json').then(r=>r.json()).then(d=>{models=d;for(const k in d)d[k]._name=k;let saved=null;try{saved=localStorage.getItem('bb-model')}catch(e){}
-  fill();const start=models[saved]?saved:Object.keys(models).find(k=>k.startsWith('WindTurbine'));if(start){$('#pick').value=start;choose(start)}}).catch(()=>{$('#list').innerHTML='<li>Could not load models.json</li>'});
+  fill();const wanted=decodeURIComponent(location.hash.slice(1)),start=models[wanted]?wanted:models[saved]?saved:Object.keys(models).find(k=>k.startsWith('WindTurbine'));if(start){$('#pick').value=start;choose(start)}}).catch(()=>{$('#list').innerHTML='<li>Could not load models.json</li>'});
 }
 </script></body></html>

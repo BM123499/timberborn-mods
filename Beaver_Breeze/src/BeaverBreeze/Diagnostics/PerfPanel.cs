@@ -109,6 +109,9 @@ namespace BeaverBreeze.Diagnostics {
       var frameShare = mainMsPerSecond / 10.0;  // ms per 1000 ms, in %
       sb.AppendLine($"  {"TOTAL",-21} {mainMsPerSecond,6:F2} {mainMsPerSecond / Mathf.Max(fps, 0.01f),10:F3}"
                     + $"   = {frameShare:F1}% of the time");
+      var shapes = BreezePerf.AirShapes.Read();
+      sb.AppendLine($"  building air shapes: {shapes.Calls} building types measured, {shapes.TotalMs:F0} ms in total "
+                    + "since the game started (part of the wind grid rebuild)");
       sb.AppendLine();
 
       sb.AppendLine("AIR FLOW BACKEND: " + _airFlowService.Backend);
