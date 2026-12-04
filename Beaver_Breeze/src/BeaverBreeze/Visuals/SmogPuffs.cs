@@ -33,6 +33,13 @@ namespace BeaverBreeze.Visuals {
                                    0.3f, 0.4f);
     }
 
+    /// <summary>Removes every puff (the smog toggle); Update spawns them again.</summary>
+    public void Hide() {
+      if (_puffs != null) {
+        _puffs.Clear();
+      }
+    }
+
     public void Update() {
       if (_puffs == null) {
         return;

@@ -36,3 +36,6 @@ BeaverBreeze.Settings.SmogEffects.ThisSave,Smog effects · this save,Beaver Bree
 BeaverBreeze.Settings.Visuals,Visuals · global,Beaver Breeze settings section header
 BeaverBreeze.Settings.Performance,Performance · global,Beaver Breeze settings section header
 BeaverBreeze.Settings.Debug,Debug · global,Beaver Breeze settings section header
+KeyBinding.ToggleSmogVisibility,Hide / show smog,Beaver Breeze key binding: hides the smog haze and puffs
+BeaverBreeze.SmogVisibility.Hide,Hide smog,Beaver Breeze top-right toggle tooltip
+BeaverBreeze.SmogVisibility.Show,Show smog,Beaver Breeze top-right toggle tooltip

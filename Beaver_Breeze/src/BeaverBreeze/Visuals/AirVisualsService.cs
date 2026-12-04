@@ -58,6 +58,9 @@ namespace BeaverBreeze.Visuals {
     /// <summary>0 off, 1 low, 2 high.</summary>
     public int Quality => _settings.AirVisualsLevel;
 
+    /// <summary>Smog haze and puffs hidden by the top-right toggle (SmogToggleButton); not saved.</summary>
+    public bool SmogHidden { get; set; }
+
     /// <summary>Side of the area around the screen centre where particles spawn (tiles).</summary>
     private float ViewSpan => _settings.AirParticleViewSpan.Value;
 
@@ -113,6 +116,11 @@ namespace BeaverBreeze.Visuals {
       _puffs ??= new SmogPuffs(this, _root.transform);
       _haze ??= new SmogHaze(this, _root.transform);
       _wind.Update(_settings.WindStreaks.Value, _settings.WindLeaves.Value);
+      if (SmogHidden) {
+        _puffs.Hide();
+        _haze.Hide();
+        return;
+      }
       _puffs.Update();
       if (_settings.SmogHaze.Value) {
         _haze.Strength = _settings.SmogHazeStrengthPercent.Value / 100f;
