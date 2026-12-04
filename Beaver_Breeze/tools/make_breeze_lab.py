@@ -5,8 +5,10 @@ Usage: python make_breeze_lab.py <base.timber> <out.timber>
 Flat 256x256 map (ground top z = G) with: a tall wall, a wall with a gap, a hill, a tower,
 an exposed and a sheltered clean pond (evaporation), badwater pools and canals (smog), working
 industry, a smog yard next to the district centre (beavers breathe smog), weather stations reading
-the local air, finished large wind turbines placed to compare, and a windmill yard (rows, small
-and large windmills, fans at rotor height). Keeps the district centre and beavers of the base save.
+the local air, finished large wind turbines placed to compare, a windmill yard (rows, small
+and large windmills, fans at rotor height), a row of game buildings shaped by their 3D models (storage,
+battery, houses, tank, platforms) and a working, powered carousel (its breeze). Keeps the district centre
+and beavers of the base save.
 Packed array layout (MapIndexService.Pack): index = level * X*Y + y * X + x.
 """
 import json
@@ -27,6 +29,7 @@ N = X * Y
 Z = len(s["TerrainMap"]["Voxels"]["Array"].split(" ")) // N  # terrain levels
 H = [[G] * Y for _ in range(X)]  # H[x][y] = terrain top
 water = {}  # (x, y) -> (depth, contamination)
+roofs = set()  # (x, y, z): terrain voxels above open air (a slab over a tunnel)
 labels = []
 
 
@@ -281,6 +284,8 @@ for k in range(4):
 labels.append("Small windmill row, touching: x 60-71, y 18-20")
 windmill("LargeWindTurbine.Folktails", 130, 12, LARGE_COST)
 labels.append("Lone large windmill (reference for the rows and the fans): (130, 12)")
+windmill("WindTurbine.Folktails", 130, 18, SMALL_COST)
+labels.append("Lone small windmill (130, 18): on flat land it reads the weather's strength (full power at 100% wind)")
 # Fans at rotor height: large rotor = levels G+3..G+4, so the 2-high fan stands on a 3-high pillar; small
 # rotor = level G+3, fan on a 2-high pillar. Needs power ("Debug: fans run without power").
 fan_on_pillar(99, 7, 3)
@@ -292,6 +297,70 @@ for k in range(2):
     windmill("WindTurbine.Folktails", 100 + 3 * k, 18, SMALL_COST)
 labels.append("Fan on a 2-high pillar (99, 19) blowing +x into 2 small windmills (x 100-105, y 18-20); "
               "in calm air they stay below their 3 m/s minimum")
+
+# 13. Building shapes (east, x 190-192, y 80-133; wind toward +x): game buildings are shaped in the air by their
+# 3D models (solid, porous or open per tile; goods storage counted half full; the battery's weight left out).
+# Spaced 4-5 tiles apart so each wake shows on the overlay. Not connected to anything.
+def stored(good, amount):
+    return {"SingleGoodAllower": {"AllowedGood": good},
+            "Inventory:Stockpile": {"Storage": {"Goods": [{"Good": good, "Amount": amount}]}},
+            "StockpileVisualizers": {"CurrentGood": good}}
+
+
+SHAPES = [  # template, size x, y, cost, extra components
+    ("LargeWarehouse.Folktails", 3, 3, [("Log", 60), ("Plank", 80)], stored("Plank", 100)),
+    ("LargePile.Folktails", 3, 3, [("Log", 6)], stored("Log", 60)),
+    ("MediumWarehouse.Folktails", 3, 2, [("Log", 15)], stored("Plank", 50)),
+    ("GravityBattery.Folktails", 2, 2, [("Plank", 40), ("Gear", 40), ("MetalBlock", 10)],
+     {"LayeredVerticalBlockObstacle": {"OccupancyRange": 0.0}}),
+    ("DoubleLodge.Folktails", 2, 2, [("Log", 20)], None),
+    ("LargeTank.Folktails", 3, 3, [("Plank", 80), ("Gear", 60), ("MetalBlock", 30)], stored("Water", 300)),
+    ("TriplePlatform.Folktails", 1, 1, [("Plank", 10)], None),
+    ("SmallPile.Folktails", 1, 1, [("Log", 2)], stored("Log", 10)),
+]
+shape_y = 80
+for template, sx, sy, cost, extra in SHAPES:
+    building(template, 190, shape_y, sx, sy, cost, extra)
+    labels.append(f"Shape row: {template.split('.')[0]} at (190, {shape_y})")
+    shape_y += sy + 4
+
+# 14. Working carousel (breeze while beavers ride it): east end of the district centre's path. Its doorstep is
+# on its ring one level up (local (2, 0, 1)): a platform with a path on it, reached by stairs from the path
+# along y = 129. Power (it takes 400 hp) from a dev power generator through a shaft into its left side (the
+# ring's ground level is free).
+CX, CY = 124, 131  # footprint x 124-128, y 131-135
+building("Carousel.Folktails", CX, CY, 5, 5, [("Plank", 50), ("Gear", 50), ("MetalBlock", 40)])
+place("Platform.Folktails", CX + 2, CY, [], [("Plank", 6)], ground=False)  # in the carousel's ring
+entities.append({"Id": str(uuid.uuid4()), "Template": "Path",
+                 "Components": {"BlockObject": {"Coordinates": {"X": CX + 2, "Y": CY, "Z": G + 1}}}})
+place("Stairs.Folktails", CX + 2, CY - 1, [(CX + 2, CY - 1)], [("Log", 1), ("Plank", 4)], orientation="Cw180")
+for x in range(119, CX + 3):  # extend the district centre's path to the foot of the stairs
+    assert H[x][129] == G and (x, 129) not in water and (x, 129) not in occupied, ("carousel path", x)
+    occupied.add((x, 129))
+    entities.append({"Id": str(uuid.uuid4()), "Template": "Path",
+                     "Components": {"BlockObject": {"Coordinates": {"X": x, "Y": 129, "Z": G}}}})
+place("PowerShaft.Folktails", CX, CY + 2, [], [("Log", 1)], ground=False)  # in the ring, into its left side
+assert H[CX - 1][CY + 2] == G and (CX - 1, CY + 2) not in occupied, "generator site"
+occupied.add((CX - 1, CY + 2))
+entities.append({"Id": str(uuid.uuid4()), "Template": "DevPowerGenerator",  # placed finished, no cost
+                 "Components": {"BlockObject": {"Coordinates": {"X": CX - 1, "Y": CY + 2, "Z": G}}}})
+labels.append(f"Working carousel ({CX}, {CY}), 5x5: stairs at ({CX + 2}, {CY - 1}) from the path along y = 129, "
+              f"dev power generator ({CX - 1}, {CY + 2}) + shaft into its left side")
+
+# 15. Covered smelter: inside a short terrain tunnel (walls along both long sides, a slab over the roof), so
+# the cell above its roof is solid and its smog leaves by its door (the doorstep at its front, y = 141). Idle:
+# emits only with "Debug: idle industry emits smog".
+SX, SY = 70, 142  # footprint x 70-71, y 142-145; entrance in front of (71, 142)
+building("Smelter.Folktails", SX, SY, 2, 4, [("Plank", 50), ("Gear", 20), ("ScrapMetal", 30)], workshop(1))
+for y in range(SY, SY + 4):
+    for x in (SX - 1, SX + 2):  # side walls, up to and including the slab's level
+        assert H[x][y] == G and (x, y) not in occupied and (x, y) not in water, ("tunnel wall", x, y)
+        H[x][y] = G + 4
+        occupied.add((x, y))
+    for x in range(SX - 1, SX + 3):  # slab: one level above the smelter's top (G + 2)
+        roofs.add((x, y, G + 3))
+labels.append(f"Covered smelter ({SX}, {SY}) in a terrain tunnel (walls x {SX - 1} and {SX + 2}, slab at level "
+              f"{G + 3}): its smog leaves by its door at ({SX + 1}, {SY - 1}) (needs 'Debug: idle industry emits smog')")
 
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
@@ -340,6 +409,9 @@ for x in range(X):
     for y in range(Y):
         for k in range(H[x][y]):
             voxels[k * N + y * X + x] = "1"
+for x, y, k in roofs:
+    assert k < Z
+    voxels[k * N + y * X + x] = "1"
 s["TerrainMap"]["Voxels"]["Array"] = " ".join(voxels)
 
 # Water: one column per tile (no overhangs); keep the saved level count, other levels empty.
