@@ -74,7 +74,7 @@ namespace BeaverBreeze.Wind {
 
     private sealed class Emitter {
       public BlockObject BlockObject;
-      public BlockObject Chimney;  // the chimney it vents through (null = its own roof)
+      public BlockObject Chimney;  // the chimney it vents through (null = its own roof, or its door when covered)
       public float Strength;
       public GoodConsumingBuilding Consumer;
       public Manufactory Manufactory;
@@ -224,7 +224,7 @@ namespace BeaverBreeze.Wind {
       if (Simulation == null || !building || !building.HasEntrance) {
         return 0f;
       }
-      var door = building.PositionedEntrance.DoorstepCoordinates;
+      var door = building.PositionedEntrance.Coordinates;  // the tile outside the door (the doorway is inside)
       var share = _settings.SmogIndoorPercent.Value / 100f;
       return share <= 0f ? 0f : share * SampleAt(new Vector3(door.x + 0.5f, door.y + 0.5f, door.z + 0.5f));
     }
@@ -426,15 +426,19 @@ namespace BeaverBreeze.Wind {
           active++;
           var strength = emitter.Strength * industry;
           if (emitter.Chimney) {
-            // Vented from the chimney's top; emitters sharing a chimney add up (capped at 1 below).
+            // Vented from the chimney's top; emitters sharing a chimney add up (capped at 1 below). A chimney
+            // capped by something solid vents nothing: the emitter falls back to its own outlet.
             var top = _localWindService.RotorPointOf(emitter.Chimney) + Vector3.forward;
             var cell = smog.CellIndexAt(top.x, top.y, top.z);
-            _chimneyLoads[cell] = (_chimneyLoads.TryGetValue(cell, out var load) ? load : 0f) + strength;
-            continue;
+            if (!smog.Air.IsSolid(cell)) {
+              _chimneyLoads[cell] = (_chimneyLoads.TryGetValue(cell, out var load) ? load : 0f) + strength;
+              continue;
+            }
           }
-          var roof = _localWindService.RotorPointOf(blockObject) + Vector3.forward;  // grid z + 1
-          var i = smog.CellIndexAt(roof.x, roof.y, roof.z);
-          AddSource(sources, i, strength);
+          var outlet = OutletCell(smog, blockObject);
+          if (outlet >= 0) {
+            AddSource(sources, outlet, strength);
+          }
         }
         foreach (var load in _chimneyLoads) {
           AddSource(sources, load.Key, Mathf.Min(1f, load.Value));
@@ -446,6 +450,27 @@ namespace BeaverBreeze.Wind {
         }
       }
       ActiveEmitters = active;
+    }
+
+    /// <summary>
+    /// Where a building's own smog leaves: just above its roof (the middle of its footprint, one level up), or,
+    /// when something solid sits there (a deck or a building stacked over it), out of its door (the tile
+    /// in front of its entrance, where beavers stand). -1 when both are solid: the smog has nowhere to go (solid cells hold none).
+    /// </summary>
+    private int OutletCell(SmogSimulation smog, BlockObject blockObject) {
+      var roof = _localWindService.RotorPointOf(blockObject) + Vector3.forward;  // grid z + 1
+      var cell = smog.CellIndexAt(roof.x, roof.y, roof.z);
+      if (!smog.Air.IsSolid(cell)) {
+        return cell;
+      }
+      if (blockObject.HasEntrance) {
+        var door = blockObject.PositionedEntrance.Coordinates;  // the tile outside the door (the doorway is inside)
+        var doorCell = smog.CellIndexAt(door.x + 0.5f, door.y + 0.5f, door.z + 0.5f);
+        if (!smog.Air.IsSolid(doorCell)) {
+          return doorCell;
+        }
+      }
+      return -1;
     }
 
     /// <summary>
