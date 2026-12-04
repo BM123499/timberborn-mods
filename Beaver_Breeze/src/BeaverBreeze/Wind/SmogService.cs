@@ -148,8 +148,10 @@ namespace BeaverBreeze.Wind {
     public float BeaverRate => _settings.SmogEnabled.Value ? _settings.SmogBeaverRatePercent.Value / 100f : 0f;
 
     /// <summary>
-    /// "Fresh air" need points used up per game hour in smog of level 1 at 100%: the 0.6 buffer above the
-    /// not-fine line lasts about 2 hours in thick smog, about 7 hours in smog of 0.3.
+    /// "Fresh air" need points used up per game hour in smog of level 1 at 100%. The bar keeps refilling at 1.5
+    /// a day (0.0625 an hour), so the 1.0 buffer above the not-fine line lasts about 4 hours in thick smog, about
+    /// 11 hours in smog of 0.5 and 36 in smog of 0.3; below about 0.21 the refill wins. Back from the bottom (-1)
+    /// to fine takes 16 hours.
     /// </summary>
     private const float DiscomfortPerHour = 0.3f;
 

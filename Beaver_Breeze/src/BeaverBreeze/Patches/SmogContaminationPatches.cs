@@ -173,12 +173,11 @@ namespace BeaverBreeze.Patches {
   }
 
   /// <summary>
-  /// Beavers in smog (outdoors, or inside a building with smog at its door) use up the "Fresh air" need (Data/Needs/Need.Beaver.FreshAir): a bar from
-  /// 0.6 (full) to -0.4, fine above 0 and not fine below, like the game's Sleep need. Not fine: -3 wellbeing
-  /// and the blueprint's penalties (movement speed -20%, working speed -10%, applied by the game's
-  /// NeedPenaltyManager). It
-  /// refills by itself in clean air (DailyDelta). Hooked on the per-beaver contamination tick, which every
-  /// beaver has.
+  /// Beavers in smog (outdoors, or inside a building with smog at its door) use up the "Fresh air" need
+  /// (Data/Needs/Need.Beaver.FreshAir): a bar from 1 (full) to -1, fine above 0 and not fine below, like the game's
+  /// Sleep need. Not fine: -3 wellbeing and the blueprint's penalties (movement speed -20%, working speed -10%,
+  /// life expectancy -0.2, applied by the game's NeedPenaltyManager). It refills by itself (DailyDelta). Hooked on
+  /// the per-beaver contamination tick, which every beaver has.
   /// </summary>
   [HarmonyPatch]
   internal static class SmogNeedPatch {

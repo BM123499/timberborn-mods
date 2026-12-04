@@ -5,9 +5,9 @@
     "Order": 95,
     "NeedGroupId": "BasicNeeds",
     "CharacterType": "Beaver",
-    "StartingValue": 0.6,
-    "MinimumValue": -0.4,
-    "MaximumValue": 0.6,
+    "StartingValue": 1.0,
+    "MinimumValue": -1.0,
+    "MaximumValue": 1.0,
     "DailyDelta": 1.5,
     "ImportanceMultiplier": 1.0,
     "Effectiveness": 1.0,
@@ -25,6 +25,10 @@
       },
       {
         "Id": "MovementSpeed",
+        "MultiplierDelta": -0.2
+      },
+      {
+        "Id": "LifeExpectancy",
         "MultiplierDelta": -0.2
       }
     ]

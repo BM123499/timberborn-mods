@@ -185,8 +185,9 @@ namespace BeaverBreeze.Settings.Sections {
           + "beavers ill (hardcore), and the haze shows clearly.", smog.IsOn));
       SmogDiscomfortPercent = Slider("SmogDiscomfortPercent", 100, 0, 200, Describe(
           "Uses up Fresh air (%)",
-          "Beavers in smog use up their Fresh air need: below 60% of the bar they lose 3 wellbeing, move 20% and "
-          + "work 10% slower; it refills in clean air within a day. 100 = about 2 hours in thick smog. 0 = off.",
+          "Beavers in smog use up their Fresh air need: below half the bar they lose 3 wellbeing, move 20% and "
+          + "work 10% slower, and their life expectancy drops by 20% (they age faster); from empty it takes 16 hours "
+          + "to get back above half. 100 = about 4 hours in thick smog. 0 = off.",
           smog.IsOn));
       SmogIndoorPercent = Slider("SmogIndoorPercent", 60, 0, 100, Describe(
           "Gets inside buildings (%)",
