@@ -112,7 +112,8 @@ namespace BeaverBreeze.Settings {
             .SetTooltip("Turning rotors take some speed out of the air passing through them, so windmills behind "
                         + "other windmills get less wind, as in real wind farms. At 2% with realistic power, in a row "
                         + "of touching windmills along the wind the 2nd makes about 88% of a lone windmill's power and "
-                        + "the 4th about 73%; with 5 tiles between them, about 90% and 83%. A windmill on its own "
+                        + "the 4th about 75%; with 5 tiles between them, about 90% and 83%, in light and strong wind "
+                        + "alike. A windmill on its own "
                         + "keeps its full power. 0 = off."));
 
     public ModSetting<bool> RealisticWindmillPower { get; } = new(

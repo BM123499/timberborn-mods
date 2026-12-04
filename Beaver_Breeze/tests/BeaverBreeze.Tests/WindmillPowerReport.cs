@@ -32,7 +32,9 @@ namespace BeaverBreeze.Tests {
 
     private sealed record Mill(string Name, int Levels, float Max, float CutIn) {
       public int Top => 4 + Levels - 1;
-      public float Rated { get; } = WindmillPower.RatedFor(CutIn);
+      // Game defaults: full power at strength 1.0, up to 150% above it.
+      public float Rated => 1f;
+      public const float Cap = 1.5f;
     }
 
     private static readonly Mill Small = new("small", 1, 150f, 0.3f);
@@ -98,10 +100,10 @@ namespace BeaverBreeze.Tests {
       for (var k = 0; k < centres.Length; k++) {
         tiles.Clear();
         foreach (var i in RotorCells(g, mill, centres[k])) {
-          tiles.Add(Math.Min(1.5f, CellSpeed(air, i) / self * 0.5f));
+          tiles.Add(CellSpeed(air, i) / self * 0.5f);
         }
         strength[k] = tiles.Average();
-        power[k] = mill.Max * WindmillPower.Fraction(tiles, tiles.Count, mill.CutIn, mill.Rated, cube);
+        power[k] = mill.Max * WindmillPower.Fraction(tiles, tiles.Count, mill.CutIn, mill.Rated, cube, Mill.Cap);
       }
       return (power, strength);
     }
@@ -131,7 +133,7 @@ namespace BeaverBreeze.Tests {
       foreach (var mill in new[] { Small, Large }) {
         _out.WriteLine($"{mill.Name}: {mill.Max} hp, minimum {mill.CutIn}, cube rule rated at {mill.Rated:F3} "
                        + $"({mill.Rated * 10:F1} m/s); weather average linear {mill.Max * WindmillPower.WeatherAverage(mill.CutIn, 1f, false):F0} hp, "
-                       + $"cube {mill.Max * WindmillPower.WeatherAverage(mill.CutIn, mill.Rated, true):F0} hp");
+                       + $"cube {mill.Max * WindmillPower.WeatherAverage(mill.CutIn, mill.Rated, true, cap: Mill.Cap):F0} hp");
       }
       Rows();
       Fans();
@@ -145,25 +147,28 @@ namespace BeaverBreeze.Tests {
 
     private void Rows() {
       var rows = new List<object>();
-      _out.WriteLine("");
-      _out.WriteLine("==== Rows of 4 along the average wind (game 0.5): power of each windmill as % of the lone windmill's");
-      foreach (var mill in new[] { Small, Large }) {
-        foreach (var resistance in new[] { 0f, 0.02f, 0.04f, 0.08f }) {
-          var self = Self(resistance, mill);
-          var (lg, lair) = Run(mill, new[] { 12 }, resistance, 0.5f, null);
-          var loneL = Powers(lg, lair, mill, new[] { 12 }, self, false).power[0];
-          var loneC = Powers(lg, lair, mill, new[] { 12 }, self, true).power[0];
-          foreach (var spacing in new[] { 3, 5, 8 }) {
-            var centres = Enumerable.Range(0, 4).Select(k => 12 + k * spacing).ToArray();
-            var (g, air) = Run(mill, centres, resistance, 0.5f, null);
-            var lin = Powers(g, air, mill, centres, self, false);
-            var cub = Powers(g, air, mill, centres, self, true);
-            _out.WriteLine($"{mill.Name,-5} resistance {resistance,3:P0} self {self:F3} spacing {spacing}: "
-                           + $"lone {loneL:F0}/{loneC:F0} hp; linear "
-                           + string.Join(" ", lin.power.Select(p => $"{p / loneL,4:P0}"))
-                           + "  cube " + string.Join(" ", cub.power.Select(p => $"{p / loneC,4:P0}")));
-            rows.Add(new { mill = mill.Name, resistance, spacing, loneLinear = loneL, loneCube = loneC,
-                           linear = lin.power, cube = cub.power, strength = lin.strength });
+      foreach (var wind in new[] { 0.5f, 1f }) {
+        _out.WriteLine("");
+        _out.WriteLine($"==== Rows of 4 along the wind (game {wind}): power of each windmill as % of the lone windmill's");
+        foreach (var mill in new[] { Small, Large }) {
+          foreach (var resistance in new[] { 0f, 0.02f, 0.04f }) {
+            var self = Self(resistance, mill);
+            var (lg, lair) = Run(mill, new[] { 12 }, resistance, wind, null);
+            var loneL = Powers(lg, lair, mill, new[] { 12 }, self, false).power[0];
+            var loneC = Powers(lg, lair, mill, new[] { 12 }, self, true).power[0];
+            foreach (var spacing in new[] { 3, 5, 8 }) {
+              var centres = Enumerable.Range(0, 4).Select(k => 12 + k * spacing).ToArray();
+              var (g, air) = Run(mill, centres, resistance, wind, null);
+              var lin = Powers(g, air, mill, centres, self, false);
+              var cub = Powers(g, air, mill, centres, self, true);
+              _out.WriteLine($"{mill.Name,-5} resistance {resistance,3:P0} self {self:F3} spacing {spacing}: "
+                             + $"lone {loneL:F0}/{loneC:F0} hp; linear "
+                             + string.Join(" ", lin.power.Select(p => $"{p / loneL,4:P0}"))
+                             + "  cube " + string.Join(" ", cub.power.Select(p => $"{p / loneC,4:P0}"))
+                             + "  strengths " + string.Join(" ", cub.strength.Select(v => $"{v:F2}")));
+              rows.Add(new { wind, mill = mill.Name, resistance, spacing, loneLinear = loneL, loneCube = loneC,
+                             linear = lin.power, cube = cub.power, strength = lin.strength });
+            }
           }
         }
       }
@@ -352,7 +357,7 @@ namespace BeaverBreeze.Tests {
           var s = previous + (target - previous) * mix;
           s = WindGusts.Strength(s, t, gusts, 99);
           winds.Add(s);
-          series.Add(mill.Max * WindmillPower.Uniform(s, mill.CutIn, mill.Rated, cube));
+          series.Add(mill.Max * WindmillPower.Uniform(s, mill.CutIn, mill.Rated, cube, Mill.Cap));
         }
         var mean = series.Average();
         var load = vanillaMean(mill) * 0.5f;
