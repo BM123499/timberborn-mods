@@ -221,47 +221,19 @@ namespace BeaverBreeze.Tests {
     }
 
     [Fact]
-    public void Windmills_AFanFeedsOnlyOne_FrontOrBehind() {
-      var g = Open();
-      var front = g.Index(FanX + 4, FanY, 2);
-      var behind = g.Index(FanX - 1, FanY, 2);  // strong suction right behind the fan
-      var a = Run(g, fans: Fan());
-      var granted = new HashSet<int>();
-      var near = new HashSet<int>();
-      FanWindmills.Assign(g, new[] { Fan() }, new[] { front, behind }, i => Added(a, i), granted, near);
-      _out.WriteLine($"front {HorizontalSpeed(a, front):F2}, behind {HorizontalSpeed(a, behind):F2}, granted {granted.Count}");
-      Assert.Single(granted);
-      Assert.Equal(2, near.Count);
-    }
-
-    [Fact]
-    public void Windmills_TwoFansFeedTwo_ButNeverMoreThanFans() {
-      var g = Grid(60, 30, 8, (x, y, z) => Ground(x, y, z) || FanBody(x, y, z) || (x == FanX && y == FanY + 8 && z is 1 or 2));
-      var second = FanJet.Axis(FanX + 1, FanY + 8, 2, 1, 0, 10, 1.5f);
-      var a = Run(g, fans: new[] { Fan(), second });
-      var rotors = new[] {
-          g.Index(FanX + 3, FanY, 2), g.Index(FanX + 6, FanY, 2), g.Index(FanX + 3, FanY + 8, 2),
-          g.Index(FanX + 6, FanY + 8, 2), g.Index(FanX - 1, FanY, 2),
+    public void Exhaust_BlowsOutOfASolidBuilding() {
+      // A steam engine: a solid 3x3x3 box, its exhaust out of its +x side at its top level and above the roof.
+      const int x0 = 10, y0 = 14;
+      var g = Grid(60, 30, 8, (x, y, z) => Ground(x, y, z) || (x >= x0 && x <= x0 + 2 && y >= y0 && y <= y0 + 2 && z is >= 1 and <= 3));
+      var exhaust = new FanJet {
+          Ox = x0 + 3, Oy = y0 + 1.5f, Cz = 4, Levels = 2, Dx = 1, Dy = 0, Width = 3, Length = 6, Speed = 1f,
+          NormalX = 1, NormalY = 0, Depth = 3,
       };
-      var granted = new HashSet<int>();
-      FanWindmills.Assign(g, new[] { Fan(), second }, rotors, i => Added(a, i), granted, new HashSet<int>());
-      Assert.Equal(2, granted.Count);
-      Assert.Contains(rotors[0], granted);  // the fastest of each fan's
-      Assert.Contains(rotors[2], granted);
-    }
-
-    [Fact]
-    public void Windmills_NoneFedByTheWindAlone() {
-      var g = Open();
-      // Strong wind, no fan blowing: the air is fast but nothing of it comes from a fan.
-      var a = Run(g, steps: 200, wind: 1.5f);
-      var granted = new HashSet<int>();
-      var near = new HashSet<int>();
-      var rotor = g.Index(FanX + 4, FanY, 2);
-      FanWindmills.Assign(g, new[] { Fan() }, new[] { rotor }, i => Added(a, i, 1.5f), granted, near);
-      _out.WriteLine($"air at the rotor {HorizontalSpeed(a, rotor):F2} in a 1.5 wind");
-      Assert.Empty(granted);
-      Assert.Single(near);
+      var a = Run(g, fans: new[] { exhaust });
+      var still = Run(g, fans: Array.Empty<FanJet>());
+      var rotor = g.Index(x0 + 6, y0 + 1, 3);
+      _out.WriteLine($"behind the engine: {HorizontalSpeed(a, rotor):F2} with the exhaust, {HorizontalSpeed(still, rotor):F2} without");
+      Assert.True(HorizontalSpeed(a, rotor) > HorizontalSpeed(still, rotor) + 0.2f, "the exhaust moves the air behind it");
     }
   }
 }

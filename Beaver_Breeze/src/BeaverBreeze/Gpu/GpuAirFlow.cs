@@ -227,7 +227,7 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(PorousRateId, p.PorousDrag / 255f);
       var every = Math.Max(1, p.AdvectEvery);
       for (var s = 0; s < count; s++) {
-        var dt = (Host.Steps + s) % every == 0 ? Math.Max(0f, p.Advection) * every : 0f;
+        var dt = (Host.Steps + s) % every == 0 ? p.AdvectionStep() * every : 0f;
         if (dt > 0f || keepWall < 1f) {
           Transport(dt);
         }

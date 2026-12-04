@@ -170,6 +170,17 @@ namespace BeaverBreeze.Editor {
       gpu.ReadSmogBlocking(gpuSmog);
       ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans)", smog.Concentrations,
                           gpuSmog);
+      // Round 4: full strength wind (100% = x3.4 in game units) for a long run: the GPU must stay finite
+      // and keep matching (oscillations near the sky were reported at 60%+).
+      var storm = live;
+      storm.ReferenceScale = 3.4f;
+      cpu.Params = storm;
+      for (var s = 0; s < 1500; s++) {
+        cpu.Step(parallel: false);
+      }
+      gpu.Step(1500, storm);
+      gpu.ReadFlowsBlocking();
+      ok &= Compare("+1500 steps with fans in a x3.4 wind", cpu, host);
       Benchmark(shader);
       return ok;
     }

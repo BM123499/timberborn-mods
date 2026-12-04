@@ -41,6 +41,12 @@ namespace BeaverBreeze.Wind {
     private int _pendingTicks;
     private int _referenceGeneration = -1;
     private float _referenceAngle = float.NaN;
+
+    /// <summary>
+    /// Degrees the weather's direction must turn before the reference wind is sampled again (gusts wobble the
+    /// direction a little all the time; each new reference costs a pass over the grid on a worker).
+    /// </summary>
+    private const float ReferenceAngleStep = 2f;
     private int _solidityVersion = -1;
     private int _liveJobs;
     private int _pinsVersion = -1;
@@ -57,7 +63,12 @@ namespace BeaverBreeze.Wind {
     /// The weather's wind in the flow's units: the sweep's pattern (free stream = 1) times this is the wind
     /// the flow relaxes toward (balance gain x weather strength / average strength). Main thread.
     /// </summary>
-    public float AirScale => _windFieldService.Gain * _windService.WindStrength / FanService.AverageWindStrength;
+    public float AirScale {
+      get {
+        var scale = _windFieldService.Gain * _windService.WindStrength / FanService.AverageWindStrength;
+        return float.IsNaN(scale) || float.IsInfinity(scale) ? 0f : scale;
+      }
+    }
 
     /// <summary>The live parameters: the settings with the weather's scale.</summary>
     private AirFlowParams LiveParams() {
@@ -129,8 +140,9 @@ namespace BeaverBreeze.Wind {
           _simulation = null;
         } else if (_gpu != null) {
           ApplyGpuUploads();
-        } else {
+        } else if (!RestartIfBroken()) {
           Version++;
+          LogState();
         }
         _job = null;
       }
@@ -161,7 +173,7 @@ namespace BeaverBreeze.Wind {
       _pendingTicks = 0;
       var angle = _windFieldService.CurrentFlowAngle();
       var newReference = _windFieldService.Generation != _referenceGeneration
-                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < 0.5f);
+                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < ReferenceAngleStep);
       var refreshSolidity = _windGridService.Version != _solidityVersion;
       if (newReference) {
         _referenceGeneration = _windFieldService.Generation;
@@ -260,6 +272,19 @@ namespace BeaverBreeze.Wind {
     public float WindAloneAt(int cellIndex) {
       var simulation = _simulation;
       return IsReady && simulation != null ? simulation.ReferenceSpeedAt(cellIndex) * AirScale : 0f;
+    }
+
+    /// <summary>
+    /// The weather's wind alone at a cell along a horizontal grid direction (average-wind units; negative =
+    /// against it). 0 when not ready. Main thread.
+    /// </summary>
+    public float TailwindAt(int cellIndex, Vector2 direction) {
+      var speed = WindAloneAt(cellIndex);
+      if (speed <= 0f || direction.sqrMagnitude < 1e-8f) {
+        return 0f;
+      }
+      var angle = _windFieldService.CurrentFlowAngle();
+      return speed * Vector2.Dot(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)), direction.normalized);
     }
 
     /// <summary>
@@ -374,7 +399,7 @@ namespace BeaverBreeze.Wind {
       }
       var angle = _windFieldService.CurrentFlowAngle();
       var newReference = _windFieldService.Generation != _referenceGeneration
-                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < 0.5f);
+                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < ReferenceAngleStep);
       var refreshSolidity = _windGridService.Version != _solidityVersion;
       if (newReference || refreshSolidity) {
         // The host updates solidity / samples the new reference on a worker; uploaded when done.
@@ -412,11 +437,64 @@ namespace BeaverBreeze.Wind {
         _lastGpuReadback = Time.unscaledTime;
         var gpu = _gpu;
         gpu.RequestFlowReadback(() => {
-          if (_gpu == gpu) {
+          if (_gpu == gpu && !RestartIfBroken()) {
             Version++;
+            LogState();
           }
         });
       }
+    }
+
+    private int _restarts;
+    private float _lastStateLog = -100f;
+    private const float StateLogInterval = 20f;
+
+    /// <summary>Diagnostics: the wind and the flow's mean speeds every StateLogInterval seconds (real time).</summary>
+    private void LogState() {
+      var simulation = _simulation;
+      if (simulation == null || Time.unscaledTime - _lastStateLog < StateLogInterval) {
+        return;
+      }
+      _lastStateLog = Time.unscaledTime;
+      simulation.MeanAbsFlows(out var x, out var y, out var z);
+      var weather = WindWeatherService.Current?.WeatherStrength ?? float.NaN;
+      Debug.Log($"[BeaverBreeze] Air state: wind strength {_windService.WindStrength:F3} (weather {weather:F3}, "
+                + $"forced {_windService.IsForcedWind}), direction {_windService.WindDirection}, flow angle "
+                + $"{_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg:F0} deg, air scale {AirScale:F2}; mean |flow| "
+                + $"x {x:F3} / y {y:F3} / z {z:F3}; pins {simulation.PinCount}, steps {simulation.Steps}, "
+                + $"{(_gpu != null ? "GPU" : "CPU")}; " + simulation.VerticalReport());
+    }
+
+    /// <summary>
+    /// Watchdog: if the flow holds NaN / infinite values (they spread everywhere and never leave), logs what fed
+    /// it and starts the air flow over from the reference. Main thread, with no job running on the simulation.
+    /// </summary>
+    private bool RestartIfBroken() {
+      var simulation = _simulation;
+      if (simulation == null || !simulation.HasNonFinite()) {
+        return false;
+      }
+      if (_restarts++ < 5) {
+        var pins = simulation.Pins;
+        Debug.LogWarning($"[BeaverBreeze] Air flow went non-finite after {simulation.Steps} steps: restarting it. "
+                         + $"Wind strength {_windService.WindStrength}, direction {_windService.WindDirection}, "
+                         + $"flow angle {_windFieldService.CurrentFlowAngle()}, gain {_windFieldService.Gain}, "
+                         + $"air scale {AirScale}, bad reference cells {simulation.NonFiniteReferenceCount()}, "
+                         + $"pins {pins.Length} (max {MaxAbsFlow(pins):F2}), backend {(_gpu != null ? "GPU" : "CPU")}");
+      }
+      DisposeGpu();
+      _simulation = null;
+      _warmedUp = false;
+      Version++;
+      return true;
+    }
+
+    private static float MaxAbsFlow(FacePin[] pins) {
+      var max = 0f;
+      foreach (var pin in pins) {
+        max = Math.Max(max, Math.Abs(pin.Flow));
+      }
+      return max;
     }
 
     private void DisposeGpu() {

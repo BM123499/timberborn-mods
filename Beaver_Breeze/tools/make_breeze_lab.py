@@ -5,7 +5,8 @@ Usage: python make_breeze_lab.py <base.timber> <out.timber>
 Flat 256x256 map (ground top z = G) with: a tall wall, a wall with a gap, a hill, a tower,
 an exposed and a sheltered clean pond (evaporation), badwater pools and canals (smog), working
 industry, a smog yard next to the district centre (beavers breathe smog), weather stations reading
-the local air, and finished large wind turbines placed to compare. Keeps the district centre and beavers of the base save.
+the local air, finished large wind turbines placed to compare, and a windmill yard (rows, small
+and large windmills, fans at rotor height). Keeps the district centre and beavers of the base save.
 Packed array layout (MapIndexService.Pack): index = level * X*Y + y * X + x.
 """
 import json
@@ -249,6 +250,48 @@ labels.append("Fan (97, 64) blowing +x over the open badwater pool")
 # Chimney between the idle smelter (x 60-61) and explosives factory (x 63-64), touching both.
 place("BreezeChimney.Folktails", 62, 141, [(62, 141)], [("Plank", 12), ("MetalBlock", 6)])
 labels.append("Tall chimney (62, 141) touching and venting the idle smelter and explosives factory")
+
+# 12. Windmill yard (south strip, y 6-24; wind toward +x): realistic windmill power reads every tile of the
+# 3x3 rotor (large: its top two levels, small: its top level) and rotors slow the air behind them a little.
+LARGE_COST = [("Paper", 30), ("Gear", 20), ("Plank", 40)]
+SMALL_COST = [("Log", 20), ("Plank", 20)]
+
+
+def windmill(template, x, y, cost):
+    place(template, x, y, [(x + i, y + j) for i in range(3) for j in range(3)], cost)
+
+
+def fan_on_pillar(x, y, height):
+    """A fan on a terrain pillar `height` tall, blowing +x (top of the fan at ground + height + 1)."""
+    assert H[x][y] == G and (x, y) not in water and (x, y) not in occupied, ("pillar site", x, y)
+    H[x][y] = G + height
+    occupied.add((x, y))
+    place("BreezeFan.Folktails", x, y, [(x, y)], [("Plank", 20), ("Gear", 6)], z=G + height, orientation="Cw270",
+          ground=False)
+
+
+for k in range(4):  # touching row along the wind: drag losses
+    windmill("LargeWindTurbine.Folktails", 60 + 3 * k, 6, LARGE_COST)
+labels.append("Windmill row, touching: 4 large windmills, x 60-71, y 6-8 (each behind loses a little)")
+for k in range(4):  # spaced row: 5-tile gaps
+    windmill("LargeWindTurbine.Folktails", 60 + 8 * k, 12, LARGE_COST)
+labels.append("Windmill row, 5-tile gaps: 4 large windmills, x 60-87, y 12-14")
+for k in range(4):
+    windmill("WindTurbine.Folktails", 60 + 3 * k, 18, SMALL_COST)
+labels.append("Small windmill row, touching: x 60-71, y 18-20")
+windmill("LargeWindTurbine.Folktails", 130, 12, LARGE_COST)
+labels.append("Lone large windmill (reference for the rows and the fans): (130, 12)")
+# Fans at rotor height: large rotor = levels G+3..G+4, so the 2-high fan stands on a 3-high pillar; small
+# rotor = level G+3, fan on a 2-high pillar. Needs power ("Debug: fans run without power").
+fan_on_pillar(99, 7, 3)
+for k in range(3):
+    windmill("LargeWindTurbine.Folktails", 100 + 3 * k, 6, LARGE_COST)
+labels.append("Fan on a 3-high pillar (99, 7) blowing +x into 3 touching large windmills (x 100-108, y 6-8)")
+fan_on_pillar(99, 19, 2)
+for k in range(2):
+    windmill("WindTurbine.Folktails", 100 + 3 * k, 18, SMALL_COST)
+labels.append("Fan on a 2-high pillar (99, 19) blowing +x into 2 small windmills (x 100-105, y 18-20); "
+              "in calm air they stay below their 3 m/s minimum")
 
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)

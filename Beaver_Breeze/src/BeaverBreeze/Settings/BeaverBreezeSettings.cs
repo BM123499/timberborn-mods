@@ -107,11 +107,42 @@ namespace BeaverBreeze.Settings {
                         + "0 = keeps windmill power at vanilla parity. Only used with live air flow."));
 
     public ModSetting<int> WindmillResistancePercent { get; } = new RangeIntModSetting(
-        8, 0, 40,
+        2, 0, 20,
         ModSettingDescriptor.Create("Windmill air resistance (%)")
-            .SetTooltip("Turning rotors take some speed out of the air passing through them, so windmills right "
-                        + "behind other windmills get less wind (at 8%: about 13% less one tile behind, 6% less six "
-                        + "tiles behind). A windmill on its own keeps its full power. 0 = off."));
+            .SetTooltip("Turning rotors take some speed out of the air passing through them, so windmills behind "
+                        + "other windmills get less wind, as in real wind farms. At 2% with realistic power, in a row "
+                        + "of touching windmills along the wind the 2nd makes about 88% of a lone windmill's power and "
+                        + "the 4th about 73%; with 5 tiles between them, about 90% and 83%. A windmill on its own "
+                        + "keeps its full power. 0 = off."));
+
+    public ModSetting<bool> RealisticWindmillPower { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Realistic windmill power")
+            .SetTooltip("Windmills make power like real ones: from the wind on every tile of their rotor (the "
+                        + "large windmill's rotor is twice the small one's), growing with the cube of the speed "
+                        + "until full power at about 7 m/s (strength 0.7). Over time they make as much as in vanilla, "
+                        + "but little in light wind and full power in strong wind. Off = vanilla: power follows the "
+                        + "speed in a straight line."));
+
+    public ModSetting<int> WindGustsPercent { get; } = new RangeIntModSetting(
+        30, 0, 60,
+        ModSettingDescriptor.Create("Wind gusts (%)")
+            .SetTooltip("The wind's strength rises and falls around the weather's by up to this much, over 30 to "
+                        + "90 minutes, and its direction wobbles a little (15 degrees at 30%). 0 = steady wind, as in "
+                        + "vanilla."));
+
+    public ModSetting<bool> SmoothWeatherChanges { get; } = new(
+        true,
+        ModSettingDescriptor.Create("Smooth weather changes")
+            .SetTooltip("When the weather changes, the wind moves to its new direction and strength over about an "
+                        + "hour instead of at once."));
+
+    public ModSetting<int> WeatherDurationPercent { get; } = new RangeIntModSetting(
+        50, 25, 200,
+        ModSettingDescriptor.Create("Weather lasts (%)")
+            .SetTooltip("How long each weather (wind direction and strength) lasts before the game picks a new "
+                        + "one. 100% = vanilla, 5 to 12 hours; 50% = 2.5 to 6 hours. Shorter weather means shorter "
+                        + "calms: with realistic windmill power, 50% needs smaller batteries than vanilla."));
 
     public ModSetting<int> EvaporationWindEffectPercent { get; } = new RangeIntModSetting(
         50, 0, 100,

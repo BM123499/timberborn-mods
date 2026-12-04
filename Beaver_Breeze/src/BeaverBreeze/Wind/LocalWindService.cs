@@ -14,10 +14,11 @@ using UnityEngine;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Local wind strength at a building: the live air at the rotor (real speeds, weather and fans included,
-  /// limited near fans by FanService), or global strength x the sweep's pattern while the live air flow is
+  /// Local wind strength at a building: the live air at the rotor (real speeds, weather and fans included), or global strength x the sweep's pattern while the live air flow is
   /// off or warming up (then fans add their fixed jets). Falls back to the height-only profile until the
   /// first field is computed. Exposed statically because Harmony patches are static.
+  /// Windmills read every tile of their rotor (WindmillRotor): their strength is the rotor's average, and their
+  /// power comes tile by tile (PowerFraction, WindmillPower).
   /// </summary>
   public class LocalWindService : ILoadableSingleton, IUnloadableSingleton {
 
@@ -32,15 +33,20 @@ namespace BeaverBreeze.Wind {
     private readonly ConditionalWeakTable<BaseComponent, BlockObject> _blockObjects = new();
     private readonly Dictionary<BlockObject, RotorPoint> _rotors = new();
 
-    private readonly struct RotorPoint {
+    private sealed class RotorPoint {
       public readonly Vector3Int Coordinates;
       public readonly Vector3 Point;
+      /// <summary>Middle of every rotor tile (windmills; null for other buildings until asked).</summary>
+      public Vector3[] Tiles;
 
       public RotorPoint(Vector3Int coordinates, Vector3 point) {
         Coordinates = coordinates;
         Point = point;
       }
     }
+
+    private readonly Dictionary<float, float> _ratedByCutIn = new();
+    private float[] _tileBuffer = new float[32];
 
     private readonly EventBus _eventBus;
     private readonly AirFlowService _airFlowService;
@@ -49,9 +55,10 @@ namespace BeaverBreeze.Wind {
     private readonly ConditionalWeakTable<BlockObject, object> _windmills = new();
     private static readonly object IsWindmill = new(), NotWindmill = new();
 
-    // A windmill's rotor cell is porous (GameVoxelSource): its own reading divided by these keeps a lone
-    // windmill's power (RotorDrag). Measured on a worker when the setting changes.
-    private RotorDrag.Factors _selfFactors = RotorDrag.Factors.None;
+    // A windmill's rotor cells are porous (GameVoxelSource): its own readings divided by these keep a lone
+    // windmill's power (RotorDrag), per rotor height (1 or 2 levels, 3x3). Measured on a worker when the
+    // setting changes.
+    private RotorDrag.Factors _selfFactors1 = RotorDrag.Factors.None, _selfFactors2 = RotorDrag.Factors.None;
     private float _selfPorosity;
     private int _selfRequest;
 
@@ -90,13 +97,14 @@ namespace BeaverBreeze.Wind {
       var porosity = _settings.WindmillResistancePercent.Value / 100f;
       var request = ++_selfRequest;
       if (porosity <= 0f) {
-        _selfFactors = RotorDrag.Factors.None;
+        _selfFactors1 = _selfFactors2 = RotorDrag.Factors.None;
         _selfPorosity = 0f;
         return;
       }
       var sweep = _settings.ToSweepParams();
       var air = _settings.ToAirFlowParams();
-      Task.Run(() => RotorDrag.Measure(porosity, sweep, air)).ContinueWith(t => {
+      Task.Run(() => (RotorDrag.Measure(porosity, sweep, air, 3, 1), RotorDrag.Measure(porosity, sweep, air, 3, 2)))
+          .ContinueWith(t => {
         if (t.IsFaulted) {
           Debug.LogError("[BeaverBreeze] Windmill resistance measure failed: " + t.Exception);
           return;
@@ -104,12 +112,14 @@ namespace BeaverBreeze.Wind {
         if (request != _selfRequest) {
           return;  // the setting changed again meanwhile
         }
-        var m = t.Result;
-        _selfFactors = m.Self;
+        var (small, large) = t.Result;
+        _selfFactors1 = small.Self;
+        _selfFactors2 = large.Self;
         _selfPorosity = porosity;
-        Debug.Log($"[BeaverBreeze] Windmill resistance {porosity:P0}: own reading x{m.Self.Live:F2} live, "
-                  + $"x{m.Self.Sweep:F2} sweep (compensated); wake 1/3/6 tiles behind "
-                  + $"{m.Wake[0]:F2} / {m.Wake[2]:F2} / {m.Wake[5]:F2}");
+        Debug.Log($"[BeaverBreeze] Windmill resistance {porosity:P0}: own reading x{small.Self.Live:F2} / "
+                  + $"x{large.Self.Live:F2} live (1 / 2 rotor levels), compensated; wake 1/3/6 tiles behind "
+                  + $"{small.Wake[0]:F2} / {small.Wake[2]:F2} / {small.Wake[5]:F2} (1 level), "
+                  + $"{large.Wake[0]:F2} / {large.Wake[2]:F2} / {large.Wake[5]:F2} (2 levels)");
       });
     }
 
@@ -132,7 +142,8 @@ namespace BeaverBreeze.Wind {
       if (drag <= 0f) {
         return 1f;
       }
-      var factor = live ? _selfFactors.Live : _selfFactors.Sweep;
+      var factors = WindmillRotor.Levels(blockObject) >= 2 ? _selfFactors2 : _selfFactors1;
+      var factor = live ? factors.Live : factors.Sweep;
       return Mathf.Max(0.05f, 1f - (1f - factor) * Mathf.Min(1f, drag / _selfPorosity));
     }
 
@@ -163,15 +174,59 @@ namespace BeaverBreeze.Wind {
     }
 
     private float StrengthAt(BlockObject blockObject) {
-      var point = RotorPointOf(blockObject);
+      if (!IsWindmillObject(blockObject)) {
+        return StrengthAt(blockObject, RotorPointOf(blockObject));
+      }
+      var count = ReadRotor(blockObject);
+      var sum = 0f;
+      for (var i = 0; i < count; i++) {
+        sum += _tileBuffer[i];
+      }
+      return count > 0 ? sum / count : 0f;
+    }
+
+    /// <summary>
+    /// Fraction of a windmill's max power (0..1) from the wind on its rotor: tile by tile with the cube rule
+    /// ("Realistic windmill power"), else the rotor's average strength as vanilla; nothing below the minimum.
+    /// </summary>
+    public float PowerFraction(BaseComponent component, float cutIn) {
+      var blockObject = _blockObjects.GetValue(component, c => c.GetComponent<BlockObject>());
+      if (blockObject == null || !blockObject.Positioned) {
+        var s = _windService.WindStrength;
+        return s > cutIn ? s : 0f;
+      }
+      var count = ReadRotor(blockObject);
+      if (!_ratedByCutIn.TryGetValue(cutIn, out var rated)) {
+        _ratedByCutIn[cutIn] = rated = WindmillPower.RatedFor(cutIn);
+      }
+      return WindmillPower.Fraction(_tileBuffer, count, cutIn, rated, _settings.RealisticWindmillPower.Value);
+    }
+
+    /// <summary>Fills _tileBuffer with the strength on each rotor tile; returns how many.</summary>
+    private int ReadRotor(BlockObject blockObject) {
+      var tiles = RotorTilesOf(blockObject);
+      if (_tileBuffer.Length < tiles.Length) {
+        _tileBuffer = new float[tiles.Length];
+      }
+      for (var i = 0; i < tiles.Length; i++) {
+        _tileBuffer[i] = StrengthAt(blockObject, tiles[i]);
+      }
+      return tiles.Length;
+    }
+
+    private bool IsWindmillObject(BlockObject blockObject) =>
+        _windmills.GetValue(blockObject, b => b.GetComponent<WindPoweredGenerator>() != null ? IsWindmill : NotWindmill)
+        == IsWindmill;
+
+    private float StrengthAt(BlockObject blockObject, Vector3 point) {
       var fans = FanService.Instance;
       var air = _airFlowService.SampleAirSpeed(point);
       if (air.HasValue) {
         var strength = air.Value / SelfFactor(blockObject, point, true) * FanService.AverageWindStrength;
-        return fans != null ? fans.LimitLiveStrength(point, strength) : strength;
+        return strength;
       }
       var wind = _windService.WindStrength * SweepNormalized(point) / SelfFactor(blockObject, point, false);
-      // A fan's fixed jet gives at least its (capped) strength; jets never add to the wind (FanService).
+      // A fan's fixed jet gives at least its strength; jets never add to the wind.
       return fans != null ? Mathf.Max(wind, fans.WindmillStrengthAt(point, out _)) : wind;
     }
 
@@ -281,6 +336,33 @@ namespace BeaverBreeze.Wind {
       var point = new Vector3((minX + maxX + 1) * 0.5f, (minY + maxY + 1) * 0.5f, maxZ + 0.5f);
       _rotors[blockObject] = new RotorPoint(blockObject.Coordinates, point);
       return point;
+    }
+
+    /// <summary>Grid-space middle of every rotor tile: the footprint on the rotor's top levels (WindmillRotor).</summary>
+    public Vector3[] RotorTilesOf(BlockObject blockObject) {
+      RotorPointOf(blockObject);
+      var rotor = _rotors[blockObject];
+      if (rotor.Tiles != null) {
+        return rotor.Tiles;
+      }
+      int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
+      foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
+        minX = Mathf.Min(minX, c.x);
+        minY = Mathf.Min(minY, c.y);
+        maxX = Mathf.Max(maxX, c.x);
+        maxY = Mathf.Max(maxY, c.y);
+        maxZ = Mathf.Max(maxZ, c.z);
+      }
+      var levels = WindmillRotor.Levels(blockObject);
+      var tiles = new List<Vector3>();
+      for (var z = maxZ - levels + 1; z <= maxZ; z++) {
+        for (var y = minY; y <= maxY; y++) {
+          for (var x = minX; x <= maxX; x++) {
+            tiles.Add(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
+          }
+        }
+      }
+      return rotor.Tiles = tiles.ToArray();
     }
 
     private float HeightProfile(float z) {

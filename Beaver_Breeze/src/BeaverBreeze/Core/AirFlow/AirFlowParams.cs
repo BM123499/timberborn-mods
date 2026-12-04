@@ -50,6 +50,21 @@ namespace BeaverBreeze.Core.AirFlow {
     /// </summary>
     public float ReferenceScale;
 
+    /// <summary>
+    /// Advection x ReferenceScale is capped at this: in strong wind the backtrace per step is shortened so the
+    /// air never travels further per step than in a x1.7 wind (about the average weather at a typical gain).
+    /// Without it the flow blew up after ~1300 steps on BreezeLab in a full-strength wind (x3.4); with
+    /// Advection 0.5 it is stable up to x1.7.
+    /// </summary>
+    public const float MaxAdvectionReach = 0.85f;
+
+    /// <summary>The advection backtrace per step and unit speed, shortened in strong wind (MaxAdvectionReach).</summary>
+    public float AdvectionStep() {
+      var dt = System.Math.Max(0f, Advection);
+      var reach = dt * ReferenceScale;
+      return reach > MaxAdvectionReach ? MaxAdvectionReach / ReferenceScale : dt;
+    }
+
     public static AirFlowParams Default => new() {
         PressureToFlow = 0.25f,
         FlowToPressure = 0.25f,

@@ -41,12 +41,16 @@ namespace BeaverBreeze.Wind {
       public static readonly Kind Ignored = new(true, 0f);
       public readonly bool Ignore;
       public readonly float Porosity;
-      /// <summary>Wind generators: z of the top blocks (the rotor), porous by RotorPorosity; else int.MinValue.</summary>
-      public readonly int RotorZ;
-      public Kind(bool ignore, float porosity, int rotorZ = int.MinValue) {
+      /// <summary>
+      /// Wind generators: z range of the rotor (its top levels, WindmillRotor), porous by RotorPorosity;
+      /// else empty (int.MaxValue..int.MinValue).
+      /// </summary>
+      public readonly int RotorBottom, RotorTop;
+      public Kind(bool ignore, float porosity, int rotorBottom = int.MaxValue, int rotorTop = int.MinValue) {
         Ignore = ignore;
         Porosity = porosity;
-        RotorZ = rotorZ;
+        RotorBottom = rotorBottom;
+        RotorTop = rotorTop;
       }
     }
 
@@ -104,7 +108,7 @@ namespace BeaverBreeze.Wind {
           continue;
         }
         var kind = KindOf(blockObject);
-        var p = z == kind.RotorZ ? RotorPorosity : kind.Porosity;
+        var p = z >= kind.RotorBottom && z <= kind.RotorTop ? RotorPorosity : kind.Porosity;
         if (p > porosity && blockObject.PositionedBlocks.TryGetBlock(coords, out var block)
             && !block.Underground) {
           porosity = p;
@@ -130,7 +134,7 @@ namespace BeaverBreeze.Wind {
           foreach (var c in bo.PositionedBlocks.GetAllCoordinates()) {
             top = Mathf.Max(top, c.z);
           }
-          return new Kind(true, 0f, top);
+          return new Kind(true, 0f, top - WindmillRotor.Levels(bo) + 1, top);
         }
         return bo.GetComponent<NaturalResource>() != null
                || bo.GetComponent<WindPoweredGenerator>() != null

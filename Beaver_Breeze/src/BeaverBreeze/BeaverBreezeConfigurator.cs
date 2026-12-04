@@ -23,6 +23,7 @@ namespace BeaverBreeze {
       Bind<SmogService>().AsSingleton();
       Bind<FanService>().AsSingleton();
       Bind<ManualWindService>().AsSingleton();
+      Bind<WindWeatherService>().AsSingleton();
       Bind<WindOverlay>().AsSingleton();
       Bind<AirVisualsService>().AsSingleton();
       Bind<PerfPanel>().AsSingleton();

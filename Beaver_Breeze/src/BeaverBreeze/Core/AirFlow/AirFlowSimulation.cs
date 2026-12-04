@@ -104,6 +104,80 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>False = skip the CPU face data (open / wall flags, reference face flows): the GPU builds its own.</summary>
     internal bool BuildFaceData { get; set; } = true;
 
+    /// <summary>
+    /// True if any checked face flow or reference speed is NaN / infinite (every stride-th value; a bad value
+    /// spreads through the whole flow within a few steps, so a sparse check finds it).
+    /// </summary>
+    public bool HasNonFinite(int stride = 61) {
+      foreach (var a in new[] { _fx, _fy, _fz, _refSpeed }) {
+        for (var i = 0; i < a.Length; i += stride) {
+          if (float.IsNaN(a[i]) || float.IsInfinity(a[i])) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    /// <summary>Mean |face flow| per axis over every stride-th face (diagnostics).</summary>
+    public void MeanAbsFlows(out float x, out float y, out float z, int stride = 61) {
+      float Mean(float[] a) {
+        double sum = 0;
+        var n = 0;
+        for (var i = 0; i < a.Length; i += stride) {
+          sum += Math.Abs(a[i]);
+          n++;
+        }
+        return n > 0 ? (float) (sum / n) : 0f;
+      }
+      x = Mean(_fx);
+      y = Mean(_fy);
+      z = Mean(_fz);
+    }
+
+    /// <summary>
+    /// Diagnostics: per level, mean |z face flow| over its top faces and mean |x| + |y| face flow; and the
+    /// strongest z face (cell coordinates of the cell below it).
+    /// </summary>
+    public string VerticalReport() {
+      var layer = _nx * _ny;
+      var sb = new System.Text.StringBuilder();
+      float maxZ = 0f;
+      int mx = 0, my = 0, mz = 0;
+      for (var cz = 0; cz < _nz; cz++) {
+        double z = 0, h = 0;
+        for (var i = 0; i < layer; i++) {
+          var v = Math.Abs(_fz[layer * (cz + 1) + i]);
+          z += v;
+          if (v > maxZ) {
+            maxZ = v;
+            mx = i % _nx;
+            my = i / _nx;
+            mz = cz;
+          }
+        }
+        for (var i = 0; i < (_nx + 1) * _ny; i++) {
+          h += Math.Abs(_fx[(_nx + 1) * _ny * cz + i]);
+        }
+        for (var i = 0; i < _nx * (_ny + 1); i++) {
+          h += Math.Abs(_fy[_nx * (_ny + 1) * cz + i]);
+        }
+        sb.Append($" {cz}:{z / layer:F2}/{h / layer:F2}");
+      }
+      return $"max |fz| {maxZ:F2} above cell ({mx}, {my}, {mz}); per level |z|/|xy|:" + sb;
+    }
+
+    /// <summary>Count of reference speeds that are NaN / infinite (for diagnostics).</summary>
+    public int NonFiniteReferenceCount() {
+      var n = 0;
+      foreach (var v in _refSpeed) {
+        if (float.IsNaN(v) || float.IsInfinity(v)) {
+          n++;
+        }
+      }
+      return n;
+    }
+
     internal float[] FlowsX => _fx;
     internal float[] FlowsY => _fy;
     internal float[] FlowsZ => _fz;
@@ -117,11 +191,13 @@ namespace BeaverBreeze.Core.AirFlow {
 
     /// <summary>Face flows held fixed after every flow update (the fans). Replaces the previous pins.</summary>
     public void SetPins(IReadOnlyList<FacePin> pins) {
-      var copy = new FacePin[pins.Count];
-      for (var i = 0; i < copy.Length; i++) {
-        copy[i] = pins[i];
+      var copy = new List<FacePin>(pins.Count);
+      for (var i = 0; i < pins.Count; i++) {
+        if (!float.IsNaN(pins[i].Flow) && !float.IsInfinity(pins[i].Flow)) {
+          copy.Add(pins[i]);  // a bad pin would poison the whole flow
+        }
       }
-      _pins = copy;  // swapped whole, so a step running on a worker sees the old or the new set
+      _pins = copy.ToArray();  // swapped whole, so a step running on a worker sees the old or the new set
     }
 
     public int PinCount => _pins.Length;
@@ -321,7 +397,8 @@ namespace BeaverBreeze.Core.AirFlow {
         for (var cy = 0; cy < _ny; cy++) {
           for (var cx = 0; cx < _nx; cx++) {
             var i = cx + _nx * (cy + _ny * cz);
-            _refSpeed[i] = _solid[i] ? 0f : speedAt(cx, cy, cz);
+            var speed = _solid[i] ? 0f : speedAt(cx, cy, cz);
+            _refSpeed[i] = float.IsNaN(speed) || float.IsInfinity(speed) ? 0f : speed;
           }
         }
       }
@@ -374,7 +451,7 @@ namespace BeaverBreeze.Core.AirFlow {
       float alpha = p.PressureToFlow, beta = p.FlowToPressure, gamma = p.Relaxation;
       var toward = gamma * p.ReferenceScale;  // relaxation weight of the reference face flows
       var every = Math.Max(1, p.AdvectEvery);
-      var dt = Steps % every == 0 ? Math.Max(0f, p.Advection) * every : 0f;
+      var dt = Steps % every == 0 ? p.AdvectionStep() * every : 0f;
       var keepWall = 1f - Clamp01(p.WallFriction);
       var transport = dt > 0f || keepWall < 1f;
       if (transport) {

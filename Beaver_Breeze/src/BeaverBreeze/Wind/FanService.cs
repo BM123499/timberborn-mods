@@ -6,32 +6,41 @@ using BeaverBreeze.Core.AirFlow;
 using BeaverBreeze.Settings;
 using Timberborn.BlockSystem;
 using Timberborn.Coordinates;
+using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.MechanicalSystem;
 using Timberborn.PowerGeneration;
 using Timberborn.SingletonSystem;
+using Timberborn.TemplateSystem;
 using Timberborn.TickSystem;
 using UnityEngine;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Tracks finished fans and windmill rotors and builds the fans' inputs to the air flow every few ticks:
-  /// the fans as pinned face flows (FanPins), solved by AirFlowService in the same flow as the wind, and
-  /// which windmill each fan may feed (FanWindmills). The fixed jets (FanField) remain the fallback while the
-  /// live air flow is off.
+  /// Tracks finished fans, running steam engines and windmill rotors, and builds the fans' inputs to the air
+  /// flow every few ticks: the fans as pinned face flows (FanPins), solved by AirFlowService in the same flow as
+  /// the wind. The fixed jets (FanField) remain the fallback while the live air flow is off.
   ///
-  /// Balance: each fan feeds at most one windmill, and a windmill gets at most WindmillCap game wind
-  /// strength from fans, so a fan (200 hp) always costs more than the windmill gains (large windmill:
-  /// 300 hp x 0.6 = 180 hp). Other windmills near a fan get no more than the wind alone would give them.
+  /// No balance rule between fans and windmills: windmills make power tile by tile from the cube of the speed
+  /// on their 3x3 rotors (WindmillPower), so a fan's narrow jet gives back less than the fan's 200 hp
+  /// (WindmillPowerReport: at most about 180 hp, a row of large windmills in light wind).
+  ///
+  /// Steam engines are a special kind of fan: while burning fuel they blow a weak exhaust out of their back
+  /// (away from the door), as wide as the engine, at its top level and above its roof, at no power cost.
   /// </summary>
   public class FanService : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton {
-
-    /// <summary>Most game wind strength a fan can give a windmill.</summary>
-    public const float WindmillCap = 0.6f;
 
     /// <summary>Game wind strength of the average wind (fan speeds are in average-wind units).</summary>
     public const float AverageWindStrength = 0.5f;
 
     private const int RebuildInterval = 5;
+
+    // Steam engine exhaust: template name before the faction suffix, and its jet.
+    private const string ExhaustTemplate = "SteamEngine";
+    // 0.75 (about 3.75 m/s, half a fan): adds at most ~27 hp to a row of 3 large windmills behind it in light wind
+    // (realistic power; ~53 hp vanilla), under 7% of the engine's 400 hp (WindmillPowerReport.EngineReport).
+    private const float ExhaustSpeed = 0.75f;  // average-wind units at the outlet
+    private const int ExhaustLength = 6;     // tiles
+    private const int ExhaustLevels = 2;     // the top level and the one above the roof (where its smog leaves)
 
     public static FanService Instance { get; private set; }
 
@@ -41,9 +50,8 @@ namespace BeaverBreeze.Wind {
     private readonly BeaverBreezeSettings _settings;
     private readonly AirFlowService _airFlowService;
     private readonly Dictionary<BlockObject, Fan> _fans = new();
+    private readonly Dictionary<BlockObject, GoodConsumingBuilding> _engines = new();
     private readonly List<FacePin> _pins = new();
-    private readonly HashSet<int> _grantedRotors = new();
-    private readonly HashSet<int> _nearRotors = new();
     private readonly HashSet<BlockObject> _windmills = new();
     private readonly List<FanJet> _jets = new();
     private readonly HashSet<int> _rotorCells = new();
@@ -98,6 +106,7 @@ namespace BeaverBreeze.Wind {
       }
       _eventBus.Unregister(this);
       _fans.Clear();
+      _engines.Clear();
       _windmills.Clear();
       _field = null;
     }
@@ -116,12 +125,26 @@ namespace BeaverBreeze.Wind {
         _windmills.Add(blockObject);
         _dirty = true;
       }
+      if (IsSteamEngine(blockObject) && blockObject.TryGetComponent<GoodConsumingBuilding>(out var consumer)) {
+        _engines[blockObject] = consumer;
+        _dirty = true;
+      }
+    }
+
+    private static bool IsSteamEngine(BlockObject blockObject) {
+      if (!blockObject.TryGetComponent<TemplateSpec>(out var template)) {
+        return false;
+      }
+      var name = template.TemplateName ?? "";
+      var dot = name.IndexOf('.');
+      return (dot >= 0 ? name.Substring(0, dot) : name) == ExhaustTemplate;
     }
 
     [OnEvent]
     public void OnExitedFinishedState(ExitedFinishedStateEvent e) {
       _dirty |= _fans.Remove(e.BlockObject);
       _dirty |= _windmills.Remove(e.BlockObject);
+      _dirty |= _engines.Remove(e.BlockObject);
     }
 
     public void Tick() {
@@ -140,13 +163,6 @@ namespace BeaverBreeze.Wind {
       }
       CollectJets(grid);
       CollectRotors(grid);
-      var air = _airFlowService.Simulation;
-      if (air != null && air.Grid == grid) {
-        FanWindmills.Assign(grid, _jets, _rotorCells, i => AddedSpeed(air, grid, i), _grantedRotors, _nearRotors);
-      } else {
-        _grantedRotors.Clear();
-        _nearRotors.Clear();
-      }
       var hash = Hash(grid);
       if (hash == _lastHash && !force) {
         return;
@@ -158,13 +174,6 @@ namespace BeaverBreeze.Wind {
       FanPins.Build(grid, _jets, _pins);
       PinGrid = grid;
       PinsVersion++;
-    }
-
-    /// <summary>How much faster the air is at a cell than the wind alone would be (average-wind units).</summary>
-    private float AddedSpeed(AirFlowSimulation air, WindGrid g, int cell) {
-      var rest = cell % (g.Nx * g.Ny);
-      air.Velocity(rest % g.Nx, rest / g.Nx, cell / (g.Nx * g.Ny), out var vx, out var vy, out _);
-      return Mathf.Sqrt(vx * vx + vy * vy) - _airFlowService.WindAloneAt(cell);
     }
 
     private void CollectJets(WindGrid grid) {
@@ -188,36 +197,69 @@ namespace BeaverBreeze.Wind {
         if (efficiency <= 0f) {
           continue;
         }
-        // Footprint (tiles) and the outlet: the middle of the front face, on the top level.
-        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
-        foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
-          minX = Math.Min(minX, c.x);
-          minY = Math.Min(minY, c.y);
-          maxX = Math.Max(maxX, c.x);
-          maxY = Math.Max(maxY, c.y);
-          maxZ = Math.Max(maxZ, c.z);
-        }
         var front = blockObject.TransformDirection(Direction2D.Down).ToOffset();
-        float midX = (minX + maxX + 1) * 0.5f, midY = (minY + maxY + 1) * 0.5f;
-        float halfX = (maxX - minX + 1) * 0.5f, halfY = (maxY - minY + 1) * 0.5f;
-        var outlet = new Vector2(midX + front.x * halfX, midY + front.y * halfY);
-        var widthTiles = front.x != 0 ? maxY - minY + 1 : maxX - minX + 1;
-        var depthTiles = front.x != 0 ? maxX - minX + 1 : maxY - minY + 1;
         var direction = fan.Angle != null ? fan.Angle.Direction : new Vector2(front.x, front.y);
-        var cs = grid.CellSize;
         blowing++;
         fan.Blowing = efficiency;
-        _jets.Add(new FanJet {
-            Ox = outlet.x / cs, Oy = outlet.y / cs, Cz = grid.CellZ(maxZ),
-            Levels = Math.Max(1, (Math.Max(1, fan.Spec.JetLevels) + grid.LayerHeight - 1) / grid.LayerHeight),
-            Dx = direction.x, Dy = direction.y,
-            Width = Math.Max(1, widthTiles / cs),
-            Length = Math.Max(1, (fan.Spec.JetLength + cs - 1) / cs),
-            Speed = fan.Spec.JetSpeed * efficiency,
-            NormalX = front.x, NormalY = front.y, Depth = Math.Max(1, depthTiles / cs),
-        });
+        _jets.Add(WithTailwind(grid, JetOf(grid, blockObject, front, direction, fan.Spec.JetSpeed * efficiency,
+                                           fan.Spec.JetLength, fan.Spec.JetLevels, 0)));
+      }
+      foreach (var (blockObject, consumer) in _engines) {
+        if (!blockObject || !blockObject.Positioned || consumer == null || !consumer.IsConsuming) {
+          continue;
+        }
+        var back = blockObject.TransformDirection(Direction2D.Up).ToOffset();  // the door is on the Down side
+        var jet = JetOf(grid, blockObject, back, new Vector2(back.x, back.y), ExhaustSpeed, ExhaustLength,
+                        ExhaustLevels, 1);
+        _jets.Add(WithTailwind(grid, jet));
       }
       BlowingFans = blowing;
+    }
+
+    /// <summary>
+    /// A fan never slows the wind: its outlet is pinned at its own speed or the weather's wind through it, whichever
+    /// is more (pinned slower than a tailwind it would act as a brake). Rounded to 0.05 so gusts rarely rebuild the pins.
+    /// </summary>
+    private FanJet WithTailwind(WindGrid g, FanJet jet) {
+      jet.Normal(out var nx, out var ny);
+      var cx = Mathf.Clamp(Mathf.FloorToInt(jet.Ox + nx * 0.5f), 0, g.Nx - 1);
+      var cy = Mathf.Clamp(Mathf.FloorToInt(jet.Oy + ny * 0.5f), 0, g.Ny - 1);
+      var tail = _airFlowService.TailwindAt(g.Index(cx, cy, Mathf.Clamp(jet.Cz, 0, g.Nz - 1)), new Vector2(jet.Dx, jet.Dy));
+      if (!float.IsNaN(tail) && !float.IsInfinity(tail)) {
+        jet.Speed = Mathf.Max(jet.Speed, Mathf.Round(tail * 20f) / 20f);
+      }
+      return jet;
+    }
+
+    /// <summary>
+    /// A building's jet: out of the middle of its side facing <paramref name="front"/>, as wide as that side,
+    /// from its top level (plus <paramref name="above"/> levels) down <paramref name="levels"/> levels.
+    /// </summary>
+    private static FanJet JetOf(WindGrid grid, BlockObject blockObject, Vector3Int front, Vector2 direction,
+                                float speed, int length, int levels, int above) {
+      int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
+      foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
+        minX = Math.Min(minX, c.x);
+        minY = Math.Min(minY, c.y);
+        maxX = Math.Max(maxX, c.x);
+        maxY = Math.Max(maxY, c.y);
+        maxZ = Math.Max(maxZ, c.z);
+      }
+      float midX = (minX + maxX + 1) * 0.5f, midY = (minY + maxY + 1) * 0.5f;
+      float halfX = (maxX - minX + 1) * 0.5f, halfY = (maxY - minY + 1) * 0.5f;
+      var outlet = new Vector2(midX + front.x * halfX, midY + front.y * halfY);
+      var widthTiles = front.x != 0 ? maxY - minY + 1 : maxX - minX + 1;
+      var depthTiles = front.x != 0 ? maxX - minX + 1 : maxY - minY + 1;
+      var cs = grid.CellSize;
+      return new FanJet {
+          Ox = outlet.x / cs, Oy = outlet.y / cs, Cz = Math.Min(grid.Nz - 1, grid.CellZ(maxZ + above)),
+          Levels = Math.Max(1, (Math.Max(1, levels) + grid.LayerHeight - 1) / grid.LayerHeight),
+          Dx = direction.x, Dy = direction.y,
+          Width = Math.Max(1, widthTiles / cs),
+          Length = Math.Max(1, (length + cs - 1) / cs),
+          Speed = speed,
+          NormalX = front.x, NormalY = front.y, Depth = Math.Max(1, depthTiles / cs),
+      };
     }
 
     private void CollectRotors(WindGrid grid) {
@@ -258,29 +300,8 @@ namespace BeaverBreeze.Wind {
         blockObject != null && _fans.TryGetValue(blockObject, out var fan) ? fan.Blowing : 0f;
 
     /// <summary>
-    /// Balance for the live air (fans in the same flow as the wind): a building's game wind strength from
-    /// the air at its rotor, limited near fans. The windmill paired with a fan gets at most the wind alone or
-    /// WindmillCap, whichever is more; other windmills near a fan get at most the wind alone. Anywhere else
-    /// the air is unchanged.
-    /// </summary>
-    public float LimitLiveStrength(Vector3 gridPoint, float airStrength) {
-      var g = _field?.Grid;
-      if (_nearRotors.Count == 0 || g == null) {
-        return airStrength;
-      }
-      var cell = g.Index(g.CellX(Mathf.FloorToInt(gridPoint.x)), g.CellY(Mathf.FloorToInt(gridPoint.y)),
-                         g.CellZ(Mathf.FloorToInt(gridPoint.z)));
-      if (!_nearRotors.Contains(cell)) {
-        return airStrength;
-      }
-      var wind = _airFlowService.WindAloneAt(cell) * AverageWindStrength;
-      var most = _grantedRotors.Contains(cell) ? Mathf.Max(wind, WindmillCap) : wind;
-      return Mathf.Min(airStrength, most);
-    }
-
-    /// <summary>
     /// Fixed-jet fallback (live air flow off): fan wind at a grid-space point, as game wind strength (0
-    /// outside jets) and the jet's direction in grid space (x, y), capped at WindmillCap.
+    /// outside jets) and the jet's direction in grid space (x, y), at most 1.
     /// </summary>
     public float WindmillStrengthAt(Vector3 gridPoint, out Vector2 direction) {
       direction = Vector2.zero;
@@ -297,7 +318,7 @@ namespace BeaverBreeze.Wind {
         return 0f;
       }
       direction = new Vector2(vx / speed, vy / speed);
-      return Mathf.Min(WindmillCap, speed * AverageWindStrength);
+      return Mathf.Min(1f, speed * AverageWindStrength);
     }
 
   }
