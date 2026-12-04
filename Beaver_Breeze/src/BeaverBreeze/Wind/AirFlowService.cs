@@ -356,7 +356,6 @@ namespace BeaverBreeze.Wind {
     // pipe-only warm-up over a few frames and the first readback marks the flow ready.
 
     private const int GpuWarmupStepsPerFrame = 30;
-    private const float GpuReadbackInterval = 0.5f;
 
     private GpuAirFlow _gpu;
     private int _gpuWarmupLeft;
@@ -462,7 +461,7 @@ namespace BeaverBreeze.Wind {
         _gpu.Step(steps, LiveParams());
         BreezePerf.AddAirSteps(steps);
       }
-      if (Time.unscaledTime - _lastGpuReadback >= GpuReadbackInterval && !_gpu.FlowReadbackPending) {
+      if (Time.unscaledTime - _lastGpuReadback >= _settings.AirReadbackInterval && !_gpu.FlowReadbackPending) {
         _lastGpuReadback = Time.unscaledTime;
         var gpu = _gpu;
         gpu.RequestFlowReadback(() => {

@@ -20,6 +20,7 @@
     <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.UIElementsModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\System.Collections.Immutable.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Unity.InputSystem.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
   </ItemGroup>

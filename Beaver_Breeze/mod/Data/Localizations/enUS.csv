@@ -21,3 +21,18 @@ BeaverBreeze.Fan.Angle,Blows {0},
 BeaverBreeze.Fan.Straight,straight ahead,
 BeaverBreeze.Fan.Left,{0}° to the left,
 BeaverBreeze.Fan.Right,{0}° to the right,
+BeaverBreeze.Settings.Wind.NewGames,Wind · new games,Beaver Breeze settings section header (main menu)
+BeaverBreeze.Settings.Wind.ThisSave,Wind · this save,Beaver Breeze settings section header (in game)
+BeaverBreeze.Settings.Windmills.NewGames,Windmills · new games,Beaver Breeze settings section header (main menu)
+BeaverBreeze.Settings.Windmills.ThisSave,Windmills · this save,Beaver Breeze settings section header (in game)
+BeaverBreeze.Settings.Weather.NewGames,Weather · new games,Beaver Breeze settings section header (main menu)
+BeaverBreeze.Settings.Weather.ThisSave,Weather · this save,Beaver Breeze settings section header (in game)
+BeaverBreeze.Settings.AirFlow.NewGames,Air flow · new games,Beaver Breeze settings section header (main menu)
+BeaverBreeze.Settings.AirFlow.ThisSave,Air flow · this save,Beaver Breeze settings section header (in game)
+BeaverBreeze.Settings.Smog.NewGames,Smog · new games,Beaver Breeze settings section header (main menu)
+BeaverBreeze.Settings.Smog.ThisSave,Smog · this save,Beaver Breeze settings section header (in game)
+BeaverBreeze.Settings.SmogEffects.NewGames,Smog effects · new games,Beaver Breeze settings section header (main menu)
+BeaverBreeze.Settings.SmogEffects.ThisSave,Smog effects · this save,Beaver Breeze settings section header (in game)
+BeaverBreeze.Settings.Visuals,Visuals · global,Beaver Breeze settings section header
+BeaverBreeze.Settings.Performance,Performance · global,Beaver Breeze settings section header
+BeaverBreeze.Settings.Debug,Debug · global,Beaver Breeze settings section header

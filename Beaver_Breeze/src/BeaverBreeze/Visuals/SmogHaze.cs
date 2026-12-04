@@ -66,6 +66,16 @@ namespace BeaverBreeze.Visuals {
       renderer.receiveShadows = false;
     }
 
+    /// <summary>Multiplier of the sheets' opacity (setting "Haze strength").</summary>
+    public float Strength { get; set; } = 1f;
+
+    /// <summary>Hides the haze until the next Update.</summary>
+    public void Hide() {
+      if (_object != null) {
+        _object.SetActive(false);
+      }
+    }
+
     public void Update() {
       if (_material == null) {
         return;
@@ -102,6 +112,7 @@ namespace BeaverBreeze.Visuals {
         return;
       }
       RebuildSheetsIfNeeded();
+      _material.SetFloat(SheetAlphaId, (_air.Quality >= 2 ? 0.16f : 0.26f) * Strength);
       var drift = _air.WeatherDrift();
       _material.SetFloat(BlendId, Mathf.Clamp01((Time.time - _lastUpload) / UpdateInterval));
       _material.SetVector(WindId, new Vector4(drift.x, drift.y, 0f, Time.time));
@@ -170,7 +181,6 @@ namespace BeaverBreeze.Visuals {
       _drawnCut = cut;
       _drawnQuality = quality;
       var perLevel = quality >= 2 ? 2 : 1;
-      _material.SetFloat(SheetAlphaId, quality >= 2 ? 0.16f : 0.26f);
       var topHeight = Mathf.Min(g.BaseZ + (_topCell + 1) * g.LayerHeight, cut + 1f);
       var vertices = new List<Vector3>();
       var triangles = new List<int>();

@@ -23,7 +23,6 @@ namespace BeaverBreeze.Visuals {
     public const float TilesPerSecondAtFullStrength = 6f;
 
     private const float PlumeRefreshSeconds = 2f;
-    private const float MaxViewSpan = 160f;
 
     private readonly BeaverBreezeSettings _settings;
     private readonly AirFlowService _airFlowService;
@@ -57,7 +56,10 @@ namespace BeaverBreeze.Visuals {
     }
 
     /// <summary>0 off, 1 low, 2 high.</summary>
-    public int Quality => _settings.AirVisuals.Value;
+    public int Quality => _settings.AirVisualsLevel;
+
+    /// <summary>Side of the area around the screen centre where particles spawn (tiles).</summary>
+    private float ViewSpan => _settings.AirParticleViewSpan.Value;
 
     /// <summary>Particle cap multiplier from the "amount of particles" setting (0.1 .. 2).</summary>
     public float ParticleAmount => _settings.AirParticlePercent.Value / 100f;
@@ -112,7 +114,12 @@ namespace BeaverBreeze.Visuals {
       _haze ??= new SmogHaze(this, _root.transform);
       _wind.Update(_settings.WindStreaks.Value, _settings.WindLeaves.Value);
       _puffs.Update();
-      _haze.Update();
+      if (_settings.SmogHaze.Value) {
+        _haze.Strength = _settings.SmogHazeStrengthPercent.Value / 100f;
+        _haze.Update();
+      } else {
+        _haze.Hide();
+      }
     }
 
 
@@ -195,7 +202,7 @@ namespace BeaverBreeze.Visuals {
           hit = ray.origin + ray.direction * ((plane - ray.origin.y) / ray.direction.y);
         } else {
           var flat = new Vector3(ray.direction.x, 0f, ray.direction.z).normalized;
-          hit = ray.origin + flat * MaxViewSpan;
+          hit = ray.origin + flat * ViewSpan;
         }
         minX = Mathf.Min(minX, hit.x);
         maxX = Mathf.Max(maxX, hit.x);
@@ -207,7 +214,7 @@ namespace BeaverBreeze.Visuals {
       var c = centre.direction.y < -0.05f
           ? centre.origin + centre.direction * ((plane - centre.origin.y) / centre.direction.y)
           : centre.origin;
-      var half = MaxViewSpan * 0.5f;
+      var half = ViewSpan * 0.5f;
       minX = Mathf.Max(Mathf.Max(minX, c.x - half), 0f);
       minY = Mathf.Max(Mathf.Max(minY, c.z - half), 0f);
       maxX = Mathf.Min(Mathf.Min(maxX, c.x + half), Grid.MapX - 0.01f);

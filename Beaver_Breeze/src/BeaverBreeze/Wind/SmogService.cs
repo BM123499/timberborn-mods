@@ -48,8 +48,8 @@ namespace BeaverBreeze.Wind {
 
     // Speed: smog moves AdvectionPerTick cells per tick per unit of (normalised) air speed in average wind
     // (game wind strength 0.5) at "Smog speed" 100%, scaled by the current wind strength (0 = no wind: smog
-    // stays put, spreading only by mixing, until the wind returns). Each tick is split into substeps (as many as the
-    // air flow's on the GPU, 2 on the CPU); decay and mixing per substep keep their per-tick totals.
+    // stays put, spreading only by mixing, until the wind returns). Each tick is split into substeps (setting "Smog steps per tick";
+    // automatic = as many as the air flow's on the GPU, 2 on the CPU); decay and mixing per substep keep their per-tick totals.
     private const float AdvectionPerTick = 2f;
     private const int CpuSubsteps = 2;
 
@@ -279,9 +279,10 @@ namespace BeaverBreeze.Wind {
         UpdateSoil(_smog);
       }
       var smog = _smog;
-      var steps = _pendingSteps * CpuSubsteps;
+      var substeps = SmogSubsteps(false);
+      var steps = _pendingSteps * substeps;
       _pendingSteps = 0;
-      smog.Params = StepParams(CpuSubsteps);
+      smog.Params = StepParams(substeps);
       var log = _ticks == 50;
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
@@ -307,9 +308,8 @@ namespace BeaverBreeze.Wind {
     }
 
     // ---- GPU backend: same sources and soil on the CPU; the steps run on the GPU next to the air flow,
-    // and the concentration is read back twice a second for soil, beavers and the overlay. --------------
+    // and the concentration is read back ("Air data refreshes per second", default twice a second) for soil, beavers and the overlay. --------------
 
-    private const float GpuReadbackInterval = 0.5f;
     private GpuAirFlow _smogGpu;
     private float _lastGpuReadback;
 
@@ -330,12 +330,21 @@ namespace BeaverBreeze.Wind {
       } else if (phase == SourceInterval / 2) {
         UpdateSoil(_smog);
       }
-      var substeps = Math.Max(1, _settings.AirStepsPerTick.Value);
+      var substeps = SmogSubsteps(true);
       gpu.SmogStep(substeps, StepParams(substeps));
-      if (Time.unscaledTime - _lastGpuReadback >= GpuReadbackInterval && !gpu.SmogReadbackPending) {
+      if (Time.unscaledTime - _lastGpuReadback >= _settings.AirReadbackInterval && !gpu.SmogReadbackPending) {
         _lastGpuReadback = Time.unscaledTime;
         gpu.RequestSmogReadback(_smog.Concentrations, null);
       }
+    }
+
+    /// <summary>Smog steps per tick: the setting, or automatic (the air flow's steps on the GPU, 2 on the CPU).</summary>
+    private int SmogSubsteps(bool gpu) {
+      var setting = _settings.SmogStepsPerTick.Value;
+      if (setting > 0) {
+        return setting;
+      }
+      return gpu ? Math.Max(1, _settings.AirStepsPerTick.Value) : CpuSubsteps;
     }
 
     /// <summary>Smog parameters for one of `substeps` steps per tick (see AdvectionPerTick).</summary>
