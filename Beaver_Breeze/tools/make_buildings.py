@@ -117,9 +117,37 @@ def fan(faction):
     return fan_blueprint("Fan", faction, (1, 1, 2), 0.4, 10, 200, [("Plank", 20), ("Gear", 6)], 400, 212)
 
 
+# ---- Tall Chimney (both): 1x1x6; industry touching it vents from its top. --------------------------------
+# The Bakery's chimney (Folktails only; Iron Teeth use it too), cut out of the Bakery model by ChimneyModel and
+# stretched to the chimney's height: in the Bakery model it is a hood 0.81 wide at y 1.28, a round pipe and a
+# cap ending at y 3.26, centred on (1.0, 2.0).
+CHIMNEY_HEIGHT = 6
+BAKERY_CHIMNEY_BOTTOM, BAKERY_CHIMNEY_TOP, BAKERY_CHIMNEY_CENTRE = 1.28, 3.26, (1.0, 2.0)
+CHIMNEY_WIDTH_SCALE = 1.1  # hood 0.9 wide
+
+
+def chimney(faction):
+    s = CHIMNEY_WIDTH_SCALE
+    sy = CHIMNEY_HEIGHT / (BAKERY_CHIMNEY_TOP - BAKERY_CHIMNEY_BOTTOM)
+    cx, cz = BAKERY_CHIMNEY_CENTRE
+    pos = (0.5 - cx * s, -BAKERY_CHIMNEY_BOTTOM * sy, 0.5 - cz * s)
+    # Collider in the model's (scaled) space: 0.9 x 6 x 0.9 on the tile.
+    centre = ((0.5 - pos[0]) / s, (CHIMNEY_HEIGHT / 2 - pos[1]) / sy, (0.5 - pos[2]) / s)
+    size = (0.9 / s, CHIMNEY_HEIGHT / sy, 0.9 / s)
+    finished = {"Stack": model("Buildings/Food/Bakery/Bakery.Folktails.Model", pos=pos, scale=(s, sy, s),
+                               boxes=[(centre, size)])}
+    blocks = [block(SOLID, "GroundOrStackable")] + [block("Middle") for _ in range(5)]
+    extra = {"BreezeChimneySpec": {}, "BreezeWindTransparentSpec": {}}
+    return blueprint("Chimney", faction, (1, 1, 6), blocks, finished, "ConstructionBase1x1",
+                     [("Plank", 12), ("MetalBlock", 6)], 320, "Metal", 200,
+                     "Buildings/Power/ImpermeablePowerShaft/ImpermeablePowerShaftIcon", extra=extra,
+                     stage0=model(f"Buildings/Power/ImpermeablePowerShaft/ImpermeablePowerShaft.{faction}"
+                                  f".ConstructionStage0.Model.Folktails.Model"))
+
+
 BUILDINGS = {
-    FOLKTAILS: [("Fan", fan)],
-    IRON_TEETH: [("Fan", fan)],
+    FOLKTAILS: [("Fan", fan), ("Chimney", chimney)],
+    IRON_TEETH: [("Fan", fan), ("Chimney", chimney)],
 }
 
 

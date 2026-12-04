@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
+using BeaverBreeze.Buildings;
+using BeaverBreeze.Core;
 using BeaverBreeze.Core.AirFlow;
 using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Gpu;
@@ -23,7 +25,7 @@ using Debug = UnityEngine.Debug;
 namespace BeaverBreeze.Wind {
   /// <summary>
   /// Smog carried by the live air flow and the fans' jets. Sources: contaminated water surfaces and working
-  /// industry.
+  /// industry (vented from a tall chimney touching it, if any).
   /// Steps once per game tick on a worker task. Publishes, for the game's parallel soil task, the
   /// smog level per terrain column (SoilSmog) and samples smog for beavers (SampleAt).
   /// </summary>
@@ -71,6 +73,7 @@ namespace BeaverBreeze.Wind {
 
     private sealed class Emitter {
       public BlockObject BlockObject;
+      public BlockObject Chimney;  // the chimney it vents through (null = its own roof)
       public float Strength;
       public GoodConsumingBuilding Consumer;
       public Manufactory Manufactory;
@@ -87,6 +90,12 @@ namespace BeaverBreeze.Wind {
     private readonly BeaverBreezeSettings _settings;
     private readonly IDayNightCycle _dayNightCycle;
     private readonly Dictionary<BlockObject, Emitter> _emitters = new();
+
+    // Tall chimneys (finished) and, per chimney, the emitters venting through it (rebuilt with the sources).
+    private readonly Dictionary<BlockObject, BreezeChimneySpec> _chimneys = new();
+    private readonly Dictionary<BlockObject, List<BlockObject>> _vented = new();
+    private readonly Dictionary<int, float> _chimneyLoads = new();
+    private static readonly List<BlockObject> NoEmitters = new();
 
     private SmogSimulation _smog;
     private Task _job;
@@ -155,12 +164,18 @@ namespace BeaverBreeze.Wind {
       SoilSmog = null;
       _eventBus.Unregister(this);
       _emitters.Clear();
+      _chimneys.Clear();
+      _vented.Clear();
       _smog = null;
     }
 
     [OnEvent]
     public void OnEnteredFinishedState(EnteredFinishedStateEvent e) {
       var blockObject = e.BlockObject;
+      if (blockObject.GetComponent<BreezeChimneySpec>() is { } chimney) {
+        _chimneys[blockObject] = chimney;
+        return;
+      }
       if (!blockObject.TryGetComponent<TemplateSpec>(out var template)) {
         return;
       }
@@ -177,7 +192,22 @@ namespace BeaverBreeze.Wind {
     }
 
     [OnEvent]
-    public void OnExitedFinishedState(ExitedFinishedStateEvent e) => _emitters.Remove(e.BlockObject);
+    public void OnExitedFinishedState(ExitedFinishedStateEvent e) {
+      _emitters.Remove(e.BlockObject);
+      _chimneys.Remove(e.BlockObject);
+      _vented.Remove(e.BlockObject);
+    }
+
+    /// <summary>Changes whenever an emitter's chimney link changes (main thread).</summary>
+    public int LinksVersion { get; private set; }
+
+    /// <summary>The chimney an industry building vents through (null if none). Main thread.</summary>
+    public BlockObject ChimneyOf(BlockObject emitter) =>
+        emitter && _emitters.TryGetValue(emitter, out var e) && e.Chimney ? e.Chimney : null;
+
+    /// <summary>Industry buildings venting their smog through a chimney (empty if none). Main thread.</summary>
+    public IReadOnlyList<BlockObject> VentedThrough(BlockObject chimney) =>
+        _vented.TryGetValue(chimney, out var list) ? list : NoEmitters;
 
     /// <summary>Smog at a grid-space point (0 when off / not ready).</summary>
     public float SampleAt(Vector3 gridPoint) {
@@ -360,6 +390,8 @@ namespace BeaverBreeze.Wind {
       }
       var industry = _settings.IndustrySmogPercent.Value / 100f;
       var active = 0;
+      ConnectChimneys();
+      _chimneyLoads.Clear();
       if (industry > 0f) {
         var dead = (List<BlockObject>) null;
         foreach (var emitter in _emitters.Values) {
@@ -372,9 +404,20 @@ namespace BeaverBreeze.Wind {
             continue;
           }
           active++;
+          var strength = emitter.Strength * industry;
+          if (emitter.Chimney) {
+            // Vented from the chimney's top; emitters sharing a chimney add up (capped at 1 below).
+            var top = _localWindService.RotorPointOf(emitter.Chimney) + Vector3.forward;
+            var cell = smog.CellIndexAt(top.x, top.y, top.z);
+            _chimneyLoads[cell] = (_chimneyLoads.TryGetValue(cell, out var load) ? load : 0f) + strength;
+            continue;
+          }
           var roof = _localWindService.RotorPointOf(blockObject) + Vector3.forward;  // grid z + 1
           var i = smog.CellIndexAt(roof.x, roof.y, roof.z);
-          AddSource(sources, i, emitter.Strength * industry);
+          AddSource(sources, i, strength);
+        }
+        foreach (var load in _chimneyLoads) {
+          AddSource(sources, load.Key, Mathf.Min(1f, load.Value));
         }
         if (dead != null) {
           foreach (var blockObject in dead) {
@@ -383,6 +426,59 @@ namespace BeaverBreeze.Wind {
         }
       }
       ActiveEmitters = active;
+    }
+
+    /// <summary>
+    /// Links each emitter to a finished chimney touching it along a side (Footprints.ShareSide; corners do not
+    /// count) at about the same height, idle emitters included (for the panel and the highlight). With several
+    /// touching chimneys the first one found is used. LinksVersion changes when any link changes.
+    /// </summary>
+    private void ConnectChimneys() {
+      foreach (var list in _vented.Values) {
+        list.Clear();
+      }
+      var changed = false;
+      foreach (var emitter in _emitters.Values) {
+        var before = emitter.Chimney;
+        emitter.Chimney = null;
+        var blockObject = emitter.BlockObject;
+        if (_chimneys.Count > 0 && blockObject && blockObject.Positioned) {
+          var a = Bounds(blockObject);
+          foreach (var chimney in _chimneys.Keys) {
+            if (!chimney || !chimney.Positioned) {
+              continue;
+            }
+            var b = Bounds(chimney);
+            if (Math.Abs(a.zMin - b.zMin) <= 2
+                && Footprints.ShareSide(a.xMin, a.yMin, a.xMax, a.yMax, b.xMin, b.yMin, b.xMax, b.yMax)) {
+              emitter.Chimney = chimney;
+              break;
+            }
+          }
+        }
+        changed |= before != emitter.Chimney;
+        if (emitter.Chimney) {
+          if (!_vented.TryGetValue(emitter.Chimney, out var list)) {
+            _vented[emitter.Chimney] = list = new List<BlockObject>();
+          }
+          list.Add(blockObject);
+        }
+      }
+      if (changed) {
+        LinksVersion++;
+      }
+    }
+
+    private static (int xMin, int yMin, int xMax, int yMax, int zMin) Bounds(BlockObject blockObject) {
+      int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, minZ = int.MaxValue;
+      foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
+        minX = Math.Min(minX, c.x);
+        minY = Math.Min(minY, c.y);
+        maxX = Math.Max(maxX, c.x);
+        maxY = Math.Max(maxY, c.y);
+        minZ = Math.Min(minZ, c.z);
+      }
+      return (minX, minY, maxX, maxY, minZ);
     }
 
     /// <summary>GPU: uploads only the source cells that changed (cleared old ones, then the current ones).</summary>

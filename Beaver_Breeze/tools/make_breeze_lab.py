@@ -186,9 +186,9 @@ for x in range(100, 119):
     entities.append({"Id": str(uuid.uuid4()), "Template": "Path",
                      "Components": {"BlockObject": {"Coordinates": {"X": x, "Y": 129, "Z": G}}}})
 building("Smelter.Folktails", 60, 140, 2, 4, [("Plank", 50), ("Gear", 20), ("ScrapMetal", 30)], workshop(1))
-building("ExplosivesFactory.Folktails", 64, 140, 2, 4, [("Plank", 30), ("Gear", 30), ("MetalBlock", 30)],
+building("ExplosivesFactory.Folktails", 63, 140, 2, 4, [("Plank", 30), ("Gear", 30), ("MetalBlock", 30)],
          workshop(1, "Explosives"))
-labels.append("Idle smelter (60, 140) and explosives factory (64, 140): smog only with the debug setting")
+labels.append("Idle smelter (60, 140) and explosives factory (63, 140): smog only with the debug setting")
 
 # 9. Smog yard: a static badwater pool right upwind (west) of the district centre, with low walls on its
 # west, north and south sides so the smog lingers. Idle beavers hang around the district centre and
@@ -223,7 +223,8 @@ weather_station("lee of the tall wall", 154, 56, "wind", 0.5)
 weather_station("smog river", 20, 225, "smog", 0.2)
 
 # 11. Buildings yard (Beaver Breeze buildings, east of the open reference turbine; wind toward +x assumed):
-# fans in the smog yard and over the badwater pool. All placed finished.
+# fans in the smog yard and over the badwater pool, and a chimney between the idle smelter and explosives
+# factory. All placed finished.
 def place(template, x, y, tiles, cost, z=G, orientation=None, ground=True):
     """tiles: the footprint (world x, y) taken on the ground (checked flat, dry and free)."""
     if ground:
@@ -245,6 +246,9 @@ labels.append("Fan (90, 135) in the smog yard blowing +x (needs 'Debug: fans run
 # Fan west of the open badwater pool, blowing +x over it.
 place("BreezeFan.Folktails", 97, 64, [(97, 64)], [("Plank", 20), ("Gear", 6)], orientation="Cw270")
 labels.append("Fan (97, 64) blowing +x over the open badwater pool")
+# Chimney between the idle smelter (x 60-61) and explosives factory (x 63-64), touching both.
+place("BreezeChimney.Folktails", 62, 141, [(62, 141)], [("Plank", 12), ("MetalBlock", 6)])
+labels.append("Tall chimney (62, 141) touching and venting the idle smelter and explosives factory")
 
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)

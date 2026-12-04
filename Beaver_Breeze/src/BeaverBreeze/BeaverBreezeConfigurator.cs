@@ -30,8 +30,12 @@ namespace BeaverBreeze {
       Bind<LocalAirStation>().AsTransient();
       Bind<FanAnimator>().AsTransient();
       Bind<FanModel>().AsTransient();
+      Bind<ChimneyModel>().AsTransient();
       Bind<FanAngle>().AsTransient();
       Bind<LocalAirFragment>().AsSingleton();
+      Bind<ChimneyFragment>().AsSingleton();
+      Bind<ChimneyHighlightService>().AsSingleton();
+      Bind<ChimneySmokeService>().AsSingleton();
       Bind<FanFragment>().AsSingleton();
       MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
       MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();
@@ -43,16 +47,20 @@ namespace BeaverBreeze {
       builder.AddDecorator<BreezeFanSpec, FanAngle>();
       builder.AddDecorator<BreezeFanSpec, FanAnimator>();
       builder.AddDecorator<BreezeFanSpec, FanModel>();
+      builder.AddDecorator<BreezeChimneySpec, ChimneyModel>();
       return builder.Build();
     }
 
     private class EntityPanelModuleProvider : IProvider<EntityPanelModule> {
 
       private readonly LocalAirFragment _localAirFragment;
+      private readonly ChimneyFragment _chimneyFragment;
       private readonly FanFragment _fanFragment;
 
-      public EntityPanelModuleProvider(LocalAirFragment localAirFragment, FanFragment fanFragment) {
+      public EntityPanelModuleProvider(LocalAirFragment localAirFragment, ChimneyFragment chimneyFragment,
+                                       FanFragment fanFragment) {
         _localAirFragment = localAirFragment;
+        _chimneyFragment = chimneyFragment;
         _fanFragment = fanFragment;
       }
 
@@ -60,6 +68,7 @@ namespace BeaverBreeze {
         var builder = new EntityPanelModule.Builder();
         // Above the game's weather station section (top fragments, order 0): the mode dropdown on top.
         builder.AddTopFragment(_localAirFragment, -1);
+        builder.AddMiddleFragment(_chimneyFragment);
         builder.AddMiddleFragment(_fanFragment);
         return builder.Build();
       }

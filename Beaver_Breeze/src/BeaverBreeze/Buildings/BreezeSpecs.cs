@@ -7,7 +7,7 @@ namespace BeaverBreeze.Buildings {
     public float Porosity { get; init; }
   }
 
-  /// <summary>Thin structure that does not block the wind, whatever its block occupations.</summary>
+  /// <summary>Thin structure (chimney) that does not block the wind, whatever its block occupations.</summary>
   public record BreezeWindTransparentSpec : ComponentSpec;
 
   /// <summary>
@@ -26,6 +26,8 @@ namespace BeaverBreeze.Buildings {
     public int JetLevels { get; init; }
   }
 
+  /// <summary>Tall chimney: smoke-making buildings touching it along a side vent their smog from its top.</summary>
+  public record BreezeChimneySpec : ComponentSpec;
 }
 
 namespace System.Runtime.CompilerServices {

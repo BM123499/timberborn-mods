@@ -2,7 +2,8 @@
   "TemplateCollectionSpec": {
     "CollectionId": "Buildings.IronTeeth",
     "Blueprints#append": [
-      "Buildings/BeaverBreeze/Fan/BreezeFan.IronTeeth.blueprint"
+      "Buildings/BeaverBreeze/Fan/BreezeFan.IronTeeth.blueprint",
+      "Buildings/BeaverBreeze/Chimney/BreezeChimney.IronTeeth.blueprint"
     ]
   }
 }

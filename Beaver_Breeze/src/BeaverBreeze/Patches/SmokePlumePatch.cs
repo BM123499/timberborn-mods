@@ -59,6 +59,26 @@ namespace BeaverBreeze.Patches {
       }
     }
 
+    /// <summary>Every known plume: the building's WindParticleController and its smoke runner.</summary>
+    public static IReadOnlyDictionary<BaseComponent, ParticlesRunner> Plumes => Runners;
+
+    private static readonly FieldInfo ParticleObjectsField =
+        AccessTools.Field(typeof(ParticlesRunner), "_particleObjects");
+    private static FieldInfo _particleSystemField;
+
+    /// <summary>The smoke particle systems of a plume (vanilla keeps them private).</summary>
+    public static IEnumerable<ParticleSystem> ParticleSystemsOf(ParticlesRunner runner) {
+      if (ParticleObjectsField?.GetValue(runner) is not System.Collections.IEnumerable objects) {
+        yield break;
+      }
+      foreach (var particlesObject in objects) {
+        _particleSystemField ??= AccessTools.Field(particlesObject.GetType(), "_particleSystem");
+        if (_particleSystemField?.GetValue(particlesObject) is ParticleSystem system && system) {
+          yield return system;
+        }
+      }
+    }
+
     public static void Reset() {
       Runners.Clear();
       _wasEnabled = false;
