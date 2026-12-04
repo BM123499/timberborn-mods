@@ -6,3 +6,4 @@ reference/
 *.user
 Directory.Build.user.props
 tools/out/
+__pycache__/
