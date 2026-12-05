@@ -157,18 +157,41 @@ namespace BeaverBreeze.Editor {
       gpu.Step(150, windy);
       gpu.ReadFlowsBlocking();
       ok &= Compare($"+150 steps with fans ({pins.Count} pinned faces) in a x1.6 wind", cpu, host);
-      // Round 3, on the flows with the fans: a smog wind scale, emission again.
+      // Round 3, on the flows with the fans: a smog wind scale, emission again, and a pond: water cells that give
+      // off smog (two evaporation factors, one capped at 1) and take in the plume above their balance level, one of
+      // them also an industry source.
       smogParams.SourceRate = 0.4f;
       smogParams.SettlingInvCalm2 = 1f / (0.3f * 0.3f);
       smogParams.WindScale = 0.5f;
+      smogParams.WaterEmit = 0.12f;
+      smogParams.WaterAbsorb = 0.05f;
       smog.Params = smogParams;
+      gpu.BeginSourceChanges();
+      for (var wy = 12; wy < 18; wy++) {
+        for (var wx = 30; wx < 36; wx++) {
+          var w = grid.Index(wx, wy, 1);
+          if (cpu.IsSolid(w)) {
+            continue;
+          }
+          float target = wx < 33 ? 0.4f : 0.05f, evaporation = wy < 15 ? 1f : 10f;
+          smog.WaterTargets[w] = target;
+          smog.WaterEvaporation[w] = evaporation;
+          gpu.AddSourceChange(w, smog.Sources[w], target, evaporation);
+        }
+      }
+      var both = grid.Index(31, 13, 1);
+      if (!cpu.IsSolid(both)) {
+        smog.Sources[both] = 0.5f;
+        gpu.AddSourceChange(both, 0.5f, smog.WaterTargets[both], smog.WaterEvaporation[both]);
+      }
+      gpu.UploadSourceChanges();
       for (var s = 0; s < 30; s++) {
         smog.Step(parallel: false);
       }
       gpu.SmogStep(30, smogParams);
       var gpuSmog = new float[grid.CellCount];
       gpu.ReadSmogBlocking(gpuSmog);
-      ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans)", smog.Concentrations,
+      ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans, pond)", smog.Concentrations,
                           gpuSmog);
       // Round 4: full strength wind (100% = x3.4 in game units) for a long run: the GPU must stay finite
       // and keep matching (oscillations near the sky were reported at 60%+).

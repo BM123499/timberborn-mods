@@ -30,6 +30,7 @@ namespace BeaverBreeze.Gpu {
     private readonly ComputeBuffer[] _fx = new ComputeBuffer[2], _fy = new ComputeBuffer[2], _fz = new ComputeBuffer[2];
     private readonly ComputeBuffer[] _smog = new ComputeBuffer[2];
     private readonly ComputeBuffer _smogSources;
+    private readonly ComputeBuffer _smogWater;  // float2 per cell: water balance level, evaporation factor
     private ComputeBuffer _sourceChangesBuffer;
     private SourceChange[] _sourceChanges = new SourceChange[256];
     private int _sourceChangeCount;
@@ -37,6 +38,8 @@ namespace BeaverBreeze.Gpu {
     private struct SourceChange {
       public uint Index;
       public float Value;
+      public float Target;
+      public float Evaporation;
     }
     private int _current;  // which _fx/_fy/_fz holds the current flow (transport writes the other one)
     private int _smogCurrent;
@@ -70,6 +73,10 @@ namespace BeaverBreeze.Gpu {
                                 SmogSettlingId = Shader.PropertyToID("_SmogSettling"),
                                 SmogInvCalm2Id = Shader.PropertyToID("_SmogInvCalm2"),
                                 SmogVerticalId = Shader.PropertyToID("_SmogVertical"),
+                                SmogWaterEmitId = Shader.PropertyToID("_SmogWaterEmit"),
+                                SmogWaterAbsorbId = Shader.PropertyToID("_SmogWaterAbsorb"),
+                                SmogWaterId = Shader.PropertyToID("_SmogWater"),
+                                SmogWaterWId = Shader.PropertyToID("_SmogWaterW"),
                                 SolidityId = Shader.PropertyToID("_Solidity"),
                                 RefSpeedId = Shader.PropertyToID("_RefSpeed"),
                                 FlagsXWId = Shader.PropertyToID("_FlagsXW"), FlagsYWId = Shader.PropertyToID("_FlagsYW"),
@@ -118,6 +125,7 @@ namespace BeaverBreeze.Gpu {
         _smog[i] = new ComputeBuffer(_cells, 4);
       }
       _smogSources = new ComputeBuffer(_cells, 4);
+      _smogWater = new ComputeBuffer(_cells, 8);
       ClearSmog();
 
       _kBuildX = shader.FindKernel("BuildFacesX");
@@ -302,6 +310,7 @@ namespace BeaverBreeze.Gpu {
       _smog[0].SetData(zeros);
       _smog[1].SetData(zeros);
       _smogSources.SetData(zeros);
+      _smogWater.SetData(new Vector2[_cells]);
     }
 
     /// <summary>Replaces all sources (dense; for tests and resets).</summary>
@@ -311,11 +320,14 @@ namespace BeaverBreeze.Gpu {
 
     public void BeginSourceChanges() => _sourceChangeCount = 0;
 
-    public void AddSourceChange(int cell, float value) {
+    /// <summary>A cell's new source strength and water exchange (target 0, evaporation 0 = not water).</summary>
+    public void AddSourceChange(int cell, float value, float waterTarget = 0f, float waterEvaporation = 0f) {
       if (_sourceChangeCount == _sourceChanges.Length) {
         Array.Resize(ref _sourceChanges, _sourceChanges.Length * 2);
       }
-      _sourceChanges[_sourceChangeCount++] = new SourceChange { Index = (uint) cell, Value = value };
+      _sourceChanges[_sourceChangeCount++] = new SourceChange {
+          Index = (uint) cell, Value = value, Target = waterTarget, Evaporation = waterEvaporation,
+      };
     }
 
     public void UploadSourceChanges() {
@@ -325,11 +337,12 @@ namespace BeaverBreeze.Gpu {
       }
       if (_sourceChangesBuffer == null || _sourceChangesBuffer.count < count) {
         _sourceChangesBuffer?.Release();
-        _sourceChangesBuffer = new ComputeBuffer(Math.Max(count, _sourceChanges.Length), 8);
+        _sourceChangesBuffer = new ComputeBuffer(Math.Max(count, _sourceChanges.Length), 16);
       }
       _sourceChangesBuffer.SetData(_sourceChanges, 0, 0, count);
       _shader.SetBuffer(_kScatter, SourceChangesId, _sourceChangesBuffer);
       _shader.SetBuffer(_kScatter, SmogSourcesWId, _smogSources);
+      _shader.SetBuffer(_kScatter, SmogWaterWId, _smogWater);
       Dispatch(_kScatter, count);
     }
 
@@ -344,8 +357,11 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(SmogInvCalm2Id, p.SettlingInvCalm2);
       _shader.SetFloat(SmogVerticalId, p.VerticalMixing);
       _shader.SetFloat(SmogWindScaleId, p.WindScale);
+      _shader.SetFloat(SmogWaterEmitId, p.WaterEmit);
+      _shader.SetFloat(SmogWaterAbsorbId, p.WaterAbsorb);
       _shader.SetBuffer(_kSmog, SolidityId, _solidity);
       _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
+      _shader.SetBuffer(_kSmog, SmogWaterId, _smogWater);
       _shader.SetBuffer(_kSmog, AirXId, _fx[_current]);
       _shader.SetBuffer(_kSmog, AirYId, _fy[_current]);
       _shader.SetBuffer(_kSmog, AirZId, _fz[_current]);
@@ -460,6 +476,7 @@ namespace BeaverBreeze.Gpu {
         _smog[i].Release();
       }
       _smogSources.Release();
+      _smogWater.Release();
       _sourceChangesBuffer?.Release();
     }
 

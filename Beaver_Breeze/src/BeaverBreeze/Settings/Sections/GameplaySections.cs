@@ -131,7 +131,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public readonly ModSetting<bool> SmogEnabled;
     public readonly RangeIntModSetting SmogSpeedPercent, SmogSettlingPercent, SmogVerticalMixingPercent,
-                                       BadwaterSmogPercent, IndustrySmogPercent;
+                                       BadwaterSmogBalancePercent, IndustrySmogPercent;
 
     public SmogSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                        AirFlowSection air)
@@ -154,10 +154,11 @@ namespace BeaverBreeze.Settings.Sections {
           "Vertical mixing (%)",
           "How much smog spreads up and down compared to sideways. Low = it stays near the ground and fills hollows. "
           + "100 = the same in every direction.", IsOn));
-      BadwaterSmogPercent = Slider("BadwaterSmogPercent", 10, 0, 100, Describe(
+      BadwaterSmogBalancePercent = Slider("BadwaterSmogBalancePercent", 100, 0, 200, Describe(
           "From badwater (%)",
-          "Smog above contaminated water, relative to its contamination. Every polluted tile emits, so lakes add up "
-          + "quickly. 0 = none.", IsOn));
+          "Contaminated water gives off smog as it evaporates, until the air above it holds this share of its "
+          + "contamination (100: pure badwater, the thickest smog; half-contaminated water, half). Shallow and "
+          + "windy water gives it off faster, and wind carries it away. 0 = none.", IsOn));
       IndustrySmogPercent = Slider("IndustrySmogPercent", 100, 0, 200, Describe(
           "From industry (%)",
           "Smog from working smelters, steam engines, refineries, explosives and grease factories, metalsmiths and "
@@ -173,7 +174,7 @@ namespace BeaverBreeze.Settings.Sections {
   public class SmogEffectsSection : BreezeSettingsSection {
 
     public readonly RangeIntModSetting SmogHarmfulPercent, SmogDiscomfortPercent, SmogIndoorPercent, SmogSoilPercent,
-                                       SmogBeaverRatePercent;
+                                       SmogWaterPercent, SmogBeaverRatePercent;
 
     public SmogEffectsSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                               SmogSection smog)
@@ -197,6 +198,11 @@ namespace BeaverBreeze.Settings.Sections {
           "Contaminates soil (%)",
           "Soil under harmful smog is contaminated up to this share of the smog, harming plants. Contamination "
           + "barriers protect it. 0 = off.", smog.IsOn));
+      SmogWaterPercent = Slider("SmogWaterPercent", 100, 0, 300, Describe(
+          "Contaminates water (%)",
+          "Smog thicker than what the water below would give off settles into it, mostly in still air. Still water "
+          + "1 deep under thick, still smog gains about 0.1 contamination a day at 100; deep, flowing or spring-fed "
+          + "water stays cleaner. Water gets at most a third as dirty as the smog over it. 0 = off.", smog.IsOn));
       SmogBeaverRatePercent = Slider("SmogBeaverRatePercent", 0, 0, 100, Describe(
           "Hardcore: makes beavers ill (%)",
           "Chance for beavers in smog to get the badwater contamination illness, compared to wading in badwater as "

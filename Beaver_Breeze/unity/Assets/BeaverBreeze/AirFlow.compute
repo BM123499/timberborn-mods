@@ -37,6 +37,7 @@ float _PorousRate;  // AirFlowParams.PorousDrag / 255 (per drag byte)
 float _SmogAdvection, _SmogDiffusion, _SmogKeep;
 float _SmogSourceRate, _SmogSettling, _SmogInvCalm2, _SmogVertical;
 float _SmogWindScale;
+float _SmogWaterEmit, _SmogWaterAbsorb;
 
 // Solidity: the WindGrid bytes packed 4 per uint (solid = byte >= 128).
 StructuredBuffer<uint> _Solidity;
@@ -55,15 +56,21 @@ RWStructuredBuffer<float> _Pressure;
 
 StructuredBuffer<float> _AirX, _AirY, _AirZ;
 StructuredBuffer<float> _SmogPrev, _SmogSources;
+// Water cells: (balance level, evaporation factor; 0 = not water) (CPU: WaterTargets, WaterEvaporation).
+StructuredBuffer<float2> _SmogWater;
 RWStructuredBuffer<float> _SmogNext;
 
-// Sparse source updates: (cell index, new strength); indices are unique within one upload.
+// Sparse source updates: (cell index, new strength, water balance level, water evaporation); indices are
+// unique within one upload.
 struct SourceChange {
   uint index;
   float value;
+  float target;
+  float evaporation;
 };
 StructuredBuffer<SourceChange> _SourceChanges;
 RWStructuredBuffer<float> _SmogSourcesW;
+RWStructuredBuffer<float2> _SmogWaterW;
 
 // Pinned face flows (the fans), written after every flow update (CPU: AirFlowSimulation.ApplyPins).
 struct FacePin {
@@ -408,6 +415,18 @@ float EmitSmog(float value, float source) {
   return result;
 }
 
+// Water cells: give off smog up to the balance level, take in smog above it, faster in still air
+// (still = 1 / (1 + speed^2 / calm^2)) (CPU: Exchange).
+float ExchangeSmog(float value, float2 water, float still) {
+  if (water.y <= 0.0) {
+    return value;
+  }
+  if (value < water.x) {
+    return value + min(water.y * _SmogWaterEmit, 1.0) * (water.x - value);
+  }
+  return value - _SmogWaterAbsorb * still * (value - water.x);
+}
+
 // Cell-centre air velocity (CPU: AirFlowSimulation.Velocity).
 float3 CellVelocity(uint cx, uint cy, uint cz) {
   uint nx = _Nx, ny = _Ny, layer = nx * ny;
@@ -434,6 +453,7 @@ void ScatterSources(uint3 id : SV_DispatchThreadID) {
   if (k >= _Count) return;
   SourceChange change = _SourceChanges[k];
   _SmogSourcesW[change.index] = change.value;
+  _SmogWaterW[change.index] = float2(change.target, change.evaporation);
 }
 
 [numthreads(GROUP, 1, 1)]
@@ -455,6 +475,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   uint i = ThreadIndex(id);
   if (i >= _Count) return;
   float source = _SmogSources[i];
+  float2 water = _SmogWater[i];
   if (SolidCell(i)) { _SmogNext[i] = 0.0; return; }
   uint nx = _Nx, ny = _Ny, nz = _Nz, layer = nx * ny;
   uint cx = i % nx, t = i / nx, cy = t % ny, cz = t / ny;
@@ -476,7 +497,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   }
   if (c < SMOG_EPSILON && xm < SMOG_EPSILON && xp < SMOG_EPSILON && ym < SMOG_EPSILON && yp < SMOG_EPSILON
       && zm < SMOG_EPSILON && zp < SMOG_EPSILON) {
-    _SmogNext[i] = EmitSmog(0.0, source);
+    _SmogNext[i] = EmitSmog(ExchangeSmog(0.0, water, 1.0), source);
     return;
   }
   float3 v = SmogWind(cx, cy, cz);
@@ -494,5 +515,6 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
       mixed += FallSmog(SmogWind(cx, cy, cz + 1)) * zp;
     }
   }
-  _SmogNext[i] = EmitSmog(mixed * _SmogKeep, source);
+  float still = 1.0 / (1.0 + (v.x * v.x + v.y * v.y + v.z * v.z) * _SmogInvCalm2);
+  _SmogNext[i] = EmitSmog(ExchangeSmog(mixed * _SmogKeep, water, still), source);
 }

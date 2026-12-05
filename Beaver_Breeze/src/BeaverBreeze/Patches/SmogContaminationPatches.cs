@@ -100,6 +100,39 @@ namespace BeaverBreeze.Patches {
   }
 
   /// <summary>
+  /// Water under smog: smog thicker than the water's balance level settles into it (SmogService.WaterDeposit,
+  /// contamination per water substep per water column). Added to the contamination change the game computes per
+  /// water column in each substep (diffusion between columns, worker threads), so the game caps it at its maximum
+  /// and then mixes and flushes it with its own rules (flow, diffusion, springs).
+  /// </summary>
+  [HarmonyPatch]
+  internal static class SmogWaterPatch {
+
+    private static MethodBase Target() {
+      var type = AccessTools.TypeByName("Timberborn.WaterSystem.UpdateContaminationTask");
+      return type == null ? null : AccessTools.Method(type, "GetContaminationDiffusionChange");
+    }
+
+    private static bool Prepare() {
+      if (Target() != null) {
+        return true;
+      }
+      Debug.LogWarning("[BeaverBreeze] Water contamination task not found: smog will not contaminate water");
+      return false;
+    }
+
+    private static MethodBase TargetMethod() => Target();
+
+    private static void Postfix(int index3D, ref float __result) {
+      var deposit = SmogService.WaterDeposit;
+      if (deposit != null && (uint) index3D < (uint) deposit.Length) {
+        __result += deposit[index3D];
+      }
+    }
+
+  }
+
+  /// <summary>
   /// Beavers in smog may start the game's contamination incubation (3 days, then the
   /// BadwaterContamination need), like wading in badwater but at a lower rate (setting).
   /// Inside a building beavers breathe part of the smog at its door (ExposureOf); water-resistant ones

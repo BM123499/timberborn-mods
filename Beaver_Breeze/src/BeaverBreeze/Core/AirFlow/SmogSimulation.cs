@@ -38,6 +38,18 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Weight of the cells above and below in the mixing (1 = same as sideways).</summary>
     public float VerticalMixing;
 
+    /// <summary>
+    /// Water cells (WaterEvaporation > 0): fraction per step of the gap to the cell's balance level
+    /// (WaterTargets) closed by the water giving off smog, at evaporation factor 1 (scaled by the factor, at most 1).
+    /// </summary>
+    public float WaterEmit;
+
+    /// <summary>
+    /// Water cells: fraction per step of the smog above the balance level that the water takes in, in still air;
+    /// like settling it is divided by 1 + speed^2 * SettlingInvCalm2 (smog settles into still water).
+    /// </summary>
+    public float WaterAbsorb;
+
     /// <summary>Fixed-level sources, no settling, even mixing (the original model).</summary>
     public static SmogParams Default => new() {
         Advection = 1f,
@@ -56,7 +68,10 @@ namespace BeaverBreeze.Core.AirFlow {
   /// Smog concentration on the air-flow cells, carried by the wind = WindScale x air flow velocity:
   ///   c = backtrace(c) + diffusion * (weighted mean of open neighbours - c)
   ///       - fall(here) * c + fall(above) * c_above       (settling, from the previous state)
-  ///   then * (1 - decay), then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
+  ///   then * (1 - decay), then the water exchange (water cells: below their balance level T the water gives
+  ///   off smog, c += min(1, evaporation * emit) * (T - c); above it the water takes it in, faster in still air,
+  ///   c -= absorb * still * (c - T), still = 1 / (1 + speed^2 / calm^2)),
+  ///   then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
   /// fall = settling / (1 + speed^2 / calm^2): smog sinks in still or sheltered air into the open cell below;
   /// on the ground or a roof it stays (pools in the lowest layer until the wind or decay removes it).
   /// Solid cells hold no smog. Concentrations are comparable with water contamination (0..1).
@@ -74,6 +89,12 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Source strength per cell (0 = none). Set by the caller between steps.</summary>
     public float[] Sources { get; set; }
 
+    /// <summary>Water cells: the smog level the water balances with (see SmogParams.WaterEmit).</summary>
+    public float[] WaterTargets { get; set; }
+
+    /// <summary>Water cells: evaporation factor (> 0; 0 = not a water cell).</summary>
+    public float[] WaterEvaporation { get; set; }
+
     private readonly int _nx, _ny, _nz;
     private float[] _c, _prev;
 
@@ -87,6 +108,8 @@ namespace BeaverBreeze.Core.AirFlow {
       _c = new float[Grid.CellCount];
       _prev = new float[Grid.CellCount];
       Sources = new float[Grid.CellCount];
+      WaterTargets = new float[Grid.CellCount];
+      WaterEvaporation = new float[Grid.CellCount];
     }
 
     public float Concentration(int cx, int cy, int cz) => _c[Grid.Index(cx, cy, cz)];
@@ -101,17 +124,19 @@ namespace BeaverBreeze.Core.AirFlow {
       (_prev, _c) = (_c, _prev);
       var p = Params;
       var sources = Sources ?? new float[_prev.Length];
+      var targets = WaterTargets ?? new float[_prev.Length];
+      var evaporation = WaterEvaporation ?? new float[_prev.Length];
       if (parallel) {
         Parallel.For(0, _nz, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelism },
-                     cz => StepSlice(cz, p, sources));
+                     cz => StepSlice(cz, p, sources, targets, evaporation));
       } else {
         for (var cz = 0; cz < _nz; cz++) {
-          StepSlice(cz, p, sources);
+          StepSlice(cz, p, sources, targets, evaporation);
         }
       }
     }
 
-    private void StepSlice(int cz, SmogParams p, float[] sources) {
+    private void StepSlice(int cz, SmogParams p, float[] sources, float[] targets, float[] evaporation) {
       int nx = _nx, ny = _ny, nz = _nz, layer = nx * ny;
       var prev = _prev;
       var next = _c;
@@ -137,7 +162,8 @@ namespace BeaverBreeze.Core.AirFlow {
           var zp = cz < nz - 1 && !air.IsSolid(i + layer) ? prev[i + layer] : 0f;
           if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
               && zp < Epsilon) {
-            next[i] = Emit(0f, source, p.SourceRate);  // nothing nearby: skip the (costly) backtrace
+            // Nothing nearby: skip the (costly) backtrace.
+            next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p.SourceRate);
             continue;
           }
           air.Velocity(cx, cy, cz, out var vx, out var vy, out var vz);
@@ -162,9 +188,25 @@ namespace BeaverBreeze.Core.AirFlow {
               mixed += Fall(ax, ay, az, p) * zp;
             }
           }
-          next[i] = Emit(mixed * keep, source, p.SourceRate);
+          var still = 1f / (1f + (vx * vx + vy * vy + vz * vz) * p.SettlingInvCalm2);
+          next[i] = Emit(Exchange(mixed * keep, targets[i], evaporation[i], still, p), source, p.SourceRate);
         }
       }
+    }
+
+    /// <summary>
+    /// Water cells: the water gives off smog up to its balance level (faster where it evaporates faster) and
+    /// takes in smog above it (`still`: 1 in still air, less in wind).
+    /// </summary>
+    private static float Exchange(float value, float target, float evaporation, float still, SmogParams p) {
+      if (evaporation <= 0f) {
+        return value;
+      }
+      if (value < target) {
+        var rate = evaporation * p.WaterEmit;
+        return value + (rate < 1f ? rate : 1f) * (target - value);
+      }
+      return value - p.WaterAbsorb * still * (value - target);
     }
 
     /// <summary>Sources: add source * rate (capped at 1), or hold at least source when rate is 0.</summary>

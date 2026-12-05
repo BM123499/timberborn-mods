@@ -64,7 +64,7 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> SmogSpeedPercent => _smog.SmogSpeedPercent;
     public ModSetting<int> SmogSettlingPercent => _smog.SmogSettlingPercent;
     public ModSetting<int> SmogVerticalMixingPercent => _smog.SmogVerticalMixingPercent;
-    public ModSetting<int> BadwaterSmogPercent => _smog.BadwaterSmogPercent;
+    public ModSetting<int> BadwaterSmogBalancePercent => _smog.BadwaterSmogBalancePercent;
     public ModSetting<int> IndustrySmogPercent => _smog.IndustrySmogPercent;
 
     // Smog effects
@@ -72,6 +72,7 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> SmogDiscomfortPercent => _smogEffects.SmogDiscomfortPercent;
     public ModSetting<int> SmogIndoorPercent => _smogEffects.SmogIndoorPercent;
     public ModSetting<int> SmogSoilPercent => _smogEffects.SmogSoilPercent;
+    public ModSetting<int> SmogWaterPercent => _smogEffects.SmogWaterPercent;
     public ModSetting<int> SmogBeaverRatePercent => _smogEffects.SmogBeaverRatePercent;
 
     // Visuals

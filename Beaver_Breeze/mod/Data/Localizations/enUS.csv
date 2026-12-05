@@ -1,5 +1,5 @@
 ID,Text,Comment
-Need.FreshAir.DisplayName,Fresh air,Beaver Breeze: used up outdoors in smog; below half the bar it costs 3 wellbeing, slows beavers and shortens their life
+Need.FreshAir.DisplayName,Fresh air,Beaver Breeze: used up outdoors in smog; below half the bar it costs 3 wellbeing; slows beavers and shortens their life
 BeaverBreeze.LocalAir.Source.Weather,Weather,Beaver Breeze weather station: signal on the weather (vanilla)
 BeaverBreeze.LocalAir.Source.LocalWind,Local wind,Weather station: signal on the wind strength at the station
 BeaverBreeze.LocalAir.Source.LocalSmog,Local smog,Weather station: signal on the smog at the station

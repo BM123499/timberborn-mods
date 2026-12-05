@@ -23,6 +23,8 @@ namespace BeaverBreeze.Tests {
     private const float CalmSpeed = 0.3f;
     private const float Settling = 0.30f;
     private const float VerticalMixing = 0.25f;
+    private const float WaterEmitPerTick = 0.15f;
+    private const float WaterAbsorbPerTick = 0.05f;
     private const int Substeps = 4;
     private const int Ticks = 450;   // about 2.5 game hours: steady state everywhere in the grid
     private const int Nx = 110, Ny = 50, Nz = 14;
@@ -40,7 +42,8 @@ namespace BeaverBreeze.Tests {
       public bool Contains(int x, int y, int z) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1 && z >= 1 && z <= Height;
     }
 
-    private readonly record struct Source(int X, int Y, int Z, float Strength);
+    /// <summary>An industry source, or (Water) a water cell balancing at Strength.</summary>
+    private readonly record struct Source(int X, int Y, int Z, float Strength, bool Water = false);
 
     private sealed record Scenario(string Name, Box[] Boxes, Source[] Sources);
 
@@ -62,10 +65,10 @@ namespace BeaverBreeze.Tests {
       var pond = new List<Source>();
       for (var x = SourceX; x < SourceX + 6; x++) {
         for (var y = MidY - 3; y < MidY + 3; y++) {
-          pond.Add(new Source(x, y, 1, 0.5f * 0.1f));  // 50% badwater x "Smog from badwater" 10% (default)
+          pond.Add(new Source(x, y, 1, 0.5f, true));  // 50% badwater x "From badwater" 100% (default)
         }
       }
-      yield return new Scenario("Badwater pond 6x6 at 50% (badwater smog 10%)", Array.Empty<Box>(), pond.ToArray());
+      yield return new Scenario("Badwater pond 6x6 at 50% (from badwater 100%)", Array.Empty<Box>(), pond.ToArray());
       yield return new Scenario("Smelter behind a 5-high wall (lee)",
                                 new[] { Smelter(SourceX, MidY), new Box(SourceX - 3, MidY - 8, SourceX - 2, MidY + 8, 5) },
                                 new[] { Roof(SourceX, MidY, 1f) });
@@ -117,10 +120,17 @@ namespace BeaverBreeze.Tests {
           Settling = Settling * inverse,
           SettlingInvCalm2 = 1f / (CalmSpeed * CalmSpeed),
           VerticalMixing = VerticalMixing,
+          WaterEmit = 1f - MathF.Pow(1f - WaterEmitPerTick, inverse),
+          WaterAbsorb = 1f - MathF.Pow(1f - WaterAbsorbPerTick, inverse),
       });
       foreach (var source in s.Sources) {
         var i = g.Index(source.X, source.Y, source.Z);
-        smog.Sources[i] = Math.Max(smog.Sources[i], source.Strength);
+        if (source.Water) {
+          smog.WaterTargets[i] = source.Strength;
+          smog.WaterEvaporation[i] = 1f;
+        } else {
+          smog.Sources[i] = Math.Max(smog.Sources[i], source.Strength);
+        }
       }
       for (var t = 0; t < Ticks * Substeps; t++) {
         smog.Step();
