@@ -107,7 +107,7 @@ namespace BeaverBreeze.Settings.Sections {
           "Wind overlay",
           "Coloured map of the wind.\n"
           + "Alt+O on/off, Alt+G / Alt+T level, Alt+N 3D.\n"
-          + "Alt+H wind / pressure / smog, Alt+B wind / pattern."));
+          + "Alt+H wind / pressure / smog, Alt+C arrow spacing."));
       ManualWind = Toggle("ManualWind", false, Describe(
           "Manual wind",
           "Replaces the weather with the values below.\n"
