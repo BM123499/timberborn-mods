@@ -85,7 +85,7 @@
     "DisplayNameLocKey": "Building.BreezeFan.DisplayName",
     "DescriptionLocKey": "Building.BreezeFan.Description",
     "FlavorDescriptionLocKey": "",
-    "Icon": "Buildings/Power/WindTurbine/WindTurbineIcon"
+    "Icon": "Buildings/BeaverBreeze/Fan/BreezeFanIcon"
   },
   "ConstructionSiteProgressVisualizerSpec": {
     "ProgressThresholds": [

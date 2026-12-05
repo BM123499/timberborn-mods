@@ -113,7 +113,7 @@
     "DisplayNameLocKey": "Building.BreezeChimney.DisplayName",
     "DescriptionLocKey": "Building.BreezeChimney.Description",
     "FlavorDescriptionLocKey": "",
-    "Icon": "Buildings/Power/ImpermeablePowerShaft/ImpermeablePowerShaftIcon"
+    "Icon": "Buildings/BeaverBreeze/Chimney/BreezeChimneyIcon"
   },
   "ConstructionSiteProgressVisualizerSpec": {
     "ProgressThresholds": [

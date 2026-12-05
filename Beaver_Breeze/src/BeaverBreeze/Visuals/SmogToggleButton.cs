@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Timberborn.AssetSystem;
 using Timberborn.CoreUI;
 using Timberborn.InputSystemUI;
 using Timberborn.KeyBindingSystem;
@@ -16,7 +17,9 @@ namespace BeaverBreeze.Visuals {
   /// Top-right square toggle next to the game's water toggle (built like its WaterOpacityTogglePanel): hides and
   /// shows the smog visuals (haze and puffs; AirVisualsService.SmogHidden), key binding "ToggleSmogVisibility".
   /// Not saved: smog shows again after a load, like the water. It borrows the water toggle's style class for the
-  /// icon's size and frame, and draws its own cloud icon over the water drop.
+  /// icon's size and frame, and puts its own icon over the water drop: the sprite
+  /// Data/Sprites/BeaverBreeze/SmogToggleIcon (eye over a cloud), dimmed with a red slash while the smog is hidden; a
+  /// drawn cloud if the sprite is missing.
   /// </summary>
   internal class SmogToggleButton : ILoadableSingleton, IUnloadableSingleton {
 
@@ -25,6 +28,8 @@ namespace BeaverBreeze.Visuals {
     private const string ShowLocKey = "BeaverBreeze.SmogVisibility.Show";
     private const string HideLocKey = "BeaverBreeze.SmogVisibility.Hide";
     private const int Order = 2;  // right after the water toggle (1)
+    private const string IconPath = "Sprites/BeaverBreeze/SmogToggleIcon";
+    private static readonly Color HiddenTint = new Color(1f, 1f, 1f, 0.55f);
 
     private readonly AirVisualsService _airVisuals;
     private readonly VisualElementLoader _visualElementLoader;
@@ -35,17 +40,20 @@ namespace BeaverBreeze.Visuals {
     private readonly EventBus _eventBus;
     private readonly KeyBindingRegistry _keyBindingRegistry;
     private readonly ILoc _loc;
+    private readonly IAssetLoader _assetLoader;
 
     private VisualElement _root;
     private bool _hasKeyBinding;
     private Toggle _toggle;
     private VisualElement _icon;
-    private Texture2D _shown, _hidden;
+    private Sprite _sprite;
+    private VisualElement _slash;
+    private Texture2D _shown, _hidden, _slashTexture;
 
     public SmogToggleButton(AirVisualsService airVisuals, VisualElementLoader visualElementLoader, UILayout uiLayout,
                             ITooltipRegistrar tooltipRegistrar, BindableToggleFactory bindableToggleFactory,
                             KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus,
-                            KeyBindingRegistry keyBindingRegistry, ILoc loc) {
+                            KeyBindingRegistry keyBindingRegistry, ILoc loc, IAssetLoader assetLoader) {
       _airVisuals = airVisuals;
       _visualElementLoader = visualElementLoader;
       _uiLayout = uiLayout;
@@ -55,6 +63,7 @@ namespace BeaverBreeze.Visuals {
       _eventBus = eventBus;
       _keyBindingRegistry = keyBindingRegistry;
       _loc = loc;
+      _assetLoader = assetLoader;
     }
 
     public void Load() {
@@ -63,8 +72,19 @@ namespace BeaverBreeze.Visuals {
       _toggle = _root.Q<Toggle>("Toggle");
       _toggle.AddToClassList(WaterToggleClass);
       _icon = _toggle.Q(className: "unity-toggle__checkmark");
-      _shown = CloudIcon(false);
-      _hidden = CloudIcon(true);
+      _sprite = _assetLoader.LoadSafe<Sprite>(IconPath);
+      if (_sprite != null && _icon != null) {
+        _slashTexture = Slash();
+        _slash = new VisualElement { pickingMode = PickingMode.Ignore };
+        _slash.style.position = Position.Absolute;
+        _slash.style.left = _slash.style.top = _slash.style.right = _slash.style.bottom = 0f;
+        _slash.style.backgroundImage = new StyleBackground(_slashTexture);
+        _icon.Add(_slash);
+      } else {
+        Debug.LogWarning($"[BeaverBreeze] {IconPath} not found: the smog toggle draws its own cloud");
+        _shown = CloudIcon(false);
+        _hidden = CloudIcon(true);
+      }
       UpdateIcon();
       _eventBus.Register(this);
     }
@@ -75,6 +95,9 @@ namespace BeaverBreeze.Visuals {
       }
       if (_hidden != null) {
         UnityEngine.Object.Destroy(_hidden);
+      }
+      if (_slashTexture != null) {
+        UnityEngine.Object.Destroy(_slashTexture);
       }
     }
 
@@ -98,8 +121,16 @@ namespace BeaverBreeze.Visuals {
     }
 
     private void UpdateIcon() {
-      if (_icon != null) {
-        _icon.style.backgroundImage = new StyleBackground(_airVisuals.SmogHidden ? _hidden : _shown);
+      if (_icon == null) {
+        return;
+      }
+      var hidden = _airVisuals.SmogHidden;
+      if (_sprite != null) {
+        _icon.style.backgroundImage = new StyleBackground(_sprite);
+        _icon.style.unityBackgroundImageTintColor = hidden ? HiddenTint : Color.white;
+        _slash.style.display = hidden ? DisplayStyle.Flex : DisplayStyle.None;
+      } else {
+        _icon.style.backgroundImage = new StyleBackground(hidden ? _hidden : _shown);
       }
     }
 
@@ -139,15 +170,41 @@ namespace BeaverBreeze.Visuals {
           if (crossed) {
             c = Color.Lerp(c, outline, 0.35f);
             a *= 0.65f;
-            // A red slash from the top left to the bottom right (y counts from the bottom).
-            var line = Mathf.Abs(px + py - size) / Mathf.Sqrt(2f);
-            if (px > 12f && px < size - 12f) {
-              var s = Mathf.Clamp01(3.5f - line);
-              c = Color.Lerp(c, new Color(0.75f, 0.18f, 0.12f), s);
-              a = Mathf.Max(a, s);
-            }
+            var s = SlashCoverage(px, py, size);
+            c = Color.Lerp(c, SlashColor, s);
+            a = Mathf.Max(a, s);
           }
           pixels[y * size + x] = new Color(c.r, c.g, c.b, a);
+        }
+      }
+      texture.SetPixels(pixels);
+      texture.Apply(false, true);
+      return texture;
+    }
+
+    private static readonly Color SlashColor = new Color(0.75f, 0.18f, 0.12f);
+
+    /// <summary>Coverage of a red slash from the top left to the bottom right (y counts from the bottom).</summary>
+    private static float SlashCoverage(float px, float py, int size) {
+      if (px <= 12f || px >= size - 12f) {
+        return 0f;
+      }
+      var line = Mathf.Abs(px + py - size) / Mathf.Sqrt(2f);
+      return Mathf.Clamp01(3.5f - line);
+    }
+
+    /// <summary>The slash alone, laid over the sprite while the smog is hidden.</summary>
+    private static Texture2D Slash() {
+      const int size = 64;
+      var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) {
+          name = "BeaverBreezeSmogSlash", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+      };
+      var pixels = new Color[size * size];
+      for (var y = 0; y < size; y++) {
+        for (var x = 0; x < size; x++) {
+          var c = SlashColor;
+          c.a = SlashCoverage(x + 0.5f, y + 0.5f, size);
+          pixels[y * size + x] = c;
         }
       }
       texture.SetPixels(pixels);
