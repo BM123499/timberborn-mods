@@ -11,7 +11,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     private static readonly string[] Levels = { "Off", "Low", "High" };
 
-    public readonly ModSetting<bool> WindStreaks, WindLeaves, SmogHaze;
+    public readonly ModSetting<bool> WindStreaks, WindLeaves, SmogHaze, TreeSway;
     public readonly LimitedStringModSetting AirVisualsLevelSetting;
     public readonly RangeIntModSetting AirParticlePercent, AirParticleOpacityPercent, SmogHazeStrengthPercent,
                                        AirParticleViewSpan;
@@ -46,6 +46,11 @@ namespace BeaverBreeze.Settings.Sections {
           IsOn));
       WindLeaves = Toggle("WindLeaves", true, Describe(
           "Leaves and dust", "Carried along the ground where the local wind is strong.", IsOn));
+      TreeSway = Toggle("TreeSway", true, Describe(
+          "Plants sway with the local wind",
+          "Trees, bushes and crops sway with the wind where they stand:\n"
+          + "still behind buildings, hard in gaps and fan jets.\n"
+          + "Off = the game's sway, the same everywhere."));
     }
 
     /// <summary>0 off, 1 low, 2 high.</summary>

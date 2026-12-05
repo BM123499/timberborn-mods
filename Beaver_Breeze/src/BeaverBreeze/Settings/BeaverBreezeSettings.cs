@@ -84,6 +84,7 @@ namespace BeaverBreeze.Settings {
     public ModSetting<bool> WindStreaks => _visuals.WindStreaks;
     public ModSetting<bool> WindLeaves => _visuals.WindLeaves;
     public ModSetting<bool> SmogHaze => _visuals.SmogHaze;
+    public ModSetting<bool> TreeSway => _visuals.TreeSway;
     public ModSetting<int> SmogHazeStrengthPercent => _visuals.SmogHazeStrengthPercent;
     public ModSetting<int> AirParticleViewSpan => _visuals.AirParticleViewSpan;
 

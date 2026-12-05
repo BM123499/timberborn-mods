@@ -15,7 +15,8 @@ namespace BeaverBreeze.Wind {
   /// Answers "does this voxel block wind?" from live game state:
   /// terrain, plus finished buildings by the shape of their 3D model (BuildingAirShapes: per block solid, porous
   /// or open; by the blocks' occupations when the model cannot be read).
-  /// Natural resources (trees, bushes, crops) are ignored for now. Windbreak hedges are porous (open, with
+  /// Natural resources (trees, bushes, crops) are ignored on purpose: forests don't slow the wind (they only sway
+  /// with it, TreeSwayService). Windbreak hedges are porous (open, with
   /// drag), and so are windmill rotors (RotorPorosity); wind generators' towers, weather stations and our
   /// chimneys and masts are transparent.
   /// </summary>
