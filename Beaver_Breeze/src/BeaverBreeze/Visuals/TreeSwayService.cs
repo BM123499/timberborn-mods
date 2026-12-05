@@ -8,6 +8,7 @@ using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
 using Timberborn.Rendering;
 using Timberborn.SingletonSystem;
+using Timberborn.TerrainSystem;
 using Timberborn.WindSystem;
 using UnityEngine;
 
@@ -18,10 +19,14 @@ namespace BeaverBreeze.Visuals {
   /// weather. Here each plant samples the air at its crown and gets a copy of its material with _WindModifier
   /// times its sway level (Core/TreeSway: 11 steps), shared by every plant on that level, so the draw batching
   /// stays as it is; the global boost is set to 0 (TreeSwayPatches), the levels include it.
+  /// A plant the game has shaken (cut, harvested: TreeShaker reads renderer.material) has its own material instance
+  /// for good; there is no batching left to keep, so its sway is set on that instance directly (_instanceBase).
   /// The game also swaps plant materials (highlight, grey when dead) through its ColoredMaterialCache: our copies
   /// are registered there as colourings of the game's original material, so the game recolours from the
   /// original (no endless copies of copies), and we then put the plant's level back on top.
-  /// Main thread, a slice of the plants per frame (a full round about twice a second).
+  /// Main thread, a slice of the plants per frame (a full round every RoundSeconds). Cheap per plant: plants off
+  /// screen are skipped (updated within a round once they show), and a plant's materials are only touched when its
+  /// level changed or the game put another material on it.
   /// </summary>
   public class TreeSwayService : IUpdatableSingleton, IUnloadableSingleton {
 
@@ -33,10 +38,15 @@ namespace BeaverBreeze.Visuals {
     private static readonly int WindModifierId = Shader.PropertyToID("_WindModifier");
     private static readonly int WindStrengthId = Shader.PropertyToID("_WindStrength");
 
-    /// <summary>Frames for a full round over every plant.</summary>
-    private const int FramesPerRound = 30;
-    private const int MinPerFrame = 100;
-    private const int MaxPerFrame = 2000;
+    /// <summary>Seconds for a full round over every plant (the air it reads refreshes about twice a second).</summary>
+    private const float RoundSeconds = 2f;
+    private const int MaxPerFrame = 4000;
+
+    /// <summary>Tiles around the screen's ground rectangle still counted as visible (tall trees, hills).</summary>
+    private const float ViewMargin = 12f;
+
+    /// <summary>Rounds between checks for removed plants among those off screen.</summary>
+    private const int CleanupRounds = 30;
 
     /// <summary>Height of the sampled air above the plant's block (tiles): about a tree's crown.</summary>
     private const float CrownHeight = 1.5f;
@@ -47,13 +57,17 @@ namespace BeaverBreeze.Visuals {
     private readonly BeaverBreezeSettings _settings;
     private readonly AirFlowService _airFlowService;
     private readonly WindService _windService;
+    private readonly ITerrainService _terrainService;
     private readonly Dictionary<Material, Material> _coloredToInitial;
 
     private sealed class Plant {
       public BaseComponent Model;
       public Vector3 Point;
       public MeshRenderer[] Renderers;
+      /// <summary>Per renderer, the first material it had after our last change (null = check it next visit).</summary>
+      public Material[] Applied;
       public int Level = -1;
+      public int AppliedLevel = -1;
     }
 
     private readonly struct Variant {
@@ -68,6 +82,10 @@ namespace BeaverBreeze.Visuals {
 
     private readonly List<Plant> _plants = new();
     private int _cursor;
+    private float _budget;
+    private int _rounds;
+    private Rect _view;
+    private bool _viewKnown;
 
     /// <summary>Our copies: copy -> the material it was made from and its level.</summary>
     private readonly Dictionary<Material, Variant> _ours = new();
@@ -77,11 +95,16 @@ namespace BeaverBreeze.Visuals {
     // of one of our copies gets its original's sway back when first checked.
     private readonly Dictionary<Material, bool> _checked = new();
     private readonly List<Material> _materials = new();
+    /// <summary>Per-plant instances (see the class summary) -> their unscaled _WindModifier.</summary>
+    private readonly Dictionary<Material, float> _instanceBase = new();
+    /// <summary>A few materials left alone (diagnostics: the performance report).</summary>
+    private readonly List<string> _refused = new();
     private bool _active;
     private bool _logged;
 
     public TreeSwayService(BeaverBreezeSettings settings, AirFlowService airFlowService, WindService windService,
-                           ColoredMaterialCache coloredMaterialCache) {
+                           ColoredMaterialCache coloredMaterialCache, ITerrainService terrainService) {
+      _terrainService = terrainService;
       _settings = settings;
       _airFlowService = airFlowService;
       _windService = windService;
@@ -131,25 +154,76 @@ namespace BeaverBreeze.Visuals {
       if (!_active || _plants.Count == 0) {
         return;
       }
-      var count = Mathf.Clamp(_plants.Count / FramesPerRound, MinPerFrame, MaxPerFrame);
+      _viewKnown = TryUpdateView();
+      _budget = Mathf.Min(_budget + _plants.Count * Time.unscaledDeltaTime / RoundSeconds, MaxPerFrame);
+      var count = (int) _budget;
+      _budget -= count;
       for (var n = 0; n < count && _plants.Count > 0; n++) {
         if (_cursor >= _plants.Count) {
           _cursor = 0;
+          _rounds++;
           if (!_logged) {
             _logged = true;
             Debug.Log($"[BeaverBreeze] Tree sway: {_plants.Count} plants, {_ours.Count} sway materials");
           }
         }
         var plant = _plants[_cursor];
-        if (!plant.Model) {
+        var onScreen = OnScreen(plant.Point);
+        if ((onScreen || _rounds % CleanupRounds == 0) && !plant.Model) {
           // Removed from the map: swap the last one in.
           _plants[_cursor] = _plants[_plants.Count - 1];
           _plants.RemoveAt(_plants.Count - 1);
           continue;
         }
         _cursor++;
-        Visit(plant);
+        if (onScreen) {
+          Visit(plant);
+        }
       }
+    }
+
+    /// <summary>
+    /// Whether a plant (grid point) is near the screen: inside the screen's ground rectangle plus ViewMargin. True for
+    /// every plant when the view isn't known (no camera, looking at the horizon).
+    /// </summary>
+    private bool OnScreen(Vector3 point) =>
+        !_viewKnown || (point.x >= _view.xMin && point.x <= _view.xMax && point.y >= _view.yMin && point.y <= _view.yMax);
+
+    /// <summary>Ground rectangle (tiles) under the screen: its corners cast onto mid-terrain height, plus ViewMargin.</summary>
+    private bool TryUpdateView() {
+      var camera = Camera.main;
+      if (camera == null) {
+        return false;
+      }
+      var plane = (_terrainService.MinTerrainHeight + _terrainService.MaxTerrainHeight) * 0.5f;
+      float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+      for (var i = 0; i < 4; i++) {
+        var ray = camera.ViewportPointToRay(new Vector3(i % 2 == 0 ? -0.05f : 1.05f, i < 2 ? -0.05f : 1.05f));
+        if (ray.direction.y > -0.05f) {
+          return false;  // a corner sees the horizon: everything may be in view
+        }
+        var hit = ray.origin + ray.direction * ((plane - ray.origin.y) / ray.direction.y);
+        minX = Mathf.Min(minX, hit.x);
+        maxX = Mathf.Max(maxX, hit.x);
+        minY = Mathf.Min(minY, hit.z);
+        maxY = Mathf.Max(maxY, hit.z);
+      }
+      var margin = ViewMargin + (_terrainService.MaxTerrainHeight - _terrainService.MinTerrainHeight) * 0.5f;
+      _view = Rect.MinMaxRect(minX - margin, minY - margin, maxX + margin, maxY + margin);
+      return true;
+    }
+
+    /// <summary>Plants tracked, plants swaying with a level of their own, and sway materials (performance report).</summary>
+    public string Describe() {
+      var swaying = 0;
+      foreach (var plant in _plants) {
+        if (plant.AppliedLevel >= 0) {
+          swaying++;
+        }
+      }
+      return $"tree sway {(_active ? "on" : "off")}: {_plants.Count} plants, {swaying} with a sway level, "
+             + $"{_ours.Count} sway materials, {_instanceBase.Count} plant-own materials swaying"
+             + (_refused.Count > 0 ? $"; materials left alone, e.g. {string.Join("; ", _refused)}" : "");
     }
 
     private void TakePending() {
@@ -182,7 +256,7 @@ namespace BeaverBreeze.Visuals {
       var block = model.GetComponent<BlockObject>();
       var c = block != null ? block.Coordinates : Vector3Int.RoundToInt(model.Transform.position);
       _plants.Add(new Plant {
-          Model = model, Renderers = kept.ToArray(),
+          Model = model, Renderers = kept.ToArray(), Applied = new Material[kept.Count],
           Point = new Vector3(c.x + 0.5f, c.y + 0.5f, c.z + CrownHeight),
       });
     }
@@ -199,14 +273,31 @@ namespace BeaverBreeze.Visuals {
       return vegetation;
     }
 
+    /// <summary>
+    /// Updates a plant's level; touches a renderer's materials only when the level changed or its first material is
+    /// no longer the one left there last time (the game swapped it: highlight, dead, new growth stage).
+    /// </summary>
     private void Visit(Plant plant) {
       plant.Level = TreeSway.Level(TreeSway.Amplitude(LocalSpeed(plant.Point)), plant.Level);
-      foreach (var renderer in plant.Renderers) {
-        if (!renderer || !renderer.gameObject.activeInHierarchy) {
-          continue;  // a hidden growth stage: done when it shows
+      var levelChanged = plant.Level != plant.AppliedLevel;
+      var renderers = plant.Renderers;
+      for (var r = 0; r < renderers.Length; r++) {
+        var renderer = renderers[r];
+        if (!renderer) {
+          continue;
+        }
+        var first = renderer.sharedMaterial;
+        if (!levelChanged && first == plant.Applied[r] && first != null) {
+          continue;
+        }
+        if (!renderer.gameObject.activeInHierarchy) {
+          plant.Applied[r] = null;  // a hidden growth stage: done when it shows
+          continue;
         }
         Apply(renderer, plant.Level);
+        plant.Applied[r] = renderer.sharedMaterial;
       }
+      plant.AppliedLevel = plant.Level;
     }
 
     /// <summary>Local wind speed at a grid point (average-wind units); the weather's before any wind field exists.</summary>
@@ -220,6 +311,10 @@ namespace BeaverBreeze.Visuals {
       for (var i = 0; i < _materials.Count; i++) {
         var material = _materials[i];
         if (!material) {
+          continue;
+        }
+        if (_instanceBase.TryGetValue(material, out var unscaled) || TryInstance(material, out unscaled)) {
+          material.SetFloat(WindModifierId, level < 0 ? unscaled : unscaled * TreeSway.Levels[level]);
           continue;
         }
         var origin = Origin(material);
@@ -251,12 +346,42 @@ namespace BeaverBreeze.Visuals {
         var name = material.name;  // allocates: read once per material
         changeable = IsVegetation(material) && !name.EndsWith("(Instance)") && !name.Contains(VariantTag);
         _checked[material] = changeable;
+        if (!changeable && _refused.Count < 8) {
+          _refused.Add($"{name} (vegetation {IsVegetation(material)})");
+        }
         if (changeable && _coloredToInitial.TryGetValue(material, out var initial) && initial) {
           // A colouring made by the game, perhaps from one of our copies: give it back the original's sway.
           material.SetFloat(WindModifierId, initial.GetFloat(WindModifierId));
         }
       }
       return changeable ? material : null;
+    }
+
+    /// <summary>
+    /// A vegetation material instance of one plant (name ends with "(Instance)"): remembers its unscaled sway. An
+    /// instance made from one of our level copies gets its original's sway, not the copy's.
+    /// </summary>
+    private bool TryInstance(Material material, out float unscaled) {
+      unscaled = 0f;
+      if (_checked.ContainsKey(material) || _ours.ContainsKey(material)) {
+        return false;  // known already: a shared material or our copy (Origin's case), or neither
+      }
+      var name = material.name;  // allocates: once per material
+      if (!IsVegetation(material) || !name.EndsWith("(Instance)")) {
+        return false;
+      }
+      unscaled = material.GetFloat(WindModifierId);
+      foreach (var pair in _ours) {
+        if (pair.Key && name.StartsWith(pair.Key.name)) {
+          var initial = _coloredToInitial.TryGetValue(pair.Value.Origin, out var found) && found ? found
+              : pair.Value.Origin;
+          unscaled = initial.GetFloat(WindModifierId);
+          break;
+        }
+      }
+      _instanceBase[material] = unscaled;
+      _checked[material] = false;
+      return true;
     }
 
     private Material VariantOf(Material origin, int level) {
@@ -275,12 +400,20 @@ namespace BeaverBreeze.Visuals {
 
     /// <summary>The game's materials back on every plant (setting turned off).</summary>
     private void RestoreAll() {
+      foreach (var pair in _instanceBase) {
+        if (pair.Key) {
+          pair.Key.SetFloat(WindModifierId, pair.Value);
+        }
+      }
       foreach (var plant in _plants) {
         if (!plant.Model) {
           continue;
         }
         plant.Level = -1;
-        foreach (var renderer in plant.Renderers) {
+        plant.AppliedLevel = -1;
+        for (var r = 0; r < plant.Renderers.Length; r++) {
+          var renderer = plant.Renderers[r];
+          plant.Applied[r] = null;
           if (renderer) {
             Apply(renderer, -1);
           }
