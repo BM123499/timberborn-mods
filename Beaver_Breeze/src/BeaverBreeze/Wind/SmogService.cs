@@ -401,7 +401,7 @@ namespace BeaverBreeze.Wind {
           WindScale = 1f,
           Diffusion = 1f - Mathf.Pow(1f - perTick.Diffusion, inverse),
           Decay = 1f - Mathf.Pow(1f - perTick.Decay, inverse),
-          SourceRate = _settings.SmogFixedSources.Value ? 0f : EmissionPerTick * inverse,
+          SourceRate = _settings.Debug(_settings.SmogFixedSources) ? 0f : EmissionPerTick * inverse,
           Settling = _settings.SmogSettlingPercent.Value / 100f * inverse,
           SettlingInvCalm2 = 1f / (CalmSpeed * CalmSpeed),
           VerticalMixing = _settings.SmogVerticalMixingPercent.Value / 100f,
@@ -488,7 +488,7 @@ namespace BeaverBreeze.Wind {
             (dead ??= new List<BlockObject>()).Add(blockObject);
             continue;
           }
-          if (!IsWorking(emitter) && !_settings.IdleIndustryEmits.Value) {
+          if (!IsWorking(emitter) && !_settings.Debug(_settings.IdleIndustryEmits)) {
             continue;
           }
           active++;

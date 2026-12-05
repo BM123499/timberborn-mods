@@ -206,7 +206,7 @@ namespace BeaverBreeze.Wind {
     private void CollectJets(WindGrid grid) {
       _jets.Clear();
       var blowing = 0;
-      var withoutPower = _settings.FansWithoutPower.Value;
+      var withoutPower = _settings.Debug(_settings.FansWithoutPower);
       foreach (var fan in _fans.Values) {
         var blockObject = fan.BlockObject;
         fan.Blowing = 0f;

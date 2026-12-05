@@ -19,7 +19,7 @@ namespace BeaverBreeze.Overlay {
   /// Air overlay: 3D arrows / puffs, or a flat map at one height level (a single quad over the whole map with
   /// one texture pixel per grid cell, blended between cells). Wind: calm = dark blue, average wind = teal,
   /// 1.6x = yellow, 3.4x (about a 100% wind) = magenta; solid cells are transparent.
-  /// Alt+O toggles, Alt+G / Alt+T move the level down / up, Alt+N flat / 3D, Alt+H wind / pressure / smog,
+  /// Dev mode only (setting and keys). Alt+O toggles, Alt+G / Alt+T move the level down / up, Alt+N flat / 3D, Alt+H wind / pressure / smog,
   /// Alt+C 3D spacing, Alt+B actual wind / pattern. (Not W/A/S/D/Q/E/V: the game still reads those with Alt held.)
   /// </summary>
   public class WindOverlay : IPostLoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
@@ -196,7 +196,8 @@ namespace BeaverBreeze.Overlay {
       return c;
     }
 
-    public bool Visible => _settings.ShowOverlay.Value;
+    /// <summary>Shown: the debug setting is on and the game is in dev mode.</summary>
+    public bool Visible => _settings.Debug(_settings.ShowOverlay);
 
     public int Level => _level;
 
@@ -481,7 +482,8 @@ namespace BeaverBreeze.Overlay {
 
     private void HandleKeys() {
       var keyboard = Keyboard.current;
-      if (keyboard == null || !(keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)) {
+      if (keyboard == null || !_settings.DevMode
+          || !(keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)) {
         return;
       }
       if (keyboard.oKey.wasPressedThisFrame) {

@@ -76,8 +76,6 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> SmogBeaverRatePercent => _smogEffects.SmogBeaverRatePercent;
 
     // Visuals
-    public ModSetting<bool> ShowOverlay => _visuals.ShowOverlay;
-
     /// <summary>Air visuals: 0 off, 1 low, 2 high.</summary>
     public int AirVisualsLevel => _visuals.AirVisualsLevel;
 
@@ -101,7 +99,14 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> SmogStepsPerTick => _performance.SmogStepsPerTick;
     public ModSetting<int> CellSize => _performance.CellSize;
 
-    // Debug
+    // Debug: the settings act, and their Alt+ keys work, only in the game's dev mode. Read toggles with Debug(...).
+    /// <summary>The game's dev mode is on (Alt+Shift+Z).</summary>
+    public bool DevMode => _debug.DevMode;
+
+    /// <summary>A debug toggle's value: always false outside dev mode.</summary>
+    public bool Debug(ModSetting<bool> setting) => DevMode && setting.Value;
+
+    public ModSetting<bool> ShowOverlay => _debug.ShowOverlay;
     public ModSetting<bool> ManualWind => _debug.ManualWind;
     public ModSetting<int> ManualWindFrom => _debug.ManualWindFrom;
     public ModSetting<int> ManualWindSpeed => _debug.ManualWindSpeed;

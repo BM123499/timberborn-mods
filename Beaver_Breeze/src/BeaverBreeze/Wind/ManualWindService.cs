@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Debug: overrides the game's global wind with the manual-wind settings (where it comes from, speed in m/s).
+  /// Debug, dev mode only (setting and keys): overrides the game's global wind with the manual-wind settings (where it comes from, speed in m/s).
   /// Uses the game's forced-wind flag so the wind does not change on its own meanwhile, and posts
   /// WindChangedEvent like a normal change. Hotkeys: Alt+M on/off, Alt+J / Alt+L rotate,
   /// Alt+I / Alt+K speed.
@@ -60,7 +60,7 @@ namespace BeaverBreeze.Wind {
       if (SetStrength == null || SetDirection == null || SetForced == null) {
         return;
       }
-      if (!_settings.ManualWind.Value) {
+      if (!_settings.Debug(_settings.ManualWind)) {
         if (_active) {
           _active = false;
           // Back to the game's wind: ToggleForcedWind clears the flag and rolls a new random wind.
@@ -95,7 +95,8 @@ namespace BeaverBreeze.Wind {
 
     public void UpdateSingleton() {
       var keyboard = Keyboard.current;
-      if (keyboard == null || !(keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)) {
+      if (keyboard == null || !_settings.DevMode
+          || !(keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)) {
         return;
       }
       if (keyboard.mKey.wasPressedThisFrame) {

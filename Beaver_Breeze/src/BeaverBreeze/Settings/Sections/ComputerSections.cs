@@ -1,5 +1,6 @@
 using ModSettings.Common;
 using ModSettings.Core;
+using Timberborn.Debugging;
 using Timberborn.Modding;
 using Timberborn.SettingsSystem;
 
@@ -10,7 +11,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     private static readonly string[] Levels = { "Off", "Low", "High" };
 
-    public readonly ModSetting<bool> ShowOverlay, WindStreaks, WindLeaves, SmogHaze;
+    public readonly ModSetting<bool> WindStreaks, WindLeaves, SmogHaze;
     public readonly LimitedStringModSetting AirVisualsLevelSetting;
     public readonly RangeIntModSetting AirParticlePercent, AirParticleOpacityPercent, SmogHazeStrengthPercent,
                                        AirParticleViewSpan;
@@ -18,28 +19,25 @@ namespace BeaverBreeze.Settings.Sections {
     public VisualsSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods,
                           SmogSection smog)
         : base(settings, registry, mods) {
-      ShowOverlay = Toggle("ShowOverlay", false, Describe(
-          "Wind overlay",
-          "Coloured map of the wind. In game: Alt+O on/off, Alt+G / Alt+T level, Alt+N 3D, Alt+H wind / pressure / "
-          + "smog, Alt+B actual wind / pattern."));
       AirVisualsLevelSetting = Dropdown("AirVisualsLevel", 2, Levels, Describe(
           "Air visuals",
-          "Smog haze and smoke puffs, wind streaks, leaves and dust, and building smoke bent by the local wind. "
-          + "Low = fewer particles and a lighter haze. Hidden while the wind overlay shows."));
+          "Smog haze and puffs, wind streaks, leaves and bent building smoke.\n"
+          + "Low = fewer particles, lighter haze."));
       bool HazeAvailable() => IsOn() && smog.IsOn();
       SmogHaze = Toggle("SmogHaze", true, Describe(
           "Smog haze", "See-through haze sheets where there is smog. Off keeps the smoke puffs.", HazeAvailable));
       SmogHazeStrengthPercent = Slider("SmogHazeStrengthPercent", 100, 25, 300, Describe(
-          "Haze strength (%)", "How thick the smog haze looks. Higher = denser and easier to see.",
+          "Haze strength (%)", "How thick the smog haze looks.",
           () => HazeAvailable() && SmogHaze.Value));
       AirParticleViewSpan = Slider("AirParticleViewSpan", 160, 60, 400, Describe(
           "Particle view distance (tiles)",
-          "Streaks, leaves and puffs appear only within this area around the screen centre. Their number does not "
-          + "grow with it, so a larger area means thinner particles: raise the amount with it. The haze always "
-          + "covers the whole map.", IsOn));
+          "Particles show only this far around the screen centre.\n"
+          + "Their number stays the same.\n"
+          + "The haze covers the whole map.", IsOn));
       AirParticlePercent = Slider("AirParticlePercent", 100, 10, 400, Describe(
           "Amount of particles (%)",
-          "How many streaks, leaves and puffs can exist at once. 100 = 200 streaks, 75 leaves and 125 puffs on High.",
+          "How many streaks, leaves and puffs at once.\n"
+          + "100 = 200 streaks, 75 leaves, 125 puffs on High.",
           IsOn));
       AirParticleOpacityPercent = Slider("AirParticleOpacityPercent", 70, 10, 150, Describe(
           "Particle opacity (%)", "How strongly each streak, leaf and puff shows.", IsOn));
@@ -74,52 +72,66 @@ namespace BeaverBreeze.Settings.Sections {
           "Air flow steps per tick", "Higher = the air adapts faster to changes but costs more.", air.IsLive));
       AirReadbacksPerSecond = Slider("AirReadbacksPerSecond", 2, 1, 10, Describe(
           "Air data refreshes per second",
-          "How often the graphics card's air and smog are copied back for windmills, beavers, soil and the visuals. "
-          + "Higher = fresher, but each copy costs main-thread time.", () => air.IsLive() && UseGpu.Value));
+          "How often air and smog are copied back from the graphics card.\n"
+          + "Higher = fresher, but costs main-thread time.", () => air.IsLive() && UseGpu.Value));
       SmogStepsPerTick = Slider("SmogStepsPerTick", 0, 0, 16, Describe(
           "Smog steps per tick",
-          "0 = automatic: as many as the air flow's on the graphics card, 2 on the CPU. Fewer = cheaper; smog moves at "
-          + "most 2 cells per step, so with very few it lags behind strong wind.", smog.IsOn));
+          "0 = automatic: as many as the air on the graphics card, 2 on the CPU.\n"
+          + "Fewer = cheaper, but smog lags in strong wind.", smog.IsOn));
       CellSize = Slider("CellSize", 1, 1, 8, Describe(
           "Wind grid cell size (tiles)",
-          "1 = every tile has its own wind. 2-8 = coarser and faster, for very large maps; small buildings may stop "
-          + "casting shelter."));
+          "1 = every tile has its own wind.\n"
+          + "2-8 = coarser and faster; small buildings may stop sheltering."));
     }
 
     public override int Order => 7;
     protected override string Header => "Performance";
   }
 
+  /// <summary>
+  /// Developer tools: shown on the settings screen only in the game's dev mode (Alt+Shift+Z; DebugSectionPatch), and
+  /// they act only in dev mode (BeaverBreezeSettings.DevMode), as do their Alt+ keys.
+  /// </summary>
   public class DebugSection : BreezeSettingsSection {
 
-    public readonly ModSetting<bool> ManualWind, IdleIndustryEmits, FansWithoutPower, SmogFixedSources;
+    private readonly DevModeManager _devMode;
+
+    public readonly ModSetting<bool> ShowOverlay, ManualWind, IdleIndustryEmits, FansWithoutPower, SmogFixedSources;
     public readonly RangeIntModSetting ManualWindFrom, ManualWindSpeed;
 
     public DebugSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods,
-                        AirFlowSection air, SmogSection smog)
+                        AirFlowSection air, SmogSection smog, DevModeManager devMode)
         : base(settings, registry, mods) {
+      _devMode = devMode;
+      ShowOverlay = Toggle("ShowOverlay", false, Describe(
+          "Wind overlay",
+          "Coloured map of the wind.\n"
+          + "Alt+O on/off, Alt+G / Alt+T level, Alt+N 3D.\n"
+          + "Alt+H wind / pressure / smog, Alt+B wind / pattern."));
       ManualWind = Toggle("ManualWind", false, Describe(
           "Manual wind",
-          "Replaces the game's weather with the direction and strength below. In game: Alt+M on/off, Alt+J / Alt+L "
-          + "direction, Alt+I / Alt+K strength."));
+          "Replaces the weather with the values below.\n"
+          + "Alt+M on/off, Alt+J / Alt+L direction, Alt+I / Alt+K speed."));
       bool Manual() => ManualWind.Value;
       ManualWindFrom = Slider("ManualWindFrom", 90, 0, 359, Describe(
           "Wind from (°)",
-          "Where the wind comes from, as in weather reports: 0 = from north, 90 = from east (blowing toward map +x), "
-          + "180 = from south, 270 = from west.",
+          "Where the wind comes from.\n"
+          + "0 = N, 90 = E, 180 = S, 270 = W.",
           Manual));
       ManualWindSpeed = Slider("ManualWindSpeed", 6, 0, 12, Describe(
           "Wind speed (m/s)", "0 = calm, 6 = the average weather, 12 = the game's strongest wind.", Manual));
       IdleIndustryEmits = Toggle("IdleIndustryEmits", false, Describe(
-          "Idle industry emits smog", "Every finished smog-making building emits even when not working, to test plumes.",
+          "Idle industry emits smog", "Every finished smog-making building emits even when not working.",
           smog.IsOn));
       FansWithoutPower = Toggle("FansWithoutPower", false, Describe(
           "Fans run without power", "Every finished fan blows at full speed, powered or not.", air.IsLive));
       SmogFixedSources = Toggle("SmogFixedSources", false, Describe(
           "Smog sources at a fixed level",
-          "The original model, for comparison: sources hold their cell at a fixed level whatever the wind, instead "
-          + "of emitting at a rate.", smog.IsOn));
+          "The old model: sources hold a fixed level instead of emitting at a rate.", smog.IsOn));
     }
+
+    /// <summary>The game's dev mode is on: the section shows and its settings and keys act.</summary>
+    public bool DevMode => _devMode.Enabled;
 
     public override int Order => 8;
     protected override string Header => "Debug";
