@@ -31,6 +31,24 @@ namespace BeaverBreeze.Tests {
     }
 
     [Fact]
+    public void Compute_ReusingAnOldField_GivesTheSameWindWithoutNewArrays() {
+      var before = Build(30, 20, 10, (x, _, z) => z == 0 || (x == 12 && z < 5));
+      var after = Build(30, 20, 10, (x, y, z) => z == 0 || (x == 18 && y < 12 && z < 6));
+      var old = WindField.Compute(before, 8, SweepParams.Default, parallel: false);
+      var oldArrays = (byte[][]) old.Fields.Clone();
+      var snapshot = old.Grid;
+      snapshot.CopyFrom(after);
+      var reused = WindField.Compute(snapshot, 8, SweepParams.Default, parallel: false, recycle: old);
+      var fresh = WindField.Compute(after, 8, SweepParams.Default, parallel: false);
+      for (var k = 0; k < WindField.DirectionCount; k++) {
+        Assert.Same(oldArrays[k], reused.Fields[k]);
+        Assert.Equal(fresh.Fields[k], reused.Fields[k]);
+      }
+      Assert.Equal(after.Solidity, snapshot.Solidity);
+      Assert.False(before.SameShape(new WindGrid(30, 20, 11, 1, 1, 0)));
+    }
+
+    [Fact]
     public void FlatGround_WindIncreasesWithHeight_AndIsUniformAcrossWind() {
       var g = Build(40, 20, 12, (_, _, z) => z == 0);
       var f = Sweep(g, 1, 0, 8);

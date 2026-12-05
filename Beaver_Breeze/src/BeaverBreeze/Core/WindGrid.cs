@@ -63,6 +63,20 @@ namespace BeaverBreeze.Core {
       return copy;
     }
 
+    /// <summary>Same map, cell size, layers and base: CopyFrom works between them.</summary>
+    public bool SameShape(WindGrid other) =>
+        other != null && other.MapX == MapX && other.MapY == MapY && other.MapZ == MapZ
+        && other.CellSize == CellSize && other.LayerHeight == LayerHeight && other.BaseZ == BaseZ;
+
+    /// <summary>Clone into this grid (same shape): a snapshot without allocating a new one.</summary>
+    public void CopyFrom(WindGrid source) {
+      if (!SameShape(source)) {
+        throw new ArgumentException("grids differ in shape");
+      }
+      Buffer.BlockCopy(source.Solidity, 0, Solidity, 0, Solidity.Length);
+      Buffer.BlockCopy(source.Drag, 0, Drag, 0, Drag.Length);
+    }
+
     public int Index(int cx, int cy, int cz) => cx + Nx * (cy + Ny * cz);
 
     // Face index layouts (the GPU shader uses the same):

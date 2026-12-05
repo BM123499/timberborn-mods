@@ -5,7 +5,8 @@ using System.Threading.Tasks;
 namespace BeaverBreeze.Core {
   /// <summary>
   /// Precomputed normalised wind for DirectionCount flow directions over one grid snapshot.
-  /// Immutable after Compute(); safe to read from any thread.
+  /// Immutable after Compute(); safe to read from any thread, until its arrays are reused by a later Compute
+  /// (`recycle`), which the owner does only once nobody reads it any more.
   /// </summary>
   public sealed class WindField {
 
@@ -45,12 +46,18 @@ namespace BeaverBreeze.Core {
     public static float BinAngleOf(int k) => k * BinAngle;
 
     /// <param name="grid">A snapshot that must not change afterwards (see WindGrid.Clone).</param>
-    public static WindField Compute(WindGrid grid, int skyZ, SweepParams p, bool parallel = true) {
+    /// <param name="recycle">
+    /// An old field whose direction arrays are overwritten and reused (each sweep writes every cell), so a
+    /// recompute allocates no new 16 x cell-count bytes; ignored when its size differs. It must no longer be read.
+    /// </param>
+    public static WindField Compute(WindGrid grid, int skyZ, SweepParams p, bool parallel = true,
+                                    WindField recycle = null) {
       var sw = Stopwatch.StartNew();
       var field = new WindField(grid, skyZ, p);
+      var reuse = recycle != null && recycle.Grid.CellCount == grid.CellCount;
       void One(int k) {
         var angle = k * BinAngle;
-        var output = new byte[grid.CellCount];
+        var output = reuse && recycle.Fields[k]?.Length == grid.CellCount ? recycle.Fields[k] : new byte[grid.CellCount];
         DirectionalSweep.Run(grid, (float) Math.Cos(angle), (float) Math.Sin(angle), skyZ, p, output);
         field.Fields[k] = output;
       }

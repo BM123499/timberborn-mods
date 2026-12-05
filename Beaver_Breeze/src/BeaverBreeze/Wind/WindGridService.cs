@@ -103,6 +103,7 @@ namespace BeaverBreeze.Wind {
       }
       if (count > 0) {
         DragVersion++;
+        Diagnostics.BreezePerf.Event($"plant drag refresh: {count} cell(s)");
       }
     }
 
@@ -169,7 +170,7 @@ namespace BeaverBreeze.Wind {
       _voxelSource.ResetMaxSolidZ();
       var region = CellRegion.All(Grid);
       var shapesBefore = Diagnostics.BreezePerf.AirShapes.Read();
-      var solid = Rebuild(region);
+      var solid = Rebuild(region, newGrid: true);
       var shapes = Diagnostics.BreezePerf.AirShapes.Read();
       Debug.Log($"[BeaverBreeze] Wind grid built: map {size.x}x{size.y}x{size.z}, "
                 + $"cells {Grid.Nx}x{Grid.Ny}x{Grid.Nz} (size {CellSize}, layer {LayerHeight}, baseZ {Grid.BaseZ}), "
@@ -177,15 +178,68 @@ namespace BeaverBreeze.Wind {
                 + $"{shapes.Calls - shapesBefore.Calls} measured in {shapes.TotalMs - shapesBefore.TotalMs:F0} ms)");
     }
 
-    private long Rebuild(CellRegion region) {
+    /// <summary>
+    /// Rasterises a region. Version (which recomputes the sweep and refreshes the air flow) changes only when a cell's
+    /// solidity or drag, or the sky height, actually changed: many finished blocks don't change any cell (paths,
+    /// stages inside a cell already solid, crops), and each sweep recompute is expensive.
+    /// </summary>
+    private long Rebuild(CellRegion region, bool newGrid = false) {
       using var perf = Diagnostics.BreezePerf.WindGridRebuild.Measure();
       var sw = Stopwatch.StartNew();
-      var solid = SolidityRasterizer.Rasterize(Grid, _voxelSource, region);
+      var grid = Grid;
+      var count = newGrid ? 0 : SaveRegion(grid, region);
+      var skyBefore = SkyZ;
+      var solid = SolidityRasterizer.Rasterize(grid, _voxelSource, region);
       SkyZ = Math.Max(_voxelSource.MaxSolidZ + 1, _terrainService.MaxTerrainHeight) + SkyMargin;
+      var changed = newGrid || SkyZ != skyBefore || RegionChanged(grid, region, count);
       LastBuildMs = sw.Elapsed.TotalMilliseconds;
       LastRegion = region;
-      Version++;
+      if (changed) {
+        Version++;
+      }
+      if (Diagnostics.BreezePerf.Recording) {
+        Diagnostics.BreezePerf.Event(changed
+            ? $"wind grid rebuild #{Version}: {region}, {LastBuildMs:F1} ms (the wind sweep is recomputed)"
+            : $"wind grid check: {region}, nothing changed (no sweep)");
+      }
       return solid;
+    }
+
+    private byte[] _saved = Array.Empty<byte>();
+
+    /// <summary>Copies the region's solidity and drag (x rows) into _saved; returns the cell count.</summary>
+    private int SaveRegion(WindGrid grid, CellRegion region) {
+      var count = region.CellCount;
+      if (_saved.Length < 2 * count) {
+        _saved = new byte[2 * count];
+      }
+      var n = 0;
+      var row = region.X1 - region.X0 + 1;
+      for (var cz = region.Z0; cz <= region.Z1; cz++) {
+        for (var cy = region.Y0; cy <= region.Y1; cy++) {
+          var start = grid.Index(region.X0, cy, cz);
+          Buffer.BlockCopy(grid.Solidity, start, _saved, n, row);
+          Buffer.BlockCopy(grid.Drag, start, _saved, count + n, row);
+          n += row;
+        }
+      }
+      return count;
+    }
+
+    private bool RegionChanged(WindGrid grid, CellRegion region, int count) {
+      var n = 0;
+      for (var cz = region.Z0; cz <= region.Z1; cz++) {
+        for (var cy = region.Y0; cy <= region.Y1; cy++) {
+          var start = grid.Index(region.X0, cy, cz);
+          for (var cx = region.X0; cx <= region.X1; cx++, n++) {
+            var i = start + cx - region.X0;
+            if (grid.Solidity[i] != _saved[n] || grid.Drag[i] != _saved[count + n]) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
     }
 
   }
