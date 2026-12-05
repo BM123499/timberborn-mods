@@ -22,6 +22,7 @@ namespace BeaverBreeze.Buildings {
     private VisualElement _root;
     private Label _label;
     private BlockObject _chimney;
+    private int _shownLinks = -1;  // SmogService.LinksVersion of the text shown
 
     public ChimneyFragment(VisualElementLoader visualElementLoader, ILoc loc) {
       _visualElementLoader = visualElementLoader;
@@ -45,6 +46,7 @@ namespace BeaverBreeze.Buildings {
 
     public void ShowFragment(BaseComponent entity) {
       _chimney = entity.GetComponent<BreezeChimneySpec>() != null ? entity.GetComponent<BlockObject>() : null;
+      _shownLinks = -1;
     }
 
     public void ClearFragment() {
@@ -58,6 +60,10 @@ namespace BeaverBreeze.Buildings {
         return;
       }
       _root.ToggleDisplayStyle(true);
+      if (SmogService.Instance.LinksVersion == _shownLinks) {
+        return;
+      }
+      _shownLinks = SmogService.Instance.LinksVersion;
       var vented = SmogService.Instance.VentedThrough(_chimney);
       _label.text = vented.Count == 0
           ? _loc.T(LocKey + "None")

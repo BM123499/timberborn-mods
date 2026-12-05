@@ -28,7 +28,6 @@ namespace BeaverBreeze.Wind {
     private readonly BeaverBreezeSettings _settings;
 
     private float[] _multipliers;
-    private float[] _spare;
     private float[] _speeds;
     private int _ticks;
     private int _rebuilds;
@@ -62,7 +61,6 @@ namespace BeaverBreeze.Wind {
 
     private void Rebuild(float k) {
       var verticalStride = _mapIndexService.VerticalStride;
-      var stride = _mapIndexService.Stride;
       var size = verticalStride * Mathf.Max(1, _waterMap.MaxColumnCount);
       if (_speeds == null || _speeds.Length != size) {
         _speeds = new float[size];
@@ -87,8 +85,8 @@ namespace BeaverBreeze.Wind {
           if (column.WaterDepth <= 0f) {
             continue;
           }
-          var point = new Vector3(index2D % stride - 1 + 0.5f, index2D / stride - 1 + 0.5f,
-                                  column.Floor + column.WaterDepth + 0.5f);
+          var tile = _mapIndexService.TileCenter(index2D);
+          var point = new Vector3(tile.x, tile.y, column.Floor + column.WaterDepth + 0.5f);
           var s = _localWindService.SampleRelative(point);
           if (!s.HasValue) {
             return;  // wind not ready yet: keep the previous multipliers
@@ -100,9 +98,8 @@ namespace BeaverBreeze.Wind {
       }
 
       var mean = n > 0 ? (float) (sum / n) : 0f;
-      // Two alternating buffers (no per-rebuild garbage); everything runs on the main thread.
-      var multipliers = _spare != null && _spare.Length == size ? _spare : new float[size];
-      _spare = _multipliers;
+      // Rewritten in place: it is read on the main thread only (WaterEvaporationPatch, SmogService).
+      var multipliers = _multipliers != null && _multipliers.Length == size ? _multipliers : new float[size];
       float lo = Mathf.Max(0f, 1f - k), hi = 1f + k;
       float min = float.MaxValue, max = 0f;
       double total = 0;

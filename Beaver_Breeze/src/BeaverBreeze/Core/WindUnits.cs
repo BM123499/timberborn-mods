@@ -13,6 +13,12 @@ namespace BeaverBreeze.Core {
     /// <summary>m/s of the game's strongest weather (wind strength 1).</summary>
     public const float MetersPerSecondAtFullStrength = 12f;
 
+    /// <summary>
+    /// Game wind strength of the average weather (the game rolls it uniformly in 0..1). The air flow's speeds are in
+    /// these average-wind units: game strength = speed x AverageStrength.
+    /// </summary>
+    public const float AverageStrength = 0.5f;
+
     /// <summary>Wind below this (m/s) reads as calm.</summary>
     public const float CalmBelow = 0.5f;
 

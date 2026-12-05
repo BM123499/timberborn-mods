@@ -9,7 +9,7 @@ namespace BeaverBreeze.Core {
       if (zMax <= 0f) {
         return globalWind;
       }
-      var t = Math.Max(0f, Math.Min(1f, z / zMax));
+      var t = CoreMath.Clamp01(z / zMax);
       return globalWind * (baseFraction + (1f - baseFraction) * t);
     }
 

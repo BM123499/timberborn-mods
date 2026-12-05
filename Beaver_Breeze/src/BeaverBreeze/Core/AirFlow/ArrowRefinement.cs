@@ -119,10 +119,10 @@ namespace BeaverBreeze.Core.AirFlow {
             }
             var speed = (float) Math.Sqrt(vx * vx + vy * vy + vz * vz);
             var pressure = cells.Pressure(cx, cy, cz);
-            if (float.IsNaN(speed) || float.IsInfinity(speed)) {
+            if (!float.IsFinite(speed)) {
               continue;
             }
-            if (float.IsNaN(pressure) || float.IsInfinity(pressure)) {
+            if (!float.IsFinite(pressure)) {
               pressure = 0f;
             }
             var cell = new Stats {

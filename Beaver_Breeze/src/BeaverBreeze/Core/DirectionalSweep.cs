@@ -2,7 +2,8 @@ using System;
 
 namespace BeaverBreeze.Core {
   /// <summary>
-  /// Phase 1 wind model: a single upwind-to-downwind pass over the grid.
+  /// The sweep: the wind's pattern for one direction in a single upwind-to-downwind pass over the grid. It shapes
+  /// the air flow's reference (AirFlowSimulation.SetReference) and stands in while the live air flow is off.
   ///
   ///   solid cell        : w = 0
   ///   porous cell       : w as below, times (1 - drag)

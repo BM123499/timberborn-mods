@@ -136,25 +136,12 @@ namespace BeaverBreeze.Visuals {
     /// the local game wind strength. False inside solid cells or before any wind field exists.
     /// </summary>
     public bool TryAir(Vector3 gridPoint, out Vector3 worldVelocity, out float strength) {
-      worldVelocity = Vector3.zero;
-      strength = 0f;
-      Vector3 v;
-      if (_airFlowService.IsReady) {
-        // The live air (average-wind units, fans included): streaks and puffs follow fan jets in any weather.
-        if (!_airFlowService.TrySampleAir3(gridPoint, out v)) {
-          return false;
-        }
-        v *= FanService.AverageWindStrength;  // game strength units
-      } else {
-        var field = _windFieldService.Current;
-        if (field == null) {
-          return false;
-        }
-        var angle = _windFieldService.CurrentFlowAngle();
-        var s = field.Sample(gridPoint.x, gridPoint.y, gridPoint.z, angle);
-        v = new Vector3(Mathf.Cos(angle) * s, Mathf.Sin(angle) * s, 0f);
-        v *= _windFieldService.Gain * _windService.WindStrength;  // game strength units
+      if (!_airFlowService.TrySampleWind(gridPoint, out var v)) {
+        worldVelocity = Vector3.zero;
+        strength = 0f;
+        return false;
       }
+      v *= WindUnits.AverageStrength;  // game strength units
       strength = v.magnitude;
       worldVelocity = new Vector3(v.x, v.z, v.y) * TilesPerSecondAtFullStrength;
       return true;
@@ -188,10 +175,17 @@ namespace BeaverBreeze.Visuals {
       return !g.IsSolid(g.CellX((int) gridPoint.x), g.CellY((int) gridPoint.y), g.CellZ(Mathf.FloorToInt(gridPoint.z)));
     }
 
-    /// <summary>A random tile inside the camera's view.</summary>
-    public Vector2 RandomViewPoint() {
+    /// <summary>
+    /// A random grid point in the camera's view, minAbove to minAbove + range levels over the ground; false over a
+    /// solid column or above the layer cut.
+    /// </summary>
+    public bool TryRandomSpawn(float minAbove, float range, out Vector3 gridPoint) {
       var v = View;
-      return new Vector2(Random.Range(v.xMin, v.xMax), Random.Range(v.yMin, v.yMax));
+      var p = new Vector2(Random.Range(v.xMin, v.xMax), Random.Range(v.yMin, v.yMax));
+      var ground = GroundLevel((int) p.x, (int) p.y);
+      var z = ground + minAbove + (ground < 0 ? 0f : Random.value * range);
+      gridPoint = new Vector3(p.x, p.y, z);
+      return ground >= 0 && z < MaxVisibleLevel + 1f;
     }
 
     /// <summary>Ground rectangle (tiles) under the camera: the screen corners cast onto mid-terrain height.</summary>
@@ -202,6 +196,8 @@ namespace BeaverBreeze.Visuals {
       }
       var plane = (_terrainService.MinTerrainHeight + _terrainService.MaxTerrainHeight) * 0.5f;
       float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+      // The four screen corners (a 10% margin outside the screen) and the centre, each cast onto the plane; a ray
+      // that misses it (looking at the horizon) reaches ViewSpan tiles out instead.
       for (var i = 0; i < 5; i++) {
         var viewport = i == 4 ? new Vector3(0.5f, 0.5f) : new Vector3(i % 2 == 0 ? -0.1f : 1.1f, i < 2 ? -0.1f : 1.1f);
         var ray = camera.ViewportPointToRay(viewport);

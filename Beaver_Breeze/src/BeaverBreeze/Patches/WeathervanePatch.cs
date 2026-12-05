@@ -1,4 +1,3 @@
-#if HARMONY
 using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.BlockSystem;
@@ -46,4 +45,3 @@ namespace BeaverBreeze.Patches {
 
   }
 }
-#endif

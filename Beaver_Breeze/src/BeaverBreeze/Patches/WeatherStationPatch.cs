@@ -1,10 +1,8 @@
-#if HARMONY
 using System.Reflection;
 using BeaverBreeze.Automation;
 using HarmonyLib;
 using Timberborn.Automation;
 using Timberborn.AutomationBuildings;
-using UnityEngine;
 
 namespace BeaverBreeze.Patches {
   /// <summary>
@@ -14,18 +12,12 @@ namespace BeaverBreeze.Patches {
   [HarmonyPatch]
   internal static class WeatherStationPatch {
 
-    private static MethodBase Target() => AccessTools.Method(typeof(WeatherStation), "UpdateOutputState");
+    private static readonly MethodBase Target = PatchTarget.Find(typeof(WeatherStation), "UpdateOutputState",
+                                                                  "weather stations will not signal on local wind or smog");
 
-    private static bool Prepare() {
-      if (Target() != null) {
-        return true;
-      }
-      Debug.LogWarning("[BeaverBreeze] WeatherStation.UpdateOutputState not found: "
-                       + "weather stations will not signal on local wind or smog");
-      return false;
-    }
+    private static bool Prepare() => Target != null;
 
-    private static MethodBase TargetMethod() => Target();
+    private static MethodBase TargetMethod() => Target;
 
     private static bool Prefix(WeatherStation __instance) {
       if (!__instance.TryGetComponent<LocalAirStation>(out var local) || !local.TryEvaluate(out var state)) {
@@ -39,4 +31,3 @@ namespace BeaverBreeze.Patches {
 
   }
 }
-#endif

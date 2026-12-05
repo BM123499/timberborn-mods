@@ -1,4 +1,5 @@
 using System.IO;
+using BeaverBreeze.Core;
 using System.Text;
 using Timberborn.Debugging;
 using Timberborn.BlockObjectTools;
@@ -8,7 +9,10 @@ using Timberborn.WindSystem;
 using UnityEngine;
 
 namespace BeaverBreeze.Wind {
-  /// <summary>Dev-panel tools (Alt+Shift+Z): inspect the wind grid before the overlay exists.</summary>
+  /// <summary>
+  /// Dev-panel tools (Alt+Shift+Z): text dumps of the wind grid and the sweep's wind (Player.log and files in the
+  /// game's data folder), windmill reports, a grid rebuild, the building models, and the overlay's keys.
+  /// </summary>
   internal class WindDevModule : IDevModule {
 
     private readonly WindGridService _windGridService;
@@ -119,8 +123,7 @@ namespace BeaverBreeze.Wind {
               } else if (x == rx && y == ry) {
                 sb.Append('R');
               } else {
-                var v = field.Sample(x + 0.5f, y + 0.5f, z + 0.5f, angle);
-                sb.Append(v >= 0.95f ? 'X' : (char) ('0' + Mathf.Clamp((int) (v * 10f), 0, 9)));
+                sb.Append(WindChar(field.Sample(x + 0.5f, y + 0.5f, z + 0.5f, angle)));
               }
             }
             sb.AppendLine();
@@ -134,10 +137,18 @@ namespace BeaverBreeze.Wind {
           }
         }
       }
-      var path = Path.Combine(Application.persistentDataPath, "BeaverBreeze_probe.txt");
-      File.WriteAllText(path, sb.ToString());
-      Debug.Log("[BeaverBreeze] Windmill probe written to " + path);
-      _quickNotificationService.SendNotification("Windmill probe written to BeaverBreeze_probe.txt");
+      WriteDump("BeaverBreeze_probe.txt", "Windmill probe", sb);
+    }
+
+    /// <summary>A share of the global wind as one character: '0'..'9' tenths, 'X' from 95%.</summary>
+    private static char WindChar(float v) => v >= 0.95f ? 'X' : (char) ('0' + Mathf.Clamp((int) (v * 10f), 0, 9));
+
+    /// <summary>Writes a dump to the game's data folder, logs and shows where.</summary>
+    private void WriteDump(string fileName, string what, StringBuilder text) {
+      var path = Path.Combine(Application.persistentDataPath, fileName);
+      File.WriteAllText(path, text.ToString());
+      Debug.Log($"[BeaverBreeze] {what} written to {path}");
+      _quickNotificationService.SendNotification($"{what} written to {fileName}");
     }
 
     /// <summary>
@@ -165,17 +176,13 @@ namespace BeaverBreeze.Wind {
               sb.Append('#');
               continue;
             }
-            var v = field.Sample((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize,
-                                 g.BaseZ + (cz + 0.5f) * g.LayerHeight, angle);
-            sb.Append(v >= 0.95f ? 'X' : (char) ('0' + Mathf.Clamp((int) (v * 10f), 0, 9)));
+            sb.Append(WindChar(field.Sample((cx + 0.5f) * g.CellSize, (cy + 0.5f) * g.CellSize,
+                                            g.BaseZ + (cz + 0.5f) * g.LayerHeight, angle)));
           }
           sb.AppendLine();
         }
       }
-      var path = Path.Combine(Application.persistentDataPath, "BeaverBreeze_wind.txt");
-      File.WriteAllText(path, sb.ToString());
-      Debug.Log("[BeaverBreeze] Wind slices written to " + path);
-      _quickNotificationService.SendNotification("Wind dumped to BeaverBreeze_wind.txt");
+      WriteDump("BeaverBreeze_wind.txt", "Wind slices", sb);
     }
 
     private void LogStats() {
@@ -183,10 +190,11 @@ namespace BeaverBreeze.Wind {
       if (g == null) {
         return;
       }
+      var residual = _airFlowService.Gpu != null ? "n/a (GPU)" : _airFlowService.LastResidual.ToString("E1");
       var message = $"Grid {g.Nx}x{g.Ny}x{g.Nz}, v{_windGridService.Version}, skyZ {_windGridService.SkyZ}, "
                     + $"last rebuild {_windGridService.LastRegion} in {_windGridService.LastBuildMs:F1} ms; "
                     + $"air flow {(_airFlowService.IsReady ? "live" : "not ready")}: {_airFlowService.TotalSteps} steps, "
-                    + $"residual {_airFlowService.LastResidual:E1}, last batch {_airFlowService.LastJobMs:F0} ms";
+                    + $"residual {residual}, last batch {_airFlowService.LastJobMs:F0} ms";
       Debug.Log("[BeaverBreeze] " + message);
       _quickNotificationService.SendNotification(message);
     }
@@ -215,15 +223,12 @@ namespace BeaverBreeze.Wind {
         for (var cy = g.Ny - 1; cy >= 0; cy--) {
           for (var cx = 0; cx < g.Nx; cx++) {
             var s = g.Solidity[g.Index(cx, cy, cz)];
-            sb.Append(s >= 128 ? '#' : s >= 64 ? '+' : s > 0 ? '.' : ' ');
+            sb.Append(s >= WindGrid.SolidByte ? '#' : s >= 64 ? '+' : s > 0 ? '.' : ' ');
           }
           sb.AppendLine();
         }
       }
-      var path = Path.Combine(Application.persistentDataPath, "BeaverBreeze_grid.txt");
-      File.WriteAllText(path, sb.ToString());
-      Debug.Log("[BeaverBreeze] Grid slices written to " + path);
-      _quickNotificationService.SendNotification("Wind grid dumped to BeaverBreeze_grid.txt");
+      WriteDump("BeaverBreeze_grid.txt", "Grid slices", sb);
     }
 
   }

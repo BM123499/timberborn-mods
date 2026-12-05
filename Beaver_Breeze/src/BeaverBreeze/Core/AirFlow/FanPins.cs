@@ -28,11 +28,9 @@ namespace BeaverBreeze.Core.AirFlow {
     public static List<FacePin> Build(WindGrid g, IReadOnlyList<FanJet> jets, List<FacePin> into = null) {
       var pins = into ?? new List<FacePin>();
       pins.Clear();
-      int nx = g.Nx, ny = g.Ny, nz = g.Nz;
-      bool Open(int cx, int cy, int cz) =>
-          cx >= 0 && cx < nx && cy >= 0 && cy < ny && cz >= 0 && cz < nz && g.Solidity[g.Index(cx, cy, cz)] < 128;
-      uint FaceX(int xf, int cy, int cz) => (uint) (xf + (nx + 1) * (cy + ny * cz));
-      uint FaceY(int cx, int yf, int cz) => (uint) (cx + nx * (yf + (ny + 1) * cz));
+      bool Open(int cx, int cy, int cz) => g.IsOpenCell(cx, cy, cz);
+      uint FaceX(int xf, int cy, int cz) => (uint) g.FaceX(xf, cy, cz);
+      uint FaceY(int cx, int yf, int cz) => (uint) g.FaceY(cx, yf, cz);
 
       foreach (var jet in jets) {
         if (jet.Speed <= 0f) {
@@ -55,13 +53,15 @@ namespace BeaverBreeze.Core.AirFlow {
         var normalFlow = jet.Speed * (alongX ? dx : dy);   // signed, along the normal's axis
         var sideFlow = jet.Speed * (alongX ? dy : dx);     // signed, along the other axis
         var sideways = Math.Abs(sideFlow) > 1e-3f;
-        var face = (int) Math.Floor((alongX ? jet.Ox : jet.Oy) + 0.5f);  // outlet face coordinate on the normal axis
-        var first = (int) Math.Floor((alongX ? jet.Oy : jet.Ox) - width * 0.5f + 0.5f);  // first row across
+        // The outlet sits on a face line (an integer coordinate along the normal): + 0.5 rounds it to that face
+        // index. Across, the outlet's first row starts width / 2 before its centre, rounded to a cell the same way.
+        var face = (int) Math.Floor((alongX ? jet.Ox : jet.Oy) + 0.5f);
+        var first = (int) Math.Floor((alongX ? jet.Oy : jet.Ox) - width * 0.5f + 0.5f);
         var n = alongX ? nX : nY;
         var front = n > 0 ? face : face - 1;               // cell just in front of the outlet
         var backFace = face - n * depth;
         var back = n > 0 ? backFace - 1 : backFace;        // cell just behind the fan
-        for (var cz = Math.Max(0, jet.Cz - levels + 1); cz <= Math.Min(nz - 1, jet.Cz); cz++) {
+        for (var cz = Math.Max(0, jet.Cz - levels + 1); cz <= Math.Min(g.Nz - 1, jet.Cz); cz++) {
           for (var r = first; r < first + width; r++) {
             int fx = alongX ? front : r, fy = alongX ? r : front;
             if (!Open(fx, fy, cz)) {

@@ -102,8 +102,6 @@ namespace BeaverBreeze.Wind {
     /// <summary>The grid Covers are indexed for (null before the first update).</summary>
     public WindGrid CoversGrid => _grid;
 
-    public int PlantCount => _plants.Count;
-
     public void Load() {
       _windGridService.PlantPorosity = VoxelDrag;
       _settings.PlantWindDragPercent.ValueChanged += OnDragSettingChanged;
@@ -259,8 +257,8 @@ namespace BeaverBreeze.Wind {
       if (z < grid.BaseZ) {
         return -1;
       }
-      var i = grid.Index(grid.CellX(x), grid.CellY(y), grid.CellZ(z));
-      return grid.Solidity[i] >= 128 ? -1 : i;
+      var i = grid.VoxelIndex(x, y, z);
+      return grid.Solidity[i] >= WindGrid.SolidByte ? -1 : i;
     }
 
     /// <summary>Replaces a plant's cover contributions (two cells at most).</summary>
@@ -312,7 +310,7 @@ namespace BeaverBreeze.Wind {
       }
       _voxelDrag[x + _mapX * (y + _mapY * z)] = (byte) value;
       if (z >= grid.BaseZ) {
-        _dirtyCells.Add(grid.Index(grid.CellX(x), grid.CellY(y), grid.CellZ(z)));
+        _dirtyCells.Add(grid.VoxelIndex(x, y, z));
       }
     }
 

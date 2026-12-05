@@ -32,7 +32,8 @@ namespace BeaverBreeze.Automation {
   public class LocalAirStation : BaseComponent, IAwakableComponent, IPersistentEntity,
                                  IDuplicable<LocalAirStation> {
 
-    public const float Precision = 0.01f;
+    /// <summary>Smog readings and threshold steps: 1%.</summary>
+    public const float SmogPrecision = 0.01f;
     /// <summary>Wind readings and threshold steps: 0.1 m/s (WindUnits), on the game's strength scale.</summary>
     public const float WindPrecision = 0.1f / WindUnits.MetersPerSecondAtFullStrength;
     public const float MaxWindThreshold = 1.5f;  // 18 m/s
@@ -65,7 +66,7 @@ namespace BeaverBreeze.Automation {
     public float MaxThreshold => Signal == LocalAirSignal.Smog ? MaxSmogThreshold : MaxWindThreshold;
 
     /// <summary>Threshold step of the selected signal.</summary>
-    public float Step => Signal == LocalAirSignal.Smog ? Precision : WindPrecision;
+    public float Step => Signal == LocalAirSignal.Smog ? SmogPrecision : WindPrecision;
 
     public void Awake() {
       _station = GetComponent<WeatherStation>();
@@ -86,22 +87,6 @@ namespace BeaverBreeze.Automation {
       }
       SampledValue = null;
       Refresh();
-    }
-
-    public void SetUseLocalAir(bool value) {
-      if (UseLocalAir != value) {
-        UseLocalAir = value;
-        SampledValue = null;
-        Refresh();
-      }
-    }
-
-    public void SetSignal(LocalAirSignal value) {
-      if (Signal != value) {
-        Signal = value;
-        SampledValue = null;
-        Refresh();
-      }
     }
 
     public void SetMode(NumericComparisonMode value) {
@@ -162,7 +147,7 @@ namespace BeaverBreeze.Automation {
       if (smog?.Simulation == null || !_blockObject || !_blockObject.Positioned) {
         return null;
       }
-      return Round(smog.SampleAt(GroundPoint()), Precision);
+      return Round(smog.SampleAt(GroundPoint()), SmogPrecision);
     }
 
     public void Save(IEntitySaver entitySaver) {
@@ -203,17 +188,7 @@ namespace BeaverBreeze.Automation {
     }
 
     /// <summary>Grid point in the middle of the footprint, in the lowest block (where beavers breathe).</summary>
-    private Vector3 GroundPoint() {
-      int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, minZ = int.MaxValue;
-      foreach (var c in _blockObject.PositionedBlocks.GetAllCoordinates()) {
-        minX = Mathf.Min(minX, c.x);
-        minY = Mathf.Min(minY, c.y);
-        maxX = Mathf.Max(maxX, c.x);
-        maxY = Mathf.Max(maxY, c.y);
-        minZ = Mathf.Min(minZ, c.z);
-      }
-      return new Vector3((minX + maxX + 1) * 0.5f, (minY + maxY + 1) * 0.5f, minZ + 0.5f);
-    }
+    private Vector3 GroundPoint() => BuildingBounds.Of(_blockObject).GroundCenter;
 
     private void Refresh() {
       if (_station && UpdateStationOutput != null) {

@@ -99,6 +99,8 @@ namespace BeaverBreeze.Buildings {
     /// </summary>
     private Quaternion TargetTowerRotation() {
       var jet = _angle != null ? _angle.Direction : FanAngle.DirectionOf(_blockObject, 0f);
+      // Grid direction -> the game's WindDirection (divide by DirectionToFlow, whose parts are +-1), negated: the
+      // wind blows against the jet.
       var toFlow = WindFieldService.DirectionToFlow;
       var windDirection = -new Vector2(jet.x / toFlow.x, jet.y / toFlow.y);
       return Quaternion.Euler(0f, Vector2.SignedAngle(Vector2.down, windDirection), 0f);

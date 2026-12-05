@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using BeaverBreeze.Buildings;
 using Timberborn.BlockObjectTools;
 using Timberborn.BlockSystem;
 using Timberborn.Buildings;
@@ -36,7 +37,7 @@ namespace BeaverBreeze.Diagnostics {
         try {
           preview = previewFactory.Create(spec).GameObject;
           var model = preview.GetComponent<BuildingModel>()?.FinishedModel?.transform
-                      ?? FindChild(preview.transform, "#Finished");
+                      ?? ModelCutter.FindChild(preview.transform, "#Finished");
           if (model == null) {
             log.Append($"  {template}: no finished model\n");
             continue;
@@ -61,18 +62,6 @@ namespace BeaverBreeze.Diagnostics {
       log.Append($"[BeaverBreeze] {count} building models written to {folder}");
       Debug.Log(log.ToString());
       return (count, folder);
-    }
-
-    private static Transform FindChild(Transform root, string name) {
-      if (string.IsNullOrEmpty(name)) {
-        return null;
-      }
-      foreach (var t in root.GetComponentsInChildren<Transform>(true)) {
-        if (t.name == name) {
-          return t;
-        }
-      }
-      return null;
     }
 
     private static void Walk(Transform t, Transform root, string parentPath, bool parentActive, StringBuilder obj,

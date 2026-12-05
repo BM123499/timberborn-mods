@@ -27,18 +27,11 @@ namespace BeaverBreeze.Core.AirFlow {
     /// </summary>
     public float Advection;
 
-    /// <summary>
-    /// Advect only every N-th step, with an N times longer backtrace (cheaper, but N > 1 leaves more
-    /// divergence and can destabilise the flow; keep 1 unless profiling says otherwise).
-    /// Other steps still apply wall friction.
-    /// </summary>
-    public int AdvectEvery;
-
     /// <summary>Fraction per step removed from face flows that run along a solid surface (ground, walls, roofs).</summary>
     public float WallFriction;
 
     /// <summary>
-    /// Porous cells (windbreak hedges): fraction per step removed from the carried flow of a face, per unit
+    /// Porous cells (windbreak hedges, plants): fraction per step removed from the carried flow of a face, per unit
     /// of the cell's drag (WindGrid.Drag / 255). The sweep's reference already thins the wind behind them.
     /// </summary>
     public float PorousDrag;
@@ -72,7 +65,6 @@ namespace BeaverBreeze.Core.AirFlow {
         SettleTolerance = 1e-4f,
         MaxSettleSteps = 3000,
         Advection = 0.5f,
-        AdvectEvery = 1,
         WallFriction = 0f,
         PorousDrag = 0.4f,
         ReferenceScale = 1f,

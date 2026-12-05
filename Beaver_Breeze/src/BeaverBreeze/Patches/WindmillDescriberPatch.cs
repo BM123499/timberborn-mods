@@ -1,4 +1,3 @@
-#if HARMONY
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -32,7 +31,6 @@ namespace BeaverBreeze.Patches {
     private const string PowerClass = "described-amount--power";
     private const string PowerOutputKey = "Mechanical.PowerOutput";
     private const int OutputOrder = int.MaxValue - 1;  // as the game's describer
-    private const float AverageWeather = 0.5f;          // the game's weather strength is uniform in 0..1
 
     private static AccessTools.FieldRef<object, ILoc> _loc;
     private static AccessTools.FieldRef<object, DescribedAmountFactory> _amounts;
@@ -40,15 +38,16 @@ namespace BeaverBreeze.Patches {
     private static AccessTools.FieldRef<object, MechanicalNodeSpec> _spec;
     private static AccessTools.FieldRef<object, Phrase> _powerPhrase;
 
-    private static MethodBase Target() {
-      var type = AccessTools.TypeByName(DescriberTypeName);
-      return type == null ? null : AccessTools.Method(type, "DescribeEntity");
-    }
+    private static readonly MethodBase Target =
+        PatchTarget.Find(DescriberTypeName, "DescribeEntity", "windmill tooltips show vanilla power");
 
     private static bool Prepare() {
-      var type = AccessTools.TypeByName(DescriberTypeName);
+      var type = Target?.DeclaringType;
+      if (type == null) {
+        return false;
+      }
       try {
-        if (type != null && Target() != null && WindmillSpecs.Available) {
+        if (WindmillSpecs.Available) {
           _loc = AccessTools.FieldRefAccess<ILoc>(type, "_loc");
           _amounts = AccessTools.FieldRefAccess<DescribedAmountFactory>(type, "_describedAmountFactory");
           _items = AccessTools.FieldRefAccess<ProductionItemFactory>(type, "_productionItemFactory");
@@ -59,11 +58,11 @@ namespace BeaverBreeze.Patches {
       } catch (Exception e) {
         Debug.LogWarning($"[BeaverBreeze] {e.Message}");
       }
-      Debug.LogWarning("[BeaverBreeze] Mechanical node describer not found: windmill tooltips show vanilla power");
+      Debug.LogWarning("[BeaverBreeze] MechanicalNodeDescriber fields not found: windmill tooltips show vanilla power");
       return false;
     }
 
-    private static MethodBase TargetMethod() => Target();
+    private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(BaseComponent __instance, ref IEnumerable<EntityDescription> __result) {
       if (LocalWindService.Instance == null || !__instance.TryGetComponent<WindPoweredGenerator>(out _)
@@ -91,11 +90,9 @@ namespace BeaverBreeze.Patches {
       }
     }
 
-    private static bool _layoutLogged;
-
     /// <summary>
     /// The amount and the power icon sit in a box sized for short texts: a longer amount squeezed the icon (8 px of
-    /// its 20). Keep the icon whole and let the box grow (logs the layout once, to check in Player.log).
+    /// its 20). Keep the icon and the amount whole and let the box grow.
     /// </summary>
     private static void KeepIcon(VisualElement output) {
       output.style.flexShrink = 0f;
@@ -105,21 +102,9 @@ namespace BeaverBreeze.Patches {
         icon.style.flexShrink = 0f;
       }
       var label = output.Q<Label>("Amount");
-      if (label == null || _layoutLogged) {
-        return;
+      if (label != null) {
+        label.style.flexShrink = 0f;
       }
-      label.style.flexShrink = 0f;
-      label.RegisterCallback<GeometryChangedEvent>(_ => {
-        if (_layoutLogged) {
-          return;
-        }
-        _layoutLogged = true;
-        var sb = new System.Text.StringBuilder($"[BeaverBreeze] Windmill tooltip layout: box {output.layout}");
-        foreach (var child in output.Children()) {
-          sb.Append($", {child.GetType().Name} '{child.name}' {child.layout}");
-        }
-        Debug.Log(sb.ToString());
-      });
     }
 
     private static EntityDescription Describe(BaseComponent describer, float cutIn) {
@@ -136,7 +121,7 @@ namespace BeaverBreeze.Patches {
       string Power(float fraction) => loc.T(phrase, Mathf.RoundToInt(max * fraction));
       string Speed(float strength) =>
           WindText.MetersPerSecond(loc, WindUnits.ToMetersPerSecond(strength), "0.#");
-      var average = WindmillPower.Uniform(AverageWeather, cutIn, rated, cube, cap);
+      var average = WindmillPower.Uniform(WindUnits.AverageStrength, cutIn, rated, cube, cap);
 
       // The range, "0–450 hp": nothing in calm air, up to the cap of the cube rule (max power in a straight line).
       var amount = loc.T(LocKey + "Range", Power(cube ? cap : 1f));
@@ -148,13 +133,13 @@ namespace BeaverBreeze.Patches {
                            rate.ToString(rate < 1f ? "G2" : "0.#", CultureInfo.InvariantCulture));
       string curve;
       if (!cube) {
-        curve = string.Format(loc.T(LocKey + "Linear"), Power(average), Speed(AverageWeather), Power(1f),
+        curve = string.Format(loc.T(LocKey + "Linear"), Power(average), Speed(WindUnits.AverageStrength), Power(1f),
                               Speed(1f), Speed(cutIn));
       } else if (cap > 1.001f) {
-        curve = string.Format(loc.T(LocKey + "Cube"), Power(average), Speed(AverageWeather), Power(1f),
+        curve = string.Format(loc.T(LocKey + "Cube"), Power(average), Speed(WindUnits.AverageStrength), Power(1f),
                               Speed(rated), Power(cap), Speed(WindmillPower.CapStrength(rated, cap)), Speed(cutIn));
       } else {
-        curve = string.Format(loc.T(LocKey + "CubeNoCap"), Power(average), Speed(AverageWeather), Power(1f),
+        curve = string.Format(loc.T(LocKey + "CubeNoCap"), Power(average), Speed(WindUnits.AverageStrength), Power(1f),
                               Speed(rated), Speed(cutIn));
       }
       var tooltip = loc.T(PowerOutputKey, amount) + "\n" + curve + "\n" + loc.T(LocKey + "Rate", rateText);
@@ -191,4 +176,3 @@ namespace BeaverBreeze.Patches {
     }
   }
 }
-#endif

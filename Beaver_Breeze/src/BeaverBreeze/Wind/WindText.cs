@@ -35,7 +35,7 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>Compass point the wind comes from, for the game's WindDirection (null if unknown or zero).</summary>
-    public static string Compass(ILoc loc, Vector2? windDirection) {
+    private static string Compass(ILoc loc, Vector2? windDirection) {
       if (!windDirection.HasValue || windDirection.Value.sqrMagnitude < 1e-8f) {
         return null;
       }

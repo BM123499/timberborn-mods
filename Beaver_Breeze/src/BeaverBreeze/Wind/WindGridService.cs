@@ -20,7 +20,7 @@ namespace BeaverBreeze.Wind {
     public const int SkyMargin = 3;
 
     public int CellSize { get; private set; } = 1;
-    public int LayerHeight { get; set; } = 1;
+    public int LayerHeight => 1;
 
     public WindGrid Grid { get; private set; }
 
@@ -32,9 +32,6 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>Incremented when terrain changes or the grid is rebuilt (not for buildings).</summary>
     public int TerrainVersion { get; private set; }
-
-    /// <summary>Raised after the grid changed; argument is the rebuilt region.</summary>
-    public event Action<CellRegion> GridChanged;
 
     public double LastBuildMs { get; private set; }
     public CellRegion LastRegion { get; private set; } = CellRegion.Empty;
@@ -159,7 +156,7 @@ namespace BeaverBreeze.Wind {
     }
 
     private void OnMinMaxTerrainHeightChanged(object sender, EventArgs e) {
-      // BaseZ / sky height may change: rebuild everything on the next tick.
+      // BaseZ / sky height may change: rebuild everything on the next frame.
       _fullRebuildRequested = true;
     }
 
@@ -188,7 +185,6 @@ namespace BeaverBreeze.Wind {
       LastBuildMs = sw.Elapsed.TotalMilliseconds;
       LastRegion = region;
       Version++;
-      GridChanged?.Invoke(region);
       return solid;
     }
 

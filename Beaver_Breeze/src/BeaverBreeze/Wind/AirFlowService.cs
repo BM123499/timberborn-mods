@@ -66,8 +66,8 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     public float AirScale {
       get {
-        var scale = _windFieldService.Gain * _windService.WindStrength / FanService.AverageWindStrength;
-        return float.IsNaN(scale) || float.IsInfinity(scale) ? 0f : scale;
+        var scale = _windFieldService.Gain * _windService.WindStrength / WindUnits.AverageStrength;
+        return float.IsFinite(scale) ? scale : 0f;
       }
     }
 
@@ -91,6 +91,8 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     private FacePin[] TakeNewPins(WindGrid grid) {
       var fans = FanService.Instance;
+      // -2: no pins for this grid (no fan service, or pins built for another grid); never a real version, and
+      // unlike the initial -1 it is remembered, so the empty set is handed over once.
       var version = fans != null && fans.PinGrid == grid ? fans.PinsVersion : -2;
       if (version == _pinsVersion) {
         return null;
@@ -164,19 +166,22 @@ namespace BeaverBreeze.Wind {
       }
       if (_gpu != null) {
         UpdateGpu(sweep);
-        return;
+      } else {
+        UpdateCpu(grid, sweep);
       }
+    }
 
-      if (_pendingTicks == 0 && _warmedUp) {
-        return;
-      }
-      var steps = _warmedUp ? _pendingTicks * Math.Max(1, _settings.AirStepsPerTick.Value) : 0;
-      _pendingTicks = 0;
-      var angle = _windFieldService.CurrentFlowAngle();
-      var newReference = _windFieldService.Generation != _referenceGeneration
-                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < ReferenceAngleStep);
-      var refreshSolidity = _windGridService.Version != _solidityVersion
-                             || _windGridService.DragVersion != _dragVersion;
+    /// <summary>
+    /// What changed since the flow was last updated: a new reference is due with a new sweep or once the weather's
+    /// direction turned ReferenceAngleStep degrees; solidity with a grid or plant (drag) change. Marks them done.
+    /// </summary>
+    private void DetectChanges(out float angle, out bool newReference, out bool refreshSolidity) {
+      angle = _windFieldService.CurrentFlowAngle();
+      // Written as !(turn < step) so that it also holds while _referenceAngle is NaN.
+      newReference = _windFieldService.Generation != _referenceGeneration
+                     || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg))
+                          < ReferenceAngleStep);
+      refreshSolidity = _windGridService.Version != _solidityVersion || _windGridService.DragVersion != _dragVersion;
       if (newReference) {
         _referenceGeneration = _windFieldService.Generation;
         _referenceAngle = angle;
@@ -185,6 +190,16 @@ namespace BeaverBreeze.Wind {
         _solidityVersion = _windGridService.Version;
         _dragVersion = _windGridService.DragVersion;
       }
+    }
+
+    /// <summary>CPU backend: the ticks' steps, with any new pins, solidity and reference, in one job on a worker.</summary>
+    private void UpdateCpu(WindGrid grid, WindField sweep) {
+      if (_pendingTicks == 0 && _warmedUp) {
+        return;
+      }
+      var steps = _warmedUp ? _pendingTicks * Math.Max(1, _settings.AirStepsPerTick.Value) : 0;
+      _pendingTicks = 0;
+      DetectChanges(out var angle, out var newReference, out var refreshSolidity);
       if (steps == 0 && !newReference && !refreshSolidity) {
         return;
       }
@@ -259,15 +274,10 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>
     /// Live air speed (average-wind units, weather and fans included) at a grid-space point, or null if not
-    /// ready. Game wind strength = this x FanService.AverageWindStrength.
+    /// ready. Game wind strength = this x WindUnits.AverageStrength.
     /// </summary>
-    public float? SampleAirSpeed(Vector3 gridPoint) {
-      var simulation = _simulation;
-      if (!IsReady || simulation == null) {
-        return null;
-      }
-      return simulation.SampleSpeed(gridPoint.x, gridPoint.y, gridPoint.z);
-    }
+    public float? SampleAirSpeed(Vector3 gridPoint) =>
+        Simulation?.SampleSpeed(gridPoint.x, gridPoint.y, gridPoint.z);
 
     /// <summary>
     /// Set by the overlay while its pressure view is shown: the GPU backend then also reads the pressure back
@@ -279,33 +289,14 @@ namespace BeaverBreeze.Wind {
     /// Live air pressure at a grid-space point (average-wind units, relative to the open sky: high where air
     /// is pushed against something, low in the lee), or null if not ready.
     /// </summary>
-    public float? SamplePressure(Vector3 gridPoint) {
-      var simulation = _simulation;
-      if (!IsReady || simulation == null) {
-        return null;
-      }
-      return simulation.SamplePressure(gridPoint.x, gridPoint.y, gridPoint.z);
-    }
-
-    /// <summary>Live pressure of one cell; false if not ready or the cell is solid.</summary>
-    public bool TryPressureCell(int cx, int cy, int cz, out float pressure) {
-      var simulation = _simulation;
-      if (!IsReady || simulation == null || simulation.IsSolid(simulation.Grid.Index(cx, cy, cz))) {
-        pressure = 0f;
-        return false;
-      }
-      pressure = simulation.Pressure(cx, cy, cz);
-      return true;
-    }
+    public float? SamplePressure(Vector3 gridPoint) =>
+        Simulation?.SamplePressure(gridPoint.x, gridPoint.y, gridPoint.z);
 
     /// <summary>
     /// Speed of the weather's wind alone at a cell (average-wind units): the sweep's reference times AirScale,
     /// what the cell would have without fans. 0 when not ready. Main thread.
     /// </summary>
-    public float WindAloneAt(int cellIndex) {
-      var simulation = _simulation;
-      return IsReady && simulation != null ? simulation.ReferenceSpeedAt(cellIndex) * AirScale : 0f;
-    }
+    private float WindAloneAt(int cellIndex) => (Simulation?.ReferenceSpeedAt(cellIndex) ?? 0f) * AirScale;
 
     /// <summary>
     /// The weather's wind alone at a cell along a horizontal grid direction (average-wind units; negative =
@@ -325,20 +316,15 @@ namespace BeaverBreeze.Wind {
     /// False if not ready or the point is inside a solid cell.
     /// </summary>
     public bool TrySampleAir(Vector3 gridPoint, out Vector2 horizontal) {
-      var simulation = _simulation;
-      if (!IsReady || simulation == null
-          || !simulation.SampleVelocity(gridPoint.x, gridPoint.y, gridPoint.z, out var vx, out var vy, out _)) {
-        horizontal = Vector2.zero;
-        return false;
-      }
-      horizontal = new Vector2(vx, vy);
-      return true;
+      var found = TrySampleAir3(gridPoint, out var velocity);
+      horizontal = velocity;
+      return found;
     }
 
     /// <summary>Live 3D air (grid space: x, y horizontal, z up; average-wind units). False if not ready or solid.</summary>
     public bool TrySampleAir3(Vector3 gridPoint, out Vector3 velocity) {
-      var simulation = _simulation;
-      if (!IsReady || simulation == null
+      var simulation = Simulation;
+      if (simulation == null
           || !simulation.SampleVelocity(gridPoint.x, gridPoint.y, gridPoint.z, out var vx, out var vy, out var vz)) {
         velocity = Vector3.zero;
         return false;
@@ -346,6 +332,32 @@ namespace BeaverBreeze.Wind {
       velocity = new Vector3(vx, vy, vz);
       return true;
     }
+
+    /// <summary>
+    /// The air at a grid-space point (grid space: x, y horizontal, z up; average-wind units): the live air flow
+    /// (weather and fans), or while it isn't ready the sweep's pattern x AirScale along the weather's direction
+    /// (no fans). False inside a solid cell of the live flow, or before either exists.
+    /// </summary>
+    public bool TrySampleWind(Vector3 gridPoint, out Vector3 velocity) {
+      if (IsReady) {
+        return TrySampleAir3(gridPoint, out velocity);
+      }
+      var pattern = _windFieldService.SampleNormalized(gridPoint);
+      if (!pattern.HasValue) {
+        velocity = Vector3.zero;
+        return false;
+      }
+      var angle = _windFieldService.CurrentFlowAngle();
+      velocity = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * (pattern.Value * AirScale);
+      return true;
+    }
+
+    /// <summary>
+    /// Wind speed at a grid-space point (average-wind units), smooth across cells: the live air flow, or the sweep's
+    /// pattern x AirScale while it isn't ready; null before either exists.
+    /// </summary>
+    public float? SampleWindSpeed(Vector3 gridPoint) =>
+        SampleAirSpeed(gridPoint) ?? _windFieldService.SampleNormalized(gridPoint) * AirScale;
 
     public void Unload() {
       DisposeGpu();
@@ -429,17 +441,9 @@ namespace BeaverBreeze.Wind {
       if (!_warmedUp) {
         return;  // waiting for the first readback
       }
-      var angle = _windFieldService.CurrentFlowAngle();
-      var newReference = _windFieldService.Generation != _referenceGeneration
-                         || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < ReferenceAngleStep);
-      var refreshSolidity = _windGridService.Version != _solidityVersion
-                             || _windGridService.DragVersion != _dragVersion;
+      DetectChanges(out var angle, out var newReference, out var refreshSolidity);
       if (newReference || refreshSolidity) {
         // The host updates solidity / samples the new reference on a worker; uploaded when done.
-        _referenceGeneration = _windFieldService.Generation;
-        _referenceAngle = angle;
-        _solidityVersion = _windGridService.Version;
-        _dragVersion = _windGridService.DragVersion;
         _gpuUploadSolidity = refreshSolidity;
         _gpuUploadReference = newReference;
         var simulation = _simulation;

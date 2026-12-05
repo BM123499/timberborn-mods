@@ -11,7 +11,7 @@ namespace BeaverBreeze.Buildings {
   /// its connected pieces (ModelCutter) and only the chimney piece is kept: the one piece above the roof
   /// (bottom above 1.2, top above 3.0) wider than 0.7, which leaves out the thin straps around the pipe.
   /// </summary>
-  internal class ChimneyModel : BaseComponent, IAwakableComponent, IInitializablePreview, IFinishedStateListener {
+  internal class ChimneyModel : BaseComponent, IAwakableComponent {
 
     public const string StackName = "Stack";
     private const string BakeryName = "Bakery.Folktails";
@@ -23,7 +23,7 @@ namespace BeaverBreeze.Buildings {
     private Transform _chimney;
     private Vector3 _localMouth;
 
-    /// <summary>World point at the middle of the chimney's mouth (null until the model is cut).</summary>
+    /// <summary>World point at the middle of the chimney's mouth (null if the model couldn't be cut).</summary>
     public Vector3? TopPoint {
       get {
         Cut();
@@ -36,17 +36,6 @@ namespace BeaverBreeze.Buildings {
 
     public void Awake() {
       Cut();
-    }
-
-    public void InitializePreview() {
-      Cut();
-    }
-
-    public void OnEnterFinishedState() {
-      Cut();
-    }
-
-    public void OnExitFinishedState() {
     }
 
     private void Cut() {

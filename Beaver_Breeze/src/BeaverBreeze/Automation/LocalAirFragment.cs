@@ -70,7 +70,7 @@ namespace BeaverBreeze.Automation {
       _thresholdLabel = _root.Q<Label>("PercentThresholdLabel");
       _thresholdSlider = _root.Q<PreciseSlider>("PercentThresholdSlider");
       _thresholdSlider.SetValueChangedCallback(value => _station.SetThreshold(value));
-      _thresholdSlider.SetStepWithoutNotify(LocalAirStation.Precision);
+      _thresholdSlider.SetStepWithoutNotify(LocalAirStation.SmogPrecision);
       _root.ToggleDisplayStyle(false);
       return _root;
     }
@@ -101,14 +101,13 @@ namespace BeaverBreeze.Automation {
       _thresholdLabel.ToggleDisplayStyle(local);
       _thresholdSlider.ToggleDisplayStyle(local);
 
-      var wind = _station.ReadWind();
-      var smog = _station.ReadSmog();
       if (!local) {
-        _measurementLabel.text = _loc.T(LocKey + "Readings", WindReading(wind), SmogText(smog));
+        _measurementLabel.text = _loc.T(LocKey + "Readings", WindReading(_station.ReadWind()),
+                                        SmogText(_station.ReadSmog()));
         return;
       }
       var isWind = _station.Signal == LocalAirSignal.Wind;
-      var live = isWind ? wind : smog;
+      var live = isWind ? _station.ReadWind() : _station.ReadSmog();
       _measurementLabel.text = !live.HasValue ? "-"
           : isWind ? _loc.T(MeasurementKey, WindReading(live))
           : _loc.T(_measurementPhrase, live.Value);

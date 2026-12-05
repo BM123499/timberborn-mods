@@ -18,7 +18,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public VisualsSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods,
                           SmogSection smog)
-        : base(settings, registry, mods) {
+        : base(settings, registry, mods, 6, "Visuals") {
       AirVisualsLevelSetting = Dropdown("AirVisualsLevel", 2, Levels, Describe(
           "Air visuals",
           "Smog haze and puffs, wind streaks, leaves and bent building smoke.\n"
@@ -57,9 +57,6 @@ namespace BeaverBreeze.Settings.Sections {
     public int AirVisualsLevel => System.Math.Max(0, System.Array.IndexOf(Levels, AirVisualsLevelSetting.Value));
 
     private bool IsOn() => AirVisualsLevel > 0;
-
-    public override int Order => 6;
-    protected override string Header => "Visuals";
   }
 
   public class PerformanceSection : BreezeSettingsSection {
@@ -69,7 +66,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public PerformanceSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods,
                               AirFlowSection air, SmogSection smog)
-        : base(settings, registry, mods) {
+        : base(settings, registry, mods, 7, "Performance") {
       UseGpu = Toggle("UseGpu", true, Describe(
           "Air flow on the graphics card",
           "Much faster, with little CPU use. Falls back to the CPU if the graphics card can't run it.", air.IsLive));
@@ -88,9 +85,6 @@ namespace BeaverBreeze.Settings.Sections {
           "1 = every tile has its own wind.\n"
           + "2-8 = coarser and faster; small buildings may stop sheltering."));
     }
-
-    public override int Order => 7;
-    protected override string Header => "Performance";
   }
 
   /// <summary>
@@ -101,12 +95,12 @@ namespace BeaverBreeze.Settings.Sections {
 
     private readonly DevModeManager _devMode;
 
-    public readonly ModSetting<bool> ShowOverlay, ManualWind, IdleIndustryEmits, FansWithoutPower, SmogFixedSources;
+    public readonly ModSetting<bool> ShowOverlay, ManualWind, IdleIndustryEmits, FansWithoutPower;
     public readonly RangeIntModSetting ManualWindFrom, ManualWindSpeed;
 
     public DebugSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods,
                         AirFlowSection air, SmogSection smog, DevModeManager devMode)
-        : base(settings, registry, mods) {
+        : base(settings, registry, mods, 8, "Debug") {
       _devMode = devMode;
       ShowOverlay = Toggle("ShowOverlay", false, Describe(
           "Wind overlay",
@@ -130,15 +124,9 @@ namespace BeaverBreeze.Settings.Sections {
           smog.IsOn));
       FansWithoutPower = Toggle("FansWithoutPower", false, Describe(
           "Fans run without power", "Every finished fan blows at full speed, powered or not.", air.IsLive));
-      SmogFixedSources = Toggle("SmogFixedSources", false, Describe(
-          "Smog sources at a fixed level",
-          "The old model: sources hold a fixed level instead of emitting at a rate.", smog.IsOn));
     }
 
     /// <summary>The game's dev mode is on: the section shows and its settings and keys act.</summary>
     public bool DevMode => _devMode.Enabled;
-
-    public override int Order => 8;
-    protected override string Header => "Debug";
   }
 }

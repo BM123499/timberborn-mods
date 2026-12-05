@@ -38,11 +38,7 @@ namespace BeaverBreeze.Core {
     /// their liquid sits inside a shell that already shapes the air.
     /// </summary>
     public static bool IsGoodsStorage(string templateName) {
-      if (string.IsNullOrEmpty(templateName)) {
-        return false;
-      }
-      var dot = templateName.IndexOf('.');
-      var name = dot >= 0 ? templateName.Substring(0, dot) : templateName;
+      var name = TemplateNames.BaseName(templateName);
       return name.EndsWith("Pile", StringComparison.Ordinal) || name.EndsWith("Warehouse", StringComparison.Ordinal);
     }
 
@@ -70,7 +66,7 @@ namespace BeaverBreeze.Core {
       }
       var height = fill * (z1 - z0 + 1);
       for (var i = 0; i < tiles.Count; i++) {
-        var f = Math.Max(0f, Math.Min(1f, height - (tiles[i].z - z0)));
+        var f = CoreMath.Clamp01(height - (tiles[i].z - z0));
         if (f <= 0f) {
           continue;
         }

@@ -1,4 +1,3 @@
-using System.Reflection;
 using BeaverBreeze.Core;
 using BeaverBreeze.Settings;
 using Timberborn.QuickNotificationSystem;
@@ -19,14 +18,6 @@ namespace BeaverBreeze.Wind {
 
     private const int DirectionStep = 15;
     private const int SpeedStep = 1;  // m/s
-    private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-    private static readonly MethodInfo SetStrength =
-        typeof(WindService).GetProperty(nameof(WindService.WindStrength), Instance)?.GetSetMethod(true);
-    private static readonly MethodInfo SetDirection =
-        typeof(WindService).GetProperty(nameof(WindService.WindDirection), Instance)?.GetSetMethod(true);
-    private static readonly MethodInfo SetForced =
-        typeof(WindService).GetProperty(nameof(WindService.IsForcedWind), Instance)?.GetSetMethod(true);
 
     private readonly WindService _windService;
     private readonly BeaverBreezeSettings _settings;
@@ -45,19 +36,14 @@ namespace BeaverBreeze.Wind {
     }
 
     public void Load() {
-      // WindServiceSpec is internal: read MaxWindStrength by reflection.
-      var spec = typeof(WindService).GetField("_windServiceSpec", Instance)?.GetValue(_windService);
-      var max = spec?.GetType().GetProperty("MaxWindStrength", Instance)?.GetValue(spec);
-      if (max is float value && value > 0f) {
-        _maxStrength = value;
-      }
-      if (SetStrength == null || SetDirection == null || SetForced == null) {
+      _maxStrength = WindServiceAccess.MaxStrength(_windService) ?? 1f;
+      if (!WindServiceAccess.Available) {
         Debug.LogWarning("[BeaverBreeze] WindService setters not found: manual wind disabled");
       }
     }
 
     public void Tick() {
-      if (SetStrength == null || SetDirection == null || SetForced == null) {
+      if (!WindServiceAccess.Available) {
         return;
       }
       if (!_settings.Debug(_settings.ManualWind)) {
@@ -77,21 +63,15 @@ namespace BeaverBreeze.Wind {
       var direction = new Vector2(x / flow.x, y / flow.y);
       var strength = Mathf.Min(WindUnits.ToStrength(_settings.ManualWindSpeed.Value), _maxStrength);
       if (!_windService.IsForcedWind) {
-        SetForced.Invoke(_windService, new object[] { true });
+        WindServiceAccess.SetForced(_windService, true);
       }
       if (Mathf.Approximately(_windService.WindStrength, strength)
           && (_windService.WindDirection - direction).sqrMagnitude < 1e-8f) {
         return;
       }
-      SetStrength.Invoke(_windService, new object[] { strength });
-      SetDirection.Invoke(_windService, new object[] { direction });
-      if (WindChangedEventType != null) {
-        _eventBus.Post(System.Activator.CreateInstance(WindChangedEventType, true));  // internal event
-      }
+      WindServiceAccess.Set(_windService, strength, direction);
+      WindServiceAccess.PostChanged(_eventBus);
     }
-
-    private static readonly System.Type WindChangedEventType =
-        typeof(WindService).Assembly.GetType("Timberborn.WindSystem.WindChangedEvent");
 
     public void UpdateSingleton() {
       var keyboard = Keyboard.current;

@@ -99,7 +99,7 @@ namespace BeaverBreeze.Tests {
       Assert.Equal(0f, f.Speed(g.Index(10, 6, 3)));
       Assert.Equal(0f, f.Speed(g.Index(6, 7, 2)));     // narrow at first
       Assert.True(f.Speed(g.Index(10, 7, 2)) > 0f);  // then 3 wide
-      f.Velocity(g.Index(8, 6, 2), out var vx, out var vy, out _);
+      f.Velocity(g.Index(8, 6, 2), out var vx, out var vy);
       Assert.True(vx > 0f && vy == 0f);
     }
 
@@ -138,7 +138,7 @@ namespace BeaverBreeze.Tests {
       Assert.True(f.Speed(g.Index(10, 10, 2)) > 0f);
       Assert.True(f.Speed(g.Index(15, 15, 2)) > 0f, "along the diagonal");
       Assert.Equal(0f, f.Speed(g.Index(20, 10, 2)));  // not along x
-      f.Velocity(g.Index(15, 15, 2), out var vx, out var vy, out _);
+      f.Velocity(g.Index(15, 15, 2), out var vx, out var vy);
       Assert.Equal(vx, vy, 3);
       // No gaps on the centre line.
       for (var d = 0; d < 6; d++) {
@@ -174,7 +174,7 @@ namespace BeaverBreeze.Tests {
       var g = Grid(40, 12, 6, Ground, (_, _, _) => 0f);
       AirFlowSimulation Air(bool fan) {
         var air = new AirFlowSimulation(g, new AirFlowParams { ReferenceScale = 0f, PressureToFlow = 0.25f,
-            FlowToPressure = 0.25f, Relaxation = 0.05f, Advection = 0.5f, AdvectEvery = 1, PorousDrag = 0.4f });
+            FlowToPressure = 0.25f, Relaxation = 0.05f, Advection = 0.5f, PorousDrag = 0.4f });
         air.SetReference((_, _, _) => 1f, 0f, parallel: false);
         air.ResetToReference();  // still weather: no wind at all
         if (fan) {

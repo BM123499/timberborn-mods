@@ -1,5 +1,5 @@
 namespace BeaverBreeze.Core {
-  /// <summary>Tunables of the Phase 1 directional sweep.</summary>
+  /// <summary>Tunables of the directional sweep (DirectionalSweep).</summary>
   public struct SweepParams {
 
     /// <summary>
@@ -16,7 +16,7 @@ namespace BeaverBreeze.Core {
 
     /// <summary>
     /// Contribution of a solid upwind-above/below neighbour, as a fraction of the upwind
-    /// same-level value. 0 = spec behaviour (solid neighbours give 0, i.e. ground drag).
+    /// same-level value. 0 = solid neighbours give 0 (full ground drag).
     /// </summary>
     public float SolidNeighbourFactor;
 

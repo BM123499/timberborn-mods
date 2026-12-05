@@ -37,10 +37,25 @@ namespace BeaverBreeze.Core.AirFlow {
     public const float FadeAtWind = 1f;
 
     /// <summary>Share of a carousel's breeze left in the weather's wind of this speed: 1 in calm, 0 at FadeAtWind.</summary>
-    public static float Fade(float windSpeed) => Math.Max(0f, Math.Min(1f, 1f - windSpeed / FadeAtWind));
+    public static float Fade(float windSpeed) => CoreMath.Clamp01(1f - windSpeed / FadeAtWind);
 
-    public static void Add(WindGrid g, in CarouselSpin s, List<FacePin> pins) {
-      int nx = g.Nx, ny = g.Ny, nz = g.Nz;
+    /// <summary>Adds the carousels' pins to the fans' (a face already pinned keeps its pin).</summary>
+    public static void Add(WindGrid g, IReadOnlyList<CarouselSpin> spins, List<FacePin> pins) {
+      if (spins.Count == 0) {
+        return;
+      }
+      var taken = new HashSet<(uint, uint)>();
+      foreach (var p in pins) {
+        taken.Add((p.Axis, p.Face));
+      }
+      foreach (var spin in spins) {
+        Add(g, spin, pins, taken);
+      }
+    }
+
+    public static void Add(WindGrid g, in CarouselSpin s, List<FacePin> pins) => Add(g, new[] { s }, pins);
+
+    private static void Add(WindGrid g, in CarouselSpin s, List<FacePin> pins, HashSet<(uint, uint)> taken) {
       if (s.X1 <= s.X0 || s.Y1 <= s.Y0) {
         return;  // under 2 cells across: no rim to swirl around
       }
@@ -50,20 +65,15 @@ namespace BeaverBreeze.Core.AirFlow {
       if (swirl <= 1e-3f && outward <= 1e-3f) {
         return;
       }
-      var taken = new HashSet<(uint, uint)>();
-      foreach (var p in pins) {
-        taken.Add((p.Axis, p.Face));
-      }
-      bool Open(int cx, int cy, int cz) =>
-          cx >= 0 && cx < nx && cy >= 0 && cy < ny && cz >= 0 && cz < nz && g.Solidity[g.Index(cx, cy, cz)] < 128;
+      bool Open(int cx, int cy, int cz) => g.IsOpenCell(cx, cy, cz);
       void PinX(int xf, int cy, int cz, float flow) {
-        var face = (uint) (xf + (nx + 1) * (cy + ny * cz));
+        var face = (uint) g.FaceX(xf, cy, cz);
         if (taken.Add((0u, face))) {
           pins.Add(new FacePin { Axis = 0u, Face = face, Flow = flow });
         }
       }
       void PinY(int cx, int yf, int cz, float flow) {
-        var face = (uint) (cx + nx * (yf + (ny + 1) * cz));
+        var face = (uint) g.FaceY(cx, yf, cz);
         if (taken.Add((1u, face))) {
           pins.Add(new FacePin { Axis = 1u, Face = face, Flow = flow });
         }
@@ -73,7 +83,7 @@ namespace BeaverBreeze.Core.AirFlow {
       var midX1 = s.X1 - s.X0 >= 2 ? s.X1 - 1 : s.X1;
       var midY0 = s.Y1 - s.Y0 >= 2 ? s.Y0 + 1 : s.Y0;
       var midY1 = s.Y1 - s.Y0 >= 2 ? s.Y1 - 1 : s.Y1;
-      for (var cz = Math.Max(0, s.Z0); cz <= Math.Min(nz - 1, s.Z1); cz++) {
+      for (var cz = Math.Max(0, s.Z0); cz <= Math.Min(g.Nz - 1, s.Z1); cz++) {
         // Swirl, counterclockwise: +x along the low-y side, +y up the high-x side, -x along the high-y side,
         // -y down the low-x side.
         for (var x = s.X0; x < s.X1; x++) {

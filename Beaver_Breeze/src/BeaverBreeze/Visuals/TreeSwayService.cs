@@ -23,9 +23,7 @@ namespace BeaverBreeze.Visuals {
   /// original (no endless copies of copies), and we then put the plant's level back on top.
   /// Main thread, a slice of the plants per frame (a full round about twice a second).
   /// </summary>
-  public class TreeSwayService : ILoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
-
-    public static TreeSwayService Instance { get; private set; }
+  public class TreeSwayService : IUpdatableSingleton, IUnloadableSingleton {
 
     /// <summary>Plants sway with the local wind (the global boost is off).</summary>
     public static bool Active { get; private set; }
@@ -48,7 +46,6 @@ namespace BeaverBreeze.Visuals {
 
     private readonly BeaverBreezeSettings _settings;
     private readonly AirFlowService _airFlowService;
-    private readonly WindFieldService _windFieldService;
     private readonly WindService _windService;
     private readonly Dictionary<Material, Material> _coloredToInitial;
 
@@ -76,18 +73,17 @@ namespace BeaverBreeze.Visuals {
     private readonly Dictionary<Material, Variant> _ours = new();
     private readonly Dictionary<(Material, int), Material> _variants = new();
     private readonly Dictionary<Shader, bool> _vegetationShaders = new();
-    /// <summary>The game's colourings whose sway was reset to their original's.</summary>
-    private readonly HashSet<Material> _checkedColorings = new();
+    // The game's materials, checked once: true = ours to change (vegetation, shared, not a copy). A game colouring
+    // of one of our copies gets its original's sway back when first checked.
+    private readonly Dictionary<Material, bool> _checked = new();
     private readonly List<Material> _materials = new();
     private bool _active;
     private bool _logged;
 
-    public TreeSwayService(BeaverBreezeSettings settings, AirFlowService airFlowService,
-                           WindFieldService windFieldService, WindService windService,
+    public TreeSwayService(BeaverBreezeSettings settings, AirFlowService airFlowService, WindService windService,
                            ColoredMaterialCache coloredMaterialCache) {
       _settings = settings;
       _airFlowService = airFlowService;
-      _windFieldService = windFieldService;
       _windService = windService;
       _coloredToInitial = typeof(ColoredMaterialCache)
           .GetField("_coloredToInitial", BindingFlags.NonPublic | BindingFlags.Instance)
@@ -104,17 +100,7 @@ namespace BeaverBreeze.Visuals {
       }
     }
 
-    public int PlantCount => _plants.Count;
-    public int MaterialCount => _ours.Count;
-
-    public void Load() {
-      Instance = this;
-    }
-
     public void Unload() {
-      if (Instance == this) {
-        Instance = null;
-      }
       Active = false;
       lock (Pending) {
         Pending.Clear();
@@ -223,16 +209,9 @@ namespace BeaverBreeze.Visuals {
       }
     }
 
-    /// <summary>Local wind speed at a grid point (average-wind units): the live air, else the sweep x the weather.</summary>
-    private float LocalSpeed(Vector3 point) {
-      var live = _airFlowService.SampleAirSpeed(point);
-      if (live.HasValue) {
-        return live.Value;
-      }
-      var weather = _windService.WindStrength / FanService.AverageWindStrength;
-      var pattern = _windFieldService.SampleNormalized(point);
-      return pattern.HasValue ? pattern.Value * _windFieldService.Gain * weather : weather;
-    }
+    /// <summary>Local wind speed at a grid point (average-wind units); the weather's before any wind field exists.</summary>
+    private float LocalSpeed(Vector3 point) =>
+        _airFlowService.SampleWindSpeed(point) ?? _windService.WindStrength / WindUnits.AverageStrength;
 
     /// <summary>Puts the level's copy of every vegetation material on the renderer (-1 = the originals).</summary>
     private void Apply(MeshRenderer renderer, int level) {
@@ -268,18 +247,16 @@ namespace BeaverBreeze.Visuals {
       if (_ours.TryGetValue(material, out var variant)) {
         return variant.Origin;
       }
-      if (!IsVegetation(material)) {
-        return null;
+      if (!_checked.TryGetValue(material, out var changeable)) {
+        var name = material.name;  // allocates: read once per material
+        changeable = IsVegetation(material) && !name.EndsWith("(Instance)") && !name.Contains(VariantTag);
+        _checked[material] = changeable;
+        if (changeable && _coloredToInitial.TryGetValue(material, out var initial) && initial) {
+          // A colouring made by the game, perhaps from one of our copies: give it back the original's sway.
+          material.SetFloat(WindModifierId, initial.GetFloat(WindModifierId));
+        }
       }
-      var name = material.name;
-      if (name.EndsWith("(Instance)") || name.Contains(VariantTag)) {
-        return null;
-      }
-      if (_checkedColorings.Add(material) && _coloredToInitial.TryGetValue(material, out var initial) && initial) {
-        // A colouring made by the game, perhaps from one of our copies: give it back the original's sway.
-        material.SetFloat(WindModifierId, initial.GetFloat(WindModifierId));
-      }
-      return material;
+      return changeable ? material : null;
     }
 
     private Material VariantOf(Material origin, int level) {

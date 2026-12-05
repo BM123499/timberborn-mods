@@ -27,8 +27,17 @@ namespace BeaverBreeze.Tests {
       return air;
     }
 
+    /// <summary>Default smog whose sources fill their cell each step (source 1 holds it at 1).</summary>
+    private static SmogParams Filling {
+      get {
+        var p = SmogParams.Default;
+        p.SourceRate = 1f;
+        return p;
+      }
+    }
+
     private static SmogSimulation Run(AirFlowSimulation air, int sx, int sy, int sz, int steps, float source = 1f) {
-      var smog = new SmogSimulation(air, SmogParams.Default);
+      var smog = new SmogSimulation(air, Filling);
       smog.Sources[air.Grid.Index(sx, sy, sz)] = source;
       for (var i = 0; i < steps; i++) {
         smog.Step(parallel: false);
@@ -54,7 +63,7 @@ namespace BeaverBreeze.Tests {
       // A source upwind and a band of plant cells (x 25..34, levels 1-2) across the plume.
       var air = Air(60, 20, 8, (_, _, z) => z == 0);
       float Downwind(bool plants) {
-        var p = SmogParams.Default;
+        var p = Filling;
         p.PlantUptake = 0.04f;
         var smog = new SmogSimulation(air, p);
         var g = air.Grid;
@@ -255,7 +264,7 @@ namespace BeaverBreeze.Tests {
       var air = new AirFlowSimulation(g, AirFlowParams.PipeOnly);
       air.SetReference((_, _, _) => 1f, 0.3f);
       air.ResetToReference();
-      var smog = new SmogSimulation(air, SmogParams.Default);
+      var smog = new SmogSimulation(air, Filling);
       for (var i = 0; i < 40; i++) {
         smog.Sources[g.Index(20 + 5 * i, 30 + 4 * i, 16)] = 1f;
       }

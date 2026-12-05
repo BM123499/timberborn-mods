@@ -1,4 +1,3 @@
-using System.Reflection;
 using BeaverBreeze.Core;
 using BeaverBreeze.Settings;
 using Timberborn.SingletonSystem;
@@ -24,15 +23,6 @@ namespace BeaverBreeze.Wind {
     private const float WobbleDegreesPerGust = 0.5f;   // degrees of wobble per % of gusts (30% -> 15 degrees)
     private const float EventEveryHours = 0.5f;        // WindChangedEvent while the wind moves (vanilla particles)
     private const int Seed = 7331;
-    private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-    private static readonly MethodInfo SetStrength =
-        typeof(WindService).GetProperty(nameof(WindService.WindStrength), Instance)?.GetSetMethod(true);
-    private static readonly MethodInfo SetDirection =
-        typeof(WindService).GetProperty(nameof(WindService.WindDirection), Instance)?.GetSetMethod(true);
-    private static readonly FieldInfo NextChange = typeof(WindService).GetField("_nextWindChangeTime", Instance);
-    private static readonly System.Type WindChangedEventType =
-        typeof(WindService).Assembly.GetType("Timberborn.WindSystem.WindChangedEvent");
 
     private readonly WindService _windService;
     private readonly IDayNightCycle _dayNightCycle;
@@ -70,7 +60,7 @@ namespace BeaverBreeze.Wind {
     public float WeatherStrength { get; private set; } = float.NaN;
 
     public void Tick() {
-      if (SetStrength == null || SetDirection == null) {
+      if (!WindServiceAccess.Available) {
         return;
       }
       if (_windService.IsForcedWind) {
@@ -83,7 +73,7 @@ namespace BeaverBreeze.Wind {
       var wobble = _settings.WindGustsPercent.Value * WobbleDegreesPerGust;
       var strength = _windService.WindStrength;
       var direction = _windService.WindDirection;
-      if (!Finite(strength) || !Finite(direction.x) || !Finite(direction.y)) {
+      if (!float.IsFinite(strength) || !float.IsFinite(direction.x) || !float.IsFinite(direction.y)) {
         Warn($"the game's wind is broken (strength {strength}, direction {direction}): left alone");
         _started = false;
         return;
@@ -109,7 +99,7 @@ namespace BeaverBreeze.Wind {
       var weather = Mathf.Lerp(_fromStrength, _toStrength, t);
       var angle = WindGusts.LerpAngle(_fromAngle, _toAngle, t) + WindGusts.DirectionOffset(hours, wobble, Seed) * Mathf.Deg2Rad;
       var gusted = WindGusts.Strength(weather, hours, gusts, Seed);
-      if (!Finite(gusted) || !Finite(angle)) {
+      if (!float.IsFinite(gusted) || !float.IsFinite(angle)) {
         // Never write a broken wind (a NaN would stop all air); start over from the game's wind next tick.
         Warn($"bad weather blend (from {_fromStrength}/{_fromAngle}, to {_toStrength}/{_toAngle}, t {t}, "
              + $"hours {hours}, changed at {_changedAt}): starting over");
@@ -119,11 +109,10 @@ namespace BeaverBreeze.Wind {
       WeatherStrength = weather;
       _writtenStrength = gusted;
       _writtenDirection = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-      SetStrength.Invoke(_windService, new object[] { _writtenStrength });
-      SetDirection.Invoke(_windService, new object[] { _writtenDirection });
-      if (hours - _lastEvent >= EventEveryHours && WindChangedEventType != null) {
+      WindServiceAccess.Set(_windService, _writtenStrength, _writtenDirection);
+      if (hours - _lastEvent >= EventEveryHours) {
         _lastEvent = hours;
-        _eventBus.Post(System.Activator.CreateInstance(WindChangedEventType, true));
+        WindServiceAccess.PostChanged(_eventBus);
       }
     }
 
@@ -133,20 +122,16 @@ namespace BeaverBreeze.Wind {
     /// <summary>"Weather lasts": rescale the time until the game's next change, just rolled.</summary>
     private void ScaleWeatherDuration(double hours) {
       var percent = _settings.WeatherDurationPercent.Value;
-      if (percent == 100 || NextChange == null) {
+      if (percent == 100 || WindServiceAccess.NextChangeTime(_windService) is not { } next) {
         return;
       }
-      var next = (float) NextChange.GetValue(_windService);
       var now = _dayNightCycle.PartialDayNumber;
       if (next > now) {
-        NextChange.SetValue(_windService, now + (next - now) * percent / 100f);
+        WindServiceAccess.SetNextChangeTime(_windService, now + (next - now) * percent / 100f);
       }
     }
 
     private static float AngleOf(Vector2 d) => Mathf.Atan2(d.y, d.x);
-
-    private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
-    private static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
 
     private int _warnings;
 

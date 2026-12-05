@@ -2,8 +2,8 @@ using System;
 
 namespace BeaverBreeze.Core.AirFlow {
   /// <summary>
-  /// Windmill rotors slow the air passing through them: their top cell is porous (WindGrid.Drag), like a
-  /// hedge but thinner. The drag also lowers the speed the windmill reads on its own rotor, so a lone windmill
+  /// Windmill rotors slow the air passing through them: their rotor blocks (3x3 tiles, the top level of a small
+  /// windmill, the top two of a large one: WindmillRotor) are porous (WindGrid.Drag), like a hedge but thinner. The drag also lowers the speed the windmill reads on its own rotor, so a lone windmill
   /// would lose power; Measure finds that loss once (a lone rotor block, Width x Width tiles and Levels high, in
   /// an open, flat test grid), and windmills divide their own readings by it. Only windmills in another one's
   /// wake then lose power.
@@ -82,7 +82,7 @@ namespace BeaverBreeze.Core.AirFlow {
           g.Solidity[g.Index(x, y, 0)] = 255;
         }
       }
-      var drag = (byte) Math.Round(Math.Max(0f, Math.Min(1f, porosity)) * 255f);
+      var drag = (byte) Math.Round(CoreMath.Clamp01(porosity) * 255f);
       foreach (var i in Cells(g, width, levels)) {
         g.Drag[i] = drag;
       }

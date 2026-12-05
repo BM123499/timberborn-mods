@@ -11,8 +11,7 @@ namespace BeaverBreeze.Settings.Sections {
                                        GroundDragReductionPercent, EvaporationWindEffectPercent;
 
     public WindSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
-        : base(store, registry, mods) {
-      PerSave(store);
+        : base(store, registry, mods, 0, "Wind") {
       WindStrengthPercent = Slider("WindStrengthPercent", 100, 50, 200, Describe(
           "Wind strength (%)",
           "Windmill power on a typical spot, compared to vanilla.\n"
@@ -34,9 +33,6 @@ namespace BeaverBreeze.Settings.Sections {
           + "50 = 0.5x to 1.5x of vanilla.\n"
           + "0 = off."));
     }
-
-    public override int Order => 0;
-    protected override string Header => "Wind";
   }
 
   public class WindmillSection : BreezeSettingsSection {
@@ -45,8 +41,7 @@ namespace BeaverBreeze.Settings.Sections {
     public readonly RangeIntModSetting WindmillFullPowerSpeed, WindmillMaxOutputPercent, WindmillResistancePercent;
 
     public WindmillSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
-        : base(store, registry, mods) {
-      PerSave(store);
+        : base(store, registry, mods, 1, "Windmills") {
       RealisticWindmillPower = Toggle("RealisticWindmillPower", true, Describe(
           "Realistic power",
           "Power grows with the wind cubed on each rotor tile: little in light wind, much more in strong wind.\n"
@@ -73,9 +68,6 @@ namespace BeaverBreeze.Settings.Sections {
           + "At 2%, in a row: the 2nd makes about 88%, the 4th 75%.\n"
           + "0 = off."));
     }
-
-    public override int Order => 1;
-    protected override string Header => "Windmills";
   }
 
   public class WeatherSection : BreezeSettingsSection {
@@ -84,8 +76,7 @@ namespace BeaverBreeze.Settings.Sections {
     public readonly ModSetting<bool> SmoothWeatherChanges;
 
     public WeatherSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
-        : base(store, registry, mods) {
-      PerSave(store);
+        : base(store, registry, mods, 2, "Weather") {
       WindGustsPercent = Slider("WindGustsPercent", 30, 0, 60, Describe(
           "Gusts (%)",
           "Wind strength rises and falls by up to this much over 30-90 minutes; its direction wobbles.\n"
@@ -98,9 +89,6 @@ namespace BeaverBreeze.Settings.Sections {
           + "100 = vanilla, 5-12 hours.\n"
           + "50 = 2.5-6 hours."));
     }
-
-    public override int Order => 2;
-    protected override string Header => "Weather";
   }
 
   public class AirFlowSection : BreezeSettingsSection {
@@ -109,8 +97,7 @@ namespace BeaverBreeze.Settings.Sections {
     public readonly RangeIntModSetting AirWallFrictionPercent, PlantWindDragPercent;
 
     public AirFlowSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
-        : base(store, registry, mods) {
-      PerSave(store);
+        : base(store, registry, mods, 3, "AirFlow") {
       LiveAirFlow = Toggle("LiveAirFlow", true, Describe(
           "Live air flow",
           "Air flows like water: through gaps, around and over buildings.\n"
@@ -132,9 +119,6 @@ namespace BeaverBreeze.Settings.Sections {
     }
 
     public bool IsLive() => LiveAirFlow.Value;
-
-    public override int Order => 3;
-    protected override string Header => "AirFlow";
   }
 
   public class SmogSection : BreezeSettingsSection {
@@ -147,8 +131,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public SmogSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                        AirFlowSection air)
-        : base(store, registry, mods) {
-      PerSave(store);
+        : base(store, registry, mods, 4, "Smog") {
       _air = air;
       SmogEnabled = Toggle("SmogEnabled", true, Describe(
           "Smog",
@@ -186,9 +169,6 @@ namespace BeaverBreeze.Settings.Sections {
     }
 
     public bool IsOn() => SmogEnabled.Value && _air.IsLive();
-
-    public override int Order => 4;
-    protected override string Header => "Smog";
   }
 
   public class SmogEffectsSection : BreezeSettingsSection {
@@ -198,8 +178,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public SmogEffectsSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                               SmogSection smog)
-        : base(store, registry, mods) {
-      PerSave(store);
+        : base(store, registry, mods, 5, "SmogEffects") {
       SmogHarmfulPercent = Slider("SmogHarmfulPercent", 15, 1, 50, Describe(
           "Harmful from (%)",
           "Below this, smog is a faint haze.\n"
@@ -229,8 +208,5 @@ namespace BeaverBreeze.Settings.Sections {
           "Chance for beavers in smog to get the badwater illness, compared to wading in badwater as strong.\n"
           + "0 = off.", smog.IsOn));
     }
-
-    public override int Order => 5;
-    protected override string Header => "SmogEffects";
   }
 }

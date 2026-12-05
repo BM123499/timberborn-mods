@@ -73,19 +73,9 @@ namespace BeaverBreeze.Visuals {
       // calm areas get few streaks. Tries are capped so a calm map costs little.
       var tries = Mathf.Min(Mathf.FloorToInt(budget) * 3, 60);
       var emitted = 0;
-      var top = _air.MaxVisibleLevel + 1f;
       for (var i = 0; i < tries && emitted < Mathf.FloorToInt(budget) && _streaks.particleCount < cap; i++) {
-        var p = _air.RandomViewPoint();
-        var ground = _air.GroundLevel((int) p.x, (int) p.y);
-        if (ground < 0) {
-          continue;
-        }
-        var z = ground + 0.3f + Random.value * StreakHeightLevels;
-        if (z >= top) {
-          continue;
-        }
-        var grid = new Vector3(p.x, p.y, z);
-        if (!_air.TryAir(grid, out var velocity, out var strength)) {
+        if (!_air.TryRandomSpawn(0.3f, StreakHeightLevels, out var grid)
+            || !_air.TryAir(grid, out var velocity, out var strength)) {
           continue;
         }
         if (strength < StreakMinStrength || Random.value > Mathf.Clamp01(strength / 0.6f)) {
@@ -105,19 +95,9 @@ namespace BeaverBreeze.Visuals {
     private float EmitLeaves(float budget, int cap) {
       var tries = Mathf.Min(Mathf.FloorToInt(budget) * 4, 30);
       var emitted = 0;
-      var top = _air.MaxVisibleLevel + 1f;
       for (var i = 0; i < tries && emitted < Mathf.FloorToInt(budget) && _leaves.particleCount < cap; i++) {
-        var p = _air.RandomViewPoint();
-        var ground = _air.GroundLevel((int) p.x, (int) p.y);
-        if (ground < 0) {
-          continue;
-        }
-        var z = ground + 0.1f + Random.value * 1.2f;
-        if (z >= top) {
-          continue;
-        }
-        var grid = new Vector3(p.x, p.y, z);
-        if (!_air.TryAir(grid, out var velocity, out var strength) || strength < LeafMinStrength) {
+        if (!_air.TryRandomSpawn(0.1f, 1.2f, out var grid)
+            || !_air.TryAir(grid, out var velocity, out var strength) || strength < LeafMinStrength) {
           continue;
         }
         var color = LeafColors[Random.Range(0, LeafColors.Length)];
@@ -135,14 +115,10 @@ namespace BeaverBreeze.Visuals {
 
     /// <summary>Turns live particles toward the air where they are now; kills ones inside solid cells.</summary>
     private void Steer(ParticleSystem system, float fall) {
-      var count = system.particleCount;
+      var count = AirParticles.ReadParticles(system, ref _buffer);
       if (count == 0) {
         return;
       }
-      if (_buffer.Length < count) {
-        _buffer = new ParticleSystem.Particle[Mathf.NextPowerOfTwo(count)];
-      }
-      count = system.GetParticles(_buffer, count);
       var top = _air.MaxVisibleLevel + 1f;
       for (var i = 0; i < count; i++) {
         var p = _buffer[i].position;
@@ -156,8 +132,9 @@ namespace BeaverBreeze.Visuals {
       system.SetParticles(_buffer, count);
     }
 
-
     public void Dispose() {
+      AirParticles.Destroy(_streaks);
+      AirParticles.Destroy(_leaves);
       Object.Destroy(_dot);
       Object.Destroy(_leafTexture);
     }

@@ -45,24 +45,15 @@ namespace BeaverBreeze.Wind {
         { "IndustrialLumberMill", 0.3f },
     };
 
-    // Water exchange (per tick; see SmogSimulation.Exchange). Emission closes this share of the gap to the
-    // balance level per tick at evaporation factor 1; absorption takes in this share of the smog above it in still
-    // air, divided like settling by 1 + (speed / CalmSpeed)^2 (about a twelfth in the open in average wind).
-    private const float WaterEmitPerTick = 0.15f;
-    private const float WaterAbsorbPerTick = 0.05f;
+    // Rates per tick, and how a tick splits into steps: Core/AirFlow/SmogTuning.
+
     // Evaporation factor: the wind evaporation multiplier, x10 for water shallower than the game's fast-evaporation
     // depth (0.02), clamped so drying puddles do not become smog machines.
     private const float FastEvaporationDepth = 0.02f;
     private const float FastEvaporationFactor = 10f;
     private const float MinEvaporationFactor = 0.05f;
     private const float MaxEvaporationFactor = 3f;
-    // Water contamination gained per tick per unit of smog absorbed, in water 1 deep at "Contaminates water" 100%:
-    // still water 1 deep under thick smog (1, kept up by its sources) gains about 0.1 a day (768 ticks).
-    private const float WaterContaminationPerSmog = 0.0026f;
     private const float MinDilutionDepth = 0.25f;  // shallower water is diluted as if this deep
-    // Water gets at most this share of the smog above it (over the balance ratio): each pond downwind of
-    // another drops to a third at most, so the water-smog-water relay fades quickly.
-    private const float WaterSaturation = 1f / 3f;
     private const int WaterSubsteps = 2;            // the game's water simulation substeps per tick
     // Water cells with nothing to trade (clean, or a balance level and smog both below these) are skipped.
     private const float MinWaterTarget = 0.002f;
@@ -75,27 +66,8 @@ namespace BeaverBreeze.Wind {
     private const int SourceInterval = 5;   // ticks between source / soil rebuilds
     private const int MaxCatchUpSteps = 2;
 
-    // Speed: smog moves AdvectionPerTick cells per tick per unit of (normalised) air speed in average wind
-    // (game wind strength 0.5) at "Smog speed" 100%, scaled by the current wind strength (0 = no wind: smog
-    // stays put, spreading only by mixing, until the wind returns). Each tick is split into substeps (setting "Smog steps per tick";
-    // automatic = as many as the air flow's on the GPU, 2 on the CPU); decay and mixing per substep keep their per-tick totals.
-    private const float AdvectionPerTick = 2f;
+    // Steps per tick: setting "Smog steps per tick", automatic = as many as the air flow's on the GPU, 2 on the CPU.
     private const int CpuSubsteps = 2;
-
-    // Emission: a source of strength s adds s * EmissionPerTick per tick. Where the air replaces the cell
-    // u times per tick, its smog settles near s * EmissionPerTick / u: about s in average wind near the
-    // ground, more in calm air (build-up, capped at 1), less in strong wind.
-    private const float EmissionPerTick = 1.5f;
-
-    // Settling ("Smog settling in calm air", levels per tick) is divided by 1 + (speed / CalmSpeed)^2,
-    // speed = local air speed x weather wind (1 = free stream in average wind): full in still air and in
-    // the lee of obstacles, about a tenth in the open in average wind.
-    private const float CalmSpeed = 0.3f;
-
-    // Plants ("Plants take in smog" 100%): a cell fully covered by plants (a grown tree's crown) takes in this
-    // share of its smog per tick, about 3x the decay everywhere (PlantAirService).
-    private const float PlantUptakePerTick = 0.04f;
-
 
     public static SmogService Instance { get; private set; }
 
@@ -226,6 +198,7 @@ namespace BeaverBreeze.Wind {
 
     [OnEvent]
     public void OnEnteredFinishedState(EnteredFinishedStateEvent e) {
+      _linksDirty = true;
       var blockObject = e.BlockObject;
       if (blockObject.GetComponent<BreezeChimneySpec>() is { } chimney) {
         _chimneys[blockObject] = chimney;
@@ -234,9 +207,7 @@ namespace BeaverBreeze.Wind {
       if (!blockObject.TryGetComponent<TemplateSpec>(out var template)) {
         return;
       }
-      var name = template.TemplateName ?? "";
-      var dot = name.IndexOf('.');
-      if (!EmitterStrengths.TryGetValue(dot >= 0 ? name.Substring(0, dot) : name, out var strength)) {
+      if (!EmitterStrengths.TryGetValue(TemplateNames.BaseName(template.TemplateName), out var strength)) {
         return;
       }
       blockObject.TryGetComponent<GoodConsumingBuilding>(out var consumer);
@@ -248,10 +219,13 @@ namespace BeaverBreeze.Wind {
 
     [OnEvent]
     public void OnExitedFinishedState(ExitedFinishedStateEvent e) {
+      _linksDirty = true;
       _emitters.Remove(e.BlockObject);
       _chimneys.Remove(e.BlockObject);
       _vented.Remove(e.BlockObject);
     }
+
+    private bool _linksDirty = true;  // ConnectChimneys due
 
     /// <summary>Changes whenever an emitter's chimney link changes (main thread).</summary>
     public int LinksVersion { get; private set; }
@@ -314,18 +288,11 @@ namespace BeaverBreeze.Wind {
         return;
       }
       if (_smog == null || _smog.Air != air) {
-        _smog = new SmogSimulation(air, SmogParams.Default) {
+        Start(new SmogSimulation(air, SmogParams.Default) {
             MaxParallelism = Math.Max(1, Environment.ProcessorCount / 4),
-        };
-        ResetSources();
-        _ticks = 0;
+        });
       }
-      var phase = _ticks++ % SourceInterval;
-      if (phase == 0) {
-        BuildSources(_smog);
-      } else if (phase == SourceInterval / 2) {
-        UpdateSoil(_smog);
-      }
+      SourcesOrSoil();
       var smog = _smog;
       var substeps = SmogSubsteps(false);
       var steps = _pendingSteps * substeps;
@@ -356,8 +323,29 @@ namespace BeaverBreeze.Wind {
       _soilSpare = null;
     }
 
-    // ---- GPU backend: same sources and soil on the CPU; the steps run on the GPU next to the air flow,
-    // and the concentration is read back ("Air data refreshes per second", default twice a second) for soil, beavers and the overlay. --------------
+    /// <summary>A new simulation (new air flow): clean air, sources rebuilt on this tick.</summary>
+    private void Start(SmogSimulation smog) {
+      _smog = smog;
+      _sourceCells.Clear();
+      _previousSourceCells.Clear();
+      _ticks = 0;
+    }
+
+    /// <summary>Every SourceInterval ticks rebuilds the sources (returns true), half-way between updates the soil.</summary>
+    private bool SourcesOrSoil() {
+      var phase = _ticks++ % SourceInterval;
+      if (phase == 0) {
+        BuildSources(_smog);
+        return true;
+      }
+      if (phase == SourceInterval / 2) {
+        UpdateSoil(_smog);
+      }
+      return false;
+    }
+
+    // ---- GPU backend: same sources and soil on the CPU; the steps run on the GPU next to the air flow, and the
+    // concentration is read back ("Air data refreshes per second") for soil, beavers and the overlay. ----------
 
     private GpuAirFlow _smogGpu;
     private float _lastGpuReadback;
@@ -365,19 +353,13 @@ namespace BeaverBreeze.Wind {
     private void TickGpu(GpuAirFlow gpu) {
       _pendingSteps = 0;
       if (_smog == null || _smog.Air != gpu.Host || _smogGpu != gpu) {
-        _smog = new SmogSimulation(gpu.Host, SmogParams.Default);
         _smogGpu = gpu;
         gpu.ClearSmog();
-        ResetSources();
-        _ticks = 0;
+        Start(new SmogSimulation(gpu.Host, SmogParams.Default));
       }
-      var phase = _ticks++ % SourceInterval;
-      if (phase == 0) {
-        BuildSources(_smog);
+      if (SourcesOrSoil()) {
         using var perf = BreezePerf.SmogUpload.Measure();
         UploadSourceChanges(gpu);
-      } else if (phase == SourceInterval / 2) {
-        UpdateSoil(_smog);
       }
       var substeps = SmogSubsteps(true);
       gpu.SmogStep(substeps, StepParams(substeps));
@@ -388,7 +370,7 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>Smog steps per tick: the setting, or automatic (the air flow's steps on the GPU, 2 on the CPU).</summary>
-    private int SmogSubsteps(bool gpu) {
+    public int SmogSubsteps(bool gpu) {
       var setting = _settings.SmogStepsPerTick.Value;
       if (setting > 0) {
         return setting;
@@ -396,52 +378,23 @@ namespace BeaverBreeze.Wind {
       return gpu ? Math.Max(1, _settings.AirStepsPerTick.Value) : CpuSubsteps;
     }
 
-    /// <summary>Smog parameters for one of `substeps` steps per tick (see AdvectionPerTick).</summary>
-    private SmogParams StepParams(int substeps) {
-      var perTick = SmogParams.Default;  // decay and diffusion are per tick
-      var advection = AdvectionPerTick * _settings.SmogSpeedPercent.Value / 100f;
-      var inverse = 1f / substeps;
-      // Wind = the air flow (average-wind units, weather and fans included); settling compares its speed
-      // with CalmSpeed.
-      return new SmogParams {
-          Advection = advection * inverse,
-          WindScale = 1f,
-          Diffusion = 1f - Mathf.Pow(1f - perTick.Diffusion, inverse),
-          Decay = 1f - Mathf.Pow(1f - perTick.Decay, inverse),
-          SourceRate = _settings.Debug(_settings.SmogFixedSources) ? 0f : EmissionPerTick * inverse,
-          Settling = _settings.SmogSettlingPercent.Value / 100f * inverse,
-          SettlingInvCalm2 = 1f / (CalmSpeed * CalmSpeed),
-          VerticalMixing = _settings.SmogVerticalMixingPercent.Value / 100f,
-          WaterEmit = 1f - Mathf.Pow(1f - WaterEmitPerTick, inverse),
-          WaterAbsorb = 1f - Mathf.Pow(1f - WaterAbsorbPerTick, inverse),
-          PlantUptake = 1f - Mathf.Pow(1f - Mathf.Min(0.9f, PlantUptakePerTick * PlantUptakeScale), inverse),
-      };
-    }
-
-    private void ResetSources() {
-      _sourceCells.Clear();
-      _previousSourceCells.Clear();
-    }
+    private SmogParams StepParams(int substeps) =>
+        SmogTuning.StepParams(substeps, _settings.SmogSpeedPercent.Value / 100f,
+                              _settings.SmogSettlingPercent.Value / 100f,
+                              _settings.SmogVerticalMixingPercent.Value / 100f, PlantUptakeScale);
 
     /// <summary>Sets a source cell to at least `value`, remembering newly set cells.</summary>
     private void AddSource(SmogSimulation smog, int i, float value) {
       if (value <= 0f) {
         return;
       }
-      var sources = smog.Sources;
-      if (!IsSet(smog, i)) {
-        _sourceCells.Add(i);
-      }
-      if (value > sources[i]) {
-        sources[i] = value;
-      }
+      Track(smog, i);
+      smog.Sources[i] = Mathf.Max(smog.Sources[i], value);
     }
 
     /// <summary>Makes a cell a water cell (several water columns in one cell: the highest values).</summary>
     private void AddWater(SmogSimulation smog, int i, float target, float evaporation) {
-      if (!IsSet(smog, i)) {
-        _sourceCells.Add(i);
-      }
+      Track(smog, i);
       smog.WaterTargets[i] = Mathf.Max(smog.WaterTargets[i], target);
       smog.WaterEvaporation[i] = Mathf.Max(smog.WaterEvaporation[i], evaporation);
     }
@@ -460,14 +413,19 @@ namespace BeaverBreeze.Wind {
         if (smog.WaterEvaporation[j] != 0f || smog.Air.IsSolid(j)) {
           continue;
         }
-        if (!IsSet(smog, j)) {
-          _sourceCells.Add(j);
-        }
+        Track(smog, j);
         smog.WaterEvaporation[j] = SmogSimulation.Underwater;
       }
     }
 
     private static bool IsSet(SmogSimulation smog, int i) => smog.Sources[i] != 0f || smog.WaterEvaporation[i] != 0f;
+
+    /// <summary>Remembers a cell about to be set (once), so the next rebuild clears it.</summary>
+    private void Track(SmogSimulation smog, int i) {
+      if (!IsSet(smog, i)) {
+        _sourceCells.Add(i);
+      }
+    }
 
     /// <summary>"Plants take in smog" as a multiplier (0 = off).</summary>
     private float PlantUptakeScale => _settings.PlantSmogUptakePercent.Value / 100f;
@@ -507,57 +465,68 @@ namespace BeaverBreeze.Wind {
       }
       BuildWater(smog);
       BuildPlants(smog);
+      if (_linksDirty) {
+        _linksDirty = false;
+        ConnectChimneys();
+      }
+      ActiveEmitters = BuildIndustry(smog);
+    }
+
+    /// <summary>Working industry: sources at its outlet or its chimney's top. Returns how many emit.</summary>
+    private int BuildIndustry(SmogSimulation smog) {
       var industry = _settings.IndustrySmogPercent.Value / 100f;
+      if (industry <= 0f) {
+        return 0;
+      }
       var active = 0;
-      ConnectChimneys();
+      var dead = (List<BlockObject>) null;
       _chimneyLoads.Clear();
-      if (industry > 0f) {
-        var dead = (List<BlockObject>) null;
-        foreach (var emitter in _emitters.Values) {
-          var blockObject = emitter.BlockObject;
-          if (!blockObject) {
-            (dead ??= new List<BlockObject>()).Add(blockObject);
+      foreach (var emitter in _emitters.Values) {
+        var blockObject = emitter.BlockObject;
+        if (!blockObject) {
+          (dead ??= new List<BlockObject>()).Add(blockObject);
+          continue;
+        }
+        if (!IsWorking(emitter) && !_settings.Debug(_settings.IdleIndustryEmits)) {
+          continue;
+        }
+        active++;
+        var strength = emitter.Strength * industry;
+        if (emitter.Chimney) {
+          // Vented from the chimney's top; emitters sharing a chimney add up (capped at 1 below). A chimney
+          // capped by something solid vents nothing: the emitter falls back to its own outlet.
+          var top = BuildingBounds.Of(emitter.Chimney).TopCenter + Vector3.forward;
+          var cell = smog.CellIndexAt(top.x, top.y, top.z);
+          if (!smog.Air.IsSolid(cell)) {
+            _chimneyLoads[cell] = (_chimneyLoads.TryGetValue(cell, out var load) ? load : 0f) + strength;
             continue;
           }
-          if (!IsWorking(emitter) && !_settings.Debug(_settings.IdleIndustryEmits)) {
-            continue;
-          }
-          active++;
-          var strength = emitter.Strength * industry;
-          if (emitter.Chimney) {
-            // Vented from the chimney's top; emitters sharing a chimney add up (capped at 1 below). A chimney
-            // capped by something solid vents nothing: the emitter falls back to its own outlet.
-            var top = _localWindService.RotorPointOf(emitter.Chimney) + Vector3.forward;
-            var cell = smog.CellIndexAt(top.x, top.y, top.z);
-            if (!smog.Air.IsSolid(cell)) {
-              _chimneyLoads[cell] = (_chimneyLoads.TryGetValue(cell, out var load) ? load : 0f) + strength;
-              continue;
-            }
-          }
-          var outlet = OutletCell(smog, blockObject);
-          if (outlet >= 0) {
-            AddSource(smog, outlet, strength);
-          }
         }
-        foreach (var load in _chimneyLoads) {
-          AddSource(smog, load.Key, Mathf.Min(1f, load.Value));
-        }
-        if (dead != null) {
-          foreach (var blockObject in dead) {
-            _emitters.Remove(blockObject);
-          }
+        var outlet = OutletCell(smog, blockObject);
+        if (outlet >= 0) {
+          AddSource(smog, outlet, strength);
         }
       }
-      ActiveEmitters = active;
+      foreach (var load in _chimneyLoads) {
+        AddSource(smog, load.Key, Mathf.Min(1f, load.Value));
+      }
+      if (dead != null) {
+        foreach (var blockObject in dead) {
+          _emitters.Remove(blockObject);
+        }
+        _linksDirty = true;
+      }
+      return active;
     }
 
     /// <summary>
     /// Where a building's own smog leaves: just above its roof (the middle of its footprint, one level up), or,
     /// when something solid sits there (a deck or a building stacked over it), out of its door (the tile
-    /// in front of its entrance, where beavers stand). -1 when both are solid: the smog has nowhere to go (solid cells hold none).
+    /// in front of its entrance, where beavers stand). -1 when both are solid: the smog has nowhere to go (solid
+    /// cells hold none).
     /// </summary>
     private int OutletCell(SmogSimulation smog, BlockObject blockObject) {
-      var roof = _localWindService.RotorPointOf(blockObject) + Vector3.forward;  // grid z + 1
+      var roof = BuildingBounds.Of(blockObject).TopCenter + Vector3.forward;  // grid z + 1
       var cell = smog.CellIndexAt(roof.x, roof.y, roof.z);
       if (!smog.Air.IsSolid(cell)) {
         return cell;
@@ -573,9 +542,10 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// Links each emitter to a finished chimney touching it along a side (Footprints.ShareSide; corners do not
-    /// count) at about the same height, idle emitters included (for the panel and the highlight). With several
-    /// touching chimneys the first one found is used. LinksVersion changes when any link changes.
+    /// Links each emitter to a finished chimney touching it along a side (BuildingBounds.ShareSide; corners do not
+    /// count) with bases at most 2 levels apart (a chimney on a low platform next to the building still counts),
+    /// idle emitters included (for the panel and the highlight). With several touching chimneys the first one found
+    /// is used. LinksVersion changes when any link changes. Only after a building came or went (_linksDirty).
     /// </summary>
     private void ConnectChimneys() {
       foreach (var list in _vented.Values) {
@@ -587,14 +557,13 @@ namespace BeaverBreeze.Wind {
         emitter.Chimney = null;
         var blockObject = emitter.BlockObject;
         if (_chimneys.Count > 0 && blockObject && blockObject.Positioned) {
-          var a = Bounds(blockObject);
+          var a = BuildingBounds.Of(blockObject);
           foreach (var chimney in _chimneys.Keys) {
             if (!chimney || !chimney.Positioned) {
               continue;
             }
-            var b = Bounds(chimney);
-            if (Math.Abs(a.zMin - b.zMin) <= 2
-                && Footprints.ShareSide(a.xMin, a.yMin, a.xMax, a.yMax, b.xMin, b.yMin, b.xMax, b.yMax)) {
+            var b = BuildingBounds.Of(chimney);
+            if (Math.Abs(a.Min.z - b.Min.z) <= 2 && a.ShareSide(b)) {
               emitter.Chimney = chimney;
               break;
             }
@@ -611,18 +580,6 @@ namespace BeaverBreeze.Wind {
       if (changed) {
         LinksVersion++;
       }
-    }
-
-    private static (int xMin, int yMin, int xMax, int yMax, int zMin) Bounds(BlockObject blockObject) {
-      int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, minZ = int.MaxValue;
-      foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
-        minX = Math.Min(minX, c.x);
-        minY = Math.Min(minY, c.y);
-        maxX = Math.Max(maxX, c.x);
-        maxY = Math.Max(maxY, c.y);
-        minZ = Math.Min(minZ, c.z);
-      }
-      return (minX, minY, maxX, maxY, minZ);
     }
 
     /// <summary>GPU: uploads only the source cells that changed (cleared old ones, then the current ones).</summary>
@@ -655,7 +612,6 @@ namespace BeaverBreeze.Wind {
       var balance = _settings.BadwaterSmogBalancePercent.Value / 100f;
       var dirties = _settings.SmogWaterPercent.Value / 100f;
       var verticalStride = _mapIndexService.VerticalStride;
-      var stride = _mapIndexService.Stride;
       var size = verticalStride * Mathf.Max(1, _waterMap.MaxColumnCount);
       if (dirties > 0f && (_deposit == null || _deposit.Length != size)) {
         _deposit = new float[size];
@@ -675,9 +631,9 @@ namespace BeaverBreeze.Wind {
           if (depth <= 0f) {
             continue;
           }
-          float x = index2D % stride - 1 + 0.5f, y = index2D / stride - 1 + 0.5f;
-          var i = smog.CellIndexAt(x, y, column.Floor + depth + 0.5f);
-          AddUnderwater(smog, i, smog.CellIndexAt(x, y, column.Floor + 0.5f));
+          var tile = _mapIndexService.TileCenter(index2D);
+          var i = smog.CellIndexAt(tile.x, tile.y, column.Floor + depth + 0.5f);
+          AddUnderwater(smog, i, smog.CellIndexAt(tile.x, tile.y, column.Floor + 0.5f));
           if (smog.Air.IsSolid(i)) {
             continue;  // covered water: no air above it
           }
@@ -692,30 +648,42 @@ namespace BeaverBreeze.Wind {
             evaporation *= FastEvaporationFactor;
           }
           AddWater(smog, i, target, Mathf.Clamp(evaporation, MinEvaporationFactor, MaxEvaporationFactor));
-          if (dirties <= 0f || air <= target || index3D >= size) {
-            continue;
+          if (dirties > 0f && air > target && index3D < size) {
+            var deposit = DepositPerSubstep(smog, i, air, target, contamination, depth, balance, dirties);
+            if (deposit > 0f) {
+              _deposit[index3D] = deposit;
+              _depositCells.Add(index3D);
+            }
           }
-          // The water gets no dirtier than a share of the contamination that balances with this smog.
-          var limit = balance > 0f ? Mathf.Min(1f, WaterSaturation * air / balance) : WaterSaturation;
-          var gap = limit - contamination;
-          if (gap <= 0f) {
-            continue;
-          }
-          var perTick = WaterAbsorbPerTick * StillAir(smog, i) * (air - target) * WaterContaminationPerSmog
-                        * dirties / Mathf.Max(depth, MinDilutionDepth);
-          _deposit[index3D] = Mathf.Min(perTick, gap / SourceInterval) / WaterSubsteps;
-          _depositCells.Add(index3D);
         }
       }
       WaterDeposit = dirties > 0f ? _deposit : null;
     }
 
-    /// <summary>1 in still air, less in wind: 1 / (1 + (speed / CalmSpeed)^2) at a cell (SmogSimulation.Exchange).</summary>
+    /// <summary>
+    /// Water contamination a water column takes in per water substep from the smog above its balance level (x
+    /// "Contaminates water"), diluted by its depth; no more than closes the gap to the contamination that balances
+    /// with that smog (a share, WaterSaturation) over the next source interval.
+    /// </summary>
+    private static float DepositPerSubstep(SmogSimulation smog, int cell, float air, float target, float contamination,
+                                           float depth, float balance, float dirties) {
+      var limit = balance > 0f ? Mathf.Min(1f, SmogTuning.WaterSaturation * air / balance) : SmogTuning.WaterSaturation;
+      var gap = limit - contamination;
+      if (gap <= 0f) {
+        return 0f;
+      }
+      var perTick = SmogTuning.WaterAbsorbPerTick * StillAir(smog, cell) * (air - target)
+                    * SmogTuning.WaterContaminationPerSmog
+                    * dirties / Mathf.Max(depth, MinDilutionDepth);
+      return Mathf.Min(perTick, gap / SourceInterval) / WaterSubsteps;
+    }
+
+    /// <summary>SmogTuning.StillAir at a cell (as SmogSimulation.Exchange).</summary>
     private static float StillAir(SmogSimulation smog, int i) {
       var g = smog.Grid;
       int cx = i % g.Nx, rest = i / g.Nx, cy = rest % g.Ny, cz = rest / g.Ny;
       smog.Air.Velocity(cx, cy, cz, out var vx, out var vy, out var vz);
-      return 1f / (1f + (vx * vx + vy * vy + vz * vz) / (CalmSpeed * CalmSpeed));
+      return SmogTuning.StillAir(vx * vx + vy * vy + vz * vz);
     }
 
     private static bool IsWorking(Emitter emitter) {
@@ -788,7 +756,6 @@ namespace BeaverBreeze.Wind {
     private void SnapshotSoilColumns(int size) {
       _soilSize = size;
       var verticalStride = _mapIndexService.VerticalStride;
-      var stride = _mapIndexService.Stride;
       var counts = _terrainMap.ColumnCounts;
       var terrain = _terrainMap.TerrainColumns;
       var barriers = _soilBarrierMap.ContaminationBarriers.AsSpan;
@@ -797,7 +764,7 @@ namespace BeaverBreeze.Wind {
       while (enumerator.MoveNext()) {
         var index2D = enumerator.Current;
         int count = counts[index2D];
-        float x = index2D % stride - 1 + 0.5f, y = index2D / stride - 1 + 0.5f;
+        var tile = _mapIndexService.TileCenter(index2D);
         for (var c = 0; c < count; c++) {
           var index3D = index2D + c * verticalStride;
           var ceiling = terrain[index3D].Ceiling;
@@ -813,8 +780,8 @@ namespace BeaverBreeze.Wind {
             Array.Resize(ref _soilZ, capacity);
           }
           _soilIndex[n] = index3D;
-          _soilX[n] = x;
-          _soilY[n] = y;
+          _soilX[n] = tile.x;
+          _soilY[n] = tile.y;
           _soilZ[n] = ceiling + 0.5f;
           n++;
         }

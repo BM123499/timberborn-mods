@@ -5,9 +5,9 @@ using Random = UnityEngine.Random;
 
 namespace BeaverBreeze.Visuals {
   /// <summary>
-  /// Slow puffs of smoke where there is smog: few and pale below the harmful level, many, bigger and darker
-  /// above it (Density), grey-brown, drifting
-  /// with the local air (standing still in calm air), steered every SteerInterval like the wind particles.
+  /// Slow grey-brown puffs of smoke where there is smog: few and pale below the harmful level, many, bigger and
+  /// darker above it (Density). They drift with the local air (standing still in calm air), steered every
+  /// SteerInterval like the wind particles.
   /// </summary>
   internal sealed class SmogPuffs : IDisposable {
 
@@ -58,18 +58,11 @@ namespace BeaverBreeze.Visuals {
       var want = Mathf.FloorToInt(_budget);
       _budget -= want;
       var tries = Mathf.Min(want * 4, 60);
-      var top = _air.MaxVisibleLevel + 1f;
       for (var i = 0; i < tries && want > 0 && _puffs.particleCount < cap; i++) {
-        var p = _air.RandomViewPoint();
-        var ground = _air.GroundLevel((int) p.x, (int) p.y);
-        if (ground < 0) {
+        if (!_air.TryRandomSpawn(0.4f, ColumnLevels, out var grid)) {
           continue;
         }
-        var z = ground + 0.4f + Random.value * ColumnLevels;
-        if (z >= top) {
-          continue;
-        }
-        var c = smog.Sample(p.x, p.y, z);
+        var c = smog.Sample(grid.x, grid.y, grid.z);
         if (c < MinConcentration) {
           continue;
         }
@@ -77,7 +70,6 @@ namespace BeaverBreeze.Visuals {
         if (Random.value > t * 1.3f) {
           continue;
         }
-        var grid = new Vector3(p.x, p.y, z);
         _air.TryAir(grid, out var velocity, out _);
         var color = Color.Lerp(Thin, Dense, t);
         color.a = Mathf.Clamp01(Mathf.Lerp(0.35f, 0.7f, t) * _air.ParticleOpacity);
@@ -92,7 +84,7 @@ namespace BeaverBreeze.Visuals {
       _steerTimer -= dt;
       if (_steerTimer <= 0f) {
         _steerTimer = SteerInterval;
-        Steer(top);
+        Steer(_air.MaxVisibleLevel + 1f);
       }
     }
 
@@ -123,14 +115,10 @@ namespace BeaverBreeze.Visuals {
     }
 
     private void Steer(float top) {
-      var count = _puffs.particleCount;
+      var count = AirParticles.ReadParticles(_puffs, ref _buffer);
       if (count == 0) {
         return;
       }
-      if (_buffer.Length < count) {
-        _buffer = new ParticleSystem.Particle[Mathf.NextPowerOfTwo(count)];
-      }
-      count = _puffs.GetParticles(_buffer, count);
       for (var i = 0; i < count; i++) {
         var p = _buffer[i].position;
         var grid = new Vector3(p.x, p.z, p.y);
@@ -145,8 +133,8 @@ namespace BeaverBreeze.Visuals {
       _puffs.SetParticles(_buffer, count);
     }
 
-
     public void Dispose() {
+      AirParticles.Destroy(_puffs);
       Object.Destroy(_texture);
     }
 

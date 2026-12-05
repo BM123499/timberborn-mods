@@ -40,11 +40,14 @@ namespace BeaverBreeze.Wind {
     private readonly ConditionalWeakTable<BlockObject, Kind> _kinds = new();
     private readonly BuildingAirShapes _shapes = new();
 
-    /// <summary>How a building affects the wind: solid (by occupation), ignored, or porous.</summary>
+    /// <summary>
+    /// How a building affects the wind: solid where its blocks occupy (ByOccupation), by its model's shape (Shape),
+    /// or open (free air, porous for windbreaks, a porous rotor for wind generators).
+    /// </summary>
     private sealed class Kind {
-      public static readonly Kind Solid = new(false, 0f);
-      public static readonly Kind Ignored = new(true, 0f);
-      public readonly bool Ignore;
+      public static readonly Kind ByOccupation = new(true, 0f);
+      public static readonly Kind Open = new(false, 0f);
+      public readonly bool SolidBlocks;
       public readonly float Porosity;
       /// <summary>
       /// Wind generators: z range of the rotor (its top levels, WindmillRotor), porous by RotorPorosity;
@@ -54,8 +57,8 @@ namespace BeaverBreeze.Wind {
       /// <summary>Model shape per block, relative to Anchor (BuildingAirShape values), or null.</summary>
       public readonly Dictionary<Vector3Int, byte> Shape;
       public readonly Vector3Int Anchor;
-      public Kind(bool ignore, float porosity, int rotorBottom = int.MaxValue, int rotorTop = int.MinValue) {
-        Ignore = ignore;
+      public Kind(bool solidBlocks, float porosity, int rotorBottom = int.MaxValue, int rotorTop = int.MinValue) {
+        SolidBlocks = solidBlocks;
         Porosity = porosity;
         RotorBottom = rotorBottom;
         RotorTop = rotorTop;
@@ -108,7 +111,7 @@ namespace BeaverBreeze.Wind {
           }
           continue;
         }
-        if (kind != Kind.Solid) {
+        if (!kind.SolidBlocks) {
           continue;
         }
         if (blockObject.PositionedBlocks.TryGetBlock(coords, out var block)
@@ -147,48 +150,38 @@ namespace BeaverBreeze.Wind {
     private static float ShapePorosity(byte value) =>
         value == BuildingAirShape.Solid ? 0f : value / 255f;
 
-    private bool IsIgnored(BlockObject blockObject) => KindOf(blockObject).Ignore;
-
-    /// <summary>Building types whose model shape was measured.</summary>
-    public int MeasuredShapes => _shapes.Count;
-
     /// <summary>
-    /// Ignored for wind: natural resources (trees, crops), wind generators (a spinning rotor lets
+    /// Open for the wind: natural resources (trees, crops), wind generators (a spinning rotor lets
     /// wind through, only slowing it a little: porous top blocks), weather stations (a thin mast that measures the
     /// air it stands in) and thin structures (masts, chimneys). Windbreaks are porous.
     /// </summary>
     private Kind KindOf(BlockObject blockObject) {
       return _kinds.GetValue(blockObject, bo => {
         if (bo.GetComponent<BreezeWindbreakSpec>() is { } windbreak) {
-          return new Kind(true, Mathf.Clamp01(windbreak.Porosity));
+          return new Kind(false, Mathf.Clamp01(windbreak.Porosity));
         }
         if (bo.GetComponent<WindPoweredGenerator>() != null) {
-          var top = int.MinValue;
-          foreach (var c in bo.PositionedBlocks.GetAllCoordinates()) {
-            top = Mathf.Max(top, c.z);
-          }
-          return new Kind(true, 0f, top - WindmillRotor.Levels(bo) + 1, top);
+          var top = BuildingBounds.Of(bo).Max.z;
+          return new Kind(false, 0f, top - WindmillRotor.Levels(bo) + 1, top);
         }
         if (bo.GetComponent<NaturalResource>() != null
             || bo.GetComponent<WeatherStation>() != null
             || bo.GetComponent<BreezeWindTransparentSpec>() != null) {
-          return Kind.Ignored;
+          return Kind.Open;
         }
         var shape = _shapes.Of(bo);
         if (shape != null) {
           return new Kind(shape, bo.Coordinates);
         }
-        return IsSeeThrough(bo) ? Kind.Ignored : Kind.Solid;
+        return IsSeeThrough(bo) ? Kind.Open : Kind.ByOccupation;
       });
     }
 
     private static bool IsSeeThrough(BlockObject blockObject) {
-      if (!blockObject.TryGetComponent<TemplateSpec>(out var template) || template.TemplateName == null) {
+      if (!blockObject.TryGetComponent<TemplateSpec>(out var template)) {
         return false;
       }
-      var name = template.TemplateName;
-      var dot = name.IndexOf('.');
-      var baseName = dot >= 0 ? name.Substring(0, dot) : name;
+      var baseName = TemplateNames.BaseName(template.TemplateName);
       foreach (var prefix in SeeThroughPrefixes) {
         // Exact name, or a sized variant (Overhang3x1, MetalPlatform5x5): the prefix then a digit.
         if (baseName.StartsWith(prefix, System.StringComparison.Ordinal)
@@ -208,7 +201,7 @@ namespace BeaverBreeze.Wind {
         var bo = objects[i];
         var hasBlock = bo.PositionedBlocks.TryGetBlock(coords, out var block);
         var kind = KindOf(bo);
-        sb.Append($" | {bo.Name} finished={bo.IsFinished} ignored={IsIgnored(bo)} porosity={kind.Porosity:F2}");
+        sb.Append($" | {bo.Name} finished={bo.IsFinished} solidBlocks={kind.SolidBlocks} porosity={kind.Porosity:F2}");
         if (kind.Shape != null) {
           var v = kind.ShapeAt(coords);
           sb.Append(v == BuildingAirShape.Solid ? " shape=solid" : v == 0 ? " shape=open" : $" shape=porous {v / 255f:F2}");

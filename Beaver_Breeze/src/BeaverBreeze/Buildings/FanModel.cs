@@ -62,13 +62,13 @@ namespace BeaverBreeze.Buildings {
         Debug.LogWarning("[BeaverBreeze] Fan model: Base or Head copy not found");
         return;
       }
-      CutChild(baseCopy, StaticName, "box", b => b[4] <= BoxTop);
-      var baseTower = FindChild(baseCopy, TowerName);
+      ModelCutter.CutChild(baseCopy, StaticName, "box", b => b[4] <= BoxTop);
+      var baseTower = ModelCutter.FindChild(baseCopy, TowerName);
       if (baseTower != null) {
         baseTower.gameObject.SetActive(false);
       }
-      CutChild(head, StaticName, "tower", b => b[4] > BoxTop);
-      CutChild(head, TowerName, "no tail", b => b[2] < TailStart);
+      ModelCutter.CutChild(head, StaticName, "tower", b => b[4] > BoxTop);
+      ModelCutter.CutChild(head, TowerName, "no tail", b => b[2] < TailStart);
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ namespace BeaverBreeze.Buildings {
         return;
       }
       _tinted = true;
-      var rotor = Head != null ? FindChild(Head, RotorName) : null;
+      var rotor = Head != null ? ModelCutter.FindChild(Head, RotorName) : null;
       if (rotor == null) {
         return;
       }
@@ -94,11 +94,5 @@ namespace BeaverBreeze.Buildings {
     }
 
     private Transform FindCopy(string name) => ModelCutter.FindFinishedChild(GameObject, name);
-
-    private static Transform FindChild(Transform root, string name) => ModelCutter.FindChild(root, name);
-
-    private static void CutChild(Transform copy, string childName, string cutName, Func<float[], bool> keepPiece) {
-      ModelCutter.CutChild(copy, childName, cutName, keepPiece);
-    }
   }
 }

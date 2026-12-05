@@ -1,10 +1,8 @@
-#if HARMONY
 using System.Reflection;
 using BeaverBreeze.Automation;
 using HarmonyLib;
 using Timberborn.AutomationBuildings;
 using Timberborn.CoreUI;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace BeaverBreeze.Patches {
@@ -18,25 +16,23 @@ namespace BeaverBreeze.Patches {
 
     private const string FragmentTypeName = "Timberborn.AutomationBuildingsUI.WeatherStationFragment";
 
+    private static readonly MethodBase Target = PatchTarget.Find(FragmentTypeName, "UpdateFragment",
+        "the weather section stays visible in the local wind / smog modes");
+
     private static AccessTools.FieldRef<object, VisualElement> _root;
     private static AccessTools.FieldRef<object, WeatherStation> _weatherStation;
 
-    private static MethodBase Target() => AccessTools.Method(AccessTools.TypeByName(FragmentTypeName), "UpdateFragment");
-
     private static bool Prepare() {
-      var type = AccessTools.TypeByName(FragmentTypeName);
-      if (type != null && Target() != null && AccessTools.Field(type, "_root") != null
-          && AccessTools.Field(type, "_weatherStation") != null) {
-        _root = AccessTools.FieldRefAccess<VisualElement>(type, "_root");
-        _weatherStation = AccessTools.FieldRefAccess<WeatherStation>(type, "_weatherStation");
-        return true;
+      var type = Target?.DeclaringType;
+      if (type == null || AccessTools.Field(type, "_root") == null || AccessTools.Field(type, "_weatherStation") == null) {
+        return false;
       }
-      Debug.LogWarning("[BeaverBreeze] WeatherStationFragment not found: the weather section stays visible "
-                       + "in the local wind / smog modes");
-      return false;
+      _root = AccessTools.FieldRefAccess<VisualElement>(type, "_root");
+      _weatherStation = AccessTools.FieldRefAccess<WeatherStation>(type, "_weatherStation");
+      return true;
     }
 
-    private static MethodBase TargetMethod() => Target();
+    private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(object __instance) {
       var station = _weatherStation(__instance);
@@ -47,4 +43,3 @@ namespace BeaverBreeze.Patches {
 
   }
 }
-#endif

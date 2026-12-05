@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using BeaverBreeze.Core;
 using BeaverBreeze.Core.AirFlow;
@@ -29,8 +28,10 @@ namespace BeaverBreeze.Visuals {
     private static readonly int ThinId = Shader.PropertyToID("_ThinColor");
     private static readonly int DenseId = Shader.PropertyToID("_DenseColor");
 
-    /// <summary>Density byte per sqrt(concentration) step (sqrt spreads the thin end, where it matters).</summary>
-    // Concentration (square-root index) to density byte; rebuilt when the harmful level changes.
+    /// <summary>
+    /// Density byte (SmogPuffs.Density) per sqrt(concentration) step (sqrt spreads the thin end, where it matters);
+    /// rebuilt when the harmful level changes.
+    /// </summary>
     private byte[] _lut;
     private float _lutHarmful = -1f;
 
@@ -38,6 +39,7 @@ namespace BeaverBreeze.Visuals {
     private readonly Material _material;
     private readonly GameObject _object;
     private readonly Mesh _mesh;
+    private readonly MeshBuilder _sheets = new();
     private Texture3D _current, _previous;
     private WindGrid _grid;
     private byte[] _bytes;
@@ -57,13 +59,7 @@ namespace BeaverBreeze.Visuals {
       _material.SetColor(ThinId, new Color(0.68f, 0.64f, 0.54f));
       _material.SetColor(DenseId, new Color(0.27f, 0.23f, 0.18f));
       _mesh = new Mesh { name = "BeaverBreezeSmogHaze" };
-      _object = new GameObject("BeaverBreezeSmogHaze");
-      _object.transform.SetParent(parent, false);
-      _object.AddComponent<MeshFilter>().sharedMesh = _mesh;
-      var renderer = _object.AddComponent<MeshRenderer>();
-      renderer.sharedMaterial = _material;
-      renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-      renderer.receiveShadows = false;
+      _object = RenderObjects.CreateMeshObject("BeaverBreezeSmogHaze", parent, _mesh, _material);
     }
 
     /// <summary>Multiplier of the sheets' opacity (setting "Haze strength").</summary>
@@ -182,21 +178,15 @@ namespace BeaverBreeze.Visuals {
       _drawnQuality = quality;
       var perLevel = quality >= 2 ? 2 : 1;
       var topHeight = Mathf.Min(g.BaseZ + (_topCell + 1) * g.LayerHeight, cut + 1f);
-      var vertices = new List<Vector3>();
-      var triangles = new List<int>();
       float sx = g.Nx * g.CellSize, sy = g.Ny * g.CellSize;
+      var across = new Vector3(sx * 0.5f, 0f, 0f);
+      var along = new Vector3(0f, 0f, sy * 0.5f);
+      _sheets.Clear();
       // Lowest first, so sheets blend back to front from the game's top-down camera.
       for (float y = g.BaseZ + 0.5f / perLevel; y < topHeight; y += 1f / perLevel) {
-        var start = vertices.Count;
-        vertices.Add(new Vector3(0f, y, 0f));
-        vertices.Add(new Vector3(sx, y, 0f));
-        vertices.Add(new Vector3(sx, y, sy));
-        vertices.Add(new Vector3(0f, y, sy));
-        triangles.AddRange(new[] { start, start + 2, start + 1, start, start + 3, start + 2 });
+        _sheets.AddQuad(new Vector3(sx * 0.5f, y, sy * 0.5f), across, along, Color.white);
       }
-      _mesh.Clear();
-      _mesh.SetVertices(vertices);
-      _mesh.SetTriangles(triangles, 0);
+      _sheets.ApplyTo(_mesh);
       _mesh.bounds = new Bounds(new Vector3(sx * 0.5f, (g.BaseZ + topHeight) * 0.5f, sy * 0.5f),
                                 new Vector3(sx, Mathf.Max(1f, topHeight - g.BaseZ), sy));
     }

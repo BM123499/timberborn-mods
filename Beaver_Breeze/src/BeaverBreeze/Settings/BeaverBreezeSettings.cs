@@ -58,6 +58,7 @@ namespace BeaverBreeze.Settings {
     public ModSetting<bool> LiveAirFlow => _air.LiveAirFlow;
     public ModSetting<bool> AirAdvection => _air.AirAdvection;
     public ModSetting<int> AirWallFrictionPercent => _air.AirWallFrictionPercent;
+    public ModSetting<int> PlantWindDragPercent => _air.PlantWindDragPercent;
 
     // Smog
     public ModSetting<bool> SmogEnabled => _smog.SmogEnabled;
@@ -67,7 +68,6 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> BadwaterSmogBalancePercent => _smog.BadwaterSmogBalancePercent;
     public ModSetting<int> IndustrySmogPercent => _smog.IndustrySmogPercent;
     public ModSetting<int> PlantSmogUptakePercent => _smog.PlantSmogUptakePercent;
-    public ModSetting<int> PlantWindDragPercent => _air.PlantWindDragPercent;
 
     // Smog effects
     public ModSetting<int> SmogHarmfulPercent => _smogEffects.SmogHarmfulPercent;
@@ -115,7 +115,6 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> ManualWindSpeed => _debug.ManualWindSpeed;
     public ModSetting<bool> IdleIndustryEmits => _debug.IdleIndustryEmits;
     public ModSetting<bool> FansWithoutPower => _debug.FansWithoutPower;
-    public ModSetting<bool> SmogFixedSources => _debug.SmogFixedSources;
 
     public SweepParams ToSweepParams() {
       var p = SweepParams.Default;

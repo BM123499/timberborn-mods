@@ -21,6 +21,7 @@ namespace BeaverBreeze.Diagnostics {
     private readonly BeaverBreezeSettings _settings;
     private readonly WindGridService _windGridService;
     private readonly AirFlowService _airFlowService;
+    private readonly SmogService _smogService;
 
     private GameObject _gameObject;
     private PerfPanelView _view;
@@ -31,10 +32,12 @@ namespace BeaverBreeze.Diagnostics {
     private int _ticks;
     private Snapshot _previous;
 
-    public PerfPanel(BeaverBreezeSettings settings, WindGridService windGridService, AirFlowService airFlowService) {
+    public PerfPanel(BeaverBreezeSettings settings, WindGridService windGridService, AirFlowService airFlowService,
+                     SmogService smogService) {
       _settings = settings;
       _windGridService = windGridService;
       _airFlowService = airFlowService;
+      _smogService = smogService;
     }
 
     public void Tick() => _ticks++;
@@ -101,8 +104,9 @@ namespace BeaverBreeze.Diagnostics {
       sb.AppendLine("                         ms/s   ms/frame   max ms");
       double mainMsPerSecond = 0;
       for (var i = 0; i < BreezePerf.MainThread.Length; i++) {
-        var (total, _, max) = now.Main[i];
-        var perSecond = (total - _previous.Main[i].TotalMs) / seconds;
+        var reading = now.Main[i];
+        var max = reading.MaxMs;
+        var perSecond = (reading.TotalMs - _previous.Main[i].TotalMs) / seconds;
         mainMsPerSecond += perSecond;
         sb.AppendLine($"  {BreezePerf.MainThread[i].Name,-21} {perSecond,6:F2} {perSecond / Mathf.Max(fps, 0.01f),10:F3} {max,8:F2}");
       }
@@ -121,9 +125,9 @@ namespace BeaverBreeze.Diagnostics {
         sb.AppendLine($"  air flow: {stepsPerSecond:F0} steps/s = {stepsPerSecond / Mathf.Max(_ticks / seconds, 0.01f):F1} "
                       + $"steps/tick (setting {_settings.AirStepsPerTick.Value}), "
                       + $"momentum {(_settings.AirAdvection.Value ? "on" : "off")}");
-        sb.AppendLine($"  smog: {(_settings.SmogEnabled.Value ? $"on the GPU, {Math.Max(1, _settings.AirStepsPerTick.Value)} steps/tick, speed {_settings.SmogSpeedPercent.Value}%" : "off (Smog setting)")}");
+        sb.AppendLine($"  smog: {(_settings.SmogEnabled.Value ? $"on the GPU, {_smogService.SmogSubsteps(true)} steps/tick, speed {_settings.SmogSpeedPercent.Value}%" : "off (Smog setting)")}");
         AppendSoil(sb, now, seconds);
-        sb.AppendLine($"  {gpu.MemoryMb:F0} MB of GPU memory; results copied back every 0.5 s");
+        sb.AppendLine($"  {gpu.MemoryMb:F0} MB of GPU memory; results copied back every {_settings.AirReadbackInterval:0.##} s");
         sb.AppendLine("  (GPU time is not measured here: compare FPS with the setting on and off)");
         if (BreezePerf.WarmupMs >= 0) {
           sb.AppendLine($"  last warm-up {BreezePerf.WarmupMs:F0} ms (on load and after grid rebuilds)");
@@ -146,15 +150,15 @@ namespace BeaverBreeze.Diagnostics {
       if (!_settings.SmogEnabled.Value) {
         sb.AppendLine("  smog: off (Smog setting)");
       } else {
-        AppendJob(sb, "smog", now.Smog, _previous.Smog, seconds, $"up to {Cores(4)} cores",
+        AppendJob(sb, "smog", now.Smog, _previous.Smog, seconds, $"{_smogService.SmogSubsteps(false)} steps/tick, up to {Cores(4)} cores",
                   now.SmogDropped - _previous.SmogDropped);
       }
       AppendSoil(sb, now, seconds);
       return sb.ToString();
     }
 
-    private static void AppendJob(StringBuilder sb, string name, (double TotalMs, long Calls, double MaxMs) now,
-                                  (double TotalMs, long Calls, double MaxMs) previous, float seconds,
+    private static void AppendJob(StringBuilder sb, string name, BreezePerf.Reading now,
+                                  BreezePerf.Reading previous, float seconds,
                                   string detail, long dropped) {
       var calls = now.Calls - previous.Calls;
       var total = now.TotalMs - previous.TotalMs;
@@ -183,16 +187,16 @@ namespace BeaverBreeze.Diagnostics {
     private static int Cores(int divisor) => Math.Max(1, Environment.ProcessorCount / divisor);
 
     private readonly struct Snapshot {
-      public readonly (double TotalMs, long Calls, double MaxMs)[] Main;
-      public readonly (double TotalMs, long Calls, double MaxMs) Air;
-      public readonly (double TotalMs, long Calls, double MaxMs) Smog;
-      public readonly (double TotalMs, long Calls, double MaxMs) Soil;
+      public readonly BreezePerf.Reading[] Main;
+      public readonly BreezePerf.Reading Air;
+      public readonly BreezePerf.Reading Smog;
+      public readonly BreezePerf.Reading Soil;
       public readonly long AirSteps;
       public readonly long AirDropped;
       public readonly long SmogDropped;
 
-      private Snapshot((double, long, double)[] main, (double, long, double) air, (double, long, double) smog,
-                       (double, long, double) soil, long airSteps, long airDropped, long smogDropped) {
+      private Snapshot(BreezePerf.Reading[] main, BreezePerf.Reading air, BreezePerf.Reading smog,
+                       BreezePerf.Reading soil, long airSteps, long airDropped, long smogDropped) {
         Main = main;
         Air = air;
         Smog = smog;
@@ -203,7 +207,7 @@ namespace BeaverBreeze.Diagnostics {
       }
 
       public static Snapshot Take() {
-        var main = new (double, long, double)[BreezePerf.MainThread.Length];
+        var main = new BreezePerf.Reading[BreezePerf.MainThread.Length];
         for (var i = 0; i < main.Length; i++) {
           main[i] = BreezePerf.MainThread[i].Read();
         }

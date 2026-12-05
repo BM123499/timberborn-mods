@@ -23,7 +23,6 @@ namespace BeaverBreeze.Gpu {
     private readonly int _nx, _ny, _nz, _cells, _countX, _countY, _countZ;
 
     private readonly ComputeBuffer _solidity, _drag, _refSpeed, _pressure;
-    // Pinned face flows (the fans), applied after every flow update.
     private ComputeBuffer _pins;
     private int _pinCount;
     private readonly ComputeBuffer _flagsX, _flagsY, _flagsZ, _refFx, _refFy;
@@ -50,13 +49,21 @@ namespace BeaverBreeze.Gpu {
 
     private readonly int _kBuildX, _kBuildY, _kBuildZ, _kReset, _kTransportX, _kTransportY, _kTransportZ,
                          _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure, _kSmog, _kScatter, _kPins;
+    private readonly int[] _kTransport;
+
+    /// <summary>
+    /// The instance whose buffers are bound to the shader. Bindings stay on the shader between dispatches, so the
+    /// buffers that never change are bound once (Use), and again only if another instance used the shader.
+    /// </summary>
+    private static GpuAirFlow _boundTo;
 
     private static readonly int NxId = Shader.PropertyToID("_Nx"), NyId = Shader.PropertyToID("_Ny"),
                                 NzId = Shader.PropertyToID("_Nz"), CountId = Shader.PropertyToID("_Count"),
                                 RowThreadsId = Shader.PropertyToID("_RowThreads"),
                                 DirXId = Shader.PropertyToID("_DirX"), DirYId = Shader.PropertyToID("_DirY"),
                                 AlphaId = Shader.PropertyToID("_Alpha"), BetaId = Shader.PropertyToID("_Beta"),
-                                GammaId = Shader.PropertyToID("_Gamma"), DtId = Shader.PropertyToID("_Dt"),
+                                KeepId = Shader.PropertyToID("_Keep"), TowardId = Shader.PropertyToID("_Toward"),
+                                DtId = Shader.PropertyToID("_Dt"),
                                 RefScaleId = Shader.PropertyToID("_RefScale"),
                                 KeepWallId = Shader.PropertyToID("_KeepWall"),
                                 PorousRateId = Shader.PropertyToID("_PorousRate"),
@@ -143,10 +150,11 @@ namespace BeaverBreeze.Gpu {
       _kSmog = shader.FindKernel("SmogStep");
       _kScatter = shader.FindKernel("ScatterSources");
       _kPins = shader.FindKernel("ApplyPins");
+      _kTransport = new[] { _kTransportX, _kTransportY, _kTransportZ };
     }
 
     /// <summary>Approximate GPU memory used, in MB.</summary>
-    public float MemoryMb => ((_cells + 3) / 2 + _cells * 5 + (_countX + _countY + _countZ) * 3
+    public float MemoryMb => ((_cells + 3) / 2 + _cells * 7 + (_countX + _countY + _countZ) * 3
                               + _countX + _countY) * 4f / (1024f * 1024f);
 
     public bool FlowReadbackPending => _flowReadbacksLeft > 0;
@@ -177,6 +185,9 @@ namespace BeaverBreeze.Gpu {
         _pins = new ComputeBuffer(Math.Max(_pinCount, 64), 12);
       }
       _pins.SetData(pins, 0, 0, _pinCount);
+      if (_boundTo == this) {
+        _shader.SetBuffer(_kPins, PinsId, _pins);  // else Use binds it
+      }
     }
 
     /// <summary>Uploads the host's reference speeds (call after SetReference, then BuildFaces).</summary>
@@ -184,41 +195,19 @@ namespace BeaverBreeze.Gpu {
 
     /// <summary>Rebuilds open / wall flags and reference face flows on the GPU.</summary>
     public void BuildFaces() {
-      SetGrid();
+      Use();
       _shader.SetFloat(DirXId, Host.DirectionX);
       _shader.SetFloat(DirYId, Host.DirectionY);
-      _shader.SetBuffer(_kBuildX, SolidityId, _solidity);
-      _shader.SetBuffer(_kBuildX, DragId, _drag);
-      _shader.SetBuffer(_kBuildX, RefSpeedId, _refSpeed);
-      _shader.SetBuffer(_kBuildX, FlagsXWId, _flagsX);
-      _shader.SetBuffer(_kBuildX, RefFxWId, _refFx);
       Dispatch(_kBuildX, _countX);
-      _shader.SetBuffer(_kBuildY, SolidityId, _solidity);
-      _shader.SetBuffer(_kBuildY, DragId, _drag);
-      _shader.SetBuffer(_kBuildY, RefSpeedId, _refSpeed);
-      _shader.SetBuffer(_kBuildY, FlagsYWId, _flagsY);
-      _shader.SetBuffer(_kBuildY, RefFyWId, _refFy);
       Dispatch(_kBuildY, _countY);
-      _shader.SetBuffer(_kBuildZ, SolidityId, _solidity);
-      _shader.SetBuffer(_kBuildZ, DragId, _drag);
-      _shader.SetBuffer(_kBuildZ, FlagsZWId, _flagsZ);
       Dispatch(_kBuildZ, _countZ);
     }
 
     /// <summary>Starts from the reference flow (times referenceScale) with zero pressure (after BuildFaces).</summary>
     public void ResetToReference(float referenceScale) {
-      SetGrid();
+      Use();
       _shader.SetFloat(RefScaleId, referenceScale);
-      _shader.SetInt(CountXId, _countX);
-      _shader.SetInt(CountYId, _countY);
-      _shader.SetInt(CountZId, _countZ);
-      _shader.SetInt(CountCellsId, _cells);
-      _shader.SetBuffer(_kReset, RefFxId, _refFx);
-      _shader.SetBuffer(_kReset, RefFyId, _refFy);
-      _shader.SetBuffer(_kReset, FxId, _fx[_current]);
-      _shader.SetBuffer(_kReset, FyId, _fy[_current]);
-      _shader.SetBuffer(_kReset, FzId, _fz[_current]);
-      _shader.SetBuffer(_kReset, PressureId, _pressure);
+      SetFlows(_kReset);
       Dispatch(_kReset, Math.Max(Math.Max(_countX, _countY), Math.Max(_countZ, _cells)));
     }
 
@@ -226,17 +215,16 @@ namespace BeaverBreeze.Gpu {
 
     /// <summary>Queues `count` air steps (same phases as AirFlowSimulation.Step) and counts them on the host.</summary>
     public void Step(int count, AirFlowParams p) {
-      SetGrid();
+      Use();
       _shader.SetFloat(AlphaId, p.PressureToFlow);
       _shader.SetFloat(BetaId, p.FlowToPressure);
-      _shader.SetFloat(GammaId, p.Relaxation);
-      _shader.SetFloat(RefScaleId, p.ReferenceScale);
+      _shader.SetFloat(KeepId, 1f - p.Relaxation);
+      _shader.SetFloat(TowardId, p.Relaxation * p.ReferenceScale);
       var keepWall = 1f - Mathf.Clamp01(p.WallFriction);
       _shader.SetFloat(KeepWallId, keepWall);
       _shader.SetFloat(PorousRateId, p.PorousDrag / 255f);
-      var every = Math.Max(1, p.AdvectEvery);
+      var dt = p.AdvectionStep();
       for (var s = 0; s < count; s++) {
-        var dt = (Host.Steps + s) % every == 0 ? p.AdvectionStep() * every : 0f;
         if (dt > 0f || keepWall < 1f) {
           Transport(dt);
         }
@@ -247,39 +235,29 @@ namespace BeaverBreeze.Gpu {
       Host.AddSteps(count);
     }
 
+    /// <summary>Transport reads the current flows and writes the other buffers, which become current.</summary>
     private void Transport(float dt) {
       var prev = _current;
       _current = 1 - _current;
       _shader.SetFloat(DtId, dt);
-      foreach (var kernel in new[] { _kTransportX, _kTransportY, _kTransportZ }) {
+      foreach (var kernel in _kTransport) {
         _shader.SetBuffer(kernel, PrevXId, _fx[prev]);
         _shader.SetBuffer(kernel, PrevYId, _fy[prev]);
         _shader.SetBuffer(kernel, PrevZId, _fz[prev]);
       }
-      _shader.SetBuffer(_kTransportX, FlagsXId, _flagsX);
       _shader.SetBuffer(_kTransportX, FxId, _fx[_current]);
       Dispatch(_kTransportX, _countX);
-      _shader.SetBuffer(_kTransportY, FlagsYId, _flagsY);
       _shader.SetBuffer(_kTransportY, FyId, _fy[_current]);
       Dispatch(_kTransportY, _countY);
-      _shader.SetBuffer(_kTransportZ, FlagsZId, _flagsZ);
       _shader.SetBuffer(_kTransportZ, FzId, _fz[_current]);
       Dispatch(_kTransportZ, _countZ);
     }
 
     private void Flows() {
-      _shader.SetBuffer(_kFlowsX, FlagsXId, _flagsX);
-      _shader.SetBuffer(_kFlowsX, RefFxId, _refFx);
-      _shader.SetBuffer(_kFlowsX, PressureId, _pressure);
       _shader.SetBuffer(_kFlowsX, FxId, _fx[_current]);
       Dispatch(_kFlowsX, _countX);
-      _shader.SetBuffer(_kFlowsY, FlagsYId, _flagsY);
-      _shader.SetBuffer(_kFlowsY, RefFyId, _refFy);
-      _shader.SetBuffer(_kFlowsY, PressureId, _pressure);
       _shader.SetBuffer(_kFlowsY, FyId, _fy[_current]);
       Dispatch(_kFlowsY, _countY);
-      _shader.SetBuffer(_kFlowsZ, FlagsZId, _flagsZ);
-      _shader.SetBuffer(_kFlowsZ, PressureId, _pressure);
       _shader.SetBuffer(_kFlowsZ, FzId, _fz[_current]);
       Dispatch(_kFlowsZ, _countZ);
     }
@@ -288,20 +266,20 @@ namespace BeaverBreeze.Gpu {
       if (_pinCount == 0) {
         return;
       }
-      _shader.SetBuffer(_kPins, PinsId, _pins);
-      _shader.SetBuffer(_kPins, FxId, _fx[_current]);
-      _shader.SetBuffer(_kPins, FyId, _fy[_current]);
-      _shader.SetBuffer(_kPins, FzId, _fz[_current]);
+      SetFlows(_kPins);
       Dispatch(_kPins, _pinCount);
     }
 
     private void Pressure() {
-      _shader.SetBuffer(_kPressure, SolidityId, _solidity);
-      _shader.SetBuffer(_kPressure, FxId, _fx[_current]);
-      _shader.SetBuffer(_kPressure, FyId, _fy[_current]);
-      _shader.SetBuffer(_kPressure, FzId, _fz[_current]);
-      _shader.SetBuffer(_kPressure, PressureId, _pressure);
+      SetFlows(_kPressure);
       Dispatch(_kPressure, _cells);
+    }
+
+    /// <summary>Binds the current flow buffers to a kernel.</summary>
+    private void SetFlows(int kernel) {
+      _shader.SetBuffer(kernel, FxId, _fx[_current]);
+      _shader.SetBuffer(kernel, FyId, _fy[_current]);
+      _shader.SetBuffer(kernel, FzId, _fz[_current]);
     }
 
     // ---- Smog ------------------------------------------------------------------------------------------
@@ -313,9 +291,6 @@ namespace BeaverBreeze.Gpu {
       _smogSources.SetData(zeros);
       _smogWater.SetData(new Vector2[_cells]);
     }
-
-    /// <summary>Replaces all sources (dense; for tests and resets).</summary>
-    public void UploadSmogSources(float[] sources) => _smogSources.SetData(sources);
 
     // Sparse source updates: Begin, Add each changed cell once, Upload (a few KB instead of the whole grid).
 
@@ -341,15 +316,14 @@ namespace BeaverBreeze.Gpu {
         _sourceChangesBuffer = new ComputeBuffer(Math.Max(count, _sourceChanges.Length), 16);
       }
       _sourceChangesBuffer.SetData(_sourceChanges, 0, 0, count);
+      Use();
       _shader.SetBuffer(_kScatter, SourceChangesId, _sourceChangesBuffer);
-      _shader.SetBuffer(_kScatter, SmogSourcesWId, _smogSources);
-      _shader.SetBuffer(_kScatter, SmogWaterWId, _smogWater);
       Dispatch(_kScatter, count);
     }
 
     /// <summary>Queues `count` smog steps on the current air flow (same as SmogSimulation.Step).</summary>
     public void SmogStep(int count, SmogParams p) {
-      SetGrid();
+      Use();
       _shader.SetFloat(SmogAdvectionId, p.Advection);
       _shader.SetFloat(SmogDiffusionId, p.Diffusion);
       _shader.SetFloat(SmogKeepId, 1f - p.Decay);
@@ -361,9 +335,6 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(SmogWaterEmitId, p.WaterEmit);
       _shader.SetFloat(SmogWaterAbsorbId, p.WaterAbsorb);
       _shader.SetFloat(SmogPlantUptakeId, p.PlantUptake);
-      _shader.SetBuffer(_kSmog, SolidityId, _solidity);
-      _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
-      _shader.SetBuffer(_kSmog, SmogWaterId, _smogWater);
       _shader.SetBuffer(_kSmog, AirXId, _fx[_current]);
       _shader.SetBuffer(_kSmog, AirYId, _fy[_current]);
       _shader.SetBuffer(_kSmog, AirZId, _fz[_current]);
@@ -441,10 +412,53 @@ namespace BeaverBreeze.Gpu {
 
     // ---- Helpers ---------------------------------------------------------------------------------------
 
-    private void SetGrid() {
+    /// <summary>The grid's sizes and the buffers that never change, unless already set by this instance.</summary>
+    private void Use() {
+      if (_boundTo == this) {
+        return;
+      }
+      _boundTo = this;
       _shader.SetInt(NxId, _nx);
       _shader.SetInt(NyId, _ny);
       _shader.SetInt(NzId, _nz);
+      _shader.SetInt(CountXId, _countX);
+      _shader.SetInt(CountYId, _countY);
+      _shader.SetInt(CountZId, _countZ);
+      _shader.SetInt(CountCellsId, _cells);
+      foreach (var kernel in new[] { _kBuildX, _kBuildY, _kBuildZ }) {
+        _shader.SetBuffer(kernel, SolidityId, _solidity);
+        _shader.SetBuffer(kernel, DragId, _drag);
+      }
+      _shader.SetBuffer(_kBuildX, RefSpeedId, _refSpeed);
+      _shader.SetBuffer(_kBuildY, RefSpeedId, _refSpeed);
+      _shader.SetBuffer(_kBuildX, FlagsXWId, _flagsX);
+      _shader.SetBuffer(_kBuildY, FlagsYWId, _flagsY);
+      _shader.SetBuffer(_kBuildZ, FlagsZWId, _flagsZ);
+      _shader.SetBuffer(_kBuildX, RefFxWId, _refFx);
+      _shader.SetBuffer(_kBuildY, RefFyWId, _refFy);
+      _shader.SetBuffer(_kReset, RefFxId, _refFx);
+      _shader.SetBuffer(_kReset, RefFyId, _refFy);
+      _shader.SetBuffer(_kReset, PressureId, _pressure);
+      _shader.SetBuffer(_kTransportX, FlagsXId, _flagsX);
+      _shader.SetBuffer(_kTransportY, FlagsYId, _flagsY);
+      _shader.SetBuffer(_kTransportZ, FlagsZId, _flagsZ);
+      _shader.SetBuffer(_kFlowsX, FlagsXId, _flagsX);
+      _shader.SetBuffer(_kFlowsY, FlagsYId, _flagsY);
+      _shader.SetBuffer(_kFlowsZ, FlagsZId, _flagsZ);
+      _shader.SetBuffer(_kFlowsX, RefFxId, _refFx);
+      _shader.SetBuffer(_kFlowsY, RefFyId, _refFy);
+      foreach (var kernel in new[] { _kFlowsX, _kFlowsY, _kFlowsZ, _kPressure }) {
+        _shader.SetBuffer(kernel, PressureId, _pressure);
+      }
+      _shader.SetBuffer(_kPressure, SolidityId, _solidity);
+      if (_pins != null) {
+        _shader.SetBuffer(_kPins, PinsId, _pins);
+      }
+      _shader.SetBuffer(_kSmog, SolidityId, _solidity);
+      _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
+      _shader.SetBuffer(_kSmog, SmogWaterId, _smogWater);
+      _shader.SetBuffer(_kScatter, SmogSourcesWId, _smogSources);
+      _shader.SetBuffer(_kScatter, SmogWaterWId, _smogWater);
     }
 
     private void Dispatch(int kernel, int count) {
@@ -461,6 +475,9 @@ namespace BeaverBreeze.Gpu {
         return;
       }
       _disposed = true;
+      if (_boundTo == this) {
+        _boundTo = null;
+      }
       _solidity.Release();
       _drag.Release();
       _pins?.Release();

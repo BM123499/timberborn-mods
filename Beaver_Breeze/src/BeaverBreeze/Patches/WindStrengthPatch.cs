@@ -1,7 +1,5 @@
-#if HARMONY
 using System.Collections.Generic;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Wind;
@@ -16,35 +14,14 @@ namespace BeaverBreeze.Patches {
   /// Replaces every read of WindService.WindStrength inside the rotor animation with the local wind at that
   /// building (its rotor's average). Power output is WindPowerPatch.
   /// </summary>
-  [HarmonyPatch]
+  [HarmonyPatch(typeof(WindRotationAnimator), "UpdateAnimation")]
   internal static class WindStrengthPatch {
 
-    private static readonly MethodInfo WindStrengthGetter =
-        AccessTools.PropertyGetter(typeof(WindService), nameof(WindService.WindStrength));
-
-    private static readonly MethodInfo LocalStrengthMethod =
-        AccessTools.Method(typeof(WindStrengthPatch), nameof(LocalStrength));
-
-    private static IEnumerable<MethodBase> TargetMethods() {
-      yield return AccessTools.Method(typeof(WindRotationAnimator), "UpdateAnimation");
-    }
-
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions,
-                                                           MethodBase original) {
-      var replaced = 0;
-      foreach (var instruction in instructions) {
-        if (instruction.Calls(WindStrengthGetter)) {
-          // stack: [WindService] -> push this -> LocalStrength(WindService, BaseComponent)
-          yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
-          yield return new CodeInstruction(OpCodes.Call, LocalStrengthMethod);
-          replaced++;
-        } else {
-          yield return instruction;
-        }
-      }
-      UnityEngine.Debug.Log($"[BeaverBreeze] Patched {original.DeclaringType?.Name}.{original.Name}: "
-                            + $"{replaced} WindStrength read(s) replaced");
-    }
+                                                           MethodBase original) =>
+        GetterReplacer.Replace(instructions, original,
+                               AccessTools.PropertyGetter(typeof(WindService), nameof(WindService.WindStrength)),
+                               AccessTools.Method(typeof(WindStrengthPatch), nameof(LocalStrength)));
 
     public static float LocalStrength(WindService windService, BaseComponent self) {
       using var perf = BreezePerf.WindmillWind.Measure();
@@ -88,4 +65,3 @@ namespace BeaverBreeze.Patches {
     }
   }
 }
-#endif

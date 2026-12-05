@@ -119,8 +119,8 @@ namespace BeaverBreeze.Editor {
         smog.Step(parallel: false);
       }
       gpu.SmogStep(50, smogParams);
-      // Round 2, sparse: b stops, c starts, a changes; fixed-level sources, settling everywhere.
-      smogParams.SourceRate = 0f;
+      // Round 2, sparse: b stops, c starts, a changes; faster emission, settling everywhere.
+      smogParams.SourceRate = 0.9f;
       smogParams.SettlingInvCalm2 = 0f;
       smog.Params = smogParams;
       smog.Sources[b] = 0f;

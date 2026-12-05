@@ -18,13 +18,6 @@ namespace BeaverBreeze.Tests {
     public SmogScenarioReport(ITestOutputHelper output) => _out = output;
 
     // SmogService constants and default settings.
-    private const float EmissionPerTick = 1.5f;
-    private const float AdvectionPerTick = 2f;
-    private const float CalmSpeed = 0.3f;
-    private const float Settling = 0.30f;
-    private const float VerticalMixing = 0.25f;
-    private const float WaterEmitPerTick = 0.15f;
-    private const float WaterAbsorbPerTick = 0.05f;
     private const int Substeps = 4;
     private const int Ticks = 450;   // about 2.5 game hours: steady state everywhere in the grid
     private const int Nx = 110, Ny = 50, Nz = 14;
@@ -109,20 +102,7 @@ namespace BeaverBreeze.Tests {
       for (var i = 0; i < 1200; i++) {
         air.Step();
       }
-      var perTick = SmogParams.Default;
-      var inverse = 1f / Substeps;
-      var smog = new SmogSimulation(air, new SmogParams {
-          Advection = AdvectionPerTick * inverse,
-          WindScale = 1f,
-          Diffusion = 1f - MathF.Pow(1f - perTick.Diffusion, inverse),
-          Decay = 1f - MathF.Pow(1f - perTick.Decay, inverse),
-          SourceRate = EmissionPerTick * inverse,
-          Settling = Settling * inverse,
-          SettlingInvCalm2 = 1f / (CalmSpeed * CalmSpeed),
-          VerticalMixing = VerticalMixing,
-          WaterEmit = 1f - MathF.Pow(1f - WaterEmitPerTick, inverse),
-          WaterAbsorb = 1f - MathF.Pow(1f - WaterAbsorbPerTick, inverse),
-      });
+      var smog = new SmogSimulation(air, SmogTuning.StepParams(Substeps));
       foreach (var source in s.Sources) {
         var i = g.Index(source.X, source.Y, source.Z);
         if (source.Water) {

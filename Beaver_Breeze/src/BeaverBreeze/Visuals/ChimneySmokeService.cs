@@ -18,7 +18,7 @@ namespace BeaverBreeze.Visuals {
     private const float CheckInterval = 1f;
 
     private readonly SmogService _smogService;
-    // Moved emitters: where each one was (local position under its parent) and where it is now.
+    // Moved emitters and where each one was (local position under its parent).
     private readonly Dictionary<Transform, Vector3> _homes = new();
     private readonly List<Transform> _stale = new();
     private readonly HashSet<Transform> _seen = new();

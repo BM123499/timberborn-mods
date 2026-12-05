@@ -53,9 +53,9 @@ namespace BeaverBreeze.Core.AirFlow {
   }
 
   /// <summary>
-  /// The fans' air, kept apart from the air flow: the air flow is a pattern scaled by the weather's wind,
-  /// while a fan blows the same in any weather. Velocities are per cell, in average-wind units, and are
-  /// added to (wind scale x air pattern) wherever the air is used (smog, windmills).
+  /// The fans' fixed jets: what fans blow while the live air flow is off or warming up (with it, fans are pinned
+  /// faces of the air flow, FanPins). Horizontal velocities per cell, in average-wind units; windmills in a jet
+  /// read at least its speed (LocalWindService), and the overlay draws it.
   ///
   /// Each jet runs straight from the fan's outlet at any horizontal angle: as wide as the outlet for the
   /// first NarrowCells, then one more cell on each side (at half speed), on its Levels levels; its speed falls
@@ -71,10 +71,9 @@ namespace BeaverBreeze.Core.AirFlow {
     public const float SideFraction = 0.5f;
 
     private readonly WindGrid _grid;
-    // Front arrays are read (possibly by a worker thread stepping the smog); a rebuild fills the back arrays
-    // and swaps, so readers never see a half-built field.
-    private float[] _vx, _vy, _vz, _speed2;
-    private float[] _bx, _by, _bz, _bs;
+    // Readers use the front arrays; a rebuild fills the back arrays and swaps, so they never see a half-built field.
+    private float[] _vx, _vy, _speed2;
+    private float[] _bx, _by, _bs;
     private List<int> _cells = new(), _bcells = new();
 
     public FanField(WindGrid grid) {
@@ -86,25 +85,20 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>True while at least one jet cell has air moving.</summary>
     public bool Active { get; private set; }
 
-    /// <summary>Velocity arrays (null while inactive), cell-indexed like the air flow.</summary>
-    public float[] Vx => Active ? _vx : null;
-    public float[] Vy => Active ? _vy : null;
-    public float[] Vz => Active ? _vz : null;
-
-    /// <summary>Incremented on every rebuild that changed the field (for GPU uploads).</summary>
+    /// <summary>Incremented on every rebuild that changed the field.</summary>
     public int Version { get; private set; }
 
     /// <summary>Indices of the cells inside a jet (empty while inactive), e.g. for drawing.</summary>
     public IReadOnlyList<int> Cells => Active ? _cells : Array.Empty<int>();
 
-    public void Velocity(int cellIndex, out float vx, out float vy, out float vz) {
+    /// <summary>Horizontal fan velocity at a cell (jets are horizontal).</summary>
+    public void Velocity(int cellIndex, out float vx, out float vy) {
       if (!Active) {
-        vx = vy = vz = 0f;
+        vx = vy = 0f;
         return;
       }
       vx = _vx[cellIndex];
       vy = _vy[cellIndex];
-      vz = _vz[cellIndex];
     }
 
     /// <summary>Fan speed at a cell (average-wind units), 0 outside jets.</summary>
@@ -127,12 +121,10 @@ namespace BeaverBreeze.Core.AirFlow {
       if (_bx == null) {
         _bx = new float[n];
         _by = new float[n];
-        _bz = new float[n];
         _bs = new float[n];
       } else {
         Array.Clear(_bx, 0, n);
         Array.Clear(_by, 0, n);
-        Array.Clear(_bz, 0, n);
         Array.Clear(_bs, 0, n);
       }
       _bcells.Clear();
@@ -142,7 +134,6 @@ namespace BeaverBreeze.Core.AirFlow {
       }
       (_vx, _bx) = (_bx, _vx);
       (_vy, _by) = (_by, _vy);
-      (_vz, _bz) = (_bz, _vz);
       (_speed2, _bs) = (_bs, _speed2);
       (_cells, _bcells) = (_bcells, _cells);
       Active = any;
@@ -181,7 +172,7 @@ namespace BeaverBreeze.Core.AirFlow {
           var i = CellAt(px + sx * (k - half), py + sy * (k - half), jet.Cz);
           if (i >= 0 && !isSolid(i)) {
             open++;
-            dragSum += Clamp01(drag(i));
+            dragSum += CoreMath.Clamp01(drag(i));
           }
         }
         if (open == 0) {
@@ -242,12 +233,9 @@ namespace BeaverBreeze.Core.AirFlow {
         _bs[i] = s2;
         _bx[i] = dx * speed;
         _by[i] = dy * speed;
-        _bz[i] = 0f;
       }
       return isRotor(i);
     }
-
-    private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 
   }
 }

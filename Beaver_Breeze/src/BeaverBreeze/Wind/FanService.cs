@@ -35,8 +35,6 @@ namespace BeaverBreeze.Wind {
   /// </summary>
   public class FanService : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton {
 
-    /// <summary>Game wind strength of the average wind (fan speeds are in average-wind units).</summary>
-    public const float AverageWindStrength = 0.5f;
 
     private const int RebuildInterval = 5;
 
@@ -74,6 +72,7 @@ namespace BeaverBreeze.Wind {
     private int _ticks;
     private long _lastHash;
     private bool _dirty = true;
+    private bool _fieldStale;  // the jets changed since the field was built
 
     private sealed class Fan {
       public BlockObject BlockObject;
@@ -92,11 +91,11 @@ namespace BeaverBreeze.Wind {
       _settings = settings;
     }
 
-    /// <summary>The fans' air (null before the grid exists). Read by the smog; rebuilt on the main thread.</summary>
+    /// <summary>
+    /// The fans' fixed jets (null before the grid exists): read by the overlay and by windmills while the live air
+    /// flow is off or warming up. Rebuilt on the main thread.
+    /// </summary>
     public FanField Field => _field;
-
-    /// <summary>The blowing fans' jets (outlet, direction, reach), as of the last collect.</summary>
-    public IReadOnlyList<FanJet> Jets => _jets;
 
     /// <summary>The fans as pinned face flows for the air flow (empty when none blows).</summary>
     public IReadOnlyList<FacePin> Pins => _pins;
@@ -106,9 +105,6 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>The grid the pins were built for.</summary>
     public WindGrid PinGrid { get; private set; }
-
-    /// <summary>Fans currently blowing (powered and active).</summary>
-    public int BlowingFans { get; private set; }
 
     public void Load() {
       Instance = this;
@@ -153,14 +149,9 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>Whether the building's template name, before the faction suffix, is <paramref name="baseName"/>.</summary>
-    private static bool IsTemplate(BlockObject blockObject, string baseName) {
-      if (!blockObject.TryGetComponent<TemplateSpec>(out var template)) {
-        return false;
-      }
-      var name = template.TemplateName ?? "";
-      var dot = name.IndexOf('.');
-      return (dot >= 0 ? name.Substring(0, dot) : name) == baseName;
-    }
+    private static bool IsTemplate(BlockObject blockObject, string baseName) =>
+        blockObject.TryGetComponent<TemplateSpec>(out var template)
+        && TemplateNames.BaseName(template.TemplateName) == baseName;
 
     [OnEvent]
     public void OnExitedFinishedState(ExitedFinishedStateEvent e) {
@@ -188,24 +179,26 @@ namespace BeaverBreeze.Wind {
       CollectSpins(grid);
       CollectRotors(grid);
       var hash = Hash(grid);
-      if (hash == _lastHash && !force) {
-        return;
+      if (hash != _lastHash || force) {
+        _lastHash = hash;
+        FanPins.Build(grid, _jets, _pins);
+        CarouselPins.Add(grid, _spins, _pins);
+        PinGrid = grid;
+        PinsVersion++;
+        _fieldStale = true;
       }
-      _lastHash = hash;
-      var solidity = grid.Solidity;
-      var drag = grid.Drag;
-      _field.Rebuild(_jets, i => solidity[i] >= 128, i => _rotorCells.Contains(i), i => drag[i] / 255f);
-      FanPins.Build(grid, _jets, _pins);
-      foreach (var spin in _spins) {
-        CarouselPins.Add(grid, spin, _pins);
+      // The fixed jets are read only while the live air flow is not ready (off, or warming up).
+      if (_fieldStale && !_airFlowService.IsReady) {
+        _fieldStale = false;
+        var solidity = grid.Solidity;
+        var drag = grid.Drag;
+        _field.Rebuild(_jets, i => solidity[i] >= WindGrid.SolidByte, i => _rotorCells.Contains(i),
+                       i => drag[i] / 255f);
       }
-      PinGrid = grid;
-      PinsVersion++;
     }
 
     private void CollectJets(WindGrid grid) {
       _jets.Clear();
-      var blowing = 0;
       var withoutPower = _settings.Debug(_settings.FansWithoutPower);
       foreach (var fan in _fans.Values) {
         var blockObject = fan.BlockObject;
@@ -226,7 +219,6 @@ namespace BeaverBreeze.Wind {
         }
         var front = blockObject.TransformDirection(Direction2D.Down).ToOffset();
         var direction = fan.Angle != null ? fan.Angle.Direction : new Vector2(front.x, front.y);
-        blowing++;
         fan.Blowing = efficiency;
         _jets.Add(WithTailwind(grid, JetOf(grid, blockObject, front, direction, fan.Spec.JetSpeed * efficiency,
                                            fan.Spec.JetLength, fan.Spec.JetLevels, 0)));
@@ -240,7 +232,6 @@ namespace BeaverBreeze.Wind {
                         ExhaustLevels, 1);
         _jets.Add(WithTailwind(grid, jet));
       }
-      BlowingFans = blowing;
     }
 
     /// <summary>
@@ -252,7 +243,7 @@ namespace BeaverBreeze.Wind {
       var cx = Mathf.Clamp(Mathf.FloorToInt(jet.Ox + nx * 0.5f), 0, g.Nx - 1);
       var cy = Mathf.Clamp(Mathf.FloorToInt(jet.Oy + ny * 0.5f), 0, g.Ny - 1);
       var tail = _airFlowService.TailwindAt(g.Index(cx, cy, Mathf.Clamp(jet.Cz, 0, g.Nz - 1)), new Vector2(jet.Dx, jet.Dy));
-      if (!float.IsNaN(tail) && !float.IsInfinity(tail)) {
+      if (float.IsFinite(tail)) {
         jet.Speed = Mathf.Max(jet.Speed, Mathf.Round(tail * 20f) / 20f);
       }
       return jet;
@@ -264,22 +255,14 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     private static FanJet JetOf(WindGrid grid, BlockObject blockObject, Vector3Int front, Vector2 direction,
                                 float speed, int length, int levels, int above) {
-      int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
-      foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
-        minX = Math.Min(minX, c.x);
-        minY = Math.Min(minY, c.y);
-        maxX = Math.Max(maxX, c.x);
-        maxY = Math.Max(maxY, c.y);
-        maxZ = Math.Max(maxZ, c.z);
-      }
-      float midX = (minX + maxX + 1) * 0.5f, midY = (minY + maxY + 1) * 0.5f;
-      float halfX = (maxX - minX + 1) * 0.5f, halfY = (maxY - minY + 1) * 0.5f;
-      var outlet = new Vector2(midX + front.x * halfX, midY + front.y * halfY);
-      var widthTiles = front.x != 0 ? maxY - minY + 1 : maxX - minX + 1;
-      var depthTiles = front.x != 0 ? maxX - minX + 1 : maxY - minY + 1;
+      var b = BuildingBounds.Of(blockObject);
+      var middle = b.TopCenter;
+      var outlet = new Vector2(middle.x + front.x * b.SizeX * 0.5f, middle.y + front.y * b.SizeY * 0.5f);
+      var widthTiles = front.x != 0 ? b.SizeY : b.SizeX;
+      var depthTiles = front.x != 0 ? b.SizeX : b.SizeY;
       var cs = grid.CellSize;
       return new FanJet {
-          Ox = outlet.x / cs, Oy = outlet.y / cs, Cz = Math.Min(grid.Nz - 1, grid.CellZ(maxZ + above)),
+          Ox = outlet.x / cs, Oy = outlet.y / cs, Cz = Math.Min(grid.Nz - 1, grid.CellZ(b.Max.z + above)),
           Levels = Math.Max(1, (Math.Max(1, levels) + grid.LayerHeight - 1) / grid.LayerHeight),
           Dx = direction.x, Dy = direction.y,
           Width = Math.Max(1, widthTiles / cs),
@@ -300,17 +283,10 @@ namespace BeaverBreeze.Wind {
             || !attraction.IsUsable || enterable.NumberOfEnterersInside == 0) {
           continue;
         }
-        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
-        foreach (var c in blockObject.PositionedBlocks.GetAllCoordinates()) {
-          minX = Math.Min(minX, c.x);
-          minY = Math.Min(minY, c.y);
-          maxX = Math.Max(maxX, c.x);
-          maxY = Math.Max(maxY, c.y);
-          maxZ = Math.Max(maxZ, c.z);
-        }
+        var b = BuildingBounds.Of(blockObject);
         var spin = new CarouselSpin {
-            X0 = grid.CellX(minX), Y0 = grid.CellY(minY), X1 = grid.CellX(maxX), Y1 = grid.CellY(maxY),
-            Z0 = grid.CellZ(maxZ - CarouselSpinLevels + 1), Z1 = grid.CellZ(maxZ),
+            X0 = grid.CellX(b.Min.x), Y0 = grid.CellY(b.Min.y), X1 = grid.CellX(b.Max.x), Y1 = grid.CellY(b.Max.y),
+            Z0 = grid.CellZ(b.Max.z - CarouselSpinLevels + 1), Z1 = grid.CellZ(b.Max.z),
             Swirl = CarouselSwirl, Outward = CarouselOutward,
         };
         // The weather's wind alone (no fans, so no feedback), averaged over the rim cells of the spinning top.
@@ -342,9 +318,7 @@ namespace BeaverBreeze.Wind {
         if (!windmill || !windmill.Positioned) {
           continue;
         }
-        var p = _localWindService.RotorPointOf(windmill);
-        _rotorCells.Add(grid.Index(grid.CellX(Mathf.FloorToInt(p.x)), grid.CellY(Mathf.FloorToInt(p.y)),
-                                   grid.CellZ(Mathf.FloorToInt(p.z))));
+        _rotorCells.Add(grid.CellIndexAt(_localWindService.RotorPointOf(windmill)));
       }
     }
 
@@ -381,25 +355,16 @@ namespace BeaverBreeze.Wind {
         blockObject != null && _fans.TryGetValue(blockObject, out var fan) ? fan.Blowing : 0f;
 
     /// <summary>
-    /// Fixed-jet fallback (live air flow off): fan wind at a grid-space point, as game wind strength (0
-    /// outside jets) and the jet's direction in grid space (x, y), at most 1.
+    /// Fixed-jet fallback (live air flow off): fan wind at a grid-space point as a game wind strength, at most 1
+    /// (0 outside jets).
     /// </summary>
-    public float WindmillStrengthAt(Vector3 gridPoint, out Vector2 direction) {
-      direction = Vector2.zero;
+    public float WindmillStrengthAt(Vector3 gridPoint) {
       var field = _field;
       if (field == null || !field.Active) {
         return 0f;
       }
-      var g = field.Grid;
-      var i = g.Index(g.CellX(Mathf.FloorToInt(gridPoint.x)), g.CellY(Mathf.FloorToInt(gridPoint.y)),
-                      g.CellZ(Mathf.FloorToInt(gridPoint.z)));
-      field.Velocity(i, out var vx, out var vy, out _);
-      var speed = Mathf.Sqrt(vx * vx + vy * vy);
-      if (speed <= 1e-4f) {
-        return 0f;
-      }
-      direction = new Vector2(vx / speed, vy / speed);
-      return Mathf.Min(1f, speed * AverageWindStrength);
+      field.Velocity(field.Grid.CellIndexAt(gridPoint), out var vx, out var vy);
+      return Mathf.Min(1f, Mathf.Sqrt(vx * vx + vy * vy) * WindUnits.AverageStrength);
     }
 
   }

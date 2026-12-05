@@ -31,15 +31,28 @@ namespace BeaverBreeze.Diagnostics {
       }
 
       /// <summary>Totals since start, and the max since the previous read (then reset).</summary>
-      public (double TotalMs, long Calls, double MaxMs) Read() {
+      public Reading Read() {
         lock (_lock) {
-          var result = (_totalMs, _calls, _maxMs);
+          var result = new Reading(_totalMs, _calls, _maxMs);
           _maxMs = 0;
           return result;
         }
       }
 
       public Scope Measure() => new(this);
+    }
+
+    /// <summary>A counter's totals since start and its longest call since the previous read.</summary>
+    public readonly struct Reading {
+      public readonly double TotalMs;
+      public readonly long Calls;
+      public readonly double MaxMs;
+
+      public Reading(double totalMs, long calls, double maxMs) {
+        TotalMs = totalMs;
+        Calls = calls;
+        MaxMs = maxMs;
+      }
     }
 
     public readonly struct Scope : IDisposable {
@@ -54,7 +67,7 @@ namespace BeaverBreeze.Diagnostics {
       public void Dispose() => _counter?.Add(ElapsedMs(_start));
     }
 
-    public static double ElapsedMs(long startTimestamp) =>
+    private static double ElapsedMs(long startTimestamp) =>
         (Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency;
 
     // Main thread.

@@ -20,9 +20,7 @@ namespace BeaverBreeze.Tests {
     public SmogWaterChainReport(ITestOutputHelper output) => _out = output;
 
     // SmogService constants and default settings ("From badwater" 100%, "Contaminates water" 100%).
-    private const float EmissionPerTick = 1.5f, AdvectionPerTick = 2f, CalmSpeed = 0.3f, Settling = 0.30f;
-    private const float VerticalMixing = 0.25f, WaterEmitPerTick = 0.15f, WaterAbsorbPerTick = 0.05f;
-    private const float WaterContaminationPerSmog = 0.0026f, Balance = 1f, WaterSaturation = 1f / 3f;
+    private const float Balance = 1f;
     private const int Substeps = 2, TicksPerDay = 768, Days = 30;
     private const int Nx = 64, Ny = 20, Nz = 10, PondSize = 6, Gap = 4, FirstX = 4, PondY = 7;
     private static readonly int[] ReportDays = { 1, 3, 7, 14, 21, 30 };
@@ -68,17 +66,7 @@ namespace BeaverBreeze.Tests {
       for (var i = 0; i < 600; i++) {
         air.Step();
       }
-      var perTick = SmogParams.Default;
-      var inverse = 1f / Substeps;
-      var smog = new SmogSimulation(air, new SmogParams {
-          Advection = AdvectionPerTick * inverse, WindScale = 1f,
-          Diffusion = 1f - MathF.Pow(1f - perTick.Diffusion, inverse),
-          Decay = 1f - MathF.Pow(1f - perTick.Decay, inverse),
-          SourceRate = EmissionPerTick * inverse, Settling = Settling * inverse,
-          SettlingInvCalm2 = 1f / (CalmSpeed * CalmSpeed), VerticalMixing = VerticalMixing,
-          WaterEmit = 1f - MathF.Pow(1f - WaterEmitPerTick, inverse),
-          WaterAbsorb = 1f - MathF.Pow(1f - WaterAbsorbPerTick, inverse),
-      });
+      var smog = new SmogSimulation(air, SmogTuning.StepParams(Substeps));
       // Water contamination per pond tile (ponds 1..3 start clean; pond 0 is the badwater source).
       var water = new float[4, PondSize, PondSize];
       if (smelter) {
@@ -116,10 +104,10 @@ namespace BeaverBreeze.Tests {
                 if (a <= target) {
                   continue;
                 }
-                var limit = Math.Min(1f, WaterSaturation * a / Balance);
+                var limit = Math.Min(1f, SmogTuning.WaterSaturation * a / Balance);
                 air.Velocity(PondX(k) + x, PondY + y, 1, out var vx, out var vy, out var vz);
-                var still = 1f / (1f + (vx * vx + vy * vy + vz * vz) / (CalmSpeed * CalmSpeed));
-                var gain = WaterAbsorbPerTick * still * (a - target) * WaterContaminationPerSmog;
+                var still = SmogTuning.StillAir(vx * vx + vy * vy + vz * vz);
+                var gain = SmogTuning.WaterAbsorbPerTick * still * (a - target) * SmogTuning.WaterContaminationPerSmog;
                 water[k, x, y] = c + Math.Min(gain, Math.Max(0f, limit - c));
               }
             }

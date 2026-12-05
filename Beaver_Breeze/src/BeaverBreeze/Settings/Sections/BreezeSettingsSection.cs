@@ -14,25 +14,29 @@ namespace BeaverBreeze.Settings.Sections {
   /// </summary>
   public abstract class BreezeSettingsSection : ModSettingsOwner {
 
+    private readonly int _order;
+    private readonly string _headerLocKey;
     private List<Action> _rows;
 
+    /// <summary>
+    /// A section at position `order` with the header BeaverBreeze.Settings.{header}. Per-save sections (stored in a
+    /// GameplaySettingsStore) say so in their header: ".NewGames" in the main menu, ".ThisSave" in a game.
+    /// </summary>
     protected BreezeSettingsSection(ISettings settings, ModSettingsOwnerRegistry modSettingsOwnerRegistry,
-                                    ModRepository modRepository)
+                                    ModRepository modRepository, int order, string header)
         : base(settings, modSettingsOwnerRegistry, modRepository) {
+      _order = order;
+      var variant = settings is GameplaySettingsStore store ? store.PerGame ? ".ThisSave" : ".NewGames" : "";
+      _headerLocKey = "BeaverBreeze.Settings." + header + variant;
     }
 
     public override ModSettingsContext ChangeableOn => ModSettingsContext.All;
 
     protected override string ModId => "BeaverBreeze";
 
-    protected abstract string Header { get; }
+    public override int Order => _order;
 
-    public override string HeaderLocKey => "BeaverBreeze.Settings." + Header + _headerVariant;
-
-    private string _headerVariant = "";
-
-    /// <summary>A per-save section: its header says "new games" in the main menu, "this save" in a game.</summary>
-    protected void PerSave(GameplaySettingsStore store) => _headerVariant = store.PerGame ? ".ThisSave" : ".NewGames";
+    public override string HeaderLocKey => _headerLocKey;
 
     protected override void OnBeforeLoad() {
       if (_rows == null) {

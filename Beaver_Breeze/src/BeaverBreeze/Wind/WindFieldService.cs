@@ -110,19 +110,24 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>Force a recompute (e.g. after changing Params).</summary>
-    public void Invalidate() => _jobGridVersion = -1;
+    private void Invalidate() => _jobGridVersion = -1;
 
-    /// <summary>Current flow angle (grid space) from the vanilla wind direction.</summary>
+    /// <summary>Current flow angle (grid space) from the vanilla wind direction (computed once per direction).</summary>
     public float CurrentFlowAngle() {
       var d = _windService.WindDirection;
+      if (d.x == _angleOf.x && d.y == _angleOf.y) {
+        return _lastGoodAngle;
+      }
       var angle = WindField.AngleOf(d.x * DirectionToFlow.x, d.y * DirectionToFlow.y);
-      if (float.IsNaN(angle) || float.IsInfinity(angle)) {
+      if (!float.IsFinite(angle)) {
         return _lastGoodAngle;  // a broken direction must not poison the air flow
       }
+      _angleOf = d;
       _lastGoodAngle = angle;
       return angle;
     }
 
+    private Vector2 _angleOf = new(float.NaN, float.NaN);
     private float _lastGoodAngle;
 
     /// <summary>Normalised local wind (0..1) at a grid-space point, or null if no field yet.</summary>

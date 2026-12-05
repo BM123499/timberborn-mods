@@ -1,4 +1,3 @@
-#if HARMONY
 using System.Reflection;
 using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Wind;
@@ -15,25 +14,27 @@ namespace BeaverBreeze.Patches {
   [HarmonyPatch]
   internal static class WaterEvaporationPatch {
 
-    private const string MapTypeName = "Timberborn.SoilMoistureSystem.WaterEvaporationMap";
+    private static readonly MethodBase Target =
+        PatchTarget.Find("Timberborn.SoilMoistureSystem.WaterEvaporationMap", "Tick", "wind evaporation disabled");
 
-    private static FieldInfo _modifiersField;
+    private static AccessTools.FieldRef<object, BufferedArray<float>> _modifiers;
     private static bool _logged;
 
     private static bool Prepare() {
-      var type = AccessTools.TypeByName(MapTypeName);
-      _modifiersField = type == null ? null : AccessTools.Field(type, "_evaporationModifiers");
-      if (_modifiersField == null) {
-        UnityEngine.Debug.LogWarning("[BeaverBreeze] WaterEvaporationMap not found: wind evaporation disabled");
+      var type = Target?.DeclaringType;
+      if (type == null || AccessTools.Field(type, "_evaporationModifiers") == null) {
+        return false;
       }
-      return _modifiersField != null;
+      _modifiers = AccessTools.FieldRefAccess<BufferedArray<float>>(type, "_evaporationModifiers");
+      return true;
     }
 
-    private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.TypeByName(MapTypeName), "Tick");
+    private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(object __instance) {
       var multipliers = WindEvaporationService.Instance?.Multipliers;
-      if (multipliers == null || !(_modifiersField.GetValue(__instance) is BufferedArray<float> buffer)) {
+      var buffer = multipliers == null ? null : _modifiers(__instance);
+      if (buffer == null) {
         return;
       }
       using var perf = BreezePerf.EvaporationApply.Measure();
@@ -52,4 +53,3 @@ namespace BeaverBreeze.Patches {
 
   }
 }
-#endif

@@ -17,8 +17,9 @@ namespace BeaverBreeze.Visuals {
       get {
         if (!_shaderTried) {
           _shaderTried = true;
-          _shader = GpuShaders.RenderShader("AirParticle") ?? Shader.Find("Sprites/Default")
-                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("UI/Default");
+          _shader = GpuShaders.RenderShader("AirParticle")
+                    ?? RenderObjects.FindShader("Sprites/Default", "Universal Render Pipeline/Particles/Unlit",
+                                                "UI/Default");
           Debug.Log("[BeaverBreeze] Air visuals particle shader: " + (_shader != null ? _shader.name : "none"));
         }
         return _shader;
@@ -109,6 +110,31 @@ namespace BeaverBreeze.Visuals {
       return ps;
     }
 
+    /// <summary>Destroys what Create made besides the object: the materials and the trail texture.</summary>
+    public static void Destroy(ParticleSystem ps) {
+      if (ps == null) {
+        return;
+      }
+      var renderer = ps.GetComponent<ParticleSystemRenderer>();
+      Object.Destroy(renderer.sharedMaterial);
+      if (renderer.trailMaterial != null) {
+        Object.Destroy(renderer.trailMaterial.mainTexture);
+        Object.Destroy(renderer.trailMaterial);
+      }
+    }
+
+    /// <summary>Copies the live particles into buffer (grown as needed); returns how many.</summary>
+    public static int ReadParticles(ParticleSystem ps, ref ParticleSystem.Particle[] buffer) {
+      var count = ps.particleCount;
+      if (count == 0) {
+        return 0;
+      }
+      if (buffer.Length < count) {
+        buffer = new ParticleSystem.Particle[Mathf.NextPowerOfTwo(count)];
+      }
+      return ps.GetParticles(buffer, count);
+    }
+
     /// <summary>Soft round dot (streaks are stretched dots, so any stretch axis convention works).</summary>
     public static Texture2D SoftDot(int size = 32) =>
         Make(size, size, (u, v) => {
@@ -131,15 +157,9 @@ namespace BeaverBreeze.Visuals {
         });
 
     /// <summary>Two tiles side by side: a leaf (pointed ellipse with a midrib) and a dust mote.</summary>
-    public static Texture2D LeafAndDust(int tile = 32) {
-      var tex = new Texture2D(tile * 2, tile, TextureFormat.RGBA32, false) {
-          wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "BeaverBreezeLeafDust",
-      };
-      var pixels = new Color32[tile * 2 * tile];
-      for (var y = 0; y < tile; y++) {
-        for (var x = 0; x < tile * 2; x++) {
-          var local = x % tile;
-          var u = (local + 0.5f) / tile * 2f - 1f;
+    public static Texture2D LeafAndDust(int tile = 32) =>
+        RenderObjects.MakeTexture("BeaverBreezeLeafDust", tile * 2, tile, (x, y) => {
+          var u = (x % tile + 0.5f) / tile * 2f - 1f;
           var v = (y + 0.5f) / tile * 2f - 1f;
           float alpha;
           var shade = 1f;
@@ -155,30 +175,16 @@ namespace BeaverBreeze.Visuals {
             alpha = Mathf.Pow(Mathf.Clamp01(1f - r * 1.6f), 1.5f);
           }
           var c = (byte) (255 * shade);
-          pixels[y * tile * 2 + x] = new Color32(c, c, c, (byte) (255 * alpha));
-        }
-      }
-      tex.SetPixels32(pixels);
-      tex.Apply(false, true);
-      return tex;
-    }
+          return new Color32(c, c, c, (byte) (255 * alpha));
+        });
 
-    private static Texture2D Make(int w, int h, System.Func<float, float, float> alpha) {
-      var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) {
-          wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "BeaverBreezeParticle",
-      };
-      var pixels = new Color32[w * h];
-      for (var y = 0; y < h; y++) {
-        for (var x = 0; x < w; x++) {
+    /// <summary>White texture with alpha(u, v), u and v from -1 to 1 across it.</summary>
+    private static Texture2D Make(int w, int h, System.Func<float, float, float> alpha) =>
+        RenderObjects.MakeTexture("BeaverBreezeParticle", w, h, (x, y) => {
           var u = (x + 0.5f) / w * 2f - 1f;
           var v = (y + 0.5f) / h * 2f - 1f;
-          pixels[y * w + x] = new Color32(255, 255, 255, (byte) (255 * Mathf.Clamp01(alpha(u, v))));
-        }
-      }
-      tex.SetPixels32(pixels);
-      tex.Apply(false, true);
-      return tex;
-    }
+          return new Color32(255, 255, 255, (byte) (255 * Mathf.Clamp01(alpha(u, v))));
+        });
 
   }
 }

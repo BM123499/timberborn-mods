@@ -1,4 +1,3 @@
-#if HARMONY
 using System.Reflection;
 using BeaverBreeze.Visuals;
 using BeaverBreeze.Wind;
@@ -10,7 +9,7 @@ using UnityEngine;
 namespace BeaverBreeze.Patches {
   /// <summary>Hands every plant model to TreeSwayService (sway) and PlantAirService (smog, wind) once initialised.</summary>
   [HarmonyPatch(typeof(NaturalResourceModel), nameof(NaturalResourceModel.PostInitializeEntity))]
-  internal static class TreeSwayRegisterPatch {
+  internal static class PlantRegisterPatch {
 
     private static void Postfix(NaturalResourceModel __instance) {
       TreeSwayService.Register(__instance);
@@ -36,4 +35,3 @@ namespace BeaverBreeze.Patches {
     }
   }
 }
-#endif

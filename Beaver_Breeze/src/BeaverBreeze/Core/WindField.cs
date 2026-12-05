@@ -76,16 +76,39 @@ namespace BeaverBreeze.Core {
       if (z >= Grid.MapZ) {
         return 1f;
       }
+      Bins(flowAngle, out var k0, out var k1, out var t);
+      var v0 = Trilinear(Fields[k0], x, y, z);
+      return t < 1e-4f ? v0 : v0 + (Trilinear(Fields[k1], x, y, z) - v0) * t;
+    }
+
+    /// <summary>
+    /// Sample at a cell's centre, read straight from the cell (what Sample gives there, without its interpolation).
+    /// </summary>
+    public float SampleCell(int cx, int cy, int cz, float flowAngle) {
+      var g = Grid;
+      if (g.BaseZ + (cz + 0.5f) * g.LayerHeight >= g.MapZ) {
+        return 1f;
+      }
+      var i = g.Index(cx, cy, cz);
+      if (g.Solidity[i] >= Params.SolidThreshold) {
+        return 0f;
+      }
+      Bins(flowAngle, out var k0, out var k1, out var t);
+      var v0 = Fields[k0][i];
+      return (t < 1e-4f ? v0 : v0 + (Fields[k1][i] - v0) * t) / 255f * ValueScale;
+    }
+
+    /// <summary>The two direction bins around a flow angle and the blend t between them.</summary>
+    private static void Bins(float flowAngle, out int k0, out int k1, out float t) {
       var a = flowAngle % TwoPi;
       if (a < 0) {
         a += TwoPi;
       }
       var f = a / BinAngle;
-      var k0 = (int) Math.Floor(f) % DirectionCount;
-      var k1 = (k0 + 1) % DirectionCount;
-      var t = f - (float) Math.Floor(f);
-      var v0 = Trilinear(Fields[k0], x, y, z);
-      return t < 1e-4f ? v0 : v0 + (Trilinear(Fields[k1], x, y, z) - v0) * t;
+      var floor = (float) Math.Floor(f);
+      k0 = (int) floor % DirectionCount;
+      k1 = (k0 + 1) % DirectionCount;
+      t = f - floor;
     }
 
     /// <summary>Trilinear interpolation over non-solid cells only (solid cells don't drag the value down).</summary>
@@ -98,13 +121,13 @@ namespace BeaverBreeze.Core {
       float fx = u - x0, fy = v - y0, fz = w - z0;
       float sum = 0f, weightSum = 0f;
       for (var dz = 0; dz <= 1; dz++) {
-        var cz = Clamp(z0 + dz, g.Nz - 1);
+        var cz = CoreMath.Clamp(z0 + dz, 0, g.Nz - 1);
         var wz = dz == 0 ? 1f - fz : fz;
         for (var dy = 0; dy <= 1; dy++) {
-          var cy = Clamp(y0 + dy, g.Ny - 1);
+          var cy = CoreMath.Clamp(y0 + dy, 0, g.Ny - 1);
           var wyz = wz * (dy == 0 ? 1f - fy : fy);
           for (var dx = 0; dx <= 1; dx++) {
-            var cx = Clamp(x0 + dx, g.Nx - 1);
+            var cx = CoreMath.Clamp(x0 + dx, 0, g.Nx - 1);
             var weight = wyz * (dx == 0 ? 1f - fx : fx);
             if (weight <= 0f) {
               continue;
@@ -120,8 +143,6 @@ namespace BeaverBreeze.Core {
       }
       return weightSum > 0f ? sum / weightSum / 255f * ValueScale : 0f;
     }
-
-    private static int Clamp(int v, int max) => v < 0 ? 0 : v > max ? max : v;
 
   }
 }
