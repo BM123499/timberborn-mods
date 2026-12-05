@@ -93,7 +93,7 @@ namespace BeaverBreeze.Settings.Sections {
   public class DebugSection : BreezeSettingsSection {
 
     public readonly ModSetting<bool> ManualWind, IdleIndustryEmits, FansWithoutPower, SmogFixedSources;
-    public readonly RangeIntModSetting ManualWindDirection, ManualWindStrengthPercent;
+    public readonly RangeIntModSetting ManualWindFrom, ManualWindSpeed;
 
     public DebugSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods,
                         AirFlowSection air, SmogSection smog)
@@ -103,11 +103,13 @@ namespace BeaverBreeze.Settings.Sections {
           "Replaces the game's weather with the direction and strength below. In game: Alt+M on/off, Alt+J / Alt+L "
           + "direction, Alt+I / Alt+K strength."));
       bool Manual() => ManualWind.Value;
-      ManualWindDirection = Slider("ManualWindDirection", 0, 0, 359, Describe(
-          "Wind direction (°)", "Where the wind blows to on the map grid: 0 = +x, 90 = +y (as in the overlay).",
+      ManualWindFrom = Slider("ManualWindFrom", 90, 0, 359, Describe(
+          "Wind from (°)",
+          "Where the wind comes from, as in weather reports: 0 = from north, 90 = from east (blowing toward map +x), "
+          + "180 = from south, 270 = from west.",
           Manual));
-      ManualWindStrengthPercent = Slider("ManualWindStrengthPercent", 50, 0, 100, Describe(
-          "Wind strength (% of max)", "0 = calm, 100 = the game's strongest wind.", Manual));
+      ManualWindSpeed = Slider("ManualWindSpeed", 6, 0, 12, Describe(
+          "Wind speed (m/s)", "0 = calm, 6 = the average weather, 12 = the game's strongest wind.", Manual));
       IdleIndustryEmits = Toggle("IdleIndustryEmits", false, Describe(
           "Idle industry emits smog", "Every finished smog-making building emits even when not working, to test plumes.",
           smog.IsOn));

@@ -1,4 +1,5 @@
 using System.Reflection;
+using BeaverBreeze.Core;
 using BeaverBreeze.Settings;
 using Timberborn.QuickNotificationSystem;
 using Timberborn.SingletonSystem;
@@ -9,15 +10,15 @@ using UnityEngine.InputSystem;
 
 namespace BeaverBreeze.Wind {
   /// <summary>
-  /// Debug: overrides the game's global wind with the manual-wind settings (direction, strength).
+  /// Debug: overrides the game's global wind with the manual-wind settings (where it comes from, speed in m/s).
   /// Uses the game's forced-wind flag so the wind does not change on its own meanwhile, and posts
   /// WindChangedEvent like a normal change. Hotkeys: Alt+M on/off, Alt+J / Alt+L rotate,
-  /// Alt+I / Alt+K strength.
+  /// Alt+I / Alt+K speed.
   /// </summary>
   public class ManualWindService : ILoadableSingleton, ITickableSingleton, IUpdatableSingleton {
 
     private const int DirectionStep = 15;
-    private const int StrengthStep = 10;
+    private const int SpeedStep = 1;  // m/s
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     private static readonly MethodInfo SetStrength =
@@ -70,10 +71,11 @@ namespace BeaverBreeze.Wind {
         return;
       }
       _active = true;
-      var angle = _settings.ManualWindDirection.Value * Mathf.Deg2Rad;
+      // Toward on the map grid, then to the game's WindDirection.
+      var (x, y) = WindUnits.TowardVector(_settings.ManualWindFrom.Value);
       var flow = WindFieldService.DirectionToFlow;
-      var direction = new Vector2(Mathf.Cos(angle) / flow.x, Mathf.Sin(angle) / flow.y);
-      var strength = _settings.ManualWindStrengthPercent.Value / 100f * _maxStrength;
+      var direction = new Vector2(x / flow.x, y / flow.y);
+      var strength = Mathf.Min(WindUnits.ToStrength(_settings.ManualWindSpeed.Value), _maxStrength);
       if (!_windService.IsForcedWind) {
         SetForced.Invoke(_windService, new object[] { true });
       }
@@ -103,9 +105,9 @@ namespace BeaverBreeze.Wind {
       } else if (keyboard.lKey.wasPressedThisFrame) {
         Rotate(+DirectionStep);
       } else if (keyboard.iKey.wasPressedThisFrame) {
-        Strengthen(+StrengthStep);
+        Strengthen(+SpeedStep);
       } else if (keyboard.kKey.wasPressedThisFrame) {
-        Strengthen(-StrengthStep);
+        Strengthen(-SpeedStep);
       } else {
         return;
       }
@@ -114,20 +116,19 @@ namespace BeaverBreeze.Wind {
 
     private void Rotate(int degrees) {
       _settings.ManualWind.SetValue(true);
-      var value = ((_settings.ManualWindDirection.Value + degrees) % 360 + 360) % 360;
-      _settings.ManualWindDirection.SetValue(value);
+      var value = ((_settings.ManualWindFrom.Value + degrees) % 360 + 360) % 360;
+      _settings.ManualWindFrom.SetValue(value);
     }
 
-    private void Strengthen(int percent) {
+    private void Strengthen(int metersPerSecond) {
       _settings.ManualWind.SetValue(true);
-      _settings.ManualWindStrengthPercent.SetValue(
-          Mathf.Clamp(_settings.ManualWindStrengthPercent.Value + percent, 0, 100));
+      _settings.ManualWindSpeed.SetValue(Mathf.Clamp(_settings.ManualWindSpeed.Value + metersPerSecond, 0, 12));
     }
 
     private void Notify() {
       _quickNotificationService.SendNotification(_settings.ManualWind.Value
-          ? $"Manual wind: {_settings.ManualWindDirection.Value} deg, {_settings.ManualWindStrengthPercent.Value}% "
-            + "(Alt+J / Alt+L direction, Alt+I / Alt+K strength, Alt+M off)"
+          ? $"Manual wind: from {_settings.ManualWindFrom.Value}°, {_settings.ManualWindSpeed.Value} m/s "
+            + "(Alt+J / Alt+L direction, Alt+I / Alt+K speed, Alt+M off)"
           : "Manual wind off: back to the game's wind");
     }
 

@@ -199,10 +199,20 @@ namespace BeaverBreeze.Wind {
       var count = ReadRotor(blockObject);
       // Full power at a set strength (default 1.0, vanilla's strongest wind), not the one that would keep vanilla's
       // average (about 0.7): with that, every windmill on open ground ran at full power in strong weather.
-      var rated = Mathf.Max(0.05f, _settings.WindmillFullPowerPercent.Value / 100f);
-      var cap = Mathf.Max(1f, _settings.WindmillMaxOutputPercent.Value / 100f);
+      var (rated, cap) = PowerCurve();
       return WindmillPower.Fraction(_tileBuffer, count, cutIn, rated, _settings.RealisticWindmillPower.Value, cap);
     }
+
+    /// <summary>"Realistic windmill power": the cube rule (else vanilla's straight line).</summary>
+    public bool RealisticPower => _settings.RealisticWindmillPower.Value;
+
+    /// <summary>
+    /// Strength of full power ("Full power at wind", m/s, as a game strength) and the cap of the cube rule
+    /// ("Windmill max output").
+    /// </summary>
+    public (float Rated, float Cap) PowerCurve() =>
+        (Mathf.Max(0.05f, WindUnits.ToStrength(_settings.WindmillFullPowerSpeed.Value)),
+         Mathf.Max(1f, _settings.WindmillMaxOutputPercent.Value / 100f));
 
     /// <summary>
     /// Fills _tileBuffer with the strength on each rotor tile; returns how many. Cached per windmill until the

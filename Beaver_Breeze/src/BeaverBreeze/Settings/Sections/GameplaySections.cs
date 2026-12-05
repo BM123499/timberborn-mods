@@ -38,7 +38,7 @@ namespace BeaverBreeze.Settings.Sections {
   public class WindmillSection : BreezeSettingsSection {
 
     public readonly ModSetting<bool> RealisticWindmillPower;
-    public readonly RangeIntModSetting WindmillFullPowerPercent, WindmillMaxOutputPercent, WindmillResistancePercent;
+    public readonly RangeIntModSetting WindmillFullPowerSpeed, WindmillMaxOutputPercent, WindmillResistancePercent;
 
     public WindmillSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods) {
@@ -49,12 +49,14 @@ namespace BeaverBreeze.Settings.Sections {
           + "much more in strong wind. Off = vanilla: power follows the wind in a straight line."));
       bool Realistic() => RealisticWindmillPower.Value;
       // Energy over the weather (strength uniform 0-1, no gusts) vs vanilla, from WindmillPower: rotor reading the
-      // weather 0.52-0.54, 1.3x the weather 1.06-1.12, 1.4x 1.21-1.27; full power at 70 with max 100: 0.99-1.03.
-      WindmillFullPowerPercent = Slider("WindmillFullPowerPercent", 100, 50, 150, Describe(
-          "Full power at wind (%)",
-          "Wind on the rotor at which a windmill makes its max power. 100 = vanilla's strongest wind: a lone "
-          + "windmill on open, flat ground gets there only in the strongest weather and makes about 55% of vanilla's "
-          + "energy over time; higher rotors get more. At 70 (with max output 100) about vanilla's energy.",
+      // weather 0.52-0.54, 1.3x the weather 1.06-1.12, 1.4x 1.21-1.27; full power at 0.7 (8.4 m/s) with max 100:
+      // 0.99-1.03. Speeds in m/s (WindUnits: the strongest weather = 12 m/s).
+      WindmillFullPowerSpeed = Slider("WindmillFullPowerSpeed", 12, 6, 18, Describe(
+          "Full power at wind (m/s)",
+          "Wind on the rotor at which a windmill makes its max power. 12 = the game's strongest weather (average "
+          + "weather is 6 m/s): a lone windmill on open, flat ground gets there only in the strongest weather and "
+          + "makes about 55% of vanilla's energy over time; higher rotors get more. At 8 (with max output 100) about "
+          + "vanilla's energy.",
           Realistic));
       WindmillMaxOutputPercent = Slider("WindmillMaxOutputPercent", 150, 100, 200, Describe(
           "Max output (%)",

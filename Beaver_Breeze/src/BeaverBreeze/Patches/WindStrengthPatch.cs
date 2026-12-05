@@ -67,22 +67,17 @@ namespace BeaverBreeze.Patches {
       public MechanicalNode Node;
     }
 
-    // WindPoweredGeneratorSpec is internal: its minimum through reflection, once per windmill.
-    private static readonly FieldInfo SpecField = AccessTools.Field(typeof(WindPoweredGenerator), "_windPoweredGeneratorSpec");
-    private static PropertyInfo _minProperty;
-
+    // WindPoweredGeneratorSpec is internal: its minimum through reflection (WindmillSpecs), once per windmill.
     private static readonly ConditionalWeakTable<WindPoweredGenerator, Parts> PartsOf = new();
 
     private static bool Prefix(WindPoweredGenerator __instance) {
       var service = LocalWindService.Instance;
-      if (service == null || SpecField == null) {
+      if (service == null || !WindmillSpecs.Available) {
         return true;
       }
       if (!PartsOf.TryGetValue(__instance, out var parts)) {
-        var spec = SpecField.GetValue(__instance);
-        _minProperty ??= spec?.GetType().GetProperty("MinRequiredWindStrength");
         var node = __instance.GetComponent<MechanicalNode>();
-        if (spec == null || node == null || !(_minProperty?.GetValue(spec) is float min)) {
+        if (node == null || !WindmillSpecs.TryGetMinStrength(__instance, out var min)) {
           return true;  // not awake yet: vanilla this time, try again next tick
         }
         PartsOf.Add(__instance, parts = new Parts { CutIn = min, Node = node });

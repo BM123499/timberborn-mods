@@ -4,11 +4,21 @@ BeaverBreeze.LocalAir.Source.Weather,Weather,Beaver Breeze weather station: sign
 BeaverBreeze.LocalAir.Source.LocalWind,Local wind,Weather station: signal on the wind strength at the station
 BeaverBreeze.LocalAir.Source.LocalSmog,Local smog,Weather station: signal on the smog at the station
 BeaverBreeze.LocalAir.Readings,"Wind: {0}, smog: {1}",Live local readings shown in Weather mode
-BeaverBreeze.LocalAir.MeasurementToward,{0} toward {1},"{0} = the game's measurement text, {1} = compass point"
-BeaverBreeze.LocalAir.PercentToward,{0} toward {1},
-BeaverBreeze.LocalAir.Calm,calm,
 BeaverBreeze.LocalAir.Off,off,
-BeaverBreeze.LocalAir.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, comma-separated, starting north and going clockwise"
+BeaverBreeze.Wind.Speed,{0} m/s,Wind speed in metres per second; {0} = number with one decimal
+BeaverBreeze.Wind.SpeedFrom,{0} {1},"Wind as weather reports give it (3.1 m/s E = an east wind): {0} = speed, {1} = compass point the wind comes from"
+BeaverBreeze.Wind.Calm,calm,Wind under 0.5 m/s
+BeaverBreeze.Wind.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, comma-separated, starting north and going clockwise"
+BeaverBreeze.Weathervane.Wind,Wind: {0},"Weathervane panel: {0} = local wind, e.g. 7.2 m/s SW"
+BeaverBreeze.Windmill.Range,0–{0},"Windmill build tooltip: power output range, {0} = max power (e.g. 450 hp)"
+BeaverBreeze.Windmill.Rate,Rate: {0},"Windmill build tooltip, last line: {0} = rate (e.g. 0.17 hp/(m/s)³)"
+BeaverBreeze.Windmill.PerCubedSpeed,{0} hp/(m/s)³,"Windmill build tooltip, Realistic power: hp per cubed wind speed (power = this x speed³), like the water wheel's hp/m³/s"
+BeaverBreeze.Windmill.PerSpeed,{0} hp/m/s,"Windmill build tooltip, vanilla power: hp per m/s of wind"
+BeaverBreeze.Windmill.Cube,"Power grows with the cube of the wind on the rotor: about {0} at {1} (average weather), {2} at {3}, up to {4} from {5}. Nothing below {6}.",Windmill build tooltip with Realistic power
+BeaverBreeze.Windmill.CubeNoCap,"Power grows with the cube of the wind on the rotor: about {0} at {1} (average weather), {2} from {3}. Nothing below {4}.",Windmill build tooltip with Realistic power and max output 100%
+BeaverBreeze.Windmill.Linear,"Power follows the wind on the rotor: {0} at {1}, {2} at {3}. Nothing below {4}.",Windmill build tooltip with vanilla power
+Building.WindTurbine.Description,"Makes power from the wind on its rotor: more in stronger wind. High, open spots catch more.",Beaver Breeze: replaces the game's description (power is not proportional to the wind)
+Building.LargeWindTurbine.Description,"Makes more power from the wind on its rotor: more in stronger wind. High, open spots catch more.",Beaver Breeze: replaces the game's description
 Building.BreezeFan.DisplayName,Fan,Beaver Breeze: powered fan that blows a jet of air
 Building.BreezeFan.Description,"Blows a jet of air about 10 tiles from its front, even when there is no wind, carrying smog away. Turn its angle in the panel. A windmill in the jet turns, but always gives back less power than the fan uses.",
 Building.BreezeChimney.DisplayName,Tall Chimney,Beaver Breeze: vents the smog of industry touching it high up

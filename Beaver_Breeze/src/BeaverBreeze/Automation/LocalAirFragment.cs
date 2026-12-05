@@ -1,3 +1,4 @@
+using BeaverBreeze.Wind;
 using Timberborn.AutomationBuildings;
 using Timberborn.AutomationBuildingsUI;
 using Timberborn.BaseComponentSystem;
@@ -15,6 +16,7 @@ namespace BeaverBreeze.Automation {
   /// Top of the Weather Station panel, a copy of the Power Meter layout (Game/EntityPanel/PowerMeterFragment).
   /// The first dropdown picks what the station signals on: Weather / Local wind / Local smog.
   /// Weather: the game's section shows below, and the measurement line shows the live local wind and smog.
+  /// Wind reads in m/s and where it comes from (WindText), e.g. "7.2 m/s SW".
   /// Local wind / smog: the game's section is hidden (WeatherStationFragmentPatch); the measurement,
   /// comparison dropdown and threshold slider work like the Power Meter's.
   /// </summary>
@@ -28,8 +30,10 @@ namespace BeaverBreeze.Automation {
     private readonly DropdownItemsSetter _dropdownItemsSetter;
     private readonly ILoc _loc;
 
-    private readonly Phrase _measurementPhrase = Phrase.New("Automation.Measurement").FormatPercentRounded();
-    private readonly Phrase _thresholdPhrase = Phrase.New("Automation.Threshold").FormatPercentRounded();
+    private const string MeasurementKey = "Automation.Measurement";
+    private const string ThresholdKey = "Automation.Threshold";
+    private readonly Phrase _measurementPhrase = Phrase.New(MeasurementKey).FormatPercentRounded();
+    private readonly Phrase _thresholdPhrase = Phrase.New(ThresholdKey).FormatPercentRounded();
 
     private VisualElement _root;
     private Dropdown _sourceDropdown;
@@ -39,7 +43,6 @@ namespace BeaverBreeze.Automation {
     private PreciseSlider _thresholdSlider;
     private EnumDropdownProvider<StationSource> _sourceProvider;
     private EnumDropdownProvider<NumericComparisonMode> _comparisonProvider;
-    private string[] _compass;
 
     private LocalAirStation _station;
     private BlockObject _blockObject;
@@ -68,11 +71,6 @@ namespace BeaverBreeze.Automation {
       _thresholdSlider = _root.Q<PreciseSlider>("PercentThresholdSlider");
       _thresholdSlider.SetValueChangedCallback(value => _station.SetThreshold(value));
       _thresholdSlider.SetStepWithoutNotify(LocalAirStation.Precision);
-
-      _compass = _loc.T(LocKey + "Compass").Split(',');
-      if (_compass.Length != 8) {
-        _compass = new[] { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-      }
       _root.ToggleDisplayStyle(false);
       return _root;
     }
@@ -106,17 +104,18 @@ namespace BeaverBreeze.Automation {
       var wind = _station.ReadWind();
       var smog = _station.ReadSmog();
       if (!local) {
-        _measurementLabel.text = _loc.T(LocKey + "Readings", WindText(wind), SmogText(smog));
+        _measurementLabel.text = _loc.T(LocKey + "Readings", WindReading(wind), SmogText(smog));
         return;
       }
       var isWind = _station.Signal == LocalAirSignal.Wind;
       var live = isWind ? wind : smog;
       _measurementLabel.text = !live.HasValue ? "-"
-          : isWind ? _loc.T(LocKey + "MeasurementToward", _loc.T(_measurementPhrase, live.Value),
-                                                      Direction())
+          : isWind ? _loc.T(MeasurementKey, WindReading(live))
           : _loc.T(_measurementPhrase, live.Value);
+      _thresholdSlider.SetStepWithoutNotify(_station.Step);
       _thresholdSlider.UpdateValuesWithoutNotify(_station.Threshold, 0f, _station.MaxThreshold);
-      _thresholdLabel.text = _loc.T(_thresholdPhrase, _station.Threshold);
+      _thresholdLabel.text = isWind ? _loc.T(ThresholdKey, WindText.Speed(_loc, _station.Threshold))
+          : _loc.T(_thresholdPhrase, _station.Threshold);
       if (live.HasValue) {
         _thresholdSlider.SetMarker(Mathf.Min(live.Value, _station.MaxThreshold));
       } else {
@@ -124,30 +123,12 @@ namespace BeaverBreeze.Automation {
       }
     }
 
-    private string WindText(float? strength) {
-      if (!strength.HasValue) {
-        return "-";
-      }
-      if (strength.Value < LocalAirStation.Precision) {
-        return _loc.T(LocKey + "Calm");
-      }
-      var percent = (strength.Value * 100f).ToString("0") + "%";
-      var direction = Direction();
-      return direction == null ? percent : _loc.T(LocKey + "PercentToward", percent, direction);
-    }
+    /// <summary>"7.2 m/s SW" (or calm) at the station.</summary>
+    private string WindReading(float? strength) =>
+        strength.HasValue ? WindText.SpeedFrom(_loc, strength.Value, _station.ReadDirection()) : "-";
 
     private string SmogText(float? smog) =>
         smog.HasValue ? (smog.Value * 100f).ToString("0") + "%" : _loc.T(LocKey + "Off");
-
-    /// <summary>Compass point the local wind blows toward, on the map grid (+y = north, +x = east).</summary>
-    private string Direction() {
-      var direction = _station.ReadDirection();
-      if (!direction.HasValue) {
-        return null;
-      }
-      var degrees = Mathf.Atan2(direction.Value.x, direction.Value.y) * Mathf.Rad2Deg;  // 0 = north, clockwise
-      return _compass[Mathf.RoundToInt(Mathf.Repeat(degrees, 360f) / 45f) % 8];
-    }
 
   }
 }

@@ -45,7 +45,7 @@ namespace BeaverBreeze.Settings {
 
     // Windmills
     public ModSetting<bool> RealisticWindmillPower => _windmills.RealisticWindmillPower;
-    public ModSetting<int> WindmillFullPowerPercent => _windmills.WindmillFullPowerPercent;
+    public ModSetting<int> WindmillFullPowerSpeed => _windmills.WindmillFullPowerSpeed;
     public ModSetting<int> WindmillMaxOutputPercent => _windmills.WindmillMaxOutputPercent;
     public ModSetting<int> WindmillResistancePercent => _windmills.WindmillResistancePercent;
 
@@ -103,8 +103,8 @@ namespace BeaverBreeze.Settings {
 
     // Debug
     public ModSetting<bool> ManualWind => _debug.ManualWind;
-    public ModSetting<int> ManualWindDirection => _debug.ManualWindDirection;
-    public ModSetting<int> ManualWindStrengthPercent => _debug.ManualWindStrengthPercent;
+    public ModSetting<int> ManualWindFrom => _debug.ManualWindFrom;
+    public ModSetting<int> ManualWindSpeed => _debug.ManualWindSpeed;
     public ModSetting<bool> IdleIndustryEmits => _debug.IdleIndustryEmits;
     public ModSetting<bool> FansWithoutPower => _debug.FansWithoutPower;
     public ModSetting<bool> SmogFixedSources => _debug.SmogFixedSources;

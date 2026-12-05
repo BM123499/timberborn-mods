@@ -56,6 +56,9 @@ namespace BeaverBreeze.Core {
       return Math.Min(cap, r * r * r);
     }
 
+    /// <summary>Uniform strength at which the cube rule reaches its cap (rated x cube root of the cap).</summary>
+    public static float CapStrength(float rated, float cap) => rated * (float) Math.Pow(Math.Max(1f, cap), 1.0 / 3.0);
+
     /// <summary>Average fraction over the game's weather (strength uniform in 0..1).</summary>
     public static float WeatherAverage(float cutIn, float rated, bool cube, int samples = 4000, float cap = 1f) {
       var sum = 0.0;

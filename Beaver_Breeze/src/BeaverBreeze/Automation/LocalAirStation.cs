@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using BeaverBreeze.Core;
 using BeaverBreeze.Wind;
 using Timberborn.AutomationBuildings;
 using Timberborn.BaseComponentSystem;
@@ -32,7 +33,9 @@ namespace BeaverBreeze.Automation {
                                  IDuplicable<LocalAirStation> {
 
     public const float Precision = 0.01f;
-    public const float MaxWindThreshold = 1.5f;
+    /// <summary>Wind readings and threshold steps: 0.1 m/s (WindUnits), on the game's strength scale.</summary>
+    public const float WindPrecision = 0.1f / WindUnits.MetersPerSecondAtFullStrength;
+    public const float MaxWindThreshold = 1.5f;  // 18 m/s
     public const float MaxSmogThreshold = 1f;
 
     private static readonly ComponentKey LocalAirKey = new("BeaverBreeze.LocalAirStation");
@@ -60,6 +63,9 @@ namespace BeaverBreeze.Automation {
 
     public float Threshold => Signal == LocalAirSignal.Smog ? SmogThreshold : WindThreshold;
     public float MaxThreshold => Signal == LocalAirSignal.Smog ? MaxSmogThreshold : MaxWindThreshold;
+
+    /// <summary>Threshold step of the selected signal.</summary>
+    public float Step => Signal == LocalAirSignal.Smog ? Precision : WindPrecision;
 
     public void Awake() {
       _station = GetComponent<WeatherStation>();
@@ -106,7 +112,7 @@ namespace BeaverBreeze.Automation {
     }
 
     public void SetThreshold(float value) {
-      value = Round(Mathf.Clamp(value, 0f, MaxThreshold));
+      value = Round(Mathf.Clamp(value, 0f, MaxThreshold), Step);
       if (Signal == LocalAirSignal.Smog) {
         if (SmogThreshold.Equals(value)) {
           return;
@@ -139,10 +145,12 @@ namespace BeaverBreeze.Automation {
     /// <summary>Local wind strength at the vane, on the game's 0..1 wind strength scale (can exceed 1).</summary>
     public float? ReadWind() {
       var wind = LocalWindService.Instance;
-      return wind == null || !_blockObject || !_blockObject.Positioned ? null : Round(wind.GetStrength(this));
+      return wind == null || !_blockObject || !_blockObject.Positioned ? null : Round(wind.GetStrength(this), WindPrecision);
     }
 
-    /// <summary>Direction the local wind blows toward, in the game's WindDirection convention (grid x, y).</summary>
+    /// <summary>
+    /// Direction the local wind blows to, in the game's WindDirection convention (WindText shows where it comes from).
+    /// </summary>
     public Vector2? ReadDirection() {
       var wind = LocalWindService.Instance;
       return wind == null || !_blockObject || !_blockObject.Positioned ? null : (Vector2?) wind.GetWindDirection(this);
@@ -154,7 +162,7 @@ namespace BeaverBreeze.Automation {
       if (smog?.Simulation == null || !_blockObject || !_blockObject.Positioned) {
         return null;
       }
-      return Round(smog.SampleAt(GroundPoint()));
+      return Round(smog.SampleAt(GroundPoint()), Precision);
     }
 
     public void Save(IEntitySaver entitySaver) {
@@ -213,7 +221,7 @@ namespace BeaverBreeze.Automation {
       }
     }
 
-    private static float Round(float value) => Mathf.Round(value / Precision) * Precision;
+    private static float Round(float value, float step) => Mathf.Round(value / step) * step;
 
     private static Action<WeatherStation> CreateUpdateOutput() {
       var method = typeof(WeatherStation).GetMethod("UpdateOutputState", BindingFlags.Instance | BindingFlags.NonPublic);
