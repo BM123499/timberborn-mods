@@ -169,6 +169,42 @@ namespace BeaverBreeze.Tests {
     }
 
     [Fact]
+    public void Smog_StaysOutOfUnderwaterCells() {
+      // A pond in a pit (floor z 1, surface at z 3): in still air the smog settles onto the water surface cells and
+      // not into the pit below them, which the air grid leaves open.
+      bool Pit(int x, int y) => x >= 10 && x < 20 && y >= 5 && y < 15;
+      var air = Air(30, 20, 10, (x, y, z) => z == 0 || z <= 2 && !Pit(x, y));
+      var p = Emitting(1f);
+      p.WindScale = 0f;  // still air
+      p.Settling = 0.3f;
+      float RunPond(bool underwater, out float surface) {
+        var smog = new SmogSimulation(air, p);
+        smog.Sources[air.Grid.Index(15, 10, 6)] = 1f;
+        for (var y = 5; y < 15; y++) {
+          for (var x = 10; x < 20; x++) {
+            smog.WaterEvaporation[air.Grid.Index(x, y, 3)] = 1f;  // clean water: takes smog in
+            if (underwater) {
+              smog.WaterEvaporation[air.Grid.Index(x, y, 1)] = SmogSimulation.Underwater;
+              smog.WaterEvaporation[air.Grid.Index(x, y, 2)] = SmogSimulation.Underwater;
+            }
+          }
+        }
+        for (var i = 0; i < 300; i++) {
+          smog.Step(parallel: false);
+        }
+        surface = smog.Concentration(15, 10, 3);
+        return smog.Concentration(15, 10, 1) + smog.Concentration(15, 10, 2);
+      }
+      var open = RunPond(false, out var openSurface);
+      var blocked = RunPond(true, out var blockedSurface);
+      _out.WriteLine($"pit below the water: open {open:F4} (surface {openSurface:F4}), "
+                     + $"under water {blocked:F4} (surface {blockedSurface:F4})");
+      Assert.True(open > 0.01f);
+      Assert.Equal(0f, blocked);
+      Assert.True(blockedSurface > openSurface);
+    }
+
+    [Fact]
     public void Smog_WeakVerticalMixingKeepsItLow() {
       var air = Air(60, 20, 10, (_, _, z) => z == 0);
       var p = Emitting(1f);

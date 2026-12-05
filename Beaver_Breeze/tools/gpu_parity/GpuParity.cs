@@ -179,6 +179,21 @@ namespace BeaverBreeze.Editor {
           gpu.AddSourceChange(w, smog.Sources[w], target, evaporation);
         }
       }
+      // A pond in a pit: water surface cells on the layer above, the cells below them under water (no smog).
+      for (var wy = 12; wy < 18; wy++) {
+        for (var wx = 36; wx < 40; wx++) {
+          var under = grid.Index(wx, wy, 1);
+          var surface = grid.Index(wx, wy, 2);
+          if (cpu.IsSolid(under) || cpu.IsSolid(surface)) {
+            continue;
+          }
+          smog.WaterEvaporation[under] = SmogSimulation.Underwater;
+          gpu.AddSourceChange(under, smog.Sources[under], 0f, SmogSimulation.Underwater);
+          smog.WaterTargets[surface] = 0.1f;
+          smog.WaterEvaporation[surface] = 1f;
+          gpu.AddSourceChange(surface, smog.Sources[surface], 0.1f, 1f);
+        }
+      }
       var both = grid.Index(31, 13, 1);
       if (!cpu.IsSolid(both)) {
         smog.Sources[both] = 0.5f;

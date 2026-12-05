@@ -362,6 +362,20 @@ for y in range(SY, SY + 4):
 labels.append(f"Covered smelter ({SX}, {SY}) in a terrain tunnel (walls x {SX - 1} and {SX + 2}, slab at level "
               f"{G + 3}): its smog leaves by its door at ({SX + 1}, {SY - 1}) (needs 'Debug: idle industry emits smog')")
 
+# 16. Smog into water: a static badwater pool (1.0) and, 6 tiles east, a clean pool, both inside one ring of
+# low walls. The badwater's smog stays in the still air inside and slowly contaminates the clean water (setting
+# "Contaminates water": mostly in still air, at most a third of the smog above it).
+for x in range(156, 183):
+    for y in range(100, 116):
+        assert H[x][y] == G and (x, y) not in water and (x, y) not in occupied, ("smog-into-water site", x, y)
+for x in range(157, 181):
+    for y in range(102, 114):
+        if x in (157, 180) or y in (102, 113):
+            H[x][y] = G + 3
+labels.append("Smog-into-water enclosure: x 157-180, y 102-113, 3 high, around both pools")
+pond(160, 165, 105, 110, G - 3, 3.0, 1.0, "Badwater pool (inside the smog-into-water enclosure)")
+pond(172, 177, 105, 110, G - 3, 3.0, 0.0, "Clean pool 6 tiles east of it (same enclosure)")
+
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
     entities.append({

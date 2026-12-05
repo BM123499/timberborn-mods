@@ -67,6 +67,11 @@ namespace BeaverBreeze.Wind {
     // Water cells with nothing to trade (clean, or a balance level and smog both below these) are skipped.
     private const float MinWaterTarget = 0.002f;
     private const float MinWaterSmog = 0.005f;
+    /// <summary>
+    /// Cells below a water surface that the smog treats as solid (the air grid lets air below the water): two,
+    /// the reach of the smog's backtrace, so nothing gets past them into deeper water.
+    /// </summary>
+    private const int UnderwaterLayers = 2;
     private const int SourceInterval = 5;   // ticks between source / soil rebuilds
     private const int MaxCatchUpSteps = 2;
 
@@ -433,7 +438,28 @@ namespace BeaverBreeze.Wind {
       smog.WaterEvaporation[i] = Mathf.Max(smog.WaterEvaporation[i], evaporation);
     }
 
-    private static bool IsSet(SmogSimulation smog, int i) => smog.Sources[i] > 0f || smog.WaterEvaporation[i] > 0f;
+    /// <summary>
+    /// Marks the cells just below a water surface cell as under water (down to the water's floor), unless they are
+    /// water surface cells of another column (coarse cells) or solid.
+    /// </summary>
+    private void AddUnderwater(SmogSimulation smog, int surface, int floor) {
+      var layer = smog.Grid.Nx * smog.Grid.Ny;
+      for (var k = 1; k <= UnderwaterLayers; k++) {
+        var j = surface - k * layer;
+        if (j < floor) {
+          return;
+        }
+        if (smog.WaterEvaporation[j] != 0f || smog.Air.IsSolid(j)) {
+          continue;
+        }
+        if (!IsSet(smog, j)) {
+          _sourceCells.Add(j);
+        }
+        smog.WaterEvaporation[j] = SmogSimulation.Underwater;
+      }
+    }
+
+    private static bool IsSet(SmogSimulation smog, int i) => smog.Sources[i] > 0f || smog.WaterEvaporation[i] != 0f;
 
     /// <summary>
     /// Rebuilds the smog sources in place. Only the cells set last time are cleared (sources are sparse).
@@ -584,10 +610,11 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// Water surfaces: each becomes a water cell of the smog (balance level = "From badwater" x contamination,
-    /// evaporation factor from the wind evaporation and the depth) where there is something to trade, and smog above
-    /// the balance level is turned into water contamination for the game's water simulation (WaterDeposit): at most
-    /// up to the contamination that balances with that smog, spread over the next source interval.
+    /// Water surfaces: the cells below them hold no smog (AddUnderwater); each becomes a water cell of the smog
+    /// (balance level = "From badwater" x contamination, evaporation factor from the wind evaporation and the depth)
+    /// where there is something to trade, and smog above the balance level is turned into water contamination for
+    /// the game's water simulation (WaterDeposit): at most up to the contamination that balances with that smog,
+    /// spread over the next source interval.
     /// </summary>
     private void BuildWater(SmogSimulation smog) {
       foreach (var index in _depositCells) {
@@ -617,8 +644,9 @@ namespace BeaverBreeze.Wind {
           if (depth <= 0f) {
             continue;
           }
-          var i = smog.CellIndexAt(index2D % stride - 1 + 0.5f, index2D / stride - 1 + 0.5f,
-                                   column.Floor + depth + 0.5f);
+          float x = index2D % stride - 1 + 0.5f, y = index2D / stride - 1 + 0.5f;
+          var i = smog.CellIndexAt(x, y, column.Floor + depth + 0.5f);
+          AddUnderwater(smog, i, smog.CellIndexAt(x, y, column.Floor + 0.5f));
           if (smog.Air.IsSolid(i)) {
             continue;  // covered water: no air above it
           }

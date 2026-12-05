@@ -123,12 +123,15 @@ float PressureAt(int cx, int cy, int cz) {
   return p;
 }
 
-// Smog of a neighbour cell; the cell's own value c if the neighbour is outside or solid (reflect).
+// Cells that hold no smog: solid, or under water (water evaporation < 0) (CPU: SmogSimulation.Blocked).
+bool SmogBlocked(uint i) { return _SmogWater[i].y < 0.0 || SolidCell(i); }
+
+// Smog of a neighbour cell; the cell's own value c if the neighbour is outside, solid or under water (reflect).
 float SmogNeighbour(int cx, int cy, int cz, float c) {
   float value = c;
   if (InGrid(cx, cy, cz)) {
     uint j = CellIndex(cx, cy, cz);
-    if (!SolidCell(j)) {
+    if (!SmogBlocked(j)) {
       value = _SmogPrev[j];
     }
   }
@@ -476,7 +479,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   if (i >= _Count) return;
   float source = _SmogSources[i];
   float2 water = _SmogWater[i];
-  if (SolidCell(i)) { _SmogNext[i] = 0.0; return; }
+  if (water.y < 0.0 || SolidCell(i)) { _SmogNext[i] = 0.0; return; }
   uint nx = _Nx, ny = _Ny, nz = _Nz, layer = nx * ny;
   uint cx = i % nx, t = i / nx, cy = t % ny, cz = t / ny;
   float c = _SmogPrev[i];
@@ -491,7 +494,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   float zp = 0.0;
   if (z < (int) nz - 1) {
     uint above = i + layer;
-    if (!SolidCell(above)) {
+    if (!SmogBlocked(above)) {
       zp = _SmogPrev[above];
     }
   }
@@ -508,8 +511,8 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   float mixed = advected
                 + _SmogDiffusion * ((xm + xp + ym + yp + vm * (zm + zp)) / 6.0 - (4.0 + 2.0 * vm) / 6.0 * c);
   if (_SmogSettling > 0.0) {
-    if (z > 0 && !SolidCell(i - layer)) {
-      mixed -= FallSmog(v) * c;  // sinks into the open cell below (on the ground it stays)
+    if (z > 0 && !SmogBlocked(i - layer)) {
+      mixed -= FallSmog(v) * c;  // sinks into the open cell below (on the ground or water it stays)
     }
     if (zp > 0.0) {
       mixed += FallSmog(SmogWind(cx, cy, cz + 1)) * zp;

@@ -74,12 +74,16 @@ namespace BeaverBreeze.Core.AirFlow {
   ///   then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
   /// fall = settling / (1 + speed^2 / calm^2): smog sinks in still or sheltered air into the open cell below;
   /// on the ground or a roof it stays (pools in the lowest layer until the wind or decay removes it).
-  /// Solid cells hold no smog. Concentrations are comparable with water contamination (0..1).
+  /// Solid and underwater cells hold no smog (WaterEvaporation < 0: smog neither mixes nor settles into them).
+  /// Concentrations are comparable with water contamination (0..1).
   /// Reads the air flow while it may be stepping on another thread (velocities may mix two steps).
   /// </summary>
   public sealed class SmogSimulation {
 
     private const float Epsilon = 1e-3f;
+
+    /// <summary>WaterEvaporation value of a cell below a water surface.</summary>
+    public const float Underwater = -1f;
 
     public WindGrid Grid { get; }
     public AirFlowSimulation Air { get; }
@@ -92,7 +96,10 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Water cells: the smog level the water balances with (see SmogParams.WaterEmit).</summary>
     public float[] WaterTargets { get; set; }
 
-    /// <summary>Water cells: evaporation factor (> 0; 0 = not a water cell).</summary>
+    /// <summary>
+    /// Water cells: evaporation factor (> 0; 0 = not a water cell). Negative = under water (Underwater): the smog
+    /// treats the cell as solid (the air grid lets the air through below the water surface).
+    /// </summary>
     public float[] WaterEvaporation { get; set; }
 
     private readonly int _nx, _ny, _nz;
@@ -147,19 +154,19 @@ namespace BeaverBreeze.Core.AirFlow {
         for (var cx = 0; cx < nx; cx++) {
           var i = cx + nx * (cy + ny * cz);
           var source = sources[i];
-          if (air.IsSolid(i)) {
+          if (Blocked(air, evaporation, i)) {
             next[i] = 0f;
             continue;
           }
           var c = prev[i];
-          // Open neighbours (solid cells and the map border reflect: they count as this cell).
-          var xm = cx > 0 && !air.IsSolid(i - 1) ? prev[i - 1] : c;
-          var xp = cx < nx - 1 && !air.IsSolid(i + 1) ? prev[i + 1] : c;
-          var ym = cy > 0 && !air.IsSolid(i - nx) ? prev[i - nx] : c;
-          var yp = cy < ny - 1 && !air.IsSolid(i + nx) ? prev[i + nx] : c;
-          var zm = cz > 0 && !air.IsSolid(i - layer) ? prev[i - layer] : c;
+          // Open neighbours (solid or underwater cells and the map border reflect: they count as this cell).
+          var xm = cx > 0 && !Blocked(air, evaporation, i - 1) ? prev[i - 1] : c;
+          var xp = cx < nx - 1 && !Blocked(air, evaporation, i + 1) ? prev[i + 1] : c;
+          var ym = cy > 0 && !Blocked(air, evaporation, i - nx) ? prev[i - nx] : c;
+          var yp = cy < ny - 1 && !Blocked(air, evaporation, i + nx) ? prev[i + nx] : c;
+          var zm = cz > 0 && !Blocked(air, evaporation, i - layer) ? prev[i - layer] : c;
           // Clean sky above the top layer; nothing falls from a solid cell above.
-          var zp = cz < nz - 1 && !air.IsSolid(i + layer) ? prev[i + layer] : 0f;
+          var zp = cz < nz - 1 && !Blocked(air, evaporation, i + layer) ? prev[i + layer] : 0f;
           if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
               && zp < Epsilon) {
             // Nothing nearby: skip the (costly) backtrace.
@@ -177,8 +184,8 @@ namespace BeaverBreeze.Core.AirFlow {
           var mixed = advected
                       + p.Diffusion * ((xm + xp + ym + yp + vm * (zm + zp)) / 6f - (4f + 2f * vm) / 6f * c);
           if (p.Settling > 0f) {
-            if (cz > 0 && !air.IsSolid(i - layer)) {
-              mixed -= Fall(vx, vy, vz, p) * c;  // sinks into the open cell below (on the ground it stays)
+            if (cz > 0 && !Blocked(air, evaporation, i - layer)) {
+              mixed -= Fall(vx, vy, vz, p) * c;  // sinks into the open cell below (on the ground or water it stays)
             }
             if (zp > 0f) {
               air.Velocity(cx, cy, cz + 1, out var ax, out var ay, out var az);
@@ -193,6 +200,10 @@ namespace BeaverBreeze.Core.AirFlow {
         }
       }
     }
+
+    /// <summary>Cells that hold no smog: solid in the air grid, or under water.</summary>
+    private static bool Blocked(AirFlowSimulation air, float[] evaporation, int i) =>
+        evaporation[i] < 0f || air.IsSolid(i);
 
     /// <summary>
     /// Water cells: the water gives off smog up to its balance level (faster where it evaporates faster) and
