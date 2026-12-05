@@ -41,6 +41,11 @@ namespace BeaverBreeze.Visuals {
     /// <summary>Seconds for a full round over every plant (the air it reads refreshes about twice a second).</summary>
     private const float RoundSeconds = 2f;
     private const int MaxPerFrame = 4000;
+    /// <summary>
+    /// Longest frame counted toward the slice: after a hitch (a garbage collection, a load) the round just runs late
+    /// instead of catching up in one frame (a 1.2 s freeze made the next frame visit 4000 plants: 15 ms).
+    /// </summary>
+    private const float MaxFrameSeconds = 0.1f;
 
     /// <summary>Tiles around the screen's ground rectangle still counted as visible (tall trees, hills).</summary>
     private const float ViewMargin = 12f;
@@ -155,7 +160,8 @@ namespace BeaverBreeze.Visuals {
         return;
       }
       _viewKnown = TryUpdateView();
-      _budget = Mathf.Min(_budget + _plants.Count * Time.unscaledDeltaTime / RoundSeconds, MaxPerFrame);
+      var seconds = Mathf.Min(Time.unscaledDeltaTime, MaxFrameSeconds);
+      _budget = Mathf.Min(_budget + _plants.Count * seconds / RoundSeconds, MaxPerFrame);
       var count = (int) _budget;
       _budget -= count;
       for (var n = 0; n < count && _plants.Count > 0; n++) {
