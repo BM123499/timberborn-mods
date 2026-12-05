@@ -11,12 +11,12 @@ namespace BeaverBreeze.Core.AirFlow {
     /// Smog moves this many cells per tick per unit of air speed (average-wind units: weather and fans included) at
     /// "Smog speed" 100%. No wind: the smog stays put, spreading only by mixing, until the wind returns.
     /// </summary>
-    public const float AdvectionPerTick = 2f;
+    public const float AdvectionPerTick = 1f;
 
     /// <summary>
     /// A source of strength s adds s x this per tick. Where the air replaces the cell u times per tick, its smog
-    /// settles near s x EmissionPerTick / u: about s in average wind near the ground, more in calm air (build-up,
-    /// capped at 1), less in strong wind.
+    /// settles near s x EmissionPerTick / u: about 2 s in average wind near the ground (capped at 1), more in calm
+    /// air (build-up), less in strong wind.
     /// </summary>
     public const float EmissionPerTick = 1.5f;
 
@@ -31,7 +31,7 @@ namespace BeaverBreeze.Core.AirFlow {
     /// Water exchange (SmogSimulation.Exchange): emission closes this share of the gap to the balance level per tick
     /// at evaporation factor 1; absorption takes in this share of the smog above it in still air.
     /// </summary>
-    public const float WaterEmitPerTick = 0.15f;
+    public const float WaterEmitPerTick = 0.075f;
     public const float WaterAbsorbPerTick = 0.05f;
 
     /// <summary>

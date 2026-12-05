@@ -140,7 +140,7 @@ namespace BeaverBreeze.Settings.Sections {
       SmogSpeedPercent = Slider("SmogSpeedPercent", 100, 25, 400, Describe(
           "Drift speed (%)",
           "How fast the wind carries smog.\n"
-          + "100 = about 2 tiles per tick in average wind.",
+          + "100 = about 1 tile per tick in average wind.",
           IsOn));
       SmogSettlingPercent = Slider("SmogSettlingPercent", 30, 0, 100, Describe(
           "Settling in calm air",
