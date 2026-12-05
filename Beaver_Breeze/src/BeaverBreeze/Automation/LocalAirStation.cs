@@ -32,7 +32,7 @@ namespace BeaverBreeze.Automation {
   public class LocalAirStation : BaseComponent, IAwakableComponent, IPersistentEntity,
                                  IDuplicable<LocalAirStation> {
 
-    /// <summary>Smog readings and threshold steps: 1%.</summary>
+    /// <summary>Smog readings and threshold steps: 0.01 = 5 µg/m³ (SmogUnits).</summary>
     public const float SmogPrecision = 0.01f;
     /// <summary>Wind readings and threshold steps: 0.1 m/s (WindUnits), on the game's strength scale.</summary>
     public const float WindPrecision = 0.1f / WindUnits.MetersPerSecondAtFullStrength;

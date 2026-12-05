@@ -7,6 +7,7 @@ BeaverBreeze.LocalAir.Readings,"Wind: {0}, smog: {1}",Live local readings shown 
 BeaverBreeze.LocalAir.Off,off,
 BeaverBreeze.Wind.Speed,{0} m/s,Wind speed in metres per second; {0} = number with one decimal
 BeaverBreeze.Wind.SpeedFrom,{0} {1},"Wind as weather reports give it (3.1 m/s E = an east wind): {0} = speed, {1} = compass point the wind comes from"
+BeaverBreeze.Smog.Level,{0} µg/m³,"Smog concentration in micrograms per cubic metre, like fine-dust air-quality readings; {0} = whole number (0 to 500)"
 BeaverBreeze.Wind.Calm,calm,Wind under 0.5 m/s
 BeaverBreeze.Wind.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, comma-separated, starting north and going clockwise"
 BeaverBreeze.Weathervane.Wind,Wind: {0},"Weathervane panel: {0} = local wind, e.g. 7.2 m/s SW"

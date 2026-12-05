@@ -127,7 +127,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public readonly ModSetting<bool> SmogEnabled;
     public readonly RangeIntModSetting SmogSpeedPercent, SmogSettlingPercent, SmogVerticalMixingPercent,
-                                       BadwaterSmogBalancePercent, IndustrySmogPercent, PlantSmogUptakePercent;
+                                       BadwaterSmogBalance, IndustrySmogPercent, PlantSmogUptakePercent;
 
     public SmogSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                        AirFlowSection air)
@@ -151,10 +151,12 @@ namespace BeaverBreeze.Settings.Sections {
           "Up-and-down spread compared to sideways.\n"
           + "Low = smog stays low and fills hollows.\n"
           + "100 = the same in every direction.", IsOn));
-      BadwaterSmogBalancePercent = Slider("BadwaterSmogBalancePercent", 100, 0, 200, Describe(
-          "From badwater (%)",
-          "Contaminated water gives off smog until the air holds this share of its contamination.\n"
-          + "Shallow, windy water gives it off faster.\n"
+      // µg/m³ (SmogUnits) above fully contaminated water. A new key: the old "BadwaterSmogBalancePercent" (100 = level
+      // 1 = 500 µg/m³) isn't carried over.
+      BadwaterSmogBalance = Slider("BadwaterSmogBalance", 500, 0, 1000, Describe(
+          "From badwater (µg/m³)",
+          "Badwater gives off smog until the air above it holds this much (500 = the thickest smog).\n"
+          + "Half-contaminated water: half of it. Shallow, windy water gives it off faster.\n"
           + "0 = none.", IsOn));
       IndustrySmogPercent = Slider("IndustrySmogPercent", 100, 0, 200, Describe(
           "From industry (%)",
@@ -173,19 +175,20 @@ namespace BeaverBreeze.Settings.Sections {
 
   public class SmogEffectsSection : BreezeSettingsSection {
 
-    public readonly RangeIntModSetting SmogHarmfulPercent, SmogDiscomfortPercent, SmogIndoorPercent, SmogSoilPercent,
+    public readonly RangeIntModSetting SmogHarmfulLevel, SmogDiscomfortPercent, SmogIndoorPercent, SmogSoilPercent,
                                        SmogWaterPercent, SmogBeaverRatePercent;
 
     public SmogEffectsSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                               SmogSection smog)
         : base(store, registry, mods, 5, "SmogEffects") {
-      SmogHarmfulPercent = Slider("SmogHarmfulPercent", 15, 1, 50, Describe(
-          "Harmful from (%)",
-          "Below this, smog is a faint haze.\n"
+      // µg/m³ (SmogUnits). A new key: the old "SmogHarmfulPercent" (share of the thickest smog) isn't carried over.
+      SmogHarmfulLevel = Slider("SmogHarmfulLevel", 75, 5, 250, Describe(
+          "Harmful from (µg/m³)",
+          "Below this, smog is a faint haze. The thickest smog, at its source, is 500 µg/m³.\n"
           + "From it on, it uses up Fresh air, contaminates soil and can make beavers ill (hardcore).", smog.IsOn));
       SmogDiscomfortPercent = Slider("SmogDiscomfortPercent", 100, 0, 200, Describe(
           "Uses up Fresh air (%)",
-          "How fast smog uses up Fresh air. 100 = about 4 hours in thick smog.\n"
+          "How fast smog uses up Fresh air. 100 = about 4 hours in thick smog (500 µg/m³).\n"
           + "0 = off.",
           smog.IsOn));
       SmogIndoorPercent = Slider("SmogIndoorPercent", 60, 0, 100, Describe(
@@ -194,18 +197,20 @@ namespace BeaverBreeze.Settings.Sections {
           + "0 = buildings are safe, 100 = like outdoors.", smog.IsOn));
       SmogSoilPercent = Slider("SmogSoilPercent", 50, 0, 100, Describe(
           "Contaminates soil (%)",
-          "Soil under harmful smog is contaminated up to this share of it.\n"
+          "Soil contamination under the thickest smog (500 µg/m³); less under thinner smog, none below "
+          + "the harmful level.\n"
           + "Contamination barriers protect it.\n"
           + "0 = off.", smog.IsOn));
       SmogWaterPercent = Slider("SmogWaterPercent", 100, 0, 300, Describe(
           "Contaminates water (%)",
           "Thick smog settles into the water below, mostly in still air.\n"
           + "100 = about 0.1 a day into still, shallow water under thick smog.\n"
-          + "Water gets at most a third as dirty as the smog.\n"
+          + "Under the thickest smog (500 µg/m³) water gets at most 33% contaminated.\n"
           + "0 = off.", smog.IsOn));
       SmogBeaverRatePercent = Slider("SmogBeaverRatePercent", 0, 0, 100, Describe(
           "Hardcore: makes beavers ill (%)",
-          "Chance for beavers in smog to get the badwater illness, compared to wading in badwater as strong.\n"
+          "Chance for beavers in harmful smog to get the badwater illness, compared to wading in badwater "
+          + "(500 µg/m³ counts like pure badwater).\n"
           + "0 = off.", smog.IsOn));
     }
   }

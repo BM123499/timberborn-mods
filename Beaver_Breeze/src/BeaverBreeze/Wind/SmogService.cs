@@ -156,10 +156,9 @@ namespace BeaverBreeze.Wind {
     public int ActiveEmitters { get; private set; }
 
     /// <summary>
-    /// Smog level from which it harms (Fresh air, illness, soil) and shows clearly (setting "Smog becomes
-    /// harmful at").
+    /// Smog level from which it harms (Fresh air, illness, soil) and shows clearly (setting "Harmful from", in µg/m³).
     /// </summary>
-    public float HarmfulLevel => Mathf.Clamp(_settings.SmogHarmfulPercent.Value / 100f, 0.01f, 0.99f);
+    public float HarmfulLevel => Mathf.Clamp(SmogUnits.ToLevel(_settings.SmogHarmfulLevel.Value), 0.01f, 0.99f);
 
     /// <summary>Beaver contamination rate relative to badwater (0 = off).</summary>
     public float BeaverRate => _settings.SmogEnabled.Value ? _settings.SmogBeaverRatePercent.Value / 100f : 0f;
@@ -614,7 +613,7 @@ namespace BeaverBreeze.Wind {
         _deposit[index] = 0f;
       }
       _depositCells.Clear();
-      var balance = _settings.BadwaterSmogBalancePercent.Value / 100f;
+      var balance = SmogUnits.ToLevel(_settings.BadwaterSmogBalance.Value);  // level above contamination 1
       var dirties = _settings.SmogWaterPercent.Value / 100f;
       var verticalStride = _mapIndexService.VerticalStride;
       var size = verticalStride * Mathf.Max(1, _waterMap.MaxColumnCount);

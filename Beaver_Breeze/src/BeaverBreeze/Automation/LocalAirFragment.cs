@@ -7,7 +7,6 @@ using Timberborn.CoreUI;
 using Timberborn.DropdownSystem;
 using Timberborn.EntityPanelSystem;
 using Timberborn.Localization;
-using Timberborn.UIFormatters;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -16,7 +15,7 @@ namespace BeaverBreeze.Automation {
   /// Top of the Weather Station panel, a copy of the Power Meter layout (Game/EntityPanel/PowerMeterFragment).
   /// The first dropdown picks what the station signals on: Weather / Local wind / Local smog.
   /// Weather: the game's section shows below, and the measurement line shows the live local wind and smog.
-  /// Wind reads in m/s and where it comes from (WindText), e.g. "7.2 m/s SW".
+  /// Wind reads in m/s and where it comes from (WindText), e.g. "7.2 m/s SW"; smog in µg/m³ (SmogText), e.g. "75 µg/m³".
   /// Local wind / smog: the game's section is hidden (WeatherStationFragmentPatch); the measurement,
   /// comparison dropdown and threshold slider work like the Power Meter's.
   /// </summary>
@@ -32,8 +31,6 @@ namespace BeaverBreeze.Automation {
 
     private const string MeasurementKey = "Automation.Measurement";
     private const string ThresholdKey = "Automation.Threshold";
-    private readonly Phrase _measurementPhrase = Phrase.New(MeasurementKey).FormatPercentRounded();
-    private readonly Phrase _thresholdPhrase = Phrase.New(ThresholdKey).FormatPercentRounded();
 
     private VisualElement _root;
     private Dropdown _sourceDropdown;
@@ -59,7 +56,7 @@ namespace BeaverBreeze.Automation {
 
     public VisualElement InitializeFragment() {
       _root = _visualElementLoader.LoadVisualElement("Game/EntityPanel/PowerMeterFragment");
-      _root.Q<IntegerField>("IntThreshold").ToggleDisplayStyle(false);  // percent threshold only
+      _root.Q<IntegerField>("IntThreshold").ToggleDisplayStyle(false);  // the slider only
       _sourceDropdown = _root.Q<Dropdown>("Mode");
       _sourceProvider = _enumDropdownProviderFactory.CreateLocalized(() => _station.Source,
                                                                      source => _station.SetSource(source),
@@ -103,18 +100,18 @@ namespace BeaverBreeze.Automation {
 
       if (!local) {
         _measurementLabel.text = _loc.T(LocKey + "Readings", WindReading(_station.ReadWind()),
-                                        SmogText(_station.ReadSmog()));
+                                        SmogReading(_station.ReadSmog()));
         return;
       }
       var isWind = _station.Signal == LocalAirSignal.Wind;
       var live = isWind ? _station.ReadWind() : _station.ReadSmog();
       _measurementLabel.text = !live.HasValue ? "-"
           : isWind ? _loc.T(MeasurementKey, WindReading(live))
-          : _loc.T(_measurementPhrase, live.Value);
+          : _loc.T(MeasurementKey, SmogText.Level(_loc, live.Value));
       _thresholdSlider.SetStepWithoutNotify(_station.Step);
       _thresholdSlider.UpdateValuesWithoutNotify(_station.Threshold, 0f, _station.MaxThreshold);
       _thresholdLabel.text = isWind ? _loc.T(ThresholdKey, WindText.Speed(_loc, _station.Threshold))
-          : _loc.T(_thresholdPhrase, _station.Threshold);
+          : _loc.T(ThresholdKey, SmogText.Level(_loc, _station.Threshold));
       if (live.HasValue) {
         _thresholdSlider.SetMarker(Mathf.Min(live.Value, _station.MaxThreshold));
       } else {
@@ -126,8 +123,8 @@ namespace BeaverBreeze.Automation {
     private string WindReading(float? strength) =>
         strength.HasValue ? WindText.SpeedFrom(_loc, strength.Value, _station.ReadDirection()) : "-";
 
-    private string SmogText(float? smog) =>
-        smog.HasValue ? (smog.Value * 100f).ToString("0") + "%" : _loc.T(LocKey + "Off");
+    private string SmogReading(float? smog) =>
+        smog.HasValue ? SmogText.Level(_loc, smog.Value) : _loc.T(LocKey + "Off");
 
   }
 }
