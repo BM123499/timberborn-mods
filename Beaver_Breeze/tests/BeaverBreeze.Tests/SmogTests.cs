@@ -50,6 +50,36 @@ namespace BeaverBreeze.Tests {
     }
 
     [Fact]
+    public void Plants_TakeInSmog() {
+      // A source upwind and a band of plant cells (x 25..34, levels 1-2) across the plume.
+      var air = Air(60, 20, 8, (_, _, z) => z == 0);
+      float Downwind(bool plants) {
+        var p = SmogParams.Default;
+        p.PlantUptake = 0.04f;
+        var smog = new SmogSimulation(air, p);
+        var g = air.Grid;
+        smog.Sources[g.Index(20, 10, 1)] = 1f;
+        if (plants) {
+          for (var x = 25; x < 35; x++) {
+            for (var y = 0; y < 20; y++) {
+              smog.Sources[g.Index(x, y, 1)] = -0.5f;
+              smog.Sources[g.Index(x, y, 2)] = -1f;
+            }
+          }
+        }
+        for (var i = 0; i < 200; i++) {
+          smog.Step(parallel: false);
+        }
+        return smog.Concentration(40, 10, 1);
+      }
+      var bare = Downwind(false);
+      var forest = Downwind(true);
+      _out.WriteLine($"downwind of the band: {bare:F3} without plants, {forest:F3} with");
+      Assert.True(forest < 0.85f * bare, $"{forest} vs {bare}");
+      Assert.True(forest > 0f);
+    }
+
+    [Fact]
     public void Smog_FollowsTheWindDirection() {
       var air = Air(40, 40, 8, (_, _, z) => z == 0, MathF.PI / 2);  // wind toward +y
       var smog = Run(air, 20, 10, 1, 200);

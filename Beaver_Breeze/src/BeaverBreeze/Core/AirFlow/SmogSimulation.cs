@@ -50,6 +50,12 @@ namespace BeaverBreeze.Core.AirFlow {
     /// </summary>
     public float WaterAbsorb;
 
+    /// <summary>
+    /// Plant cells (Sources &lt; 0: -source = plant cover, 0..1): fraction per step of their smog that the plants
+    /// take in at full cover.
+    /// </summary>
+    public float PlantUptake;
+
     /// <summary>Fixed-level sources, no settling, even mixing (the original model).</summary>
     public static SmogParams Default => new() {
         Advection = 1f,
@@ -71,7 +77,8 @@ namespace BeaverBreeze.Core.AirFlow {
   ///   then * (1 - decay), then the water exchange (water cells: below their balance level T the water gives
   ///   off smog, c += min(1, evaporation * emit) * (T - c); above it the water takes it in, faster in still air,
   ///   c -= absorb * still * (c - T), still = 1 / (1 + speed^2 / calm^2)),
-  ///   then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level).
+  ///   then sources: c = min(1, c + source * rate), or c = max(c, source) (fixed level); plant cells (source &lt; 0,
+  ///   cover = -source) instead take in a share of their smog: c *= 1 - cover * plantUptake.
   /// fall = settling / (1 + speed^2 / calm^2): smog sinks in still or sheltered air into the open cell below;
   /// on the ground or a roof it stays (pools in the lowest layer until the wind or decay removes it).
   /// Solid and underwater cells hold no smog (WaterEvaporation < 0: smog neither mixes nor settles into them).
@@ -90,7 +97,10 @@ namespace BeaverBreeze.Core.AirFlow {
     public SmogParams Params { get; set; }
     public int MaxParallelism { get; set; } = -1;
 
-    /// <summary>Source strength per cell (0 = none). Set by the caller between steps.</summary>
+    /// <summary>
+    /// Source strength per cell (0 = none); negative = a plant cell, -value = its plant cover (0..1), which takes
+    /// in smog (SmogParams.PlantUptake). Set by the caller between steps.
+    /// </summary>
     public float[] Sources { get; set; }
 
     /// <summary>Water cells: the smog level the water balances with (see SmogParams.WaterEmit).</summary>
@@ -170,7 +180,7 @@ namespace BeaverBreeze.Core.AirFlow {
           if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
               && zp < Epsilon) {
             // Nothing nearby: skip the (costly) backtrace.
-            next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p.SourceRate);
+            next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p);
             continue;
           }
           air.Velocity(cx, cy, cz, out var vx, out var vy, out var vz);
@@ -196,7 +206,7 @@ namespace BeaverBreeze.Core.AirFlow {
             }
           }
           var still = 1f / (1f + (vx * vx + vy * vy + vz * vz) * p.SettlingInvCalm2);
-          next[i] = Emit(Exchange(mixed * keep, targets[i], evaporation[i], still, p), source, p.SourceRate);
+          next[i] = Emit(Exchange(mixed * keep, targets[i], evaporation[i], still, p), source, p);
         }
       }
     }
@@ -220,8 +230,16 @@ namespace BeaverBreeze.Core.AirFlow {
       return value - p.WaterAbsorb * still * (value - target);
     }
 
-    /// <summary>Sources: add source * rate (capped at 1), or hold at least source when rate is 0.</summary>
-    private static float Emit(float value, float source, float rate) {
+    /// <summary>
+    /// Sources: add source * rate (capped at 1), or hold at least source when rate is 0. Plant cells (source &lt; 0)
+    /// take in a share of the smog instead.
+    /// </summary>
+    private static float Emit(float value, float source, SmogParams p) {
+      if (source < 0f) {
+        var keep = 1f + source * p.PlantUptake;
+        return value > 0f && keep > 0f ? value * keep : 0f;
+      }
+      var rate = p.SourceRate;
       if (rate > 0f) {
         var v = (value > 0f ? value : 0f) + source * rate;
         return v < 1f ? v : 1f;

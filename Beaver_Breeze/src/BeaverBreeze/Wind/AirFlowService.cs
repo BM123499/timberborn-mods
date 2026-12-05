@@ -48,6 +48,7 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     private const float ReferenceAngleStep = 2f;
     private int _solidityVersion = -1;
+    private int _dragVersion = -1;
     private int _liveJobs;
     private int _pinsVersion = -1;
 
@@ -174,13 +175,15 @@ namespace BeaverBreeze.Wind {
       var angle = _windFieldService.CurrentFlowAngle();
       var newReference = _windFieldService.Generation != _referenceGeneration
                          || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < ReferenceAngleStep);
-      var refreshSolidity = _windGridService.Version != _solidityVersion;
+      var refreshSolidity = _windGridService.Version != _solidityVersion
+                             || _windGridService.DragVersion != _dragVersion;
       if (newReference) {
         _referenceGeneration = _windFieldService.Generation;
         _referenceAngle = angle;
       }
       if (refreshSolidity) {
         _solidityVersion = _windGridService.Version;
+        _dragVersion = _windGridService.DragVersion;
       }
       if (steps == 0 && !newReference && !refreshSolidity) {
         return;
@@ -221,6 +224,7 @@ namespace BeaverBreeze.Wind {
       _liveJobs = 0;
       _simulatedGrid = grid;
       _solidityVersion = _windGridService.Version;
+      _dragVersion = _windGridService.DragVersion;
       _referenceGeneration = _windFieldService.Generation;
       _referenceAngle = _windFieldService.CurrentFlowAngle();
       var angle = _referenceAngle;
@@ -428,12 +432,14 @@ namespace BeaverBreeze.Wind {
       var angle = _windFieldService.CurrentFlowAngle();
       var newReference = _windFieldService.Generation != _referenceGeneration
                          || !(Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, _referenceAngle * Mathf.Rad2Deg)) < ReferenceAngleStep);
-      var refreshSolidity = _windGridService.Version != _solidityVersion;
+      var refreshSolidity = _windGridService.Version != _solidityVersion
+                             || _windGridService.DragVersion != _dragVersion;
       if (newReference || refreshSolidity) {
         // The host updates solidity / samples the new reference on a worker; uploaded when done.
         _referenceGeneration = _windFieldService.Generation;
         _referenceAngle = angle;
         _solidityVersion = _windGridService.Version;
+        _dragVersion = _windGridService.DragVersion;
         _gpuUploadSolidity = refreshSolidity;
         _gpuUploadReference = newReference;
         var simulation = _simulation;

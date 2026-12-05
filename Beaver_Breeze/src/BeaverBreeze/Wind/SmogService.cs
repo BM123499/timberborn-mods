@@ -92,6 +92,10 @@ namespace BeaverBreeze.Wind {
     // the lee of obstacles, about a tenth in the open in average wind.
     private const float CalmSpeed = 0.3f;
 
+    // Plants ("Plants take in smog" 100%): a cell fully covered by plants (a grown tree's crown) takes in this
+    // share of its smog per tick, about 3x the decay everywhere (PlantAirService).
+    private const float PlantUptakePerTick = 0.04f;
+
 
     public static SmogService Instance { get; private set; }
 
@@ -156,13 +160,16 @@ namespace BeaverBreeze.Wind {
     private int _soilUpdates;
     private Task<float[]> _soilJob;
 
-    public SmogService(AirFlowService airFlowService, LocalWindService localWindService,
+    private readonly PlantAirService _plantAirService;
+
+    public SmogService(AirFlowService airFlowService, LocalWindService localWindService, PlantAirService plantAirService,
                        IThreadSafeWaterMap waterMap, IThreadSafeColumnTerrainMap terrainMap,
                        SoilBarrierMap soilBarrierMap, MapIndexService mapIndexService, EventBus eventBus,
                        BeaverBreezeSettings settings, IDayNightCycle dayNightCycle) {
       _dayNightCycle = dayNightCycle;
       _airFlowService = airFlowService;
       _localWindService = localWindService;
+      _plantAirService = plantAirService;
       _waterMap = waterMap;
       _terrainMap = terrainMap;
       _soilBarrierMap = soilBarrierMap;
@@ -407,6 +414,7 @@ namespace BeaverBreeze.Wind {
           VerticalMixing = _settings.SmogVerticalMixingPercent.Value / 100f,
           WaterEmit = 1f - Mathf.Pow(1f - WaterEmitPerTick, inverse),
           WaterAbsorb = 1f - Mathf.Pow(1f - WaterAbsorbPerTick, inverse),
+          PlantUptake = 1f - Mathf.Pow(1f - Mathf.Min(0.9f, PlantUptakePerTick * PlantUptakeScale), inverse),
       };
     }
 
@@ -459,7 +467,29 @@ namespace BeaverBreeze.Wind {
       }
     }
 
-    private static bool IsSet(SmogSimulation smog, int i) => smog.Sources[i] > 0f || smog.WaterEvaporation[i] != 0f;
+    private static bool IsSet(SmogSimulation smog, int i) => smog.Sources[i] != 0f || smog.WaterEvaporation[i] != 0f;
+
+    /// <summary>"Plants take in smog" as a multiplier (0 = off).</summary>
+    private float PlantUptakeScale => _settings.PlantSmogUptakePercent.Value / 100f;
+
+    /// <summary>Plant cells (negative source = cover), except where a source or water already is.</summary>
+    private void BuildPlants(SmogSimulation smog) {
+      if (PlantUptakeScale <= 0f) {
+        return;
+      }
+      var sources = smog.Sources;
+      if (_plantAirService.CoversGrid != smog.Grid) {
+        return;  // no scan yet, or for an older grid
+      }
+      foreach (var pair in _plantAirService.Covers) {
+        var i = pair.Key;
+        if (IsSet(smog, i)) {
+          continue;
+        }
+        _sourceCells.Add(i);
+        sources[i] = -Mathf.Min(1f, pair.Value);
+      }
+    }
 
     /// <summary>
     /// Rebuilds the smog sources in place. Only the cells set last time are cleared (sources are sparse).
@@ -476,6 +506,7 @@ namespace BeaverBreeze.Wind {
         smog.WaterEvaporation[i] = 0f;
       }
       BuildWater(smog);
+      BuildPlants(smog);
       var industry = _settings.IndustrySmogPercent.Value / 100f;
       var active = 0;
       ConnectChimneys();

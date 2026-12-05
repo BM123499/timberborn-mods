@@ -15,8 +15,8 @@ namespace BeaverBreeze.Wind {
   /// Answers "does this voxel block wind?" from live game state:
   /// terrain, plus finished buildings by the shape of their 3D model (BuildingAirShapes: per block solid, porous
   /// or open; by the blocks' occupations when the model cannot be read).
-  /// Natural resources (trees, bushes, crops) are ignored on purpose: forests don't slow the wind (they only sway
-  /// with it, TreeSwayService). Windbreak hedges are porous (open, with
+  /// Natural resources (trees, bushes, crops) are never solid; they are porous through PlantPorosity
+  /// (PlantAirService, updated lazily). Windbreak hedges are porous (open, with
   /// drag), and so are windmill rotors (RotorPorosity); wind generators' towers, weather stations and our
   /// chimneys and masts are transparent.
   /// </summary>
@@ -69,6 +69,9 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>Porosity of a wind generator's rotor blocks (setting "Windmill air resistance"; 0 = free air).</summary>
     public float RotorPorosity { get; set; }
+
+    /// <summary>Porosity plants give a voxel (PlantAirService.VoxelDrag); null = none.</summary>
+    public System.Func<int, int, int, float> PlantPorosity { get; set; }
 
     /// <summary>Highest solid voxel z seen since the last reset (-1 if none).</summary>
     public int MaxSolidZ { get; private set; } = -1;
@@ -124,7 +127,7 @@ namespace BeaverBreeze.Wind {
     public float Porosity(int x, int y, int z) {
       var coords = new Vector3Int(x, y, z);
       var objects = _blockService.GetObjectsAt(coords);
-      var porosity = 0f;
+      var porosity = PlantPorosity?.Invoke(x, y, z) ?? 0f;
       for (var i = 0; i < objects.Count; i++) {
         var blockObject = objects[i];
         if (!blockObject.IsFinished) {

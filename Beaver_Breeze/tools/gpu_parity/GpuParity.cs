@@ -199,6 +199,22 @@ namespace BeaverBreeze.Editor {
         smog.Sources[both] = 0.5f;
         gpu.AddSourceChange(both, 0.5f, smog.WaterTargets[both], smog.WaterEvaporation[both]);
       }
+      // A grove in the plume: plant cells (negative source = cover) that take in smog.
+      smogParams.PlantUptake = 0.04f;
+      smog.Params = smogParams;
+      for (var py = 4; py < 12; py++) {
+        for (var px = 30; px < 36; px++) {
+          for (var pz = 1; pz <= 2; pz++) {
+            var plant = grid.Index(px, py, pz);
+            if (cpu.IsSolid(plant) || smog.Sources[plant] != 0f || smog.WaterEvaporation[plant] != 0f) {
+              continue;
+            }
+            var cover = pz == 2 ? 1f : 0.5f;
+            smog.Sources[plant] = -cover;
+            gpu.AddSourceChange(plant, -cover);
+          }
+        }
+      }
       gpu.UploadSourceChanges();
       for (var s = 0; s < 30; s++) {
         smog.Step(parallel: false);
@@ -206,7 +222,7 @@ namespace BeaverBreeze.Editor {
       gpu.SmogStep(30, smogParams);
       var gpuSmog = new float[grid.CellCount];
       gpu.ReadSmogBlocking(gpuSmog);
-      ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans, pond)", smog.Concentrations,
+      ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans, pond, plants)", smog.Concentrations,
                           gpuSmog);
       // Round 4: full strength wind (100% = x3.4 in game units) for a long run: the GPU must stay finite
       // and keep matching (oscillations near the sky were reported at 60%+).

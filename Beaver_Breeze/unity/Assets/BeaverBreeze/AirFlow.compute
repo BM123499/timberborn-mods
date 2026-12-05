@@ -38,6 +38,7 @@ float _SmogAdvection, _SmogDiffusion, _SmogKeep;
 float _SmogSourceRate, _SmogSettling, _SmogInvCalm2, _SmogVertical;
 float _SmogWindScale;
 float _SmogWaterEmit, _SmogWaterAbsorb;
+float _SmogPlantUptake;  // plant cells (source < 0, cover = -source): share of their smog taken in per step
 
 // Solidity: the WindGrid bytes packed 4 per uint (solid = byte >= 128).
 StructuredBuffer<uint> _Solidity;
@@ -407,10 +408,14 @@ float SampleSmog(float x, float y, float z) {
 
 float LimitSmog(float d) { return clamp(d, -2.0, 2.0); }
 
-// Sources: add source * rate (capped at 1), or hold at least source when rate is 0 (CPU: Emit).
+// Sources: add source * rate (capped at 1), or hold at least source when rate is 0; plant cells (source < 0)
+// take in a share of the smog instead (CPU: Emit).
 float EmitSmog(float value, float source) {
   float result;
-  if (_SmogSourceRate > 0.0) {
+  if (source < 0.0) {
+    float keep = 1.0 + source * _SmogPlantUptake;
+    result = value > 0.0 && keep > 0.0 ? value * keep : 0.0;
+  } else if (_SmogSourceRate > 0.0) {
     result = min(max(value, 0.0) + source * _SmogSourceRate, 1.0);
   } else {
     result = value > source ? max(value, 0.0) : source;

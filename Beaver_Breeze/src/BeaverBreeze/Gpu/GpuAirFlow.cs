@@ -75,6 +75,7 @@ namespace BeaverBreeze.Gpu {
                                 SmogVerticalId = Shader.PropertyToID("_SmogVertical"),
                                 SmogWaterEmitId = Shader.PropertyToID("_SmogWaterEmit"),
                                 SmogWaterAbsorbId = Shader.PropertyToID("_SmogWaterAbsorb"),
+                                SmogPlantUptakeId = Shader.PropertyToID("_SmogPlantUptake"),
                                 SmogWaterId = Shader.PropertyToID("_SmogWater"),
                                 SmogWaterWId = Shader.PropertyToID("_SmogWaterW"),
                                 SolidityId = Shader.PropertyToID("_Solidity"),
@@ -359,6 +360,7 @@ namespace BeaverBreeze.Gpu {
       _shader.SetFloat(SmogWindScaleId, p.WindScale);
       _shader.SetFloat(SmogWaterEmitId, p.WaterEmit);
       _shader.SetFloat(SmogWaterAbsorbId, p.WaterAbsorb);
+      _shader.SetFloat(SmogPlantUptakeId, p.PlantUptake);
       _shader.SetBuffer(_kSmog, SolidityId, _solidity);
       _shader.SetBuffer(_kSmog, SmogSourcesId, _smogSources);
       _shader.SetBuffer(_kSmog, SmogWaterId, _smogWater);

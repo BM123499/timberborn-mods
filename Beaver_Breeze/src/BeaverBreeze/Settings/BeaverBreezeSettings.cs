@@ -66,6 +66,8 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> SmogVerticalMixingPercent => _smog.SmogVerticalMixingPercent;
     public ModSetting<int> BadwaterSmogBalancePercent => _smog.BadwaterSmogBalancePercent;
     public ModSetting<int> IndustrySmogPercent => _smog.IndustrySmogPercent;
+    public ModSetting<int> PlantSmogUptakePercent => _smog.PlantSmogUptakePercent;
+    public ModSetting<int> PlantWindDragPercent => _air.PlantWindDragPercent;
 
     // Smog effects
     public ModSetting<int> SmogHarmfulPercent => _smogEffects.SmogHarmfulPercent;

@@ -69,6 +69,8 @@ namespace BeaverBreeze.Diagnostics {
     public static readonly Counter GpuReadback = new("GPU readback copy");
     public static readonly Counter AirVisuals = new("air visuals");
     public static readonly Counter TreeSway = new("tree sway");
+    /// <summary>PlantAirService updating changed plants (smog cover, plant drag), without re-rasterising cells.</summary>
+    public static readonly Counter PlantUpdate = new("plant updates");
     /// <summary>Solid / porous cells from terrain and buildings (on load, then for each changed area).</summary>
     public static readonly Counter WindGridRebuild = new("wind grid rebuild");
     /// <summary>Measuring building models (BuildingAirShapes), inside WindGridRebuild: not in MainThread.</summary>
@@ -76,7 +78,7 @@ namespace BeaverBreeze.Diagnostics {
 
     public static readonly Counter[] MainThread = {
         WindmillWind, AirSchedule, SmogSources, SmogUpload, SmogSoilSnapshot, EvaporationRebuild,
-        EvaporationApply, OverlayRedraw, GpuReadback, AirVisuals, TreeSway, WindGridRebuild,
+        EvaporationApply, OverlayRedraw, GpuReadback, AirVisuals, TreeSway, PlantUpdate, WindGridRebuild,
     };
 
     // Worker jobs.

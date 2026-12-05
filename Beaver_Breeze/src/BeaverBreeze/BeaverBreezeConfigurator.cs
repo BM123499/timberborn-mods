@@ -20,6 +20,7 @@ namespace BeaverBreeze {
       Bind<WindFieldService>().AsSingleton();
       Bind<AirFlowService>().AsSingleton();
       Bind<WindEvaporationService>().AsSingleton();
+      Bind<PlantAirService>().AsSingleton();
       Bind<SmogService>().AsSingleton();
       Bind<FanService>().AsSingleton();
       Bind<ManualWindService>().AsSingleton();

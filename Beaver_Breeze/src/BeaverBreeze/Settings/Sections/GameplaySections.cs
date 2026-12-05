@@ -106,7 +106,7 @@ namespace BeaverBreeze.Settings.Sections {
   public class AirFlowSection : BreezeSettingsSection {
 
     public readonly ModSetting<bool> LiveAirFlow, AirAdvection;
-    public readonly RangeIntModSetting AirWallFrictionPercent;
+    public readonly RangeIntModSetting AirWallFrictionPercent, PlantWindDragPercent;
 
     public AirFlowSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods) {
@@ -124,6 +124,11 @@ namespace BeaverBreeze.Settings.Sections {
           "Friction along surfaces (%)",
           "How much air slows along ground, walls and roofs.\n"
           + "0 keeps windmill power at vanilla parity.", IsLive));
+      PlantWindDragPercent = Slider("PlantWindDragPercent", 100, 0, 300, Describe(
+          "Plants slow the wind (%)",
+          "Trees, bushes and crops let the wind through but slow it, tree crowns the most:\n"
+          + "forests are calm inside and shelter what is behind them.\n"
+          + "0 = off.", IsLive));
     }
 
     public bool IsLive() => LiveAirFlow.Value;
@@ -138,7 +143,7 @@ namespace BeaverBreeze.Settings.Sections {
 
     public readonly ModSetting<bool> SmogEnabled;
     public readonly RangeIntModSetting SmogSpeedPercent, SmogSettlingPercent, SmogVerticalMixingPercent,
-                                       BadwaterSmogBalancePercent, IndustrySmogPercent;
+                                       BadwaterSmogBalancePercent, IndustrySmogPercent, PlantSmogUptakePercent;
 
     public SmogSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                        AirFlowSection air)
@@ -173,6 +178,11 @@ namespace BeaverBreeze.Settings.Sections {
           "Smog from smelters, steam engines, refineries, explosives and grease factories, metalsmiths and "
           + "industrial lumber mills.\n"
           + "0 = none.", IsOn));
+      PlantSmogUptakePercent = Slider("PlantSmogUptakePercent", 100, 0, 300, Describe(
+          "Plants take in smog (%)",
+          "Trees, bushes and crops clean the air around them, trees the most.\n"
+          + "100 = a grown tree's crown takes in about 4% of its smog per tick.\n"
+          + "0 = off.", IsOn));
     }
 
     public bool IsOn() => SmogEnabled.Value && _air.IsLive();

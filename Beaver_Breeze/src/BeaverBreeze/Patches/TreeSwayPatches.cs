@@ -1,17 +1,21 @@
 #if HARMONY
 using System.Reflection;
 using BeaverBreeze.Visuals;
+using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.NaturalResourcesModelSystem;
 using Timberborn.WindSystem;
 using UnityEngine;
 
 namespace BeaverBreeze.Patches {
-  /// <summary>Hands every plant model to TreeSwayService once it shows its first model.</summary>
+  /// <summary>Hands every plant model to TreeSwayService (sway) and PlantAirService (smog, wind) once initialised.</summary>
   [HarmonyPatch(typeof(NaturalResourceModel), nameof(NaturalResourceModel.PostInitializeEntity))]
   internal static class TreeSwayRegisterPatch {
 
-    private static void Postfix(NaturalResourceModel __instance) => TreeSwayService.Register(__instance);
+    private static void Postfix(NaturalResourceModel __instance) {
+      TreeSwayService.Register(__instance);
+      PlantAirService.Register(__instance);
+    }
   }
 
   /// <summary>

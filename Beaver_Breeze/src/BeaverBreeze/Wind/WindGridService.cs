@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using BeaverBreeze.Core;
 using Timberborn.BlockSystem;
@@ -73,6 +74,40 @@ namespace BeaverBreeze.Wind {
     }
 
     public void RequestFullRebuild() => _fullRebuildRequested = true;
+
+    /// <summary>
+    /// Bumped when only porous drag changed in a few cells (plants, RefreshCells): the live air flow re-reads the
+    /// grid, the sweep is not recomputed (Version stays).
+    /// </summary>
+    public int DragVersion { get; private set; }
+
+    /// <summary>Porosity plants give open voxels (PlantAirService), read when rasterising; null = none.</summary>
+    public Func<int, int, int, float> PlantPorosity {
+      set => _voxelSource.PlantPorosity = value;
+    }
+
+    /// <summary>Re-rasterises single cells (their porous drag changed) and bumps DragVersion.</summary>
+    public void RefreshCells(IEnumerable<int> cells) {
+      var grid = Grid;
+      if (grid == null) {
+        return;
+      }
+      using var perf = Diagnostics.BreezePerf.WindGridRebuild.Measure();
+      int layer = grid.Nx * grid.Ny, count = 0;
+      foreach (var i in cells) {
+        if ((uint) i >= (uint) grid.CellCount) {
+          continue;
+        }
+        int cz = i / layer, rest = i - cz * layer, cy = rest / grid.Nx, cx = rest - cy * grid.Nx;
+        var region = CellRegion.Empty;
+        region.Include(cx, cy, cz);
+        SolidityRasterizer.Rasterize(grid, _voxelSource, region);
+        count++;
+      }
+      if (count > 0) {
+        DragVersion++;
+      }
+    }
 
     private void OnCellSizeChanged(object sender, int cellSize) {
       CellSize = Math.Max(1, cellSize);
