@@ -301,10 +301,11 @@ namespace BeaverBreeze.Wind {
       var log = _ticks == 50;
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
+        var bytes = BreezePerf.JobBytesStart();
         for (var i = 0; i < steps; i++) {
           smog.Step();
         }
-        BreezePerf.SmogJob.Add(sw.Elapsed.TotalMilliseconds);
+        BreezePerf.SmogJob.Add(sw.Elapsed.TotalMilliseconds, BreezePerf.JobBytes(bytes));
         if (log) {
           Debug.Log($"[BeaverBreeze] Smog: {steps} step(s) in {sw.Elapsed.TotalMilliseconds:F1} ms, "
                     + $"{ActiveEmitters} working industry emitter(s)");
@@ -314,6 +315,9 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>Drops the smog and its soil values (soil and beavers see clean air).</summary>
     private void StopSmog() {
+      if (_smog != null) {
+        BreezePerf.Event("smog stopped (no live air flow, or smog off): soil and beavers see clean air");
+      }
       _smog = null;
       _smogGpu = null;
       SoilSmog = null;
@@ -325,6 +329,7 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>A new simulation (new air flow): clean air, sources rebuilt on this tick.</summary>
     private void Start(SmogSimulation smog) {
+      BreezePerf.Event("smog restarted with clean air (new air flow)");
       _smog = smog;
       _sourceCells.Clear();
       _previousSourceCells.Clear();
@@ -738,6 +743,7 @@ namespace BeaverBreeze.Wind {
       var scale = factor / (1f - threshold);
       _soilJob = Task.Run(() => {
         var sw = Stopwatch.StartNew();
+        var bytes = BreezePerf.JobBytesStart();
         Array.Clear(soil, 0, soil.Length);
         for (var k = 0; k < columns; k++) {
           var excess = smog.Sample(xs[k], ys[k], zs[k]) - threshold;
@@ -747,7 +753,7 @@ namespace BeaverBreeze.Wind {
           var value = excess * scale;
           soil[index[k]] = value > 1f ? 1f : value;
         }
-        BreezePerf.SoilJob.Add(sw.Elapsed.TotalMilliseconds);
+        BreezePerf.SoilJob.Add(sw.Elapsed.TotalMilliseconds, BreezePerf.JobBytes(bytes));
         return soil;
       });
     }

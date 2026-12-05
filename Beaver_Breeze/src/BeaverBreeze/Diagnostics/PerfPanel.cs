@@ -45,6 +45,7 @@ namespace BeaverBreeze.Diagnostics {
     public void UpdateSingleton() {
       var keyboard = Keyboard.current;
       if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
+          && !keyboard.leftShiftKey.isPressed && !keyboard.rightShiftKey.isPressed  // Alt+Shift+P: recording
           && keyboard.pKey.wasPressedThisFrame) {
         SetVisible(!_visible);
       }
@@ -92,6 +93,13 @@ namespace BeaverBreeze.Diagnostics {
       var sb = new StringBuilder();
       var fps = _frames / seconds;
       sb.AppendLine("BEAVER BREEZE PERFORMANCE          (Alt+P to close)");
+      var recorder = PerfRecorder.Instance;
+      if (recorder != null && recorder.IsRecording) {
+        var t = (int) recorder.ElapsedSeconds;
+        sb.AppendLine($"RECORDING {t / 60:00}:{t % 60:00}   (Alt+Shift+P to stop and write the report)");
+      } else {
+        sb.AppendLine("Alt+Shift+P: record a detailed report to a file");
+      }
       sb.AppendLine($"FPS {fps,5:F1} ({1000f / Mathf.Max(fps, 0.01f),5:F1} ms/frame)   game ticks {_ticks / seconds:F1}/s");
       var grid = _windGridService.Grid;
       if (grid != null) {

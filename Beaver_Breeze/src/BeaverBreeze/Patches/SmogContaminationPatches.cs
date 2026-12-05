@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using BeaverBreeze.Diagnostics;
 using BeaverBreeze.Wind;
 using HarmonyLib;
 using Timberborn.BaseComponentSystem;
@@ -11,6 +13,7 @@ using Timberborn.NeedSystem;
 using Timberborn.Navigation;
 using Timberborn.WaterSystem;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace BeaverBreeze.Patches {
   /// <summary>
@@ -65,6 +68,16 @@ namespace BeaverBreeze.Patches {
     private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(int index3D, ref float __result) {
+      if (BreezePerf.SampledCounter.ShouldSample()) {
+        var start = Stopwatch.GetTimestamp();
+        Apply(index3D, ref __result);
+        BreezePerf.SoilPatch.AddSample(start);
+      } else {
+        Apply(index3D, ref __result);
+      }
+    }
+
+    private static void Apply(int index3D, ref float __result) {
       var soil = SmogService.SoilSmog;
       if (soil == null || (uint) index3D >= (uint) soil.Length) {
         return;
@@ -100,6 +113,16 @@ namespace BeaverBreeze.Patches {
     private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(int index3D, ref float __result) {
+      if (BreezePerf.SampledCounter.ShouldSample()) {
+        var start = Stopwatch.GetTimestamp();
+        Apply(index3D, ref __result);
+        BreezePerf.WaterPatch.AddSample(start);
+      } else {
+        Apply(index3D, ref __result);
+      }
+    }
+
+    private static void Apply(int index3D, ref float __result) {
       var deposit = SmogService.WaterDeposit;
       if (deposit != null && (uint) index3D < (uint) deposit.Length) {
         __result += deposit[index3D];
@@ -163,6 +186,7 @@ namespace BeaverBreeze.Patches {
     private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(object __instance) {
+      using var perf = BreezePerf.SmogBeavers.Measure();
       var service = SmogService.Instance;
       if (service == null) {
         return;

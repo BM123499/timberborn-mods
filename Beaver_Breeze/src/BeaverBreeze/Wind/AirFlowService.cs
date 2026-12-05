@@ -190,6 +190,10 @@ namespace BeaverBreeze.Wind {
         _solidityVersion = _windGridService.Version;
         _dragVersion = _windGridService.DragVersion;
       }
+      if (BreezePerf.Recording && (newReference || refreshSolidity)) {
+        BreezePerf.Event("air flow update:" + (newReference ? " new reference (new sweep or wind turned)" : "")
+                         + (refreshSolidity ? " solidity refresh (grid or plant drag changed)" : ""));
+      }
     }
 
     /// <summary>CPU backend: the ticks' steps, with any new pins, solidity and reference, in one job on a worker.</summary>
@@ -209,6 +213,7 @@ namespace BeaverBreeze.Wind {
       var pins = TakeNewPins(grid);
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
+        var bytes = BreezePerf.JobBytesStart();
         simulation.Params = airParams;
         if (pins != null) {
           simulation.SetPins(pins);
@@ -223,7 +228,7 @@ namespace BeaverBreeze.Wind {
           simulation.Step();
         }
         LastJobMs = sw.Elapsed.TotalMilliseconds;
-        BreezePerf.AirJob.Add(LastJobMs);
+        BreezePerf.AirJob.Add(LastJobMs, BreezePerf.JobBytes(bytes));
         BreezePerf.AddAirSteps(steps);
         if (logCost) {
           Debug.Log($"[BeaverBreeze] Air flow live: {steps} steps in {LastJobMs:F0} ms "
@@ -233,6 +238,7 @@ namespace BeaverBreeze.Wind {
     }
 
     private void StartSimulation(WindGrid grid, WindField sweep, bool useGpu) {
+      BreezePerf.Event($"air flow restart ({(useGpu ? "GPU" : "CPU")}): warm-up begins");
       DisposeGpu();
       _warmedUp = false;
       _pinsVersion = -1;
@@ -263,6 +269,7 @@ namespace BeaverBreeze.Wind {
         var steps = simulation.Settle();
         LastJobMs = sw.Elapsed.TotalMilliseconds;
         BreezePerf.WarmupMs = LastJobMs;
+        BreezePerf.Event($"air flow warm-up done on the CPU: {LastJobMs:F0} ms");
         _warmedUp = true;
         Debug.Log($"[BeaverBreeze] Air flow warmed up: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, {steps} steps "
                   + $"in {LastJobMs:F0} ms (residual {simulation.LastResidual:E1})");
@@ -432,6 +439,7 @@ namespace BeaverBreeze.Wind {
             Version++;
             LastJobMs = _gpuWarmupWatch.Elapsed.TotalMilliseconds;
             BreezePerf.WarmupMs = LastJobMs;
+            BreezePerf.Event($"air flow warm-up done on the GPU: {LastJobMs:F0} ms");
             Debug.Log($"[BeaverBreeze] Air flow warmed up on the GPU: {WarmupSteps} steps, {LastJobMs:F0} ms "
                       + "(including the reference sampling on the CPU)");
           });
@@ -448,12 +456,15 @@ namespace BeaverBreeze.Wind {
         _gpuUploadReference = newReference;
         var simulation = _simulation;
         _job = Task.Run(() => {
+          var sw = Stopwatch.StartNew();
+          var bytes = BreezePerf.JobBytesStart();
           if (refreshSolidity) {
             simulation.RefreshSolidity();
           }
           if (newReference) {
             simulation.SetReference(sweep, angle);
           }
+          BreezePerf.AirHostJob.Add(sw.Elapsed.TotalMilliseconds, BreezePerf.JobBytes(bytes));
         });
       }
       StepGpu();
