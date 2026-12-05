@@ -48,9 +48,9 @@ namespace BeaverBreeze.Wind {
     private static readonly object IsWindmill = new(), NotWindmill = new();
 
     // A windmill's rotor cells are porous (GameVoxelSource): its own readings divided by these keep a lone
-    // windmill's power (RotorDrag), per rotor height (1 or 2 levels, 3x3). Measured on a worker when the
-    // setting changes.
-    private RotorDrag.Factors _selfFactors1 = RotorDrag.Factors.None, _selfFactors2 = RotorDrag.Factors.None;
+    // windmill's power (RotorDrag), per rotor height (1 or 2 levels, 3x3), by wind speed (the live air's drag
+    // takes less of strong wind). Measured on a worker when the setting changes.
+    private RotorDrag.SelfCurve _selfCurve1 = RotorDrag.SelfCurve.None, _selfCurve2 = RotorDrag.SelfCurve.None;
     private float _selfPorosity;
     private int _selfRequest;
 
@@ -89,14 +89,17 @@ namespace BeaverBreeze.Wind {
       var porosity = _settings.WindmillResistancePercent.Value / 100f;
       var request = ++_selfRequest;
       if (porosity <= 0f) {
-        _selfFactors1 = _selfFactors2 = RotorDrag.Factors.None;
+        _selfCurve1 = _selfCurve2 = RotorDrag.SelfCurve.None;
         _selfPorosity = 0f;
         return;
       }
       var sweep = _settings.ToSweepParams();
       var air = _settings.ToAirFlowParams();
-      Task.Run(() => (RotorDrag.Measure(porosity, sweep, air, 3, 1), RotorDrag.Measure(porosity, sweep, air, 3, 2)))
-          .ContinueWith(t => {
+      Task.Run(() => {
+        var c1 = RotorDrag.MeasureCurve(porosity, sweep, air, 3, 1, out var m1);
+        var c2 = RotorDrag.MeasureCurve(porosity, sweep, air, 3, 2, out var m2);
+        return (c1, m1, c2, m2);
+      }).ContinueWith(t => {
         if (t.IsFaulted) {
           Debug.LogError("[BeaverBreeze] Windmill resistance measure failed: " + t.Exception);
           return;
@@ -104,12 +107,15 @@ namespace BeaverBreeze.Wind {
         if (request != _selfRequest) {
           return;  // the setting changed again meanwhile
         }
-        var (small, large) = t.Result;
-        _selfFactors1 = small.Self;
-        _selfFactors2 = large.Self;
+        var (curve1, small, curve2, large) = t.Result;
+        _selfCurve1 = curve1;
+        _selfCurve2 = curve2;
         _selfPorosity = porosity;
-        Debug.Log($"[BeaverBreeze] Windmill resistance {porosity:P0}: own reading x{small.Self.Live:F2} / "
-                  + $"x{large.Self.Live:F2} live (1 / 2 rotor levels), compensated; wake 1/3/6 tiles behind "
+        Debug.Log($"[BeaverBreeze] Windmill resistance {porosity:P0}: own reading live x"
+                  + string.Join("/", Array.ConvertAll(curve1.Live, f => f.ToString("F2")))
+                  + " (1 rotor level, light to strong wind), x"
+                  + string.Join("/", Array.ConvertAll(curve2.Live, f => f.ToString("F2")))
+                  + " (2 levels), compensated; wake 1/3/6 tiles behind "
                   + $"{small.Wake[0]:F2} / {small.Wake[2]:F2} / {small.Wake[5]:F2} (1 level), "
                   + $"{large.Wake[0]:F2} / {large.Wake[2]:F2} / {large.Wake[5]:F2} (2 levels)");
       });
@@ -117,9 +123,10 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>
     /// What a windmill's own rotor drag takes from its reading (1 = nothing): the measured factor, scaled by
-    /// the drag actually in its cell (several windmills share a coarse cell, or a partial one).
+    /// the drag actually in its cell (several windmills share a coarse cell, or a partial one). Live: by the speed
+    /// read (`reading`, flow units), as the drag takes less of strong wind (RotorDrag.SelfCurve).
     /// </summary>
-    private float SelfFactor(BlockObject blockObject, Vector3 point, bool live) {
+    private float SelfFactor(BlockObject blockObject, Vector3 point, bool live, float reading = 0f) {
       if (_selfPorosity <= 0f) {
         return 1f;
       }
@@ -131,8 +138,8 @@ namespace BeaverBreeze.Wind {
       if (drag <= 0f) {
         return 1f;
       }
-      var factors = WindmillRotor.Levels(blockObject) >= 2 ? _selfFactors2 : _selfFactors1;
-      var factor = live ? factors.Live : factors.Sweep;
+      var curve = WindmillRotor.Levels(blockObject) >= 2 ? _selfCurve2 : _selfCurve1;
+      var factor = live ? curve.LiveForReading(reading) : curve.Sweep;
       // The loss scales with the share of a full rotor's drag the cell holds (drag / _selfPorosity, at most 1):
       // a coarse cell partly covered by a rotor slows the air less. The floor keeps the division sane.
       return Mathf.Max(0.05f, 1f - (1f - factor) * Mathf.Min(1f, drag / _selfPorosity));
@@ -261,7 +268,7 @@ namespace BeaverBreeze.Wind {
       var fans = FanService.Instance;
       var air = _airFlowService.SampleAirSpeed(point);
       if (air.HasValue) {
-        var strength = air.Value / SelfFactor(blockObject, point, true) * WindUnits.AverageStrength;
+        var strength = air.Value / SelfFactor(blockObject, point, true, air.Value) * WindUnits.AverageStrength;
         return strength;
       }
       var wind = _windService.WindStrength * SweepNormalized(point) / SelfFactor(blockObject, point, false);

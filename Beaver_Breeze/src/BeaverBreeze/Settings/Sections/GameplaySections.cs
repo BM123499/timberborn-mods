@@ -62,10 +62,11 @@ namespace BeaverBreeze.Settings.Sections {
           + "At 150, a rotor in 30% more wind makes about vanilla's energy.\n"
           + "100 = never above max power.",
           Realistic));
-      WindmillResistancePercent = Slider("WindmillResistancePercent", 2, 0, 20, Describe(
+      // 10% slows the air through the rotor to about 77%, near a real turbine's 67-75% (WindmillPowerReport).
+      WindmillResistancePercent = Slider("WindmillResistancePercent", 10, 0, 20, Describe(
           "Air resistance (%)",
-          "Rotors slow the air through them, so windmills behind windmills get less.\n"
-          + "At 2%, in a row: the 2nd makes about 88%, the 4th 75%.\n"
+          "Rotors slow the air through them like real turbines, so windmills behind windmills get less.\n"
+          + "At 10%, in a touching row: the 2nd makes about 50%, the 4th 22%; 5 tiles apart: 58% and 44%.\n"
           + "0 = off."));
     }
   }

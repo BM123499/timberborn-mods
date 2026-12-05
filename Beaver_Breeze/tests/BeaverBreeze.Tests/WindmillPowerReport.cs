@@ -93,14 +93,15 @@ namespace BeaverBreeze.Tests {
 
     /// <summary>Power of each windmill (hp) and its mean rotor strength.</summary>
     private static (float[] power, float[] strength) Powers(WindGrid g, AirFlowSimulation air, Mill mill, int[] centres,
-                                                            float self, bool cube) {
+                                                            RotorDrag.SelfCurve self, bool cube) {
       var power = new float[centres.Length];
       var strength = new float[centres.Length];
       var tiles = new List<float>();
       for (var k = 0; k < centres.Length; k++) {
         tiles.Clear();
         foreach (var i in RotorCells(g, mill, centres[k])) {
-          tiles.Add(CellSpeed(air, i) / self * 0.5f);
+          var raw = CellSpeed(air, i);
+          tiles.Add(raw / self.LiveForReading(raw) * 0.5f);
         }
         strength[k] = tiles.Average();
         power[k] = mill.Max * WindmillPower.Fraction(tiles, tiles.Count, mill.CutIn, mill.Rated, cube, Mill.Cap);
@@ -109,12 +110,12 @@ namespace BeaverBreeze.Tests {
     }
 
     private readonly Dictionary<string, object> _json = new();
-    private static readonly Dictionary<(float, int), float> SelfCache = new();
+    private static readonly Dictionary<(float, int), RotorDrag.SelfCurve> SelfCache = new();
 
-    private static float Self(float resistance, Mill mill) {
+    private static RotorDrag.SelfCurve Self(float resistance, Mill mill) {
       if (!SelfCache.TryGetValue((resistance, mill.Levels), out var f)) {
         SelfCache[(resistance, mill.Levels)] = f =
-            RotorDrag.Measure(resistance, SweepParams.Default, AirFlowParams.Default, 3, mill.Levels).Self.Live;
+            RotorDrag.MeasureCurve(resistance, SweepParams.Default, AirFlowParams.Default, 3, mill.Levels, out _);
       }
       return f;
     }
@@ -127,7 +128,7 @@ namespace BeaverBreeze.Tests {
       _gain = 1f;
       {
         var (g, air) = Run(Small, new[] { 12 }, 0f, 0.5f, null);
-        _gain = 0.5f / Powers(g, air, Small, new[] { 12 }, 1f, false).strength[0];
+        _gain = 0.5f / Powers(g, air, Small, new[] { 12 }, RotorDrag.SelfCurve.None, false).strength[0];
         _out.WriteLine($"Gain {_gain:F3}: a lone small windmill reads the weather's strength");
       }
       foreach (var mill in new[] { Small, Large }) {
@@ -151,7 +152,7 @@ namespace BeaverBreeze.Tests {
         _out.WriteLine("");
         _out.WriteLine($"==== Rows of 4 along the wind (game {wind}): power of each windmill as % of the lone windmill's");
         foreach (var mill in new[] { Small, Large }) {
-          foreach (var resistance in new[] { 0f, 0.02f, 0.04f }) {
+          foreach (var resistance in new[] { 0f, 0.02f, 0.10f }) {
             var self = Self(resistance, mill);
             var (lg, lair) = Run(mill, new[] { 12 }, resistance, wind, null);
             var loneL = Powers(lg, lair, mill, new[] { 12 }, self, false).power[0];
@@ -161,7 +162,7 @@ namespace BeaverBreeze.Tests {
               var (g, air) = Run(mill, centres, resistance, wind, null);
               var lin = Powers(g, air, mill, centres, self, false);
               var cub = Powers(g, air, mill, centres, self, true);
-              _out.WriteLine($"{mill.Name,-5} resistance {resistance,3:P0} self {self:F3} spacing {spacing}: "
+              _out.WriteLine($"{mill.Name,-5} resistance {resistance,3:P0} self {self.LiveAt(0.75f):F3} spacing {spacing}: "
                              + $"lone {loneL:F0}/{loneC:F0} hp; linear "
                              + string.Join(" ", lin.power.Select(p => $"{p / loneL,4:P0}"))
                              + "  cube " + string.Join(" ", cub.power.Select(p => $"{p / loneC,4:P0}"))
@@ -178,7 +179,7 @@ namespace BeaverBreeze.Tests {
     // ---- 2. Fans into windmills (calm) ----------------------------------------------------------------------
 
     private void Fans() {
-      const float resistance = 0.02f;
+      const float resistance = 0.10f;
       var cases = new (string name, int[] centres, int fanFace)[] {
           ("1 windmill touching the fan", new[] { 22 }, 21),
           ("1 windmill, 2 tiles gap", new[] { 24 }, 21),
@@ -241,9 +242,9 @@ namespace BeaverBreeze.Tests {
       _gain = 1f;
       {
         var (g0, a0) = Run(Small, new[] { 12 }, 0f, 0.5f, null);
-        _gain = 0.5f / Powers(g0, a0, Small, new[] { 12 }, 1f, false).strength[0];
+        _gain = 0.5f / Powers(g0, a0, Small, new[] { 12 }, RotorDrag.SelfCurve.None, false).strength[0];
       }
-      const float resistance = 0.02f;
+      const float resistance = 0.10f;
       const int engineX = 10, outlet = engineX + 3;
       var centres = new[] { outlet + 1, outlet + 4, outlet + 7 };
       _out.WriteLine("Steam engine exhaust (3 wide, top level + above the roof) into a row of 3 touching windmills; hp added");
