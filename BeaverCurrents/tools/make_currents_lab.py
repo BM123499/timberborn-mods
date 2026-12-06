@@ -16,9 +16,10 @@ middle column, water expected along x), placed finished on the channel floor. Ke
 beavers of the base save; everything else is rebuilt. The save requires only Harmony, Mod Settings and Beaver Currents.
 
 Iron Teeth (from the game's resources.assets; water along +x, no rotation):
-  - LargeWaterWheel.IronTeeth 5 x 3 x 5: water tiles local (2,1),(2,2); row y = 0 is the axle side and needs ground
-    up to base + 2 under local (2,0,2): the channel's bank. Its test channels are 2 deep so the bank fits. Floods
-    when the water is over 1 m above its base (WaterCoordinates z = 1).
+  - LargeWaterWheel.IronTeeth 5 x 3 x 5, BaseZ 2 (its grid starts 2 below the level saved: it stands on the bank
+    and hangs 2 down into the channel): water tiles local (2,1),(2,2); row y = 0 is the axle side and needs ground
+    up to 2 above the grid's bottom under local (2,0,2): the channel's bank. Its test channels are 2 deep so the
+    bank fits. Floods when the water is over 3 m above the channel floor (WaterCoordinates z = 1, + BaseZ).
   - CompactWaterWheel.IronTeeth 3 x 1 x 3: water tile local (1,0); 1 wide. Floods over 2 m above its base.
 Packed array layout (MapIndexService.Pack): index = level * X*Y + y * X + x.
 """
@@ -85,9 +86,10 @@ def source(x, y, strength):
                                    "DaysUntilActivation": 10.0, "DaysPassed": 0.0}})
 
 
-def place(template, x, y, size_x, size_y, cost, name, bank_row=False):
+def place(template, x, y, size_x, size_y, cost, name, bank_row=False, base_z=0):
     """A wheel at corner (x, y), no rotation (water along +x). With bank_row, the row y is the axle side and must be
-    ground exactly 2 above the channel floor (the large Iron Teeth wheel); the other rows sit in the water."""
+    ground exactly 2 above the channel floor (the large Iron Teeth wheel); the other rows sit in the water.
+    base_z = the blueprint's BlockObjectSpec.BaseZ: the save stores the bottom of the block grid + BaseZ."""
     rows = range(1, size_y) if bank_row else range(size_y)
     tiles = {(x + i, y + j) for i in range(size_x) for j in rows}
     floors = {H[i][j] for i, j in tiles}
@@ -98,7 +100,7 @@ def place(template, x, y, size_x, size_y, cost, name, bank_row=False):
         assert all(H[i][j] == base + 2 and (i, j) not in water for i, j in bank), ("wheel bank", name)
         tiles |= bank
     occupied.update(tiles)
-    entity(template, x, y, base,
+    entity(template, x, y, base + base_z,
            {"Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": g, "Amount": n} for g, n in cost]}}})
     labels.append(f"  {template} {name}: x {x}-{x + size_x - 1}, y {y}-{y + size_y - 1}")
 
@@ -112,7 +114,8 @@ def wheel(x, y, name):
 def large_wheel(x, y_water, name):
     """LargeWaterWheel.IronTeeth over a 2-wide channel at y_water..y_water+1; its axle side is the bank row
     y_water - 1. Water tiles: column x + 2."""
-    place("LargeWaterWheel.IronTeeth", x, y_water - 1, 5, 3, [("Log", 70), ("Plank", 80)], name, bank_row=True)
+    place("LargeWaterWheel.IronTeeth", x, y_water - 1, 5, 3, [("Log", 70), ("Plank", 80)], name, bank_row=True,
+          base_z=2)
 
 
 def compact_wheel(x, y, name):
@@ -211,7 +214,7 @@ def iron_teeth_lanes():
     gauge(200, 183, "F beside the wheel")
     gauge(215, 182, "F after")
 
-    lane(188, "G. Strong current: can the backed-up water flood the large wheel? (over 1 m above its base)", 3.0,
+    lane(188, "G. Strong current: can the backed-up water flood the large wheel? (over 3 m deep)", 3.0,
          floor=floor)
     gauge(190, 188, "G before")
     large_wheel(199, 188, "G")
