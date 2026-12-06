@@ -1,7 +1,8 @@
 """Builds the "CurrentsLab" test save for Beaver Currents from an existing Timberborn save.
 
-Usage: python make_currents_lab.py <base.timber> <out.timber>
-(e.g. base = Saves/BreezeLab/BreezeLab.timber, out = Saves/CurrentsLab/CurrentsLab.timber)
+Usage: python make_currents_lab.py <base.timber> <out.timber> [Folktails|IronTeeth]
+(e.g. base = Saves/BreezeLab/BreezeLab.timber, out = Saves/CurrentsLab/CurrentsLab.timber; the faction defaults to
+Folktails. IronTeeth switches the save's faction and district centre and tests the Iron Teeth wheels instead.)
 
 Flat 256x256 map (ground top z = G). Water lanes run west -> east from water sources at x = 150 and drain off the
 east edge (the game removes water there), so they settle into steady currents:
@@ -12,7 +13,13 @@ east edge (the game removes water there), so they settle into steady currents:
     and a still pond.
 Stream gauges sit before and after the wheels. Water wheels: WaterWheel.Folktails (3 x 2 x 3, water tiles = its
 middle column, water expected along x), placed finished on the channel floor. Keeps the district centre and
-beavers of the base save; everything else is rebuilt.
+beavers of the base save; everything else is rebuilt. The save requires only Harmony, Mod Settings and Beaver Currents.
+
+Iron Teeth (from the game's resources.assets; water along +x, no rotation):
+  - LargeWaterWheel.IronTeeth 5 x 3 x 5: water tiles local (2,1),(2,2); row y = 0 is the axle side and needs ground
+    up to base + 2 under local (2,0,2): the channel's bank. Its test channels are 2 deep so the bank fits. Floods
+    when the water is over 1 m above its base (WaterCoordinates z = 1).
+  - CompactWaterWheel.IronTeeth 3 x 1 x 3: water tile local (1,0); 1 wide. Floods over 2 m above its base.
 Packed array layout (MapIndexService.Pack): index = level * X*Y + y * X + x.
 """
 import json
@@ -26,6 +33,8 @@ FLOOR = G - 3  # test channels: 3 deep
 X0 = 150       # lanes start here (sources) and run to the east edge
 
 base_path, out_path = sys.argv[1], sys.argv[2]
+FACTION = sys.argv[3] if len(sys.argv) > 3 else "Folktails"
+assert FACTION in ("Folktails", "IronTeeth"), FACTION
 with zipfile.ZipFile(base_path) as z:
     world = json.loads(z.read("world.json"))
     files = {n: z.read(n) for n in z.namelist()}
@@ -76,22 +85,45 @@ def source(x, y, strength):
                                    "DaysUntilActivation": 10.0, "DaysPassed": 0.0}})
 
 
+def place(template, x, y, size_x, size_y, cost, name, bank_row=False):
+    """A wheel at corner (x, y), no rotation (water along +x). With bank_row, the row y is the axle side and must be
+    ground exactly 2 above the channel floor (the large Iron Teeth wheel); the other rows sit in the water."""
+    rows = range(1, size_y) if bank_row else range(size_y)
+    tiles = {(x + i, y + j) for i in range(size_x) for j in rows}
+    floors = {H[i][j] for i, j in tiles}
+    assert len(floors) == 1 and all(t in water for t in tiles) and not (tiles & occupied), ("wheel site", name)
+    base = floors.pop()
+    if bank_row:
+        bank = {(x + i, y) for i in range(size_x)}
+        assert all(H[i][j] == base + 2 and (i, j) not in water for i, j in bank), ("wheel bank", name)
+        tiles |= bank
+    occupied.update(tiles)
+    entity(template, x, y, base,
+           {"Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": g, "Amount": n} for g, n in cost]}}})
+    labels.append(f"  {template} {name}: x {x}-{x + size_x - 1}, y {y}-{y + size_y - 1}")
+
+
 def wheel(x, y, name):
     """WaterWheel.Folktails at corner (x, y): x..x+2 along the channel, y..y+1 across it (no rotation:
     the water runs along +x through its middle column x+1)."""
-    tiles = {(x + i, y + j) for i in range(3) for j in range(2)}
-    floors = {H[i][j] for i, j in tiles}
-    assert len(floors) == 1 and all(t in water for t in tiles) and not (tiles & occupied), ("wheel site", name)
-    occupied.update(tiles)
-    entity("WaterWheel.Folktails", x, y, floors.pop(),
-           {"Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": "Log", "Amount": 50}]}}})
-    labels.append(f"  wheel {name}: x {x}-{x + 2}, y {y}-{y + 1}")
+    place("WaterWheel.Folktails", x, y, 3, 2, [("Log", 50)], name)
+
+
+def large_wheel(x, y_water, name):
+    """LargeWaterWheel.IronTeeth over a 2-wide channel at y_water..y_water+1; its axle side is the bank row
+    y_water - 1. Water tiles: column x + 2."""
+    place("LargeWaterWheel.IronTeeth", x, y_water - 1, 5, 3, [("Log", 70), ("Plank", 80)], name, bank_row=True)
+
+
+def compact_wheel(x, y, name):
+    """CompactWaterWheel.IronTeeth at corner (x, y): x..x+2 along the channel, 1 wide. Water tile: x + 1."""
+    place("CompactWaterWheel.IronTeeth", x, y, 3, 1, [("Log", 25)], name)
 
 
 def gauge(x, y, name):
     assert (x, y) in water and (x, y) not in occupied, ("gauge site", x, y)
     occupied.add((x, y))
-    entity("StreamGauge.Folktails", x, y, H[x][y],
+    entity(f"StreamGauge.{FACTION}", x, y, H[x][y],
            {"StreamGauge": {"HighestWaterLevel": 0.0},
             "Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": "Log", "Amount": 2},
                                                                  {"Good": "Plank", "Amount": 4}]}}},
@@ -99,47 +131,97 @@ def gauge(x, y, name):
     labels.append(f"  stream gauge {name}: ({x}, {y})")
 
 
-def lane(y, name, strength):
-    """A 2-wide, 3-deep channel from X0 to the east edge, fed by a water source on each of its two tiles."""
-    channel(X0, X - 1, y, y + 1, FLOOR)
-    source(X0, y, strength)
-    source(X0, y + 1, strength)
-    labels.append(f"{name}: channel y {y}-{y + 1}, x {X0}-{X - 1}, sources 2 x {strength}")
+def lane(y, name, strength, width=2, floor=FLOOR):
+    """A channel (2 wide, 3 deep by default) from X0 to the east edge, fed by a water source on each tile across."""
+    channel(X0, X - 1, y, y + width - 1, floor)
+    for j in range(width):
+        source(X0, y + j, strength)
+    ys = f"y {y}" if width == 1 else f"y {y}-{y + width - 1}"
+    labels.append(f"{name}: channel {ys}, {G - floor} deep, x {X0}-{X - 1}, sources {width} x {strength}")
 
 
 # ---- Test channels (wheel mechanics) -------------------------------------------------------------------------
 LANE_STRENGTH = 1.0
 
-lane(150, "A. Reference (no wheel)", LANE_STRENGTH)
-gauge(185, 150, "A before (x 185)")
-gauge(215, 150, "A after (x 215)")
 
-lane(158, "B. One wheel", LANE_STRENGTH)
-gauge(185, 158, "B before")
-wheel(199, 158, "B")
-gauge(215, 158, "B after")
+def folktails_lanes():
+    lane(150, "A. Reference (no wheel)", LANE_STRENGTH)
+    gauge(185, 150, "A before (x 185)")
+    gauge(215, 150, "A after (x 215)")
 
-lane(166, "C. Four wheels in a row (6 tiles apart)", LANE_STRENGTH)
-gauge(172, 166, "C before the first")
-for k in range(4):
-    wheel(180 + 9 * k, 166, f"C{k + 1}")
-gauge(222, 166, "C after the last")
+    lane(158, "B. One wheel", LANE_STRENGTH)
+    gauge(185, 158, "B before")
+    wheel(199, 158, "B")
+    gauge(215, 158, "B after")
 
-lane(174, "D. Wheel with a bypass (1-wide channel at y 178, joined at x 185 and x 215)", LANE_STRENGTH)
-channel(185, 215, 176, 178, FLOOR)  # cross cuts + bypass: y 176-177 only at the ends, y 178 all along
-for x in range(186, 215):
-    for y in (176, 177):
-        H[x][y] = G
-        water.pop((x, y), None)
-gauge(190, 174, "D before")
-wheel(199, 174, "D")
-gauge(200, 178, "D bypass (beside the wheel)")
-gauge(220, 174, "D after the join")
+    lane(166, "C. Four wheels in a row (6 tiles apart)", LANE_STRENGTH)
+    gauge(172, 166, "C before the first")
+    for k in range(4):
+        wheel(180 + 9 * k, 166, f"C{k + 1}")
+    gauge(222, 166, "C after the last")
 
-lane(186, "E. Strong current: can the backed-up water flood the wheel? (over 2 m above its base)", 3.0)
-gauge(190, 186, "E before")
-wheel(199, 186, "E")
-gauge(215, 186, "E after")
+    lane(174, "D. Wheel with a bypass (1-wide channel at y 178, joined at x 185 and x 215)", LANE_STRENGTH)
+    channel(185, 215, 176, 178, FLOOR)  # cross cuts + bypass: y 176-177 only at the ends, y 178 all along
+    for x in range(186, 215):
+        for y in (176, 177):
+            H[x][y] = G
+            water.pop((x, y), None)
+    gauge(190, 174, "D before")
+    wheel(199, 174, "D")
+    gauge(200, 178, "D bypass (beside the wheel)")
+    gauge(220, 174, "D after the join")
+
+    lane(186, "E. Strong current: can the backed-up water flood the wheel? (over 2 m above its base)", 3.0)
+    gauge(190, 186, "E before")
+    wheel(199, 186, "E")
+    gauge(215, 186, "E after")
+
+
+def iron_teeth_lanes():
+    floor = G - 2  # 2 deep: the large wheel's axle needs the bank 2 above its base
+    lane(150, "A. Reference (no wheel)", LANE_STRENGTH, floor=floor)
+    gauge(185, 150, "A before (x 185)")
+    gauge(215, 150, "A after (x 215)")
+
+    lane(158, "B. One large wheel", LANE_STRENGTH, floor=floor)
+    gauge(185, 158, "B before")
+    large_wheel(199, 158, "B")
+    gauge(215, 158, "B after")
+
+    lane(166, "C. Four large wheels in a row (5 tiles apart)", LANE_STRENGTH, floor=floor)
+    gauge(172, 166, "C before the first")
+    for k in range(4):
+        large_wheel(180 + 10 * k, 166, f"C{k + 1}")
+    gauge(222, 166, "C after the last")
+
+    lane(174, "D. One compact wheel (1-wide channel)", LANE_STRENGTH, width=1, floor=floor)
+    gauge(185, 174, "D before")
+    compact_wheel(199, 174, "D")
+    gauge(215, 174, "D after")
+
+    lane(178, "E. Four compact wheels in a row (1-wide channel, 5 tiles apart)", LANE_STRENGTH, width=1, floor=floor)
+    gauge(172, 178, "E before the first")
+    for k in range(4):
+        compact_wheel(180 + 8 * k, 178, f"E{k + 1}")
+    gauge(222, 178, "E after the last")
+
+    lane(182, "F. Compact wheel in a 2-wide channel (half the river passes beside it)", LANE_STRENGTH, floor=floor)
+    gauge(185, 182, "F before")
+    compact_wheel(199, 182, "F")
+    gauge(200, 183, "F beside the wheel")
+    gauge(215, 182, "F after")
+
+    lane(188, "G. Strong current: can the backed-up water flood the large wheel? (over 1 m above its base)", 3.0,
+         floor=floor)
+    gauge(190, 188, "G before")
+    large_wheel(199, 188, "G")
+    gauge(215, 188, "G after")
+
+
+if FACTION == "IronTeeth":
+    iron_teeth_lanes()
+else:
+    folktails_lanes()
 
 # ---- Overlay showcase ------------------------------------------------------------------------------------------
 # F. River with a 2 m waterfall: 3 wide, floor G - 1 down to G - 3 at x = 200.
@@ -166,6 +248,11 @@ for e in world["Entities"]:
         bx, by = c["BlockObject"]["Coordinates"]["X"], c["BlockObject"]["Coordinates"]["Y"]
         assert all(H[bx + i][by + j] == G for i in range(-2, 5) for j in range(-2, 5)), "DC area not flat"
         c["BlockObject"]["Coordinates"]["Z"] = G
+        if not t.endswith("." + FACTION):
+            # Same 3 x 3 x 5 building; drop the per-good records (the other faction's goods), the game remakes them.
+            e["Template"] = "DistrictCenter." + FACTION
+            for k in ("DistrictDistributionSetting", "DistrictGoodSamplingRegistry", "DistrictGoodsBalance"):
+                c.pop(k, None)
         entities.append(e)
     elif t in ("BeaverAdult", "BeaverChild"):
         c["Character"]["Position"]["Y"] = float(G)
@@ -195,13 +282,18 @@ sc = s["SoilContaminationSimulator"]
 for key in ("ContaminationCandidates", "ContaminationLevels"):
     sc[key]["Array"] = " ".join(["0"] * (N * sc["Size"]))
 s.pop("ExplosionService", None)
+s["FactionService"]["Id"] = FACTION
+s["BuildEveryStructureAchievement"] = {"BuiltStructures": [f"DistrictCenter.{FACTION}"]}
+s["BuildingUnlockingService"] = {"UnlockedBuildings": sorted({e["Template"] for e in entities
+                                                             if "Wheel" in e["Template"] or "Gauge" in e["Template"]})}
 s["CameraService"]["CameraState"]["Target"] = {"X": 200.0, "Y": float(G), "Z": 168.0}
 s["CameraService"]["CameraState"]["ZoomLevel"] = 8.0
 
 files["world.json"] = json.dumps(world, separators=(",", ":")).encode()
 meta = json.loads(files["save_metadata.json"])
 meta["Timestamp"] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
-mods = [m for m in meta.get("Mods", []) if m.get("Id") != "BeaverCurrents"]
+# Only what the lab needs: not Beaver Breeze (the base save's mod), so it loads without it.
+mods = [m for m in meta.get("Mods", []) if m.get("Id") not in ("BeaverCurrents", "BeaverBreeze")]
 mods.append({"Id": "BeaverCurrents", "Name": "Beaver Currents", "Version": "0.1.0.0"})
 meta["Mods"] = mods
 files["save_metadata.json"] = json.dumps(meta, separators=(",", ":")).encode()
