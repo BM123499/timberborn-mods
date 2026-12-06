@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using BeaverCurrents.Core;
+using BeaverCurrents.Settings;
+using HarmonyLib;
+using Timberborn.PowerGeneration;
+using Timberborn.WaterSystem;
+using UnityEngine;
+
+namespace BeaverCurrents.Patches {
+  /// <summary>
+  /// Water wheel power by the capped cube rule (Core/WheelBetz.PowerFraction), replacing the game's
+  /// WaterPoweredGenerator.CalculateGeneratedRotation (the game: the flow along the wheel, m³/s per metre, so a
+  /// wheel in a 3 m³/s current gives 3x its power). Per water tile, like the game (same direction sign, same
+  /// minimum flow): the speed v = flow / depth, the stream ahead U = v / (1 - a) when the wheel holds the water
+  /// back (v when drag is off), and the share (U / full-power current)^3, capped. The result is the generator's
+  /// rotation, which the game uses as the output multiplier and for the animation.
+  /// </summary>
+  [HarmonyPatch]
+  internal static class WheelPowerPatch {
+
+    internal static readonly MethodBase Target = FindTarget();
+
+    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, List<Vector3Int>> GroundedCoordinates =
+        AccessTools.FieldRefAccess<WaterPoweredGenerator, List<Vector3Int>>("_groundedCoordinates");
+
+    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, Vector2> ExpectedWaterDirection =
+        AccessTools.FieldRefAccess<WaterPoweredGenerator, Vector2>("_expectedWaterDirection");
+
+    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, IThreadSafeWaterMap> WaterMap =
+        AccessTools.FieldRefAccess<WaterPoweredGenerator, IThreadSafeWaterMap>("_threadSafeWaterMap");
+
+    // The spec type is internal: its field and MinRequiredOutflow are read by reflection.
+    private static readonly FieldInfo SpecField = AccessTools.Field(typeof(WaterPoweredGenerator), "_waterPoweredGeneratorSpec");
+    private static readonly PropertyInfo MinOutflowProperty =
+        SpecField == null ? null : AccessTools.Property(SpecField.FieldType, "MinRequiredOutflow");
+
+    private static MethodBase FindTarget() {
+      var method = AccessTools.Method(typeof(WaterPoweredGenerator), "CalculateGeneratedRotation", Type.EmptyTypes);
+      if (method == null) {
+        Debug.LogWarning("[BeaverCurrents] WaterPoweredGenerator.CalculateGeneratedRotation() not found: water wheels "
+                         + "keep the game's power");
+      }
+      return method;
+    }
+
+    private static bool Prepare() => Target != null;
+
+    private static float MinRequiredOutflow(WaterPoweredGenerator generator) {
+      var spec = SpecField?.GetValue(generator);
+      return spec != null && MinOutflowProperty?.GetValue(spec) is float value ? value : 0f;
+    }
+
+    private static MethodBase TargetMethod() => Target;
+
+    private static void Postfix(WaterPoweredGenerator __instance, ref float __result) {
+      var settings = CurrentsSettings.Current;
+      if (settings == null || !settings.RealisticPowerOn) {
+        return;
+      }
+      var cells = GroundedCoordinates(__instance);
+      var waterMap = WaterMap(__instance);
+      if (cells == null || cells.Count == 0 || waterMap == null) {
+        return;
+      }
+      var direction = ExpectedWaterDirection(__instance);
+      var minFlow = MinRequiredOutflow(__instance);
+      var heldBack = settings.WheelDragOn;
+      var sum = 0f;
+      foreach (var cell in cells) {
+        if (!waterMap.CellIsUnderwater(cell)) {
+          continue;
+        }
+        var vector = waterMap.WaterFlowDirection(cell);
+        var flow = direction.x != 0f ? vector.x * Math.Sign(direction.x) : vector.y * Math.Sign(direction.y);
+        if (Math.Abs(flow) <= minFlow) {
+          continue;
+        }
+        var speed = WheelBetz.Speed(flow, waterMap.WaterDepth(cell));
+        var freeStream = heldBack ? WheelBetz.FreeStream(speed, WheelBetz.Induction) : speed;
+        sum += Math.Sign(flow) * WheelBetz.PowerFraction(freeStream, WheelBetz.Induction, settings.FullPowerCurrent,
+                                                         settings.MaxOutput);
+      }
+      __result = sum / cells.Count;
+    }
+  }
+}

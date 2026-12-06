@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BeaverCurrents/BeaverCurrents.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BeaverCurrents.Tests/BeaverCurrents.Tests.csproj" />
+  </Folder>
+</Solution>

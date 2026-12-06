@@ -1,0 +1,8 @@
+ID,Text,Comment
+KeyBinding.ToggleWaterFlowOverlay,Show / hide water flow,Beaver Currents key binding: the water flow overlay
+KeyBinding.ToggleWaterDepthOverlay,Show / hide water depth,Beaver Currents key binding: the water depth overlay
+BeaverCurrents.FlowOverlay.Show,Show water flow,Beaver Currents top-right toggle tooltip
+BeaverCurrents.FlowOverlay.Hide,Hide water flow,Beaver Currents top-right toggle tooltip
+BeaverCurrents.DepthOverlay.Show,Show water depth,Beaver Currents top-right toggle tooltip
+BeaverCurrents.DepthOverlay.Hide,Hide water depth,Beaver Currents top-right toggle tooltip
+BeaverCurrents.Settings.Header,Beaver Currents,Beaver Currents settings section header

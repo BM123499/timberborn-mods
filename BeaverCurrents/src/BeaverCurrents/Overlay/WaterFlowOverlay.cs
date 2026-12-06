@@ -1,0 +1,334 @@
+using System.Collections.Generic;
+using BeaverCurrents.Core;
+using BeaverCurrents.Settings;
+using BeaverCurrents.Water;
+using Timberborn.Coordinates;
+using Timberborn.LevelVisibilitySystem;
+using Timberborn.MapIndexSystem;
+using Timberborn.SingletonSystem;
+using Timberborn.WaterSystem;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace BeaverCurrents.Overlay {
+  /// <summary>What the water overlay shows.</summary>
+  public enum WaterOverlayMode { Off, Flow, Depth }
+
+  /// <summary>
+  /// The water overlay, a coloured tile on every water surface, in one of two modes:
+  /// - Flow: by the strength of its current (the game's flow at the top of the column, in m³/s like the stream
+  ///   gauge): still = dark blue, slow = teal, strong = yellow, at or past the "strongest colour" setting =
+  ///   magenta; white arrows show the direction where the water moves.
+  /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "deepest colour" setting:
+  ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
+  /// In both, water wheels' footprints get an orange frame, brighter the more they hold the water back.
+  /// One mesh, rebuilt about once a second while shown; water above the game's layer cut is left out.
+  /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time).
+  /// </summary>
+  public class WaterFlowOverlay : IUpdatableSingleton, IUnloadableSingleton {
+
+    private const float RedrawInterval = 1f;
+    private const float MinDepth = 0.02f;
+    private const float SurfaceLift = 0.03f;
+    private const float ArrowLift = 0.05f;
+    private const float FrameWidth = 0.08f;
+    private const float StillAlphaShare = 0.35f;
+
+    private static readonly Color Still = new(0.05f, 0.10f, 0.45f);
+    private static readonly Color Slow = new(0.00f, 0.65f, 0.65f);
+    private static readonly Color Strong = new(1.00f, 0.90f, 0.10f);
+    private static readonly Color Extreme = new(0.85f, 0.15f, 0.55f);
+    private static readonly Color[] DepthRamp = {
+        new(0.95f, 0.88f, 0.55f), new(0.55f, 0.85f, 0.95f), new(0.15f, 0.50f, 0.90f), new(0.08f, 0.15f, 0.55f),
+        new(0.50f, 0.12f, 0.60f),
+    };
+    private static readonly Color32 ArrowColor = new(255, 255, 255, 220);
+    private static readonly Color WheelFrame = new(1.00f, 0.50f, 0.05f);
+
+    private readonly IThreadSafeWaterMap _waterMap;
+    private readonly MapIndexService _mapIndexService;
+    private readonly ILevelVisibilityService _levelVisibilityService;
+    private readonly WheelDragMap _wheelDragMap;
+    private readonly CurrentsSettings _settings;
+
+    private readonly List<Vector3> _vertices = new();
+    private readonly List<Color32> _colors = new();
+    private readonly List<int> _triangles = new();
+
+    private GameObject _object;
+    private Mesh _mesh;
+    private Material _material;
+    private float _lastRedraw = -10f;
+    private int _drawnLevel = int.MinValue;
+    private WaterOverlayMode _mode;
+
+    public WaterFlowOverlay(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService,
+                            ILevelVisibilityService levelVisibilityService, WheelDragMap wheelDragMap,
+                            CurrentsSettings settings) {
+      _waterMap = waterMap;
+      _mapIndexService = mapIndexService;
+      _levelVisibilityService = levelVisibilityService;
+      _wheelDragMap = wheelDragMap;
+      _settings = settings;
+    }
+
+    /// <summary>For the diagnostic dump: what the last rebuild drew, and the Unity objects' state.</summary>
+    public int LastWaterTiles { get; private set; }
+    public int LastVertices { get; private set; }
+    public string ShaderName => _material != null ? _material.shader.name : "(none yet)";
+    public bool ObjectActive => _object != null && _object.activeSelf;
+    public Bounds MeshBounds => _mesh != null ? _mesh.bounds : default;
+
+    public WaterOverlayMode Mode {
+      get => _mode;
+      set {
+        if (_mode == value) {
+          return;
+        }
+        _mode = value;
+        _lastRedraw = -10f;
+        if (value == WaterOverlayMode.Off && _object != null) {
+          _object.SetActive(false);
+        }
+        ModeChanged?.Invoke();
+      }
+    }
+
+    public bool Visible => _mode != WaterOverlayMode.Off;
+
+    /// <summary>Raised when the mode changes (the buttons refresh their state).</summary>
+    public event System.Action ModeChanged;
+
+    /// <summary>Shows <paramref name="mode"/>, or hides the overlay if <paramref name="show"/> is false and it shows it.</summary>
+    public void Toggle(WaterOverlayMode mode, bool show) {
+      if (show) {
+        Mode = mode;
+      } else if (_mode == mode) {
+        Mode = WaterOverlayMode.Off;
+      }
+    }
+
+    public void UpdateSingleton() {
+      if (!Visible) {
+        return;
+      }
+      var level = _levelVisibilityService.MaxVisibleLevel;
+      if (Time.unscaledTime - _lastRedraw < RedrawInterval && level == _drawnLevel) {
+        return;
+      }
+      _lastRedraw = Time.unscaledTime;
+      _drawnLevel = level;
+      if (!EnsureObjects()) {
+        return;
+      }
+      Rebuild(level);
+      _object.SetActive(true);
+    }
+
+    public void Unload() {
+      if (_object != null) {
+        Object.Destroy(_object);
+      }
+      if (_mesh != null) {
+        Object.Destroy(_mesh);
+      }
+      if (_material != null) {
+        Object.Destroy(_material);
+      }
+    }
+
+    private void Rebuild(int maxVisibleLevel) {
+      _vertices.Clear();
+      _colors.Clear();
+      _triangles.Clear();
+      var size = _mapIndexService.TerrainSize;
+      var stride = _mapIndexService.VerticalStride;
+      var flows = _waterMap.FlowDirections;
+      var fullScale = _settings.OverlayFullScale;
+      var depthScale = _settings.DepthFullScale;
+      var depthMode = _mode == WaterOverlayMode.Depth;
+      var opacity = _settings.OverlayOpacity;
+      var spacing = Mathf.Max(1, _settings.ArrowSpacing.Value);
+      var tiles = 0;
+      for (var y = 0; y < size.y; y++) {
+        for (var x = 0; x < size.x; x++) {
+          var index2D = _mapIndexService.CellToIndex(new Vector2Int(x, y));
+          var count = _waterMap.ColumnCount(index2D);
+          for (var slot = 0; slot < count; slot++) {
+            var index3D = index2D + slot * stride;
+            var depth = _waterMap.WaterDepth(index3D);
+            if (depth < MinDepth) {
+              continue;
+            }
+            int floor = _waterMap.ColumnFloor(index3D);
+            if (floor > maxVisibleLevel) {
+              continue;
+            }
+            tiles++;
+            var surface = Mathf.Min(floor + depth, maxVisibleLevel + 1f);
+            var flow = flows[index3D];
+            var strength = flow.magnitude;
+            AddTile(x, y, surface + SurfaceLift,
+                    depthMode ? DepthColor(depth, depthScale, opacity) : TileColor(strength, fullScale, opacity));
+            var loss = _wheelDragMap.LossAt(index2D);
+            if (loss > 0f) {
+              AddFrame(x, y, surface + ArrowLift, FrameColor(loss));
+            }
+            if (!depthMode && strength >= FlowScale.StillBelow && x % spacing == 0 && y % spacing == 0) {
+              AddArrow(x + 0.5f * spacing, y + 0.5f * spacing, surface + ArrowLift, flow / strength,
+                       FlowScale.ArrowLength(strength, fullScale) * Mathf.Min(spacing, 2));
+            }
+          }
+        }
+      }
+      _mesh.Clear();
+      _mesh.SetVertices(_vertices);
+      _mesh.SetColors(_colors);
+      _mesh.SetTriangles(_triangles, 0);
+      _mesh.RecalculateBounds();
+      LastWaterTiles = tiles;
+      LastVertices = _vertices.Count;
+    }
+
+    /// <summary>Head loss per face (m) drawn as a solid frame: 0.4 m over a wheel's 4 faces.</summary>
+    private const float FullFrameLossPerFace = 0.1f;
+
+    private static Color32 DepthColor(float depth, float fullScale, float opacity) {
+      var t = DepthScale.Position(depth, fullScale) * (DepthRamp.Length - 1);
+      var i = Mathf.Min(DepthRamp.Length - 2, (int) t);
+      var c = Color.Lerp(DepthRamp[i], DepthRamp[i + 1], t - i);
+      c.a = opacity;
+      return c;
+    }
+
+    private static Color32 TileColor(float strength, float fullScale, float opacity) {
+      var t = FlowScale.Position(strength, fullScale);
+      var c = t < 0.4f ? Color.Lerp(Still, Slow, t / 0.4f)
+          : t < 0.75f ? Color.Lerp(Slow, Strong, (t - 0.4f) / 0.35f)
+          : Color.Lerp(Strong, Extreme, (t - 0.75f) / 0.25f);
+      c.a = opacity * (strength < FlowScale.StillBelow ? StillAlphaShare : 1f);
+      return c;
+    }
+
+    /// <summary>Orange, from faint (a wheel in slow water) to solid (a head loss of 0.4 m or more).</summary>
+    private static Color32 FrameColor(float lossPerFace) {
+      var c = WheelFrame;
+      c.a = Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(lossPerFace / FullFrameLossPerFace));
+      return c;
+    }
+
+    // ---- Geometry (grid x, y on the map, height z; CoordinateSystem turns them into world positions) ----------
+
+    private void AddTile(int x, int y, float z, Color32 color) {
+      AddQuad(new Vector3(x, y, z), new Vector3(x, y + 1, z), new Vector3(x + 1, y + 1, z), new Vector3(x + 1, y, z),
+              color);
+    }
+
+    private void AddFrame(int x, int y, float z, Color32 color) {
+      const float w = FrameWidth;
+      AddQuad(new Vector3(x, y, z), new Vector3(x, y + w, z), new Vector3(x + 1, y + w, z), new Vector3(x + 1, y, z),
+              color);
+      AddQuad(new Vector3(x, y + 1 - w, z), new Vector3(x, y + 1, z), new Vector3(x + 1, y + 1, z),
+              new Vector3(x + 1, y + 1 - w, z), color);
+      AddQuad(new Vector3(x, y + w, z), new Vector3(x, y + 1 - w, z), new Vector3(x + w, y + 1 - w, z),
+              new Vector3(x + w, y + w, z), color);
+      AddQuad(new Vector3(x + 1 - w, y + w, z), new Vector3(x + 1 - w, y + 1 - w, z), new Vector3(x + 1, y + 1 - w, z),
+              new Vector3(x + 1, y + w, z), color);
+    }
+
+    /// <summary>A flat arrow centred at (cx, cy) along the unit direction, `length` tiles long.</summary>
+    private void AddArrow(float cx, float cy, float z, Vector2 direction, float length) {
+      var side = new Vector2(-direction.y, direction.x);
+      var center = new Vector2(cx, cy);
+      var tail = center - direction * (0.5f * length);
+      var tip = center + direction * (0.5f * length);
+      var neck = tip - direction * (0.4f * length);
+      var shaft = 0.06f * length + 0.02f;
+      var head = 0.22f * length + 0.05f;
+      AddQuad(At(tail - side * shaft, z), At(neck - side * shaft, z), At(neck + side * shaft, z),
+              At(tail + side * shaft, z), ArrowColor);
+      var first = _vertices.Count;
+      _vertices.Add(Grid(At(neck - side * head, z)));
+      _vertices.Add(Grid(At(tip, z)));
+      _vertices.Add(Grid(At(neck + side * head, z)));
+      for (var i = 0; i < 3; i++) {
+        _colors.Add(ArrowColor);
+      }
+      _triangles.Add(first);
+      _triangles.Add(first + 1);
+      _triangles.Add(first + 2);
+    }
+
+    private static Vector3 At(Vector2 p, float z) => new(p.x, p.y, z);
+
+    private void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 color) {
+      var first = _vertices.Count;
+      _vertices.Add(Grid(a));
+      _vertices.Add(Grid(b));
+      _vertices.Add(Grid(c));
+      _vertices.Add(Grid(d));
+      for (var i = 0; i < 4; i++) {
+        _colors.Add(color);
+      }
+      _triangles.Add(first);
+      _triangles.Add(first + 1);
+      _triangles.Add(first + 2);
+      _triangles.Add(first);
+      _triangles.Add(first + 2);
+      _triangles.Add(first + 3);
+    }
+
+    private static Vector3 Grid(Vector3 grid) => CoordinateSystem.GridToWorld(grid);
+
+    // ---- Unity objects ---------------------------------------------------------------------------------------
+
+    private bool EnsureObjects() {
+      if (_object != null) {
+        return true;
+      }
+      var shader = FindShader("Sprites/Default", "Universal Render Pipeline/Unlit", "Unlit/Transparent", "UI/Default");
+      if (shader == null) {
+        Debug.LogError("[BeaverCurrents] Flow overlay: no usable shader found");
+        Mode = WaterOverlayMode.Off;
+        return false;
+      }
+      _material = TransparentMaterial(shader, 3000);
+      _mesh = new Mesh { name = "BeaverCurrentsFlowOverlay", indexFormat = IndexFormat.UInt32 };
+      _mesh.MarkDynamic();
+      _object = new GameObject("BeaverCurrentsFlowOverlay");
+      _object.AddComponent<MeshFilter>().sharedMesh = _mesh;
+      var renderer = _object.AddComponent<MeshRenderer>();
+      renderer.sharedMaterial = _material;
+      renderer.shadowCastingMode = ShadowCastingMode.Off;
+      renderer.receiveShadows = false;
+      return true;
+    }
+
+    private static Shader FindShader(params string[] names) {
+      foreach (var name in names) {
+        var shader = Shader.Find(name);
+        if (shader != null) {
+          return shader;
+        }
+      }
+      return null;
+    }
+
+    /// <summary>An alpha-blended, double-sided material (the settings matter for URP/Unlit only).</summary>
+    private static Material TransparentMaterial(Shader shader, int renderQueue) {
+      var material = new Material(shader) { renderQueue = renderQueue };
+      if (material.HasProperty("_Surface")) {
+        material.SetFloat("_Surface", 1f);
+        material.SetFloat("_Blend", 0f);
+        material.SetFloat("_SrcBlend", (float) BlendMode.SrcAlpha);
+        material.SetFloat("_DstBlend", (float) BlendMode.OneMinusSrcAlpha);
+        material.SetFloat("_ZWrite", 0f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+      }
+      if (material.HasProperty("_Cull")) {
+        material.SetFloat("_Cull", 0f);
+      }
+      return material;
+    }
+  }
+}

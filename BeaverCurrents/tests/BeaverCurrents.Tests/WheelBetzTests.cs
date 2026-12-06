@@ -1,0 +1,81 @@
+using BeaverCurrents.Core;
+using Xunit;
+
+namespace BeaverCurrents.Tests {
+  public class WheelBetzTests {
+
+    [Fact]
+    public void CpPeaksAtTheBetzLimitAtOneThird() {
+      Assert.Equal(WheelBetz.BetzLimit, WheelBetz.Cp(1f / 3f), 5);
+      Assert.True(WheelBetz.Cp(0.3f) < WheelBetz.BetzLimit);
+      Assert.True(WheelBetz.Cp(0.36f) < WheelBetz.BetzLimit);
+      Assert.Equal(0f, WheelBetz.Cp(0f));
+    }
+
+    [Fact]
+    public void CtAtOneThirdIsEightNinths() => Assert.Equal(8f / 9f, WheelBetz.Ct(1f / 3f), 5);
+
+    [Fact]
+    public void FreeStreamUndoesTheSlowdown() => Assert.Equal(3f, WheelBetz.FreeStream(2f, 1f / 3f), 5);
+
+    [Fact]
+    public void HeadLossIsCtTimesTheFreeStreamHead() {
+      // 4a/(1-a) v^2/2g = Ct U^2/2g with U = v/(1-a).
+      const float a = 1f / 3f, v = 1.82f;
+      var u = WheelBetz.FreeStream(v, a);
+      Assert.Equal(WheelBetz.Ct(a) * u * u / (2f * WheelBetz.Gravity), WheelBetz.HeadLoss(a, v), 5);
+      // CurrentsLab lane at full load (tools/wheel_betz_1d.js): v 1.82 m/s -> 0.338 m.
+      Assert.Equal(0.338f, WheelBetz.HeadLoss(a, v), 2);
+      Assert.Equal(0f, WheelBetz.HeadLoss(a, 0f));
+    }
+
+    [Fact]
+    public void SmoothMovesHalfway() => Assert.Equal(0.3f, WheelBetz.Smooth(0.2f, 0.4f), 5);
+
+    [Fact]
+    public void SpeedIsFlowOverDepthWithAFloor() {
+      Assert.Equal(2.5f, WheelBetz.Speed(1f, 0.4f), 5);
+      Assert.Equal(2.5f, WheelBetz.Speed(-1f, 0.4f), 5);
+      Assert.Equal(1f / WheelBetz.MinDepth, WheelBetz.Speed(1f, 0f), 3);
+    }
+
+    [Fact]
+    public void PowerFractionIsTheCappedCube() {
+      const float a = WheelBetz.Induction;
+      Assert.Equal(1f, WheelBetz.PowerFraction(2.7f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(0.125f, WheelBetz.PowerFraction(1.35f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(1.5f, WheelBetz.PowerFraction(5f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(0f, WheelBetz.PowerFraction(0f, a, 2.7f, 1.5f));
+    }
+  }
+
+  public class FlowScaleTests {
+
+    [Fact]
+    public void PositionIsSquareRootOfShareClamped() {
+      Assert.Equal(0f, FlowScale.Position(0f, 2f));
+      Assert.Equal(0.5f, FlowScale.Position(0.5f, 2f), 4);
+      Assert.Equal(1f, FlowScale.Position(10f, 2f));
+      Assert.Equal(0f, FlowScale.Position(float.NaN, 2f));
+    }
+
+    [Fact]
+    public void ArrowLengthStaysInRange() {
+      Assert.Equal(0.35f, FlowScale.ArrowLength(0f, 2f), 4);
+      Assert.Equal(0.9f, FlowScale.ArrowLength(100f, 2f), 4);
+    }
+  }
+
+  public class DepthScaleTests {
+
+    [Fact]
+    public void DepthFallsIntoEightBands() {
+      Assert.Equal(0, DepthScale.Band(0.1f, 2f));
+      Assert.Equal(1, DepthScale.Band(0.3f, 2f));
+      Assert.Equal(7, DepthScale.Band(1.9f, 2f));
+      Assert.Equal(7, DepthScale.Band(5f, 2f));
+      Assert.Equal(0, DepthScale.Band(float.NaN, 2f));
+      Assert.Equal(1f, DepthScale.Position(3f, 2f));
+    }
+  }
+}

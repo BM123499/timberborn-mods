@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using BeaverCurrents.Core;
+using BeaverCurrents.Settings;
+using HarmonyLib;
+using Timberborn.BaseComponentSystem;
+using Timberborn.BlockSystem;
+using Timberborn.EntitySystem;
+using Timberborn.PowerGeneration;
+using Timberborn.TickSystem;
+using Timberborn.WaterBuildings;
+using Timberborn.WaterObjects;
+using Timberborn.WaterSystem;
+using UnityEngine;
+
+namespace BeaverCurrents.Water {
+  /// <summary>
+  /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
+  /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
+  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>, fully loaded: a = 1/3) and writes that, split over
+  /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
+  /// or one with drag off, holds nothing back.
+  /// </summary>
+  internal class WheelDragComponent : TickableComponent, IAwakableComponent, IFinishedStateListener,
+                                      IDeletableEntity {
+
+    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, List<Vector3Int>> GroundedCoordinates =
+        AccessTools.FieldRefAccess<WaterPoweredGenerator, List<Vector3Int>>("_groundedCoordinates");
+
+    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, Vector2> ExpectedWaterDirection =
+        AccessTools.FieldRefAccess<WaterPoweredGenerator, Vector2>("_expectedWaterDirection");
+
+    private readonly WheelDragMap _map;
+    private readonly CurrentsSettings _settings;
+    private readonly IThreadSafeWaterMap _waterMap;
+    private readonly List<Vector3Int> _grounded = new();
+    private readonly List<Vector3Int> _footprint = new();
+    private Vector2 _direction;
+    private WaterPoweredGenerator _generator;
+    private FloodableObject _floodable;
+
+    /// <summary>Speed of the water on the wheel's tiles (m/s), last tick.</summary>
+    public float Speed { get; private set; }
+
+    /// <summary>The wheel's head loss now (m, all faces together).</summary>
+    public float HeadLoss { get; private set; }
+
+    public WheelDragComponent(WheelDragMap map, CurrentsSettings settings, IThreadSafeWaterMap waterMap) {
+      _map = map;
+      _settings = settings;
+      _waterMap = waterMap;
+    }
+
+    public void Awake() {
+      _generator = GetComponent<WaterPoweredGenerator>();
+      _floodable = GetComponent<FloodableObject>();
+      DisableComponent();
+    }
+
+    public void OnEnterFinishedState() => EnableComponent();
+
+    public void OnExitFinishedState() {
+      ClearCells();
+      DisableComponent();
+    }
+
+    public void DeleteEntity() => ClearCells();
+
+    public override void Tick() {
+      var cells = _generator != null ? GroundedCoordinates(_generator) : null;
+      if (cells == null || cells.Count == 0) {
+        return;
+      }
+      var direction = ExpectedWaterDirection(_generator);
+      if (!SameCells(cells) || direction != _direction) {
+        ClearCells();
+        _grounded.AddRange(cells);
+        _direction = direction;
+        BuildFootprint();
+      }
+      Speed = MeasureSpeed();
+      var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
+          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed)
+          : 0f;
+      HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
+      var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
+      var perFace = HeadLoss / WheelBetz.Faces;
+      foreach (var cell in _footprint) {
+        _map.Set(cell, perFace, axis);
+      }
+    }
+
+    /// <summary>The wheel's water tiles and the tile before and after each along its water direction.</summary>
+    private void BuildFootprint() {
+      var step = _direction.x != 0f
+          ? new Vector3Int(1, 0, 0)
+          : new Vector3Int(0, 1, 0);
+      foreach (var cell in _grounded) {
+        _footprint.Add(cell - step);
+        _footprint.Add(cell);
+        _footprint.Add(cell + step);
+      }
+    }
+
+    /// <summary>Average speed along the wheel's axis over its water tiles (m/s), 0 on dry tiles.</summary>
+    private float MeasureSpeed() {
+      var sum = 0f;
+      foreach (var cell in _grounded) {
+        if (!_waterMap.CellIsUnderwater(cell)) {
+          continue;
+        }
+        var flow = _waterMap.WaterFlowDirection(cell);
+        sum += WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, _waterMap.WaterDepth(cell));
+      }
+      return sum / _grounded.Count;
+    }
+
+    private bool SameCells(List<Vector3Int> cells) {
+      if (cells.Count != _grounded.Count) {
+        return false;
+      }
+      for (var i = 0; i < cells.Count; i++) {
+        if (cells[i] != _grounded[i]) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    private void ClearCells() {
+      foreach (var cell in _footprint) {
+        _map.Clear(cell);
+      }
+      _grounded.Clear();
+      _footprint.Clear();
+      HeadLoss = 0f;
+      Speed = 0f;
+    }
+  }
+}

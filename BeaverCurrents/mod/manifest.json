@@ -1,0 +1,11 @@
+{
+  "Name": "Beaver Currents",
+  "Version": "0.1.0.0",
+  "Id": "BeaverCurrents",
+  "MinimumGameVersion": "1.0.0.0",
+  "Description": "Water flow overlay, and water wheels that take energy from the stream: the water slows through them.",
+  "RequiredMods": [
+    { "Id": "Harmony", "MinimumVersion": "2.4.1" },
+    { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }
+  ]
+}

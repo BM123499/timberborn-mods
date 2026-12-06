@@ -1,0 +1,205 @@
+using System;
+using Timberborn.CoreUI;
+using Timberborn.InputSystemUI;
+using Timberborn.KeyBindingSystemUI;
+using Timberborn.SingletonSystem;
+using Timberborn.TooltipSystem;
+using Timberborn.UILayoutSystem;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace BeaverCurrents.Overlay {
+  /// <summary>
+  /// A top-right square toggle next to the game's water toggle (built like its WaterOpacityTogglePanel) that shows
+  /// and hides one mode of the <see cref="WaterFlowOverlay"/>, with its key binding. Showing one mode hides the
+  /// other, so every button refreshes when the mode changes. Off after each load. It borrows the water toggle's
+  /// style for its size and frame and draws its own white icon over the water drop.
+  /// </summary>
+  internal abstract class OverlayModeButton : ILoadableSingleton, IUnloadableSingleton {
+
+    private const string WaterToggleClass = "square-toggle--water-opacity";
+
+    /// <summary>For the diagnostic dump: buttons put on screen, and how often they were toggled.</summary>
+    internal static int Shown;
+    internal static int Toggles;
+
+    private readonly WaterFlowOverlay _overlay;
+    private readonly VisualElementLoader _visualElementLoader;
+    private readonly UILayout _uiLayout;
+    private readonly ITooltipRegistrar _tooltipRegistrar;
+    private readonly BindableToggleFactory _bindableToggleFactory;
+    private readonly KeyBindingTooltipFactory _keyBindingTooltipFactory;
+    private readonly EventBus _eventBus;
+
+    private VisualElement _root;
+    private Toggle _toggle;
+    private BindableToggle _bindable;
+    private VisualElement _icon;
+    private Texture2D _iconTexture;
+
+    protected OverlayModeButton(WaterFlowOverlay overlay, VisualElementLoader visualElementLoader, UILayout uiLayout,
+                                ITooltipRegistrar tooltipRegistrar, BindableToggleFactory bindableToggleFactory,
+                                KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus) {
+      _overlay = overlay;
+      _visualElementLoader = visualElementLoader;
+      _uiLayout = uiLayout;
+      _tooltipRegistrar = tooltipRegistrar;
+      _bindableToggleFactory = bindableToggleFactory;
+      _keyBindingTooltipFactory = keyBindingTooltipFactory;
+      _eventBus = eventBus;
+    }
+
+    protected abstract WaterOverlayMode Mode { get; }
+    protected abstract string BindingKey { get; }
+    protected abstract string ShowLocKey { get; }
+    protected abstract string HideLocKey { get; }
+    protected abstract int Order { get; }
+
+    /// <summary>The icon's opacity (0..1) at a pixel centre of a 64 x 64 texture (y up).</summary>
+    protected abstract float IconAlpha(float x, float y);
+
+    private bool Showing => _overlay.Mode == Mode;
+
+    public void Load() {
+      Shown = 0;
+      Toggles = 0;
+      _root = _visualElementLoader.LoadVisualElement("Common/SquareToggle");
+      _tooltipRegistrar.Register(_root, (Func<string>) GetTooltip);
+      _toggle = _root.Q<Toggle>("Toggle");
+      _toggle.AddToClassList(WaterToggleClass);
+      _icon = _toggle.Q(className: "unity-toggle__checkmark");
+      if (_icon != null) {
+        _iconTexture = BuildIcon();
+        _icon.style.backgroundImage = new StyleBackground(_iconTexture);
+      }
+      _overlay.ModeChanged += OnModeChanged;
+      UpdateIcon();
+      _eventBus.Register(this);
+    }
+
+    public void Unload() {
+      _overlay.ModeChanged -= OnModeChanged;
+      if (_iconTexture != null) {
+        UnityEngine.Object.Destroy(_iconTexture);
+      }
+    }
+
+    [OnEvent]
+    public void OnShowPrimaryUI(ShowPrimaryUIEvent showPrimaryUIEvent) {
+      _bindable = _bindableToggleFactory.CreateAndBind(_toggle, BindingKey, OnToggled, () => Showing);
+      _uiLayout.AddTopRightButton(_root, Order);
+      Shown++;
+    }
+
+    private void OnToggled(bool show) {
+      Toggles++;
+      _overlay.Toggle(Mode, show);
+    }
+
+    private void OnModeChanged() {
+      _bindable?.Update();
+      UpdateIcon();
+    }
+
+    private void UpdateIcon() {
+      if (_icon != null) {
+        _icon.style.unityBackgroundImageTintColor = Showing ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+      }
+    }
+
+    private string GetTooltip() => _keyBindingTooltipFactory.Create(Showing ? HideLocKey : ShowLocKey, BindingKey, null);
+
+    private Texture2D BuildIcon() {
+      const int size = 64;
+      var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) {
+          name = "BeaverCurrents" + Mode + "Icon", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+      };
+      var pixels = new Color32[size * size];
+      for (var y = 0; y < size; y++) {
+        for (var x = 0; x < size; x++) {
+          pixels[y * size + x] = new Color32(255, 255, 255, (byte) (Mathf.Clamp01(IconAlpha(x + 0.5f, y + 0.5f)) * 255));
+        }
+      }
+      texture.SetPixels32(pixels);
+      texture.Apply(false, true);
+      return texture;
+    }
+  }
+
+  /// <summary>The flow overlay's toggle: three staggered arrows pointing right; key "ToggleWaterFlowOverlay".</summary>
+  internal class FlowOverlayButton : OverlayModeButton {
+
+    public FlowOverlayButton(WaterFlowOverlay overlay, VisualElementLoader visualElementLoader, UILayout uiLayout,
+                             ITooltipRegistrar tooltipRegistrar, BindableToggleFactory bindableToggleFactory,
+                             KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus)
+        : base(overlay, visualElementLoader, uiLayout, tooltipRegistrar, bindableToggleFactory,
+               keyBindingTooltipFactory, eventBus) {
+    }
+
+    protected override WaterOverlayMode Mode => WaterOverlayMode.Flow;
+    protected override string BindingKey => "ToggleWaterFlowOverlay";
+    protected override string ShowLocKey => "BeaverCurrents.FlowOverlay.Show";
+    protected override string HideLocKey => "BeaverCurrents.FlowOverlay.Hide";
+    protected override int Order => 3;  // after the water toggle (1) and Beaver Breeze's smog toggle (2)
+
+    protected override float IconAlpha(float x, float y) {
+      int[] rows = { 46, 32, 18 };
+      int[] starts = { 10, 18, 10 };
+      for (var r = 0; r < rows.Length; r++) {
+        var dy = Mathf.Abs(y - rows[r]);
+        var tip = starts[r] + 36;
+        if (x >= starts[r] && x <= tip - 10 && dy <= 2.5f) {
+          return 1f;  // shaft
+        }
+        if (x > tip - 12 && x <= tip && dy <= (tip - x) * 0.7f) {
+          return 1f;  // head
+        }
+      }
+      return 0f;
+    }
+  }
+
+  /// <summary>
+  /// The depth overlay's toggle: a water surface line with an arrow down from it and depth ticks;
+  /// key "ToggleWaterDepthOverlay".
+  /// </summary>
+  internal class DepthOverlayButton : OverlayModeButton {
+
+    public DepthOverlayButton(WaterFlowOverlay overlay, VisualElementLoader visualElementLoader, UILayout uiLayout,
+                              ITooltipRegistrar tooltipRegistrar, BindableToggleFactory bindableToggleFactory,
+                              KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus)
+        : base(overlay, visualElementLoader, uiLayout, tooltipRegistrar, bindableToggleFactory,
+               keyBindingTooltipFactory, eventBus) {
+    }
+
+    protected override WaterOverlayMode Mode => WaterOverlayMode.Depth;
+    protected override string BindingKey => "ToggleWaterDepthOverlay";
+    protected override string ShowLocKey => "BeaverCurrents.DepthOverlay.Show";
+    protected override string HideLocKey => "BeaverCurrents.DepthOverlay.Hide";
+    protected override int Order => 4;
+
+    protected override float IconAlpha(float x, float y) {
+      // Surface: a gentle wave across the top.
+      var wave = 52f + 2.5f * Mathf.Sin((x - 8f) / 56f * 2f * Mathf.PI * 1.5f);
+      if (x >= 8f && x <= 56f && Mathf.Abs(y - wave) <= 2.5f) {
+        return 1f;
+      }
+      // Arrow down from the surface (shaft, then head at the bottom).
+      if (Mathf.Abs(x - 26f) <= 2.5f && y >= 22f && y <= 46f) {
+        return 1f;
+      }
+      if (y >= 8f && y < 24f && Mathf.Abs(x - 26f) <= (y - 8f) * 0.7f) {
+        return 1f;
+      }
+      // Depth ticks on the right, longer every other one.
+      for (var t = 0; t < 4; t++) {
+        var ty = 42f - t * 10f;
+        var length = t % 2 == 0 ? 18f : 10f;
+        if (Mathf.Abs(y - ty) <= 2f && x >= 38f && x <= 38f + length) {
+          return 1f;
+        }
+      }
+      return 0f;
+    }
+  }
+}

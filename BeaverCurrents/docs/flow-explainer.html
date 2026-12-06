@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beaver Currents flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday: a modder's workbench explainer, clear and tactile
+   IDEA a glass-sided flume in a hydraulics lab: you watch a channel of water from the side, with a gauge board
+   PICTURE the live channel cut-away with the wheel, levels and arrows, and the mod's overlay strip under it
+   COLOUR river blue dominant, timber brown support, wheel-frame orange accent; overlay ramp from the mod
+   TYPE Barlow Condensed display + Barlow text
+   LAYOUT title over full-width flume; gauges and controls beside it on wide screens, under it on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1820);--ink:light-dark(#0f2230,#e6eef3);--soft:light-dark(#53687a,#9fb3c2);--panel:light-dark(#eef5f9,#122634);--line:light-dark(#cfdde6,#24404f);--water:light-dark(#1f6fa8,#3d93cf);--water2:light-dark(#0d4c73,#1e5f8c);--wood:light-dark(#8a5a2b,#b07a45);--earth:light-dark(#c9b79a,#4a3d2c);--accent:#ff8a1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:10px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{color:var(--soft);max-width:68ch;margin:8px 0 0}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;margin-top:22px;align-items:start}
+.fig{position:relative;height:clamp(300px,38vw,430px);border-radius:10px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:500 13px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.side{display:grid;gap:14px}
+.gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.g b{font-size:clamp(20px,2.4vw,26px)!important}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.g b{display:block;font:700 clamp(24px,3vw,30px)/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.g span{font-size:13px;color:var(--soft)}
+.g.hot b{color:var(--accent)}
+.ctl{display:grid;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.ctl label{display:grid;gap:2px;font-size:14px;font-weight:500}
+.ctl .row{display:flex;justify-content:space-between;gap:8px}
+.ctl output{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--soft)}
+input[type=range]{width:100%;height:28px;accent-color:var(--water);margin:0}
+.chk{display:flex!important;align-items:center;gap:8px;grid-template-columns:none}
+.chk input{width:20px;height:20px;accent-color:var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--water2);color:#fff;border-color:var(--water2)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chart{position:relative;height:170px;margin-top:14px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.chart>svg{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:13px;color:var(--soft);margin:8px 0 0}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}
+.cols p{margin:0 0 10px}
+.alt{background:var(--panel);border-block:1px solid var(--line)}
+code{font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+.alt code{background:var(--bg)}
+.ramp{height:26px;border-radius:6px;background:linear-gradient(90deg,#0d1a73 0%,#00a6a6 40%,#ffe61a 75%,#d92690 100%);margin:12px 0 4px}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--soft)}
+.bz{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;margin-top:18px;align-items:start}
+.bzfig{height:clamp(260px,30vw,360px)}
+.bzctl{display:grid;gap:2px;font-weight:500;margin:12px 0 10px}
+.bzctl .row{display:flex;justify-content:space-between}
+.side2{display:grid;gap:14px}
+.cfig{height:200px;min-height:0}
+.bars{display:grid;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.alt .bars,.alt .g,.alt .fig{background:var(--bg)}
+.bar{display:grid;grid-template-columns:10.5em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:14px}
+.bar i{display:block;height:14px;border-radius:4px;min-width:2px}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:860px){.bz{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.side,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.spin{display:none}}
+</style>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<h1>How water flows past a wheel in Beaver Currents</h1>
+<p class="lede">Lane B of the CurrentsLab map, run with the game's own water rules (Timberborn 1.1.2: two 0.3 s substeps per tick, the same constants). A 3-tile water wheel at x 199–201 takes its Betz power out of the water as a head loss. Move the sliders and watch the levels settle.</p>
+<div class="top">
+<div>
+<div class="fig" id="figBox"><svg id="fig" role="img" aria-label="Side view of lane B around the water wheel"></svg></div>
+<div class="chart"><svg id="chart" role="img" aria-label="Depth before the wheel and flow through it over game time"></svg></div>
+<p class="note">Same rules as the game, in one row of tiles: the lane is 2 tiles wide in the map, and both rows behave the same.</p>
+</div>
+<div class="side">
+<div class="gauges">
+<div class="g"><b id="gQ">0</b><span>flow through the wheel, m³/s per m</span></div>
+<div class="g"><b id="gV">0</b><span>speed at the wheel v → ahead U, m/s</span></div>
+<div class="g hot"><b id="gHead">0</b><span>extra level drop across it, m</span></div>
+<div class="g"><b id="gBetz">0</b><span>Betz head 4a/(1−a)·v²/2g, m</span></div>
+<div class="g"><b id="gA">0</b><span>induction a (Cp)</span></div>
+<div class="g"><b id="gP">0</b><span>wheel power, % of full</span></div>
+</div>
+<div class="ctl">
+<label for="load"><span class="row">Power used on its network <output id="oLoad"></output></span><input id="load" type="range" min="0" max="100" value="100"></label>
+<label for="idle"><span class="row">Idle share of the Betz optimum <output id="oIdle"></output></span><input id="idle" type="range" min="0" max="100" value="25"></label>
+<label for="rated"><span class="row">Full power at current <output id="oRated"></output></span><input id="rated" type="range" min="10" max="50" value="30"></label>
+<label for="src"><span class="row">Water sources (per tile) <output id="oSrc"></output></span><input id="src" type="range" min="20" max="300" value="100"></label>
+<label class="chk" for="bank"><input id="bank" type="checkbox"> Low bank at x 194 (spills above 1 m)</label>
+<label class="chk" for="ovl"><input id="ovl" type="checkbox" checked> Show the mod's overlay strip</label>
+<div class="btns"><button class="main" id="play" type="button">Pause</button><button id="reset" type="button">Reset</button><button id="off" type="button">Wheel off</button></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="betz">
+<div class="wrap">
+<h2>Betz: how much a wheel can take from the stream</h2>
+<p class="lede">The wheel is a thin disc that slows the water by a share <b>a</b>, the induction factor. Water arrives at U, passes the wheel at U(1−a) and leaves at U(1−2a). Slower water needs more room, so the stream tube widens around the wheel. Drag <b>a</b> and watch.</p>
+<div class="bz">
+<div>
+<div class="fig bzfig"><svg id="bzScene" role="img" aria-label="Stream tube through a water wheel, slowing and widening"></svg></div>
+<label for="bzA" class="bzctl"><span class="row">Induction factor a <output id="bzAo"></output></span><input id="bzA" type="range" min="0" max="45" value="33"></label>
+<div class="btns"><button id="bzBest" type="button">Betz optimum (a = ⅓)</button><button id="bzIdle" type="button">Idle wheel (a = 0.08)</button><button id="bzOver" type="button">Overloaded (a = 0.45)</button></div>
+</div>
+<div class="side2">
+<div class="gauges">
+<div class="g hot"><b id="bzCp">0</b><span>Cp = 4a(1−a)², share of power taken</span></div>
+<div class="g"><b id="bzCt">0</b><span>Ct = 4a(1−a), push on the wheel</span></div>
+<div class="g"><b id="bzVd">0</b><span>speed at the wheel, × U</span></div>
+<div class="g"><b id="bzVw">0</b><span>speed behind it, × U</span></div>
+</div>
+<div class="bars">
+<div class="bar"><span>Taken by the wheel</span><i id="bzBarP" style="background:var(--accent)"></i><em id="bzBarPv"></em></div>
+<div class="bar"><span>Left in the water behind</span><i id="bzBarW" style="background:var(--water)"></i><em id="bzBarWv"></em></div>
+</div>
+<div class="fig cfig"><svg id="bzCurve" role="img" aria-label="Cp and Ct against the induction factor"></svg></div>
+</div>
+</div>
+<p class="note">Share of the power the stream carries through the wheel's area, ½ρAU³. Past a = ⅓ the push keeps growing while the power falls: an overloaded wheel only holds the water back.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap cols">
+<div>
+<h2>What the game does with water</h2>
+<p>A game tick is 0.6 s, and the water runs two substeps of 0.3 s each. Every substep, each tile face gets <code>flow = 0.999 × last substep's flow + 0.675 × level difference</code>. If a tile's outflows would take more water than it holds, they're all scaled down. Sources add their strength × 0.3 s, and the water that reaches the map's edge is gone.</p>
+<p>Water keeps 99.9% of its flow each substep, so a steady current needs almost no slope: about 0.0015 m per tile for each m³/s. In CurrentsLab lane A that's 0.45 m deep at the source and 0.30 m at the edge, the same as the game's save. The game's wheel only reads the flow and never slows the water.</p>
+</div>
+<div>
+<h2>What the mod adds</h2>
+<p>A water wheel is 3 tiles long along the flow, 2 across and 3 high. The mod treats it as one Betz disc: the load on its power network sets the induction <b>a</b>, from a small idle share up to ⅓ at full load.</p>
+<p>The wheel takes its power out of the water as a head loss: the level difference that pushes water through its 3 tiles is reduced by <code>Δh = 4a/(1−a) · v²/2g</code>. Then the energy the water loses, ρ·g·flow·Δh, is exactly the power the wheel takes, Cp·½ρAU³. Its power output follows the same Cp and U³.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap cols">
+<div>
+<h2>Why the flow through the wheel barely drops</h2>
+<p>With a steady source and nowhere else to go, all the water still has to pass the wheel. Drag can't take water away. Instead, the water piles up before the wheel until the extra height pushes the same flow through. You can see it in the orange gauge: the level drop across the wheel grows, and the flow stays near the source.</p>
+<p>Turn on <em>Low bank</em> and the backed-up water spills over the side. Now less passes the wheel. A real river does the same thing: it finds another way around.</p>
+</div>
+<div>
+<h2>What the overlay shows</h2>
+<p>Each water tile is coloured by the strength of its current, the same number the stream gauge shows. The top colour is reached at the "strongest colour" setting (2 m³/s by default). White arrows show the direction, and a wheel's tiles get an orange frame, brighter the more it resists.</p>
+<div class="ramp" aria-hidden="true"></div>
+<div class="ticks"><span>still</span><span>0.3</span><span>1.1</span><span>2 m³/s+</span></div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Why a head loss and not a cut in the flow</h2>
+<p class="lede">The game's water isn't at real scale: its 0.999 and 0.675 are tuning constants. A wheel that cut the flow by its energy each substep would back the water up by an amount set by those constants, not by physics. Taking the Betz head out of the level difference instead gives exactly the physical drop in the game's own rules: 0.100 m predicted and 0.100 m measured for an idle wheel in lane B, 0.338 and 0.338 at full load. The same amount of water still passes. That is what the model at the top runs, and what the mod will do.</p>
+</div>
+</section>
+
+<script>
+{
+// One row of Timberborn 1.1.2 water: OutflowsUpdateTask, WaterParametersUpdateTask, sources; the map margin drains.
+const N=106,X0=150,W0=49,W1=51,MID=50,BANKX=44,DT=0.3,FF=2.25*0.3,KEEP=0.999,BAL=0.8,SPILL=0.1,G=9.8,BETZ=16/27,CAP=1.5;
+const V0=28,V1=72,FLOOD=2,MAXM=3,HIST=300,SUB=40;
+const $=id=>document.getElementById(id);
+const fig=$('fig'),chart=$('chart');
+const floor=new Array(N).fill(1).concat([0]);
+let d,out,flow,t,phase=0,running=true,wheelOn=true,hist=[];
+const reset=()=>{d=new Array(N+1).fill(0.4);d[N]=0;out=Array.from({length:N+1},()=>[0,0]);flow=Array.from({length:N+1},()=>[0,0]);t=0;hist=[];};
+const val=id=>Number($(id).value)/100;
+const induction=()=>{if(!wheelOn)return 0;const i=val('idle'),l=val('load');return (i+(1-i)*l)/3;};
+const vAt=()=>Math.max(0,flow[MID][1])/Math.max(0.05,d[MID]);
+const betzHead=(a,v)=>a>0?4*a/(1-a)*v*v/(2*G):0;
+const substep=()=>{
+  const a=induction(),dh=betzHead(a,vAt())/4,nf=new Array(N+1);
+  for(let i=0;i<N;i++){
+    const f=[0,0];
+    if(d[i]>0){
+      let sum=0;
+      for(let k=0;k<2;k++){
+        const j=k?i+1:i-1;if(j<0)continue;
+        if(floor[j]>=floor[i]+d[i])continue;
+        let head=floor[i]+d[i]-floor[j]-d[j];
+        if(d[j]===0&&floor[i]===floor[j])head-=SPILL;
+        if(dh>0&&Math.max(i,j)>=W0&&Math.min(i,j)<=W1)head-=dh*(j>i?1:-1);
+        const q=out[i][k]*KEEP+FF*head;
+        if(q>0){f[k]=q;sum+=q;}
+      }
+      if(sum>0){const r=d[i]/(sum*DT);if(r<1){f[0]*=r;f[1]*=r;}}
+    }
+    nf[i]=f;
+  }
+  nf[N]=[0,0];
+  const nd=d.slice();
+  for(let i=0;i<N;i++){
+    const inL=i>0?nf[i-1][1]:0,inR=nf[i+1][0];
+    out[i][0]=Math.max(0,nf[i][0]-inL*BAL);out[i][1]=Math.max(0,nf[i][1]-inR*BAL);
+    nd[i]=Math.max(0,d[i]+(inL+inR-nf[i][0]-nf[i][1]-(d[i]<0.02?0.001:0.0001))*DT);
+  }
+  nd[N]=0;nd[0]+=DT*Number($('src').value)/100;
+  if($('bank').checked&&nd[BANKX]>1)nd[BANKX]=1;
+  d=nd;flow=nf;t+=DT;
+};
+const fmt=(v,n=2)=>v.toFixed(n);
+const ramp=tt=>{
+  const c=[[13,26,115],[0,166,166],[255,230,26],[217,38,144]],s=[0,0.4,0.75,1];
+  let k=0;while(k<2&&tt>s[k+1])k++;const u=Math.max(0,Math.min(1,(tt-s[k])/(s[k+1]-s[k])));
+  return 'rgb('+c[k].map((v,j)=>Math.round(v+(c[k+1][j]-v)*u)).join(',')+')';
+};
+const net=i=>flow[i][1]-flow[i][0];
+const stats=()=>{
+  const a=induction(),v=vAt(),U=v/(1-a),cp=4*a*(1-a)*(1-a),rated=val('rated');
+  const drop=(d[W0-1]-d[W1+1])-(d[W0-5]-d[W0-1]);
+  const flooded=d[MID]>FLOOD;
+  const power=flooded?0:Math.min(CAP,Math.pow(U/rated,3)*cp/BETZ);
+  return {a,v,U,cp,drop,flooded,power,q:Math.max(0,flow[MID][1])};
+};
+const draw=()=>{
+  const Wd=fig.clientWidth,H=fig.clientHeight;if(!Wd||!H)return;
+  const ovl=$('ovl').checked,small=Wd<520,st=stats();
+  const padL=small?30:40,padR=16,top=30,stripH=ovl?(small?22:28):0,foot=ovl?stripH+38:16,base=H-foot;
+  const nT=V1-V0,tw=(Wd-padL-padR)/nT,mPx=(base-top)/MAXM;
+  const y=h=>base-h*mPx,X=i=>padL+(i-V0)*tw;
+  let s='<defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water)"/><stop offset="1" stop-color="var(--water2)"/></linearGradient></defs>';
+  for(let m=0;m<=MAXM;m++){s+='<line x1="'+padL+'" x2="'+(Wd-padR)+'" y1="'+y(m)+'" y2="'+y(m)+'" stroke="var(--line)"/><text x="'+(padL-6)+'" y="'+(y(m)+4)+'" text-anchor="end">'+m+(m===MAXM?' m':'')+'</text>';}
+  s+='<line x1="'+padL+'" x2="'+(Wd-padR)+'" y1="'+y(FLOOD)+'" y2="'+y(FLOOD)+'" stroke="var(--accent)" stroke-dasharray="6 5" stroke-width="1.5"/>';
+  s+='<text x="'+(Wd-padR)+'" y="'+(y(FLOOD)-7)+'" text-anchor="end">wheel floods above '+FLOOD+' m</text>';
+  const r=1.5*mPx,wx=X(MID+0.5),wy=base-r,wood=st.flooded?'var(--soft)':'var(--wood)';
+  s+='<line x1="'+wx+'" y1="'+wy+'" x2="'+(wx-r*0.35)+'" y2="'+base+'" stroke="'+wood+'" stroke-width="5"/><line x1="'+wx+'" y1="'+wy+'" x2="'+(wx+r*0.35)+'" y2="'+base+'" stroke="'+wood+'" stroke-width="5"/>';
+  s+='<g transform="translate('+wx+','+wy+') rotate('+phase+')"><circle r="'+(r-3)+'" fill="none" stroke="'+wood+'" stroke-width="5"/><circle r="'+(r*0.4)+'" fill="none" stroke="'+wood+'" stroke-width="3"/><circle r="'+(r*0.12)+'" fill="'+wood+'"/>';
+  for(let k=0;k<10;k++){s+='<g transform="rotate('+(k*36)+')"><rect x="-2" y="'+(-r+3)+'" width="4" height="'+(r-3)+'" fill="'+wood+'"/><rect x="'+(-r*0.13)+'" y="'+(-r-1)+'" width="'+(r*0.26)+'" height="'+(r*0.22)+'" rx="2" fill="'+wood+'"/></g>';}
+  s+='</g>';
+  let p='M'+X(V0)+','+base,sl='';
+  for(let i=V0;i<V1;i++){p+=' L'+X(i)+','+y(d[i])+' L'+X(i+1)+','+y(d[i]);sl+=(i===V0?'M':' L')+X(i)+','+y(d[i])+' L'+X(i+1)+','+y(d[i]);}
+  p+=' L'+X(V1)+','+base+' Z';
+  s+='<path d="'+p+'" fill="url(#wg)" opacity=".78"/><path d="'+sl+'" fill="none" stroke="color-mix(in srgb,var(--water) 60%,#fff)" stroke-width="2"/>';
+  s+='<rect x="0" y="'+base+'" width="'+Wd+'" height="'+(H-base)+'" fill="var(--earth)"/>';
+  s+='<path d="M'+X(W0)+','+(base+2)+' v6 H'+X(W1+1)+' v-6" fill="none" stroke="var(--accent)" stroke-width="2"/>';
+  if($('bank').checked){const bx=X(BANKX);s+='<rect x="'+bx+'" y="'+y(1)+'" width="'+tw+'" height="4" fill="var(--wood)"/><text x="'+(bx+tw/2)+'" y="'+(y(1)+18)+'" text-anchor="middle">bank</text>';}
+  for(let i=V0+1;i<V1-1;i+=small?4:3){
+    if(i>=W0-2&&i<=W1+2)continue;
+    const f=net(i);if(Math.abs(f)<0.03)continue;
+    const cx=X(i+0.5),cy=(y(d[i])+base)/2,g=Math.sign(f),L=Math.min(tw*2.6,10+Math.abs(f)*tw)*g;
+    s+='<path d="M'+(cx-L/2)+','+cy+' L'+(cx+L/2)+','+cy+' M'+(cx+L/2-6*g)+','+(cy-4)+' L'+(cx+L/2)+','+cy+' L'+(cx+L/2-6*g)+','+(cy+4)+'" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>';
+  }
+  const ly=Math.max(16,Math.min(wy-r,y(Math.max(d[W0-1],d[W1+1])))-12);
+  s+='<text x="'+wx+'" y="'+ly+'" text-anchor="middle">'+(st.flooded?'wheel flooded, stopped':'wheel x 199–201 · a = '+fmt(st.a))+'</text>';
+  s+='<text x="'+padL+'" y="'+(top-10)+'">← source at x 150</text><text x="'+(Wd-padR)+'" y="'+(top-10)+'" text-anchor="end">map edge at x 255 →</text>';
+  if(ovl){
+    const sy=base+10;
+    for(let i=V0;i<V1;i++){const f=Math.abs(net(i)),tt=Math.sqrt(Math.min(1,f/2));
+      s+='<rect x="'+X(i)+'" y="'+sy+'" width="'+(tw+0.5)+'" height="'+stripH+'" fill="'+ramp(tt)+'" opacity="'+(f<0.05?0.35:0.9)+'"/>';}
+    s+='<rect x="'+(X(W0)+1.5)+'" y="'+(sy+1.5)+'" width="'+(3*tw-3)+'" height="'+(stripH-3)+'" fill="none" stroke="var(--accent)" stroke-width="3" opacity="'+(0.35+0.65*Math.min(1,st.a*3))+'"/>';
+    s+='<text x="'+padL+'" y="'+(H-9)+'">'+(small?'x '+(X0+V0)+'–'+(X0+V1-1)+', overlay from above':'x '+(X0+V0)+' to '+(X0+V1-1)+', tiles drawn narrower than the height scale · overlay from above: colour = current, orange = the wheel’s 3 tiles')+'</text>';
+  }
+  fig.innerHTML=s;
+  $('gQ').textContent=fmt(st.q);$('gV').textContent=fmt(st.v,1)+' → '+fmt(st.U,1);
+  $('gHead').textContent=fmt(Math.max(0,st.drop),3);$('gBetz').textContent=fmt(betzHead(st.a,st.v),3);
+  $('gA').textContent=fmt(st.a)+' ('+Math.round(st.cp*100)+'%)';$('gP').textContent=Math.round(st.power*100)+'%';
+};
+const drawChart=()=>{
+  const Wd=chart.clientWidth,H=chart.clientHeight;if(!Wd||!H||hist.length<2)return;
+  const small=Wd<520,l=12,r=small?12:170,tp=16,b=22,cw=Wd-l-r,ch=H-tp-b;
+  let lo=Infinity,hi=-Infinity;for(const h of hist){lo=Math.min(lo,h.up,h.f);hi=Math.max(hi,h.up,h.f);}
+  const pad=Math.max(0.1,(hi-lo)*0.2);lo=Math.max(0,lo-pad);hi+=pad;
+  const Y=v=>tp+ch-(v-lo)/(hi-lo)*ch,Xc=i=>l+i/(HIST-1)*cw;
+  const line=(k,c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2.5" stroke-linejoin="round" points="'+hist.map((h,i)=>Xc(i).toFixed(1)+','+Y(h[k]).toFixed(1)).join(' ')+'"/>';
+  let s='';
+  for(const v of [lo,(lo+hi)/2,hi])s+='<line x1="'+l+'" x2="'+(l+cw)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/>';
+  s+=line('up','var(--water)')+line('f','var(--accent)');
+  const h=hist[hist.length-1],x=Xc(hist.length-1);
+  s+='<circle cx="'+x+'" cy="'+Y(h.up)+'" r="4" fill="var(--water)"/><circle cx="'+x+'" cy="'+Y(h.f)+'" r="4" fill="var(--accent)"/>';
+  s+='<text x="'+l+'" y="'+(H-6)+'">game time '+Math.floor(t/60)+' min '+String(Math.floor(t%60)).padStart(2,'0')+' s</text>';
+  if(!small){
+    let a=Y(h.up)+4,c=Y(h.f)+4;if(Math.abs(a-c)<16){const m=(a+c)/2;a=m+(h.up>=h.f?-8:8);c=m+(h.up>=h.f?8:-8);}
+    s+='<text x="'+(x+10)+'" y="'+a+'">depth before wheel '+fmt(h.up)+' m</text>';
+    s+='<text x="'+(x+10)+'" y="'+c+'">flow through it '+fmt(h.f)+' m³/s</text>';
+  }
+  chart.innerHTML=s;
+};
+const outs=()=>{$('oLoad').textContent=$('load').value+'%';$('oIdle').textContent=$('idle').value+'%';$('oRated').textContent=fmt(val('rated'),1)+' m/s';$('oSrc').textContent=fmt(val('src'))+' m³/s';};
+['load','idle','rated','src'].forEach(id=>$(id).addEventListener('input',()=>{outs();draw();}));
+['bank','ovl'].forEach(id=>$(id).addEventListener('change',draw));
+$('play').addEventListener('click',()=>{running=!running;$('play').textContent=running?'Pause':'Play';});
+$('reset').addEventListener('click',()=>{reset();draw();drawChart();});
+$('off').addEventListener('click',()=>{wheelOn=!wheelOn;$('off').textContent=wheelOn?'Wheel off':'Wheel on';});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let frame=0;
+const loop=()=>{
+  if(running){for(let k=0;k<SUB;k++)substep();
+    const st=stats();if(!reduce&&!st.flooded)phase+=st.power*40+st.v*4;
+    if(++frame%3===0){hist.push({up:d[W0-1],f:st.q});if(hist.length>HIST)hist.shift();drawChart();}
+    draw();}
+  requestAnimationFrame(loop);
+};
+reset();for(let k=0;k<4000;k++)substep();
+outs();draw();drawChart();
+const roF=new ResizeObserver(draw);roF.observe(fig);
+const roC=new ResizeObserver(drawChart);roC.observe(chart);
+requestAnimationFrame(loop);
+}
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const scene=$('bzScene'),curve=$('bzCurve'),slider=$('bzA');
+const Cp=a=>4*a*(1-a)*(1-a),Ct=a=>4*a*(1-a);
+const u=(x,a)=>1-a*(1+x/Math.sqrt(x*x+1));
+const N=70;let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const parts=Array.from({length:N},()=>({x:-3.2+rnd()*6.4,p:rnd()*2-1,out:rnd()<0.35}));
+let a=0.33,phase=0,last=performance.now();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const set=v=>{a=v;slider.value=Math.round(v*100);upd();};
+const upd=()=>{
+  $('bzAo').textContent=a.toFixed(2);
+  $('bzCp').textContent=(Cp(a)*100).toFixed(1)+'%';$('bzCt').textContent=Ct(a).toFixed(2);
+  $('bzVd').textContent=(1-a).toFixed(2);$('bzVw').textContent=(1-2*a).toFixed(2);
+  const kin=(1-a)*(1-2*a)*(1-2*a);
+  $('bzBarP').style.width=(Cp(a)*100)+'%';$('bzBarPv').textContent=(Cp(a)*100).toFixed(0)+'%';
+  $('bzBarW').style.width=(kin*100)+'%';$('bzBarWv').textContent=(kin*100).toFixed(0)+'%';
+  drawCurve();
+};
+const drawScene=()=>{
+  const W=scene.clientWidth,H=scene.clientHeight;if(!W||!H)return;
+  const cx=W/2,cy=H/2,R=Math.min(H*0.2,W*0.12),sx=W/6.4;
+  const X=x=>cx+x*sx,rad=x=>R*Math.sqrt((1-a)/Math.max(0.05,u(x,a)));
+  let top='',bot='';
+  for(let i=0;i<=64;i++){const x=-3.2+i*0.1;top+=(i?' L':'M')+X(x).toFixed(1)+','+(cy-rad(x)).toFixed(1);bot+=(i?' L':'M')+X(x).toFixed(1)+','+(cy+rad(x)).toFixed(1);}
+  let s='<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="color-mix(in srgb,var(--water) 14%,var(--panel))"/>';
+  let fill=top;for(let i=64;i>=0;i--){const x=-3.2+i*0.1;fill+=' L'+X(x).toFixed(1)+','+(cy+rad(x)).toFixed(1);}
+  s+='<path d="'+fill+' Z" fill="color-mix(in srgb,var(--water) 30%,transparent)"/>';
+  s+='<path d="'+top+'" fill="none" stroke="var(--water2)" stroke-width="2"/><path d="'+bot+'" fill="none" stroke="var(--water2)" stroke-width="2"/>';
+  for(const p of parts){
+    const y=p.out?cy+Math.sign(p.p||1)*(rad(p.x)+8+Math.abs(p.p)*(H/2-rad(p.x)-14)):cy+p.p*rad(p.x)*0.92;
+    s+='<line x1="'+X(p.x).toFixed(1)+'" y1="'+y.toFixed(1)+'" x2="'+(X(p.x)-10*(p.out?1:u(p.x,a))).toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+(p.out?'var(--soft)':'#fff')+'" stroke-width="2" stroke-linecap="round" opacity="'+(p.out?0.45:0.9)+'"/>';
+  }
+  const wr=R*1.05;
+  s+='<g transform="translate('+cx+','+cy+') rotate('+phase+')"><circle r="'+wr+'" fill="none" stroke="var(--wood)" stroke-width="4"/>';
+  for(let k=0;k<8;k++)s+='<rect transform="rotate('+(k*45)+')" x="-2" y="'+(-wr)+'" width="4" height="'+wr+'" fill="var(--wood)"/>';
+  s+='<circle r="'+(wr*0.15)+'" fill="var(--wood)"/></g>';
+  const lab=(x,t)=>'<text x="'+X(x)+'" y="'+(cy-rad(x)-12)+'" text-anchor="middle">'+t+'</text>';
+  s+=lab(-2.6,'U')+lab(0,'U(1−a) = '+(1-a).toFixed(2)+'U')+lab(2.6,'U(1−2a) = '+(1-2*a).toFixed(2)+'U');
+  s+='<text x="'+X(-3.1)+'" y="'+(H-10)+'">stream tube: the water that passes through the wheel</text>';
+  scene.innerHTML=s;
+};
+const drawCurve=()=>{
+  const W=curve.clientWidth,H=curve.clientHeight;if(!W||!H)return;
+  const l=36,r=14,t=14,b=28,cw=W-l-r,ch=H-t-b,amax=0.5;
+  const X=v=>l+v/amax*cw,Y=v=>t+ch-v*ch;
+  let s='';
+  for(const v of [0,0.5,1])s+='<line x1="'+l+'" x2="'+(l+cw)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(l-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v+'</text>';
+  for(const v of [0,1/3,0.5])s+='<text x="'+X(v)+'" y="'+(H-8)+'" text-anchor="middle">'+(v===1/3?'⅓':v)+'</text>';
+  const path=f=>{let p='';for(let i=0;i<=50;i++){const v=i/100;p+=(i?' L':'M')+X(v).toFixed(1)+','+Y(f(v)).toFixed(1);}return p;};
+  s+='<line x1="'+X(1/3)+'" x2="'+X(1/3)+'" y1="'+t+'" y2="'+(t+ch)+'" stroke="var(--soft)" stroke-dasharray="4 4"/>';
+  s+='<path d="'+path(Ct)+'" fill="none" stroke="var(--water)" stroke-width="2.5"/><path d="'+path(Cp)+'" fill="none" stroke="var(--accent)" stroke-width="2.5"/>';
+  s+='<circle cx="'+X(a)+'" cy="'+Y(Cp(a))+'" r="5" fill="var(--accent)"/><circle cx="'+X(a)+'" cy="'+Y(Ct(a))+'" r="5" fill="var(--water)"/>';
+  s+='<text x="'+X(0.47)+'" y="'+(Y(Ct(0.47))-8)+'" text-anchor="end" fill="var(--water)">Ct</text><text x="'+X(0.47)+'" y="'+(Y(Cp(0.47))+16)+'" text-anchor="end">Cp</text>';
+  s+='<text x="'+(X(1/3)+6)+'" y="'+(Y(16/27)-8)+'">Betz limit 16/27</text>';
+  curve.innerHTML=s;
+};
+const loop=now=>{
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(!reduce){for(const p of parts){p.x+=dt*0.9*(p.out?1:u(p.x,a));if(p.x>3.2){p.x=-3.2;p.p=rnd()*2-1;}}phase+=dt*Cp(a)*160;}
+  drawScene();requestAnimationFrame(loop);
+};
+slider.addEventListener('input',()=>{a=slider.value/100;upd();});
+$('bzBest').addEventListener('click',()=>set(1/3));$('bzIdle').addEventListener('click',()=>set(0.08));$('bzOver').addEventListener('click',()=>set(0.45));
+const roB=new ResizeObserver(()=>{drawScene();drawCurve();});roB.observe(scene);roB.observe(curve);
+set(1/3);requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
