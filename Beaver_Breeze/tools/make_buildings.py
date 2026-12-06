@@ -108,7 +108,7 @@ def fan_blueprint(name, faction, size, scale, jet_length, power, cost, science, 
         "MechanicalConnectorTargetSpec": {},
     }
     return blueprint(name, faction, size, blocks, finished, "ConstructionBase1x1", cost, science, "Power", order,
-                     "Buildings/Power/WindTurbine/WindTurbineIcon", extra=extra,
+                     "Buildings/BeaverBreeze/Fan/BreezeFanIcon", extra=extra,
                      stage0=model("Buildings/Power/WindTurbine/WindTurbine.Folktails.ConstructionStage0.Model",
                                   pos=(off, 0, off), scale=(scale, scale, scale)))
 
@@ -118,7 +118,7 @@ def fan(faction):
 
 
 # ---- Tall Chimney (both): 1x1x6; industry touching it vents from its top. --------------------------------
-# The Bakery's chimney (Folktails only; Iron Teeth use it too), cut out of the Bakery model by ChimneyModel and
+# The Bakery's chimney (Folktails only; Iron Teeth use it too, with FOLKTAILS_MATERIALS), cut out of the Bakery model by ChimneyModel and
 # stretched to the chimney's height: in the Bakery model it is a hood 0.81 wide at y 1.28, a round pipe and a
 # cap ending at y 3.26, centred on (1.0, 2.0).
 CHIMNEY_HEIGHT = 6
@@ -140,10 +140,20 @@ def chimney(faction):
     extra = {"BreezeChimneySpec": {}, "BreezeWindTransparentSpec": {}}
     return blueprint("Chimney", faction, (1, 1, 6), blocks, finished, "ConstructionBase1x1",
                      [("Plank", 12), ("MetalBlock", 6)], 320, "Metal", 200,
-                     "Buildings/Power/ImpermeablePowerShaft/ImpermeablePowerShaftIcon", extra=extra,
+                     "Buildings/BeaverBreeze/Chimney/BreezeChimneyIcon", extra=extra,
                      stage0=model(f"Buildings/Power/ImpermeablePowerShaft/ImpermeablePowerShaft.{faction}"
                                   f".ConstructionStage0.Model.Folktails.Model"))
 
+
+# A game loads only the Common materials and its faction's (MaterialCollection.<faction>), and the fan and chimney
+# use Folktails models, so Iron Teeth games also load the Folktails building materials (UberAtlas, shared
+# textures; the names end in .Folktails, so no clash). Without them: "Material Plaster_White.Folktails not found".
+FOLKTAILS_MATERIALS = [f"Materials/UberAtlas/Materials/Folktails/{m}.Folktails" for m in (
+    "BaseMetal", "BaseWood_Brown", "BaseWood_LightBrown", "BaseWood_White", "BaseWood_Yellow", "Details",
+    "IrregularPlanks_Brown", "IrregularPlanks_LightBrown", "IrregularPlanks_Mossy", "IrregularPlanks_White",
+    "IrregularPlanks_Yellow", "Moss", "PaintedMetal", "Paper", "Plaster_White", "PlasteredWood_White", "Sand",
+    "ThatchedRoof", "WindowsAtlas")]
+EXTRA_MATERIALS = {IRON_TEETH: FOLKTAILS_MATERIALS}
 
 BUILDINGS = {
     FOLKTAILS: [("Fan", fan), ("Chimney", chimney)],
@@ -167,6 +177,9 @@ def main():
             paths.append(rel)
         write(os.path.join(DATA, "TemplateCollections", f"TemplateCollection.Buildings.{faction}.blueprint.json"),
               {"TemplateCollectionSpec": {"CollectionId": f"Buildings.{faction}", "Blueprints#append": paths}})
+        if faction in EXTRA_MATERIALS:
+            write(os.path.join(DATA, "MaterialCollections", f"MaterialCollection.{faction}.blueprint.json"),
+                  {"MaterialCollectionSpec": {"CollectionId": faction, "Materials#append": EXTRA_MATERIALS[faction]}})
         print(f"{faction}: {', '.join(n for n, _ in buildings)}")
 
 
