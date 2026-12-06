@@ -57,6 +57,7 @@ namespace BeaverCurrents.Overlay {
     private readonly WheelDragMap _wheelDragMap;
     private readonly CurrentsSettings _settings;
     private readonly WaterOpacityToggle _waterOpacityToggle;
+    private readonly IFlowLimiterService _flowLimiterService;
 
     private readonly List<Vector3> _vertices = new();
     private readonly List<Color32> _colors = new();
@@ -71,13 +72,15 @@ namespace BeaverCurrents.Overlay {
 
     public WaterFlowOverlay(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService,
                             ILevelVisibilityService levelVisibilityService, WheelDragMap wheelDragMap,
-                            CurrentsSettings settings, WaterOpacityService waterOpacityService) {
+                            CurrentsSettings settings, WaterOpacityService waterOpacityService,
+                            IFlowLimiterService flowLimiterService) {
       _waterMap = waterMap;
       _mapIndexService = mapIndexService;
       _levelVisibilityService = levelVisibilityService;
       _wheelDragMap = wheelDragMap;
       _settings = settings;
       _waterOpacityToggle = waterOpacityService.GetWaterOpacityToggle();
+      _flowLimiterService = flowLimiterService;
     }
 
     /// <summary>For the diagnostic dump: what the last rebuild drew, and the Unity objects' state.</summary>
@@ -161,6 +164,7 @@ namespace BeaverCurrents.Overlay {
       var depthScale = _settings.DepthFullScale;
       var depthMode = _mode == WaterOverlayMode.Depth;
       var opacity = _settings.OverlayOpacity;
+      var heightLimits = _flowLimiterService.HeightLimits;
       var tiles = 0;
       for (var y = 0; y < size.y; y++) {
         for (var x = 0; x < size.x; x++) {
@@ -177,7 +181,8 @@ namespace BeaverCurrents.Overlay {
               continue;
             }
             tiles++;
-            var surface = Mathf.Min(floor + depth, maxVisibleLevel + 1f);
+            var surface = Mathf.Min(Mathf.Max(floor + depth, GateCrest(heightLimits, index2D, floor, stride)),
+                                    maxVisibleLevel + 1f);
             var flow = flows[index3D];
             var strength = flow.magnitude;
             AddTile(x, y, surface + SurfaceLift,
@@ -200,6 +205,18 @@ namespace BeaverCurrents.Overlay {
       _mesh.RecalculateBounds();
       LastWaterTiles = tiles;
       LastVertices = _vertices.Count;
+    }
+
+    /// <summary>
+    /// The top of a partly raised gate (floodgate, dam with a fraction) in this column, else 0: the game stores it
+    /// as a height limit (the fraction of a block above the gate's solid part) on the column's floor block, like
+    /// its water renderer reads it (WaterFlowLimitUpdater). The water behind the gate's boards is hidden by the
+    /// model, so the overlay is drawn on the gate's top instead.
+    /// </summary>
+    private static float GateCrest(Timberborn.Common.ReadOnlyArray<float> heightLimits, int index2D, int floor,
+                                   int stride) {
+      var limit = heightLimits[index2D + floor * stride];
+      return limit > 0f ? floor + limit : 0f;
     }
 
     /// <summary>Head loss per face (m) drawn as a solid frame: 0.4 m over a wheel's 4 faces.</summary>
