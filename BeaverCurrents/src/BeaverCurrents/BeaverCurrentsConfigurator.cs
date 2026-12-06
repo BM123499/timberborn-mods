@@ -10,6 +10,9 @@ namespace BeaverCurrents {
   public class BeaverCurrentsConfigurator : Configurator {
 
     protected override void Configure() {
+      Bind<WaterWheelSection>().AsSingleton();
+      Bind<OverlaySection>().AsSingleton();
+      Bind<GameplaySettingsStore>().To<SavedGameplaySettings>().AsSingleton();
       Bind<CurrentsSettings>().AsSingleton();
       Bind<WheelDragMap>().AsSingleton();
       Bind<WaterFlowOverlay>().AsSingleton();
@@ -27,12 +30,14 @@ namespace BeaverCurrents {
     }
   }
 
-  /// <summary>Main menu: the settings screen.</summary>
+  /// <summary>Main menu: the settings screen; water wheel settings are the defaults for new games.</summary>
   [Context("MainMenu")]
   public class BeaverCurrentsMainMenuConfigurator : Configurator {
 
     protected override void Configure() {
-      Bind<CurrentsSettings>().AsSingleton();
+      Bind<WaterWheelSection>().AsSingleton();
+      Bind<OverlaySection>().AsSingleton();
+      Bind<GameplaySettingsStore>().To<GlobalGameplaySettings>().AsSingleton();
     }
   }
 }

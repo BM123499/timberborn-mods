@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using ModSettings.Common;
+using ModSettings.Core;
+using Timberborn.Modding;
+using Timberborn.SettingsSystem;
+
+namespace BeaverCurrents.Settings {
+  /// <summary>
+  /// One titled section of the mod's settings screen (Mod Settings draws each owner as a section, by Order).
+  /// Settings are public fields registered in display order under "BeaverCurrents.{Name}" (a public ModSetting
+  /// property would be registered a second time by Mod Settings). Per-save sections (stored in a
+  /// <see cref="GameplaySettingsStore"/>) say so in their header: ".NewGames" in the main menu, ".ThisSave" in a game.
+  /// </summary>
+  public abstract class CurrentsSection : ModSettingsOwner {
+
+    private readonly int _order;
+    private readonly string _headerLocKey;
+    private List<Action> _rows;
+
+    protected CurrentsSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository modRepository,
+                              int order, string header)
+        : base(settings, registry, modRepository) {
+      _order = order;
+      var variant = settings is GameplaySettingsStore store ? store.PerGame ? ".ThisSave" : ".NewGames" : "";
+      _headerLocKey = "BeaverCurrents.Settings." + header + variant;
+    }
+
+    public override ModSettingsContext ChangeableOn => ModSettingsContext.All;
+
+    protected override string ModId => "BeaverCurrents";
+
+    public override int Order => _order;
+
+    public override string HeaderLocKey => _headerLocKey;
+
+    protected override void OnBeforeLoad() {
+      if (_rows == null) {
+        return;
+      }
+      foreach (var row in _rows) {
+        row();
+      }
+    }
+
+    protected TSetting Row<TSetting, T>(string id, TSetting setting) where TSetting : ModSetting<T> {
+      (_rows ??= new List<Action>()).Add(() => AddCustomModSetting(setting, "BeaverCurrents." + id));
+      return setting;
+    }
+
+    protected RangeIntModSetting Slider(string id, int defaultValue, int min, int max, ModSettingDescriptor d) =>
+        Row<RangeIntModSetting, int>(id, new RangeIntModSetting(defaultValue, min, max, d));
+
+    protected ModSetting<bool> Toggle(string id, bool defaultValue, ModSettingDescriptor d) =>
+        Row<ModSetting<bool>, bool>(id, new ModSetting<bool>(defaultValue, d));
+
+    protected static ModSettingDescriptor Describe(string name, string tooltip, Func<bool> enabled = null) {
+      var d = ModSettingDescriptor.Create(name).SetTooltip(tooltip);
+      return enabled != null ? d.SetEnableCondition(enabled) : d;
+    }
+  }
+
+  /// <summary>Water wheels: saved with each game; in the main menu, the defaults for new games.</summary>
+  public class WaterWheelSection : CurrentsSection {
+
+    public readonly ModSetting<bool> WheelDragEnabled, RealisticPowerEnabled;
+    public readonly RangeIntModSetting FullPowerCurrentTenths, MaxOutputPercent;
+
+    public WaterWheelSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
+        : base(store, registry, mods, 0, "WaterWheels") {
+      WheelDragEnabled = Toggle("WheelDragEnabled", true, Describe(
+          "Water wheels take energy from the water",
+          "A water wheel holds the water back by the energy it takes (Betz law): the water rises before it,\n"
+          + "or goes around it if the river is wider than the wheel.\n"
+          + "Off = the game's wheels, which leave the water as it is."));
+      RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
+          "Realistic water wheel power",
+          "A wheel's power grows with the cube of the current's speed and with the water on its paddles\n"
+          + "(the bottom 1 m; water above them passes free), up to the maximum output.\n"
+          + "Off = the game's rule: power in proportion to the flow, with no limit."));
+      bool Realistic() => RealisticPowerEnabled.Value;
+      FullPowerCurrentTenths = Slider("FullPowerCurrentTenths", 27, 10, 60, Describe(
+          "Full power at current (0.1 m/s)",
+          "The current ahead of the wheel that gives its full power in 0.5 m of water. 27 = 2.7 m/s\n"
+          + "(about a source of strength 1 in a channel as wide as the wheel).",
+          Realistic));
+      MaxOutputPercent = Slider("MaxOutputPercent", 150, 100, 300, Describe(
+          "Water wheel max output (%)",
+          "Most a wheel gives in a faster current, in % of its full power.",
+          Realistic));
+    }
+  }
+
+  /// <summary>Overlays and diagnostics: this computer's settings, the same in every game.</summary>
+  public class OverlaySection : CurrentsSection {
+
+    public readonly RangeIntModSetting OverlayFullScaleTenths, DepthFullScaleTenths, OverlayOpacityPercent;
+    public readonly ModSetting<bool> WriteDiagnostics;
+
+    public OverlaySection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
+        : base(settings, registry, mods, 1, "Overlay") {
+      OverlayFullScaleTenths = Slider("OverlayFullScaleTenths", 20, 5, 60, Describe(
+          "Overlay: strongest colour at (0.1 m³/s)",
+          "Currents this strong or stronger get the top colour (magenta). 20 = 2 m³/s."));
+      DepthFullScaleTenths = Slider("DepthFullScaleTenths", 20, 5, 60, Describe(
+          "Depth overlay: deepest colour at (0.1 m)",
+          "Water this deep or deeper gets the last colour (violet). The colours change in 8 equal steps up to it:\n"
+          + "20 = 2 m, one colour per 0.25 m."));
+      OverlayOpacityPercent = Slider("OverlayOpacityPercent", 70, 20, 100, Describe(
+          "Overlay opacity (%)", "How strongly the overlay covers the water."));
+      WriteDiagnostics = Toggle("WriteDiagnostics", true, Describe(
+          "Write diagnostic files",
+          "Every 10 seconds in a game: BeaverCurrents_dump.txt, _water.csv and _history.csv next to Player.log\n"
+          + "(water wheels, stream gauges, the water and the mod's state), for checking the mod."));
+    }
+  }
+}

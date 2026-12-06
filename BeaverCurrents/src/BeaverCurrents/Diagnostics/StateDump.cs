@@ -74,7 +74,7 @@ namespace BeaverCurrents.Diagnostics {
     }
 
     public void UpdateSingleton() {
-      if (!_settings.WriteDiagnostics.Value || Time.unscaledTime < _next) {
+      if (!_settings.WriteDiagnostics || Time.unscaledTime < _next) {
         return;
       }
       _next = Time.unscaledTime + Interval;
@@ -102,9 +102,10 @@ namespace BeaverCurrents.Diagnostics {
                     + $"time scale {F(Time.timeScale)}");
       sb.AppendLine();
       sb.AppendLine("== Settings");
+      sb.AppendLine($"water wheel settings from {(_settings.PerGame ? "this save" : "this computer")}");
       sb.AppendLine($"drag on {_settings.WheelDragOn}, realistic power {_settings.RealisticPowerOn}, full power at "
-                    + $"{F(_settings.FullPowerCurrent)} m/s, max output {_settings.MaxOutputPercent.Value}%, overlay full scale "
-                    + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent.Value}%");
+                    + $"{F(_settings.FullPowerCurrent)} m/s, max output {_settings.MaxOutputPercent}%, overlay full scale "
+                    + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent}%");
       sb.AppendLine($"induction a {F(Core.WheelBetz.Induction)}, game flow factor {F(WheelDragMap.FlowFactor)}, "
                     + $"power patch {(WheelPowerPatch.Target != null ? "found" : "MISSING")}");
       sb.AppendLine();

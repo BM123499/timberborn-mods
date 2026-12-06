@@ -5,4 +5,6 @@ BeaverCurrents.FlowOverlay.Show,Show water flow,Beaver Currents top-right toggle
 BeaverCurrents.FlowOverlay.Hide,Hide water flow,Beaver Currents top-right toggle tooltip
 BeaverCurrents.DepthOverlay.Show,Show water depth,Beaver Currents top-right toggle tooltip
 BeaverCurrents.DepthOverlay.Hide,Hide water depth,Beaver Currents top-right toggle tooltip
-BeaverCurrents.Settings.Header,Beaver Currents,Beaver Currents settings section header
+BeaverCurrents.Settings.WaterWheels.NewGames,Beaver Currents · water wheels · new games,Beaver Currents settings section header (main menu)
+BeaverCurrents.Settings.WaterWheels.ThisSave,Beaver Currents · water wheels · this save,Beaver Currents settings section header (in game)
+BeaverCurrents.Settings.Overlay,Beaver Currents · overlays,Beaver Currents settings section header
