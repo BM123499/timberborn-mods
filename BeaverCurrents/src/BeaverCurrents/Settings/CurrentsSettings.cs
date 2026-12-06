@@ -25,8 +25,8 @@ namespace BeaverCurrents.Settings {
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
     public bool RealisticPowerOn => _wheels.RealisticPowerEnabled.Value;
     public float FullPowerCurrent => _wheels.FullPowerCurrentTenths.Value / 10f;
-    public int MaxOutputPercent => _wheels.MaxOutputPercent.Value;
-    public float MaxOutput => MaxOutputPercent / 100f;
+    public int TorqueLimitPercent => _wheels.TorqueLimitPercent.Value;
+    public float TorqueLimit => TorqueLimitPercent / 100f;
 
     public float OverlayFullScale => _overlay.OverlayFullScaleTenths.Value / 10f;
     public float DepthFullScale => _overlay.DepthFullScaleTenths.Value / 10f;

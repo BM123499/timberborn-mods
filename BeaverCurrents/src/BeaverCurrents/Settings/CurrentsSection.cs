@@ -64,7 +64,7 @@ namespace BeaverCurrents.Settings {
   public class WaterWheelSection : CurrentsSection {
 
     public readonly ModSetting<bool> WheelDragEnabled, RealisticPowerEnabled;
-    public readonly RangeIntModSetting FullPowerCurrentTenths, MaxOutputPercent;
+    public readonly RangeIntModSetting FullPowerCurrentTenths, TorqueLimitPercent;
 
     public WaterWheelSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 0, "WaterWheels") {
@@ -76,7 +76,7 @@ namespace BeaverCurrents.Settings {
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
           "Realistic water wheel power",
           "A wheel's power grows with the cube of the current's speed and with the water on its paddles\n"
-          + "(they reach half the wheel's height; water above them passes free), up to the maximum output.\n"
+          + "(they reach half the wheel's height; water above them passes free), up to the torque limit.\n"
           + "Off = the game's rule: power in proportion to the flow, with no limit."));
       bool Realistic() => RealisticPowerEnabled.Value;
       FullPowerCurrentTenths = Slider("FullPowerCurrentTenths", 27, 10, 60, Describe(
@@ -84,9 +84,10 @@ namespace BeaverCurrents.Settings {
           "The current ahead of the wheel that gives its full power in 0.5 m of water. 27 = 2.7 m/s\n"
           + "(about a source of strength 1 in a channel as wide as the wheel).",
           Realistic));
-      MaxOutputPercent = Slider("MaxOutputPercent", 150, 100, 300, Describe(
-          "Water wheel max output (%)",
-          "Most a wheel gives in a faster current, in % of its full power.",
+      TorqueLimitPercent = Slider("TorqueLimitPercent", 150, 50, 400, Describe(
+          "Water wheel torque limit (%)",
+          "The most a wheel's axle and gears carry, in % of its torque at full power. Past it, a faster current\n"
+          + "only adds power in step with how fast the wheel turns, and the wheel holds the water back less.",
           Realistic));
     }
   }

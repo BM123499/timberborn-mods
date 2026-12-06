@@ -11,12 +11,12 @@ using UnityEngine;
 
 namespace BeaverCurrents.Patches {
   /// <summary>
-  /// Water wheel power by the capped cube rule (Core/WheelBetz.PowerFraction), replacing the game's
+  /// Water wheel power by the cube rule under a torque limit (Core/WheelBetz.TilePower), replacing the game's
   /// WaterPoweredGenerator.CalculateGeneratedRotation (the game: the flow along the wheel, m³/s per metre, so a
   /// wheel in a 3 m³/s current gives 3x its power). Per water tile, like the game (same direction sign, same
   /// minimum flow): the speed v = flow / depth, the stream ahead U = v / (1 - a) when the wheel holds the water
-  /// back (v when drag is off), and the share (water on the paddles / 0.5 m) x (U / full-power current)^3,
-  /// capped; the paddles reach half the building's height (WheelBetz.PaddleHeightFor). The result is the generator's
+  /// back (v when drag is off), and the share (water on the paddles / 0.5 m) x (U / full-power current)^3, at most
+  /// the torque limit x how fast the wheel turns; the paddles reach half the building's height. The result is the generator's
   /// rotation, which the game uses as the output multiplier and for the animation.
   /// </summary>
   [HarmonyPatch]
@@ -71,6 +71,7 @@ namespace BeaverCurrents.Patches {
       var heldBack = settings.WheelDragOn;
       var spec = __instance.GetComponent<BlockObjectSpec>();
       var paddles = spec != null ? WheelBetz.PaddleHeightFor(spec.Size.z) : WheelBetz.DefaultPaddleHeight;
+      var radius = WheelBetz.RadiusFor(spec != null ? spec.Size.z : 3);
       var sum = 0f;
       foreach (var cell in cells) {
         if (!waterMap.CellIsUnderwater(cell) || !waterMap.TryGetColumnFloor(cell, out var floor)) {
@@ -83,10 +84,9 @@ namespace BeaverCurrents.Patches {
         }
         var depth = waterMap.WaterDepth(cell);
         var speed = WheelBetz.Speed(flow, depth);
-        var freeStream = heldBack ? WheelBetz.FreeStream(speed, WheelBetz.Induction) : speed;
-        sum += Math.Sign(flow) * WheelBetz.PowerFraction(freeStream, WheelBetz.PaddleWetHeight(floor, depth, cell.z, paddles),
-                                                         WheelBetz.Induction, settings.FullPowerCurrent,
-                                                         settings.MaxOutput);
+        WheelBetz.TilePower(speed, WheelBetz.PaddleWetHeight(floor, depth, cell.z, paddles), radius,
+                            settings.FullPowerCurrent, settings.TorqueLimit, heldBack, out _, out var capped);
+        sum += Math.Sign(flow) * capped;
       }
       __result = sum / cells.Count;
     }

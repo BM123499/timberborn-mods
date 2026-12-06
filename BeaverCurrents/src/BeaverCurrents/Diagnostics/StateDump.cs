@@ -104,7 +104,7 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine("== Settings");
       sb.AppendLine($"water wheel settings from {(_settings.PerGame ? "this save" : "this computer")}");
       sb.AppendLine($"drag on {_settings.WheelDragOn}, realistic power {_settings.RealisticPowerOn}, full power at "
-                    + $"{F(_settings.FullPowerCurrent)} m/s, max output {_settings.MaxOutputPercent}%, overlay full scale "
+                    + $"{F(_settings.FullPowerCurrent)} m/s, torque limit {_settings.TorqueLimitPercent}%, overlay full scale "
                     + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent}%");
       sb.AppendLine($"induction a {F(Core.WheelBetz.Induction)}, game flow factor {F(WheelDragMap.FlowFactor)}, "
                     + $"power patch {(WheelPowerPatch.Target != null ? "found" : "MISSING")}");
@@ -173,7 +173,7 @@ namespace BeaverCurrents.Diagnostics {
       var c = block.Coordinates;
       sb.AppendLine($"wheel at ({c.x}, {c.y}, {c.z}) {block.Orientation}, finished {block.IsFinished}, "
                     + $"generator enabled {generator.Enabled}, rotation {F(generator.GeneratorRotation)}");
-      sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, Core.WheelBetz.Induction))} m/s, wet {F(drag.WetHeight)} m (share {F(drag.WetShare)}), head loss {F(drag.HeadLoss)} m")}"
+      sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, Core.WheelBetz.Induction))} m/s, wet {F(drag.WetHeight)} m (share {F(drag.WetShare)}), head loss {F(drag.HeadLoss)} m, load {F(drag.LoadShare)} (a {F(drag.Induction)}), {F(drag.Rpm)} rpm")}"
                     + $", flooded {(flood != null ? flood.IsFlooded.ToString() : "-")}, "
                     + $"unblocked {(blockable != null ? blockable.IsUnblocked.ToString() : "-")}");
       sb.AppendLine($"  node active {node?.Active}, output multiplier {F(node?.OutputMultiplier ?? 0f)}, network "

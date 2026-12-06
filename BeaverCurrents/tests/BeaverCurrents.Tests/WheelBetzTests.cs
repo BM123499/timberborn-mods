@@ -1,3 +1,4 @@
+using System;
 using BeaverCurrents.Core;
 using Xunit;
 
@@ -48,6 +49,49 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(1.5f, WheelBetz.PowerFraction(5f, 0.5f, a, 2.7f, 1.5f), 4);
       Assert.Equal(0f, WheelBetz.PowerFraction(0f, 0.5f, a, 2.7f, 1.5f));
       Assert.Equal(0f, WheelBetz.PowerFraction(2.7f, 0f, a, 2.7f, 1.5f));
+    }
+
+    [Fact]
+    public void WheelTurnsWithTheMiddleOfItsWetPaddles() {
+      // Radius 1.5 m, 1 m wet: the push acts 1 m from the axle, so 1 m/s turns it at 1 rad/s.
+      Assert.Equal(1f, WheelBetz.TurningRate(1f, 1f, 1.5f), 5);
+      Assert.Equal(1f / 1.25f, WheelBetz.TurningRate(1f, 0.5f, 1.5f), 5);
+      Assert.Equal(1.5f, WheelBetz.RadiusFor(3), 5);
+      Assert.Equal(2.5f, WheelBetz.RadiusFor(5), 5);
+    }
+
+    [Fact]
+    public void TorqueLimitCapsPowerInStepWithTheTurningRate() {
+      const float fp = 2.7f, radius = 1.5f;
+      var rated = WheelBetz.RatedSpeedAtWheel(fp);
+      Assert.Equal(1.8f, rated, 4);
+      // At its rating the wheel gives full power at exactly its rated torque.
+      WheelBetz.TilePower(rated, WheelBetz.RatedDepth, radius, fp, 1f, true, out var full, out var capped);
+      Assert.Equal(1f, full, 4);
+      Assert.Equal(1f, capped, 4);
+      // Past the limit, power grows in step with the speed (not its cube).
+      WheelBetz.TilePower(2.4f, 1f, radius, fp, 1.5f, true, out var full24, out var capped24);
+      WheelBetz.TilePower(3.2f, 1f, radius, fp, 1.5f, true, out var full32, out var capped32);
+      Assert.True(full24 > capped24 && full32 > capped32);
+      Assert.Equal(3.2f / 2.4f, capped32 / capped24, 4);
+      Assert.Equal(1.5f * WheelBetz.TurningRate(3.2f, 1f, radius) / WheelBetz.TurningRate(rated, 0.5f, radius), capped32, 4);
+    }
+
+    [Fact]
+    public void LighterLoadingHoldsBackExactlyItsShare() {
+      Assert.Equal(1f / 3f, WheelBetz.InductionForShare(1f), 5);
+      Assert.Equal(0.2f, WheelBetz.InductionForShare(0.5f), 5);
+      Assert.Equal(0f, WheelBetz.InductionForShare(0f), 5);
+      const float v = 1.4f;
+      foreach (var share in new[] {0.25f, 0.5f, 0.8f}) {
+        var a = WheelBetz.InductionForShare(share);
+        // Head loss and power at the same speed at the wheel both scale by the share.
+        Assert.Equal(WheelBetz.HeadLoss(WheelBetz.Induction, v) * share, WheelBetz.HeadLoss(a, v), 5);
+        var power = WheelBetz.PowerFraction(WheelBetz.FreeStream(v, a), 1f, a, 2.7f, float.PositiveInfinity);
+        var fullPower = WheelBetz.PowerFraction(WheelBetz.FreeStream(v, WheelBetz.Induction), 1f, WheelBetz.Induction,
+                                                2.7f, float.PositiveInfinity);
+        Assert.Equal(fullPower * share, power, 4);
+      }
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
@@ -17,7 +18,8 @@ namespace BeaverCurrents.Water {
   /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
   /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
   /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>, fully loaded: a = 1/3, on the share of the water
-  /// its paddles reach: half the building's height) and writes that, split over
+  /// its paddles reach: half the building's height; scaled by the share of its fully loaded power it gives under the
+  /// torque limit, <see cref="LoadShare"/>: a lighter-loaded wheel holds back less) and writes that, split over
   /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
   /// or one with drag off, holds nothing back.
   /// </summary>
@@ -39,6 +41,7 @@ namespace BeaverCurrents.Water {
     private WaterPoweredGenerator _generator;
     private FloodableObject _floodable;
     private float _paddleHeight = WheelBetz.DefaultPaddleHeight;
+    private float _radius = WheelBetz.RadiusFor(3);
 
     /// <summary>Speed of the water on the wheel's tiles (m/s), last tick.</summary>
     public float Speed { get; private set; }
@@ -48,6 +51,18 @@ namespace BeaverCurrents.Water {
 
     /// <summary>The paddles' share of the water column (0..1), last tick.</summary>
     public float WetShare { get; private set; }
+
+    /// <summary>
+    /// The power the wheel gives under the torque limit, as a share of its fully loaded power at the same water
+    /// (0..1, 1 below the limit), last tick.
+    /// </summary>
+    public float LoadShare { get; private set; } = 1f;
+
+    /// <summary>The wheel's induction a (1/3 fully loaded, less at the torque limit), last tick.</summary>
+    public float Induction => WheelBetz.InductionForShare(LoadShare);
+
+    /// <summary>How fast the wheel turns (rpm, average over its tiles), last tick.</summary>
+    public float Rpm { get; private set; }
 
     /// <summary>The wheel's head loss now (m, all faces together).</summary>
     public float HeadLoss { get; private set; }
@@ -64,6 +79,7 @@ namespace BeaverCurrents.Water {
       var spec = GetComponent<BlockObjectSpec>();
       if (spec != null) {
         _paddleHeight = WheelBetz.PaddleHeightFor(spec.Size.z);
+        _radius = WheelBetz.RadiusFor(spec.Size.z);
       }
       DisableComponent();
     }
@@ -91,7 +107,7 @@ namespace BeaverCurrents.Water {
       }
       MeasureWater();
       var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
-          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed, WetShare)
+          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed, WetShare) * LoadShare
           : 0f;
       HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
       var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
@@ -118,7 +134,7 @@ namespace BeaverCurrents.Water {
     /// its paddles (m) and the paddles' share of the column.
     /// </summary>
     private void MeasureWater() {
-      float speed = 0f, wet = 0f, share = 0f;
+      float speed = 0f, wet = 0f, share = 0f, full = 0f, capped = 0f, rate = 0f;
       foreach (var cell in _grounded) {
         if (!_waterMap.CellIsUnderwater(cell) || !_waterMap.TryGetColumnFloor(cell, out var floor)) {
           continue;
@@ -126,13 +142,21 @@ namespace BeaverCurrents.Water {
         var flow = _waterMap.WaterFlowDirection(cell);
         var depth = _waterMap.WaterDepth(cell);
         var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z, _paddleHeight);
-        speed += WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
+        var cellSpeed = WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
+        WheelBetz.TilePower(cellSpeed, cellWet, _radius, _settings.FullPowerCurrent, _settings.TorqueLimit,
+                            heldBack: true, out var cellFull, out var cellCapped);
+        speed += cellSpeed;
         wet += cellWet;
+        full += cellFull;
+        capped += cellCapped;
+        rate += WheelBetz.TurningRate(cellSpeed, cellWet, _radius);
         share += WheelBetz.WetShare(cellWet, depth);
       }
       Speed = speed / _grounded.Count;
       WetHeight = wet / _grounded.Count;
       WetShare = share / _grounded.Count;
+      LoadShare = full > 0f ? Math.Min(1f, capped / full) : 1f;
+      Rpm = rate / _grounded.Count * 60f / (2f * (float)Math.PI);
     }
 
     private bool SameCells(List<Vector3Int> cells) {
