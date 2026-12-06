@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
-using HarmonyLib;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
 using Timberborn.EntitySystem;
@@ -15,22 +14,18 @@ using UnityEngine;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
-  /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
-  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/> at the loading set by "Loading" (water wheels): a = 1/3 at
-  /// 100%, on the share of the water its paddles reach: half the building's height; scaled by the share of that power
-  /// it gives under the torque limit, <see cref="LoadShare"/>: a lighter-loaded wheel holds back less) and writes that, split over
-  /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
-  /// or one with drag off, holds nothing back.
+  /// Added to every water wheel (decorator on the game's WaterPoweredGenerator); makes the wheel hold the water back.
+  /// Each tick, while the wheel is built:
+  /// 1. reads the water on the wheel's tiles (the game's own list, so it follows orientation and moves);
+  /// 2. turns its speed into the wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>) at the "Loading"
+  ///    setting, on the share of the water the paddles reach (half the building's height);
+  /// 3. scales it by <see cref="LoadShare"/>: at the torque limit the wheel takes less, and holds back less;
+  /// 4. writes it, split over the faces along the wheel's water, onto its 3-tile footprint in
+  ///    <see cref="WheelDragMap"/>.
+  /// A flooded wheel, or one with drag off, holds nothing back.
   /// </summary>
   internal class WheelDragComponent : TickableComponent, IAwakableComponent, IFinishedStateListener,
                                       IDeletableEntity {
-
-    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, List<Vector3Int>> GroundedCoordinates =
-        AccessTools.FieldRefAccess<WaterPoweredGenerator, List<Vector3Int>>("_groundedCoordinates");
-
-    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, Vector2> ExpectedWaterDirection =
-        AccessTools.FieldRefAccess<WaterPoweredGenerator, Vector2>("_expectedWaterDirection");
 
     private readonly WheelDragMap _map;
     private readonly CurrentsSettings _settings;
@@ -94,11 +89,11 @@ namespace BeaverCurrents.Water {
     public void DeleteEntity() => ClearCells();
 
     public override void Tick() {
-      var cells = _generator != null ? GroundedCoordinates(_generator) : null;
+      var cells = _generator != null ? WaterWheelFields.GroundedCoordinates(_generator) : null;
       if (cells == null || cells.Count == 0) {
         return;
       }
-      var direction = ExpectedWaterDirection(_generator);
+      var direction = WaterWheelFields.ExpectedWaterDirection(_generator);
       if (!SameCells(cells) || direction != _direction) {
         ClearCells();
         _grounded.AddRange(cells);

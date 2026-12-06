@@ -14,6 +14,7 @@ namespace BeaverCurrents {
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
+      MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<SavedGameplaySettings>().AsSingleton();
       Bind<CurrentsSettings>().AsSingleton();
       Bind<WheelDragMap>().AsSingleton();
@@ -43,6 +44,7 @@ namespace BeaverCurrents {
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
+      MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<GlobalGameplaySettings>().AsSingleton();
     }
   }

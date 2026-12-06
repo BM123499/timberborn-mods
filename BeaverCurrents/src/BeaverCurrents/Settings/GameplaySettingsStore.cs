@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace BeaverCurrents.Settings {
   /// <summary>
-  /// Where the gameplay settings (water wheels) are kept: in the main menu the game's
+  /// Where the gameplay settings (the water and water wheel sections) are kept: in the main menu the game's
   /// settings on this computer (the defaults for new games), in a game the save.
   /// </summary>
   public abstract class GameplaySettingsStore : ISettings {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using ModSettings.Common;
 using ModSettings.Core;
 using Timberborn.Modding;
@@ -58,6 +59,20 @@ namespace BeaverCurrents.Settings {
     protected StepSliderModSetting Steps(string id, int defaultIndex, string[] labels, ModSettingDescriptor d) =>
         Row<StepSliderModSetting, int>(id, new StepSliderModSetting(defaultIndex, labels, d));
 
+    // The settings marked with Dev, whichever context made them (weak: a closed scene's settings go with it).
+    private static readonly ConditionalWeakTable<ModSetting, object> DevSettings = new();
+
+    /// <summary>
+    /// Marks a row for testing the mod: shown only in the game's dev mode (Alt+Shift+Z,
+    /// <see cref="DevSettingElementFactory"/>), and read as off outside it (<see cref="CurrentsSettings"/>).
+    /// </summary>
+    protected static TSetting Dev<TSetting>(TSetting setting) where TSetting : ModSetting {
+      DevSettings.AddOrUpdate(setting, null);
+      return setting;
+    }
+
+    internal static bool IsDev(ModSetting setting) => DevSettings.TryGetValue(setting, out _);
+
     protected static ModSettingDescriptor Describe(string name, string tooltip, Func<bool> enabled = null) {
       var d = ModSettingDescriptor.Create(name).SetTooltip(tooltip);
       return enabled != null ? d.SetEnableCondition(enabled) : d;
@@ -81,12 +96,12 @@ namespace BeaverCurrents.Settings {
           + "Deep water runs fast; a thin sheet barely moves.\n"
           + "15 = smooth, 25 = earth, 35 = natural river, 50 = rough and weedy.\n"
           + "0 = off (the game's water)."));
-      WaterMomentumPercent = Slider("WaterMomentumPercent", 0, 0, 300, Describe(
+      WaterMomentumPercent = Dev(Slider("WaterMomentumPercent", 0, 0, 300, Describe(
           "Momentum (test, %)",
           "Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank.\n"
           + "100 = like real water; more exaggerates it.\n"
           + "0 = off (the game's water).\n"
-          + "Floodgates, dams, waterfalls and water under bridges keep the game's rules."));
+          + "Floodgates, dams, waterfalls and water under bridges keep the game's rules.")));
     }
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>
@@ -161,10 +176,10 @@ namespace BeaverCurrents.Settings {
           "Refresh",
           "How often the overlay is redrawn from the water.\n"
           + "More often follows the water closely but costs more on large maps."));
-      WriteDiagnostics = Toggle("WriteDiagnostics", true, Describe(
+      WriteDiagnostics = Dev(Toggle("WriteDiagnostics", false, Describe(
           "Diagnostic files",
-          "Every 10 seconds in a game: BeaverCurrents_dump.txt, _water.csv and _history.csv next to Player.log.\n"
-          + "Water wheels, stream gauges, the water and the mod's state, for checking the mod."));
+          "Every 10 seconds in a game: BeaverCurrents_dump.txt and _history.csv next to Player.log.\n"
+          + "Water wheels, stream gauges and the mod's state, for checking the mod.")));
     }
 
     /// <summary>The chosen redraw interval (s; 0 = every frame).</summary>

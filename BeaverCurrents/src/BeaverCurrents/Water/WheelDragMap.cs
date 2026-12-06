@@ -82,12 +82,16 @@ namespace BeaverCurrents.Water {
       if (alongX != (_axis[index2D] == AxisX)) {
         return 0f;
       }
+      // A tile can hold several water columns, one above another (a cave, water under a platform): only the one the
+      // wheel stands in counts. The common case, a lone base column, needs no lookup.
       var level = _level[index2D];
-      if (columnIndex3D != index2D) {  // a stacked column (a cave, water under a platform): check its range
+      if (columnIndex3D != index2D) {
+        // A column above the base one: the wheel's level must lie between its floor and ceiling.
         if (_waterMap.ColumnFloor(columnIndex3D) > level || _waterMap.ColumnCeiling(columnIndex3D) <= level) {
           return 0f;
         }
       } else if (_waterMap.ColumnCount(index2D) > 1 && _waterMap.ColumnCeiling(columnIndex3D) <= level) {
+        // The base column under others: it holds the wheel only if the wheel sits below its ceiling.
         return 0f;
       }
       return loss;

@@ -23,13 +23,17 @@ using UnityEngine;
 
 namespace BeaverCurrents.Diagnostics {
   /// <summary>
-  /// Diagnostic dump for checking the mod from outside the game: while a game runs (setting "Diagnostic
-  /// files", on by default for now), every <see cref="Interval"/> seconds it writes, next to Player.log:
-  ///   - BeaverCurrents_dump.txt: the state now: settings, the drag patch (applied? calls, flows changed), the drag
-  ///     map, the overlay and its button, every water wheel (tiles, resistance, rotation, power network, flooded,
-  ///     blocked), every stream gauge, and the depth/flow along x through each wheel's row;
-  ///   - BeaverCurrents_water.csv: every water column (x, y, slot, floor, depth, flow x/y, |flow|, drag);
-  ///   - BeaverCurrents_history.csv: one line per dump and wheel/gauge, appended (cleared at each game load).
+  /// Diagnostic dump for checking the mod from outside the game: while a game runs with "Diagnostic files" on (off by
+  /// default), every <see cref="Interval"/> seconds it writes, next to Player.log:
+  ///   - BeaverCurrents_dump.txt: the state now: settings, the outflow patch (applied, flows the wheels changed), the
+  ///     drag map, the overlay and its buttons, every water wheel (tiles, resistance, rotation, power network,
+  ///     flooded, blocked), every stream gauge, and the depth/flow along x through each wheel's row;
+  ///   - BeaverCurrents_history.csv: one line per dump for the settings and each wheel and gauge, appended (started
+  ///     afresh by the first dump of each game load). Columns a..h by kind:
+  ///     settings: bed roughness n, full power current, torque limit %, drag on, realistic power on, time scale,
+  ///     loading %, momentum %;
+  ///     wheel: rotation, head loss, network supply, network demand, flooded, speed, wet height, load share;
+  ///     gauge: water level, current.
   /// Errors go to the log as "[BeaverCurrents] dump failed".
   /// </summary>
   internal class StateDump : ILoadableSingleton, IUpdatableSingleton {
@@ -66,14 +70,15 @@ namespace BeaverCurrents.Diagnostics {
     public void Load() {
       _folder = Path.GetDirectoryName(Application.consoleLogPath) ?? Application.persistentDataPath;
       try {
-        File.WriteAllText(HistoryPath, "dump,day,kind,x,y,z,a,b,c,d,e,f,g,h\n");
+        File.Delete(Path.Combine(_folder, "BeaverCurrents_water.csv"));  // no longer written: don't leave a stale one
       } catch (Exception e) {
-        Debug.LogWarning("[BeaverCurrents] dump: can't write " + HistoryPath + ": " + e.Message);
+        Debug.LogWarning("[BeaverCurrents] dump: can't delete the old water file: " + e.Message);
       }
       _next = Time.unscaledTime + 5f;
     }
 
     public void UpdateSingleton() {
+      OutflowPatch.Diagnostics = _settings.WriteDiagnostics;
       if (!_settings.WriteDiagnostics || Time.unscaledTime < _next) {
         return;
       }
@@ -90,10 +95,12 @@ namespace BeaverCurrents.Diagnostics {
     }
 
     private string DumpPath => Path.Combine(_folder, "BeaverCurrents_dump.txt");
-    private string WaterPath => Path.Combine(_folder, "BeaverCurrents_water.csv");
     private string HistoryPath => Path.Combine(_folder, "BeaverCurrents_history.csv");
 
     private void Write() {
+      if (_count == 0) {
+        File.WriteAllText(HistoryPath, "dump,day,kind,x,y,z,a,b,c,d,e,f,g,h\n");
+      }
       _count++;
       var day = _dayNightCycle.PartialDayNumber;
       var sb = new StringBuilder();
@@ -117,9 +124,6 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine($"wheel drag: flows changed {OutflowPatch.Changed}, last change "
                     + $"{F(OutflowPatch.LastBefore)} -> {F(OutflowPatch.LastAfter)} (head loss per face {F(OutflowPatch.LastLoss)})");
       var n = BedFrictionState.Roughness;
-      // The settings each dump ran with, so a history can be read without guessing (a = bed roughness n,
-      // b = full power current, c = torque limit %, d = wheel drag on, e = realistic power on, f = time scale,
-      // g = wheel loading %, h = water momentum %).
       history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
                              _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
                              _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent,
@@ -174,7 +178,6 @@ namespace BeaverCurrents.Diagnostics {
 
       File.WriteAllText(DumpPath, sb.ToString());
       File.AppendAllText(HistoryPath, history.ToString());
-      WriteWater();
     }
 
     private (Vector3Int, string) DescribeWheel(EntityComponent entity, WaterPoweredGenerator generator,
@@ -184,7 +187,7 @@ namespace BeaverCurrents.Diagnostics {
       var node = entity.GetComponent<MechanicalNode>();
       var flood = entity.GetComponent<FloodableObject>();
       var blockable = entity.GetComponent<BlockableObject>();
-      var cells = Traverse.Create(generator).Field("_groundedCoordinates").GetValue<List<Vector3Int>>();
+      var cells = WaterWheelFields.GroundedCoordinates(generator);
       var graph = node != null ? node.Graph : null;
       var sb = new StringBuilder();
       var c = block.Coordinates;
@@ -227,30 +230,6 @@ namespace BeaverCurrents.Diagnostics {
         sb.AppendLine($"  {(loss > 0f ? '|' : ' ')} x {x}: depth {F(_waterMap.WaterDepth(cell))}, flow x {F(flow.x)}"
                       + (loss > 0f ? $", loss {F(loss)}" : ""));
       }
-    }
-
-    private void WriteWater() {
-      var size = _mapIndexService.TerrainSize;
-      var stride = _mapIndexService.VerticalStride;
-      var flows = _waterMap.FlowDirections;
-      var sb = new StringBuilder("x,y,slot,floor,depth,flow_x,flow_y,strength,drag_loss\n");
-      for (var y = 0; y < size.y; y++) {
-        for (var x = 0; x < size.x; x++) {
-          var index2D = _mapIndexService.CellToIndex(new Vector2Int(x, y));
-          var count = _waterMap.ColumnCount(index2D);
-          for (var slot = 0; slot < count; slot++) {
-            var index3D = index2D + slot * stride;
-            var depth = _waterMap.WaterDepth(index3D);
-            if (depth <= 0f) {
-              continue;
-            }
-            var flow = flows[index3D];
-            sb.AppendLine(string.Join(",", x, y, slot, _waterMap.ColumnFloor(index3D), F(depth), F(flow.x), F(flow.y),
-                                      F(flow.magnitude), F(_dragMap.LossAt(index2D))));
-          }
-        }
-      }
-      File.WriteAllText(WaterPath, sb.ToString());
     }
 
     private static string F(float v) => v.ToString("0.####", Inv);

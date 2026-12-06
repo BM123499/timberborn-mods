@@ -1,3 +1,5 @@
+using Timberborn.Debugging;
+
 namespace BeaverCurrents.Settings {
   /// <summary>
   /// What the game's services read (Game context only): the water wheel settings saved with this game and this
@@ -12,13 +14,15 @@ namespace BeaverCurrents.Settings {
     private readonly WaterWheelSection _wheels;
     private readonly OverlaySection _overlay;
     private readonly GameplaySettingsStore _store;
+    private readonly DevModeManager _devMode;
 
     public CurrentsSettings(WaterSection water, WaterWheelSection wheels, OverlaySection overlay,
-                            GameplaySettingsStore store) {
+                            GameplaySettingsStore store, DevModeManager devMode) {
       _water = water;
       _wheels = wheels;
       _overlay = overlay;
       _store = store;
+      _devMode = devMode;
       Current = this;
     }
 
@@ -28,8 +32,14 @@ namespace BeaverCurrents.Settings {
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = no friction.</summary>
     public float BedRoughness => _water.BedRoughnessValue;
 
-    /// <summary>Water momentum, 1 = real (scaled to the game's slope push), 0 = off, up to 3 for tests.</summary>
-    public int WaterMomentumPercent => _water.WaterMomentumPercent.Value;
+    /// <summary>The game's dev mode is on (Alt+Shift+Z): the settings for testing the mod show and act.</summary>
+    public bool DevMode => _devMode.Enabled;
+
+    /// <summary>
+    /// Water momentum, 1 = real (scaled to the game's slope push), 0 = off, up to 3 for tests. A dev setting: 0 outside
+    /// dev mode.
+    /// </summary>
+    public int WaterMomentumPercent => DevMode ? _water.WaterMomentumPercent.Value : 0;
     public float WaterMomentum => System.Math.Max(0, System.Math.Min(300, WaterMomentumPercent)) / 100f;
 
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
@@ -47,6 +57,7 @@ namespace BeaverCurrents.Settings {
     public int OverlayOpacityPercent => _overlay.OverlayOpacityPercent.Value;
     public float OverlayOpacity => OverlayOpacityPercent / 100f;
     public float OverlayRefreshInterval => _overlay.OverlayRefreshSeconds;
-    public bool WriteDiagnostics => _overlay.WriteDiagnostics.Value;
+    /// <summary>A dev setting: off outside dev mode.</summary>
+    public bool WriteDiagnostics => DevMode && _overlay.WriteDiagnostics.Value;
   }
 }

@@ -24,7 +24,8 @@ namespace BeaverCurrents.Overlay {
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
   /// In both, water wheels' footprints get an orange frame, brighter the more they hold the water back.
   /// One mesh, rebuilt while shown as often as the "Refresh" overlay setting says (default 0.3 s); water above the
-  /// game's layer cut is left out.
+  /// game's layer cut is left out. While the game is paused nothing moves: it is rebuilt only when the layer cut,
+  /// the mode or a drawn setting changes.
   /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time). While
   /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water
   /// stays transparent while any toggle asks for it, so the player's button keeps working).
@@ -34,10 +35,20 @@ namespace BeaverCurrents.Overlay {
     // After the game's water (transparent queue): drawn before it, the water blends over the overlay, more the
     // deeper it is, and hides it entirely where the water is ~0.7 m or deeper.
     private const int RenderQueue = 3900;
+
+    /// <summary>Shallower water gets no tile (m): a wet film would cover the whole map.</summary>
     private const float MinDepth = 0.02f;
-    private const float SurfaceLift = 0.03f;
-    private const float ArrowLift = 0.05f;
+
+    /// <summary>Heights above the water's surface (m) for tiles, and for arrows and frames over them: no flicker.</summary>
+    private const float SurfaceLift = 0.03f, ArrowLift = 0.05f;
+
+    /// <summary>A wheel frame's width (tiles).</summary>
     private const float FrameWidth = 0.08f;
+
+    /// <summary>Head loss per face (m) drawn as a solid frame: 0.4 m over a wheel's 4 faces.</summary>
+    private const float FullFrameLossPerFace = 0.1f;
+
+    /// <summary>Still water's opacity, as a share of the setting's.</summary>
     private const float StillAlphaShare = 0.35f;
 
     private static readonly Color Still = new(0.05f, 0.10f, 0.45f);
@@ -66,9 +77,14 @@ namespace BeaverCurrents.Overlay {
     private GameObject _object;
     private Mesh _mesh;
     private Material _material;
-    private float _lastRedraw = -10f;
-    private int _drawnLevel = int.MinValue;
     private WaterOverlayMode _mode;
+
+    // What the mesh shows: when it was drawn, and what with. _dirty: the mode changed since.
+    private bool _dirty = true;
+    private float _lastRedraw;
+    private bool _drawnPaused;
+    private int _drawnLevel = int.MinValue;
+    private float _drawnFlowScale, _drawnDepthScale, _drawnOpacity;
 
     public WaterFlowOverlay(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService,
                             ILevelVisibilityService levelVisibilityService, WheelDragMap wheelDragMap,
@@ -97,7 +113,7 @@ namespace BeaverCurrents.Overlay {
           return;
         }
         _mode = value;
-        _lastRedraw = -10f;
+        _dirty = true;
         if (value == WaterOverlayMode.Off && _object != null) {
           _object.SetActive(false);
         }
@@ -129,16 +145,34 @@ namespace BeaverCurrents.Overlay {
         return;
       }
       var level = _levelVisibilityService.MaxVisibleLevel;
-      if (Time.unscaledTime - _lastRedraw < _settings.OverlayRefreshInterval && level == _drawnLevel) {
+      var paused = Time.timeScale == 0f;
+      if (!_dirty && level == _drawnLevel && !RedrawDue(paused)) {
         return;
       }
+      _dirty = false;
       _lastRedraw = Time.unscaledTime;
+      _drawnPaused = paused;
       _drawnLevel = level;
+      _drawnFlowScale = _settings.OverlayFullScale;
+      _drawnDepthScale = _settings.DepthFullScale;
+      _drawnOpacity = _settings.OverlayOpacity;
       if (!EnsureObjects()) {
         return;
       }
       Rebuild(level);
       _object.SetActive(true);
+    }
+
+    /// <summary>
+    /// Running: once per "Refresh" interval. Paused, the water and the wheels stand still: once more for the last
+    /// tick before the pause, then only when a setting the mesh shows changes.
+    /// </summary>
+    private bool RedrawDue(bool paused) {
+      if (!paused) {
+        return Time.unscaledTime - _lastRedraw >= _settings.OverlayRefreshInterval;
+      }
+      return !_drawnPaused || _drawnFlowScale != _settings.OverlayFullScale
+             || _drawnDepthScale != _settings.DepthFullScale || _drawnOpacity != _settings.OverlayOpacity;
     }
 
     public void Unload() {
@@ -218,9 +252,6 @@ namespace BeaverCurrents.Overlay {
       var limit = heightLimits[index2D + floor * stride];
       return limit > 0f ? floor + limit : 0f;
     }
-
-    /// <summary>Head loss per face (m) drawn as a solid frame: 0.4 m over a wheel's 4 faces.</summary>
-    private const float FullFrameLossPerFace = 0.1f;
 
     private static Color32 DepthColor(float depth, float fullScale, float opacity) {
       var t = DepthScale.Position(depth, fullScale) * (DepthRamp.Length - 1);

@@ -6,7 +6,7 @@ namespace BeaverCurrents.Core {
   ///
   /// A wheel slows the stream by an induction factor a: the water passes the wheel at U(1 - a) and leaves at
   /// U(1 - 2a), where U is the stream's speed ahead of it. It takes P = 1/2 rho A U^3 Cp with Cp = 4a(1 - a)^2,
-  /// at most 16/27 (59%, the Betz limit) at a = 1/3. For now every wheel runs fully loaded: a = 1/3.
+  /// at most 16/27 (59%, the Betz limit) at a = 1/3. The "Loading" setting picks a (<see cref="InductionForLoading"/>).
   ///
   /// In the game's water the wheel is a head loss: the thrust on it, Ct x 1/2 rho U^2 per m², is a drop of
   /// Ct U^2 / 2g = 4a / (1 - a) x v^2 / 2g in the water level across it (v = U(1 - a), the speed read on its
@@ -56,20 +56,23 @@ namespace BeaverCurrents.Core {
     /// <summary>Shallowest depth used for speeds (m), so thin water doesn't blow up.</summary>
     public const float MinDepth = 0.05f;
 
+    /// <summary>Shortest lever (m) used for <see cref="TurningRate"/>.</summary>
+    public const float MinLever = 0.05f;
+
     /// <summary>Power coefficient: share of the stream's kinetic power the wheel takes, 4a(1 - a)^2.</summary>
     public static float Cp(float a) {
-      a = Clamp(a, 0f, 0.5f);
+      a = Clamp(a, 0f, MaxInduction);
       return 4f * a * (1f - a) * (1f - a);
     }
 
     /// <summary>Thrust coefficient, 4a(1 - a): how hard the water pushes on the wheel.</summary>
     public static float Ct(float a) {
-      a = Clamp(a, 0f, 0.5f);
+      a = Clamp(a, 0f, MaxInduction);
       return 4f * a * (1f - a);
     }
 
     /// <summary>The stream's speed ahead of the wheel from the speed read on its tile: U = v / (1 - a).</summary>
-    public static float FreeStream(float speedAtWheel, float a) => Math.Max(0f, speedAtWheel) / (1f - Clamp(a, 0f, 0.5f));
+    public static float FreeStream(float speedAtWheel, float a) => Math.Max(0f, speedAtWheel) / (1f - Clamp(a, 0f, MaxInduction));
 
     /// <summary>
     /// The drop in the water level across the wheel (m): Ct U^2 / 2g = 4a / (1 - a) x v^2 / 2g, with v the speed
@@ -77,7 +80,7 @@ namespace BeaverCurrents.Core {
     /// depth, 0..1): the water above the paddles passes free.
     /// </summary>
     public static float HeadLoss(float a, float speedAtWheel, float wetShare = 1f) {
-      a = Clamp(a, 0f, 0.5f);
+      a = Clamp(a, 0f, MaxInduction);
       return 4f * a / (1f - a) * speedAtWheel * speedAtWheel / (2f * Gravity) * Clamp(wetShare, 0f, 1f);
     }
 
@@ -151,9 +154,6 @@ namespace BeaverCurrents.Core {
     /// </summary>
     public static float TurningRate(float speedAtWheel, float wetMiddle, float radius) =>
         Math.Max(0f, speedAtWheel) / Math.Max(MinLever, radius - Math.Max(0f, wetMiddle));
-
-    /// <summary>Shortest lever (m) used for <see cref="TurningRate"/>.</summary>
-    public const float MinLever = 0.05f;
 
     /// <summary>
     /// The most a wheel tile gives under a torque limit, as a share of the wheel's full power: torque limit x ω, with

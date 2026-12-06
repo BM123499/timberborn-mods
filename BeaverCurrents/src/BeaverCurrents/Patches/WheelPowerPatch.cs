@@ -1,42 +1,26 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
+using BeaverCurrents.Water;
 using HarmonyLib;
 using Timberborn.BlockSystem;
 using Timberborn.PowerGeneration;
-using Timberborn.WaterSystem;
 using UnityEngine;
 
 namespace BeaverCurrents.Patches {
   /// <summary>
-  /// Water wheel power by the cube rule under a torque limit (Core/WheelBetz.TilePower), replacing the game's
-  /// WaterPoweredGenerator.CalculateGeneratedRotation (the game: the flow along the wheel, m³/s per metre, so a
-  /// wheel in a 3 m³/s current gives 3x its power). Per water tile, like the game (same direction sign, same
-  /// minimum flow): the speed v = flow / depth, the stream ahead U = v / (1 - a) when the wheel holds the water
-  /// back (v when drag is off), and the share (water on the paddles / 0.5 m) x (U / full-power current)^3, at most
-  /// the torque limit x how fast the wheel turns; the paddles reach half the building's height. The result is the generator's
-  /// rotation, which the game uses as the output multiplier and for the animation.
+  /// Water wheel power by the cube rule under a torque limit (<see cref="WheelBetz.TilePower"/>), replacing the game's
+  /// WaterPoweredGenerator.CalculateGeneratedRotation, where power follows the flow (a 3 m³/s current gives 3x).
+  /// Per water tile, with the game's direction sign and minimum flow: the speed v = flow / depth, the share of full
+  /// power from the water on the paddles (half the building's height) and the current ahead of the wheel, at most
+  /// the torque limit. The average over the tiles is the generator's rotation: the game's output multiplier and
+  /// animation speed.
   /// </summary>
   [HarmonyPatch]
   internal static class WheelPowerPatch {
 
     internal static readonly MethodBase Target = FindTarget();
-
-    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, List<Vector3Int>> GroundedCoordinates =
-        AccessTools.FieldRefAccess<WaterPoweredGenerator, List<Vector3Int>>("_groundedCoordinates");
-
-    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, Vector2> ExpectedWaterDirection =
-        AccessTools.FieldRefAccess<WaterPoweredGenerator, Vector2>("_expectedWaterDirection");
-
-    private static readonly AccessTools.FieldRef<WaterPoweredGenerator, IThreadSafeWaterMap> WaterMap =
-        AccessTools.FieldRefAccess<WaterPoweredGenerator, IThreadSafeWaterMap>("_threadSafeWaterMap");
-
-    // The spec type is internal: its field and MinRequiredOutflow are read by reflection.
-    private static readonly FieldInfo SpecField = AccessTools.Field(typeof(WaterPoweredGenerator), "_waterPoweredGeneratorSpec");
-    private static readonly PropertyInfo MinOutflowProperty =
-        SpecField == null ? null : AccessTools.Property(SpecField.FieldType, "MinRequiredOutflow");
 
     private static MethodBase FindTarget() {
       var method = AccessTools.Method(typeof(WaterPoweredGenerator), "CalculateGeneratedRotation", Type.EmptyTypes);
@@ -49,11 +33,6 @@ namespace BeaverCurrents.Patches {
 
     private static bool Prepare() => Target != null;
 
-    internal static float MinRequiredOutflow(WaterPoweredGenerator generator) {
-      var spec = SpecField?.GetValue(generator);
-      return spec != null && MinOutflowProperty?.GetValue(spec) is float value ? value : 0f;
-    }
-
     private static MethodBase TargetMethod() => Target;
 
     private static void Postfix(WaterPoweredGenerator __instance, ref float __result) {
@@ -61,13 +40,13 @@ namespace BeaverCurrents.Patches {
       if (settings == null || !settings.RealisticPowerOn) {
         return;
       }
-      var cells = GroundedCoordinates(__instance);
-      var waterMap = WaterMap(__instance);
+      var cells = WaterWheelFields.GroundedCoordinates(__instance);
+      var waterMap = WaterWheelFields.WaterMap(__instance);
       if (cells == null || cells.Count == 0 || waterMap == null) {
         return;
       }
-      var direction = ExpectedWaterDirection(__instance);
-      var minFlow = MinRequiredOutflow(__instance);
+      var direction = WaterWheelFields.ExpectedWaterDirection(__instance);
+      var minFlow = WaterWheelFields.MinRequiredOutflow(__instance);
       var heldBack = settings.WheelDragOn;
       var spec = __instance.GetComponent<BlockObjectSpec>();
       var paddles = spec != null ? WheelBetz.PaddleHeightFor(spec.Size.z) : WheelBetz.DefaultPaddleHeight;
@@ -77,6 +56,7 @@ namespace BeaverCurrents.Patches {
         if (!waterMap.CellIsUnderwater(cell) || !waterMap.TryGetColumnFloor(cell, out var floor)) {
           continue;
         }
+        // The flow along the wheel's axis, positive when it turns the wheel the expected way (as the game).
         var vector = waterMap.WaterFlowDirection(cell);
         var flow = direction.x != 0f ? vector.x * Math.Sign(direction.x) : vector.y * Math.Sign(direction.y);
         if (Math.Abs(flow) <= minFlow) {

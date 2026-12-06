@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
+using BeaverCurrents.Water;
 using HarmonyLib;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
@@ -140,7 +141,7 @@ namespace BeaverCurrents.Patches {
       var text = new StringBuilder();
       text.Append(loc.T(PowerOutputKey, amount)).Append('\n');
       text.Append(string.Format(loc.T(LocKey + "Cube"), Depth(depth))).Append('\n');
-      var min = curve.MinCurrent(WheelPowerPatch.MinRequiredOutflow(generator), depth);
+      var min = curve.MinCurrent(WaterWheelFields.MinRequiredOutflow(generator), depth);
       if (min > 0.05f) {
         text.Append(string.Format(loc.T(LocKey + "NoneBelow"), Speed(min))).Append('\n');
       }

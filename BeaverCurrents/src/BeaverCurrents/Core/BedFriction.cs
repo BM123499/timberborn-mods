@@ -28,7 +28,7 @@ namespace BeaverCurrents.Core {
         return flow;
       }
       var a = flowFactor * roughness * roughness / DepthTerm(depth);
-      return 2f * flow / (1f + (float) Math.Sqrt(1f + 4f * a * flow));
+      return 2f * flow / (1f + MathF.Sqrt(1f + 4f * a * flow));
     }
 
     /// <summary>The head the bed takes from water flowing at <paramref name="flow"/> over one face (m).</summary>
@@ -41,10 +41,10 @@ namespace BeaverCurrents.Core {
       return (float) (Math.Pow(h, 2.0 / 3.0) * Math.Sqrt(Math.Max(0f, slope)) / roughness);
     }
 
-    /// <summary>h^(10/3), with h at least <see cref="MinDepth"/>.</summary>
+    /// <summary>h^(10/3) = h³ ∛h, with h at least <see cref="MinDepth"/> (once per face flow: no Math.Pow).</summary>
     private static float DepthTerm(float depth) {
       var h = Math.Max(MinDepth, depth);
-      return h * h * h * (float) Math.Pow(h, 1.0 / 3.0);
+      return h * h * h * MathF.Cbrt(h);
     }
   }
 }

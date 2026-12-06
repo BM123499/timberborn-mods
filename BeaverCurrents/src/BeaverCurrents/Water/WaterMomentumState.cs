@@ -103,9 +103,6 @@ namespace BeaverCurrents.Water {
       }
     }
 
-    /// <summary>A column's outflow in one direction last step, or -1 when it wasn't recorded then.</summary>
-    internal static float LastOutflow(int cell, int direction) => Read(cell * 4 + direction, -1f);
-
     /// <summary>The game's direction index (<see cref="Bottom"/> ...) of a 2D index offset.</summary>
     internal static int Direction(int offset, int stride) =>
         offset == -stride ? Bottom : offset == -1 ? Left : offset == stride ? Top : offset == 1 ? Right : -1;
@@ -128,24 +125,56 @@ namespace BeaverCurrents.Water {
       return false;
     }
 
-    private static float Read(int i, float missing) {
-      var read = _read;
-      var readStep = _readStep;
-      if ((uint) i >= (uint) read.Length || read.Length != readStep.Length) {
-        return missing;
-      }
-      return readStep[i] == _step - 1 ? read[i] : missing;
-    }
-
-    /// <summary>The last step's flows and this tick's depths, as <see cref="WaterMomentum"/> reads them.</summary>
+    /// <summary>
+    /// The last step's flows and this tick's water columns, as <see cref="WaterMomentum"/> reads them. Taken once per
+    /// face (<see cref="Capture"/>): the shared buffers are loaded once, not on each of the ~30 reads of a trace.
+    /// </summary>
     internal readonly struct LastFlows : IFaceFlows {
 
+      private readonly float[] _flows;
+      private readonly int[] _steps;
+      private readonly int _lastStep;
+      private readonly ReadOnlyArray<ReadOnlyWaterColumn> _columns;
       private readonly int _stride;
 
-      public LastFlows(int stride) => _stride = stride;
+      /// <summary>How many water columns <see cref="Column"/> knows (0 before the first tick).</summary>
+      public readonly int ColumnCount;
 
-      private static float Out(int cell, int direction) {
-        var q = Read(cell * 4 + direction, 0f);
+      private LastFlows(float[] flows, int[] steps, int lastStep, ReadOnlyArray<ReadOnlyWaterColumn> columns,
+                        int columnCount, int stride) {
+        _flows = flows;
+        _steps = steps;
+        _lastStep = lastStep;
+        _columns = columns;
+        ColumnCount = columnCount;
+        _stride = stride;
+      }
+
+      /// <summary>The record as it stands (water threads; the buffers only swap between the game's water tasks).</summary>
+      public static LastFlows Capture(int stride) {
+        var flows = _read;
+        var steps = _readStep;
+        if (flows.Length != steps.Length) {  // mid-load: read nothing
+          flows = Array.Empty<float>();
+          steps = Array.Empty<int>();
+        }
+        // The count first, then the array (written in the other order, see BedFrictionState.Unload).
+        var count = BedFrictionState.ColumnCount;
+        return new LastFlows(flows, steps, _step - 1, BedFrictionState.Columns, count, stride);
+      }
+
+      /// <summary>A column's outflow in one direction last step (≥ 0), or -1 when it wasn't recorded then.</summary>
+      public float LastOutflow(int cell, int direction) {
+        var i = cell * 4 + direction;
+        // An entry counts only if written during the last step; older ones belong to a column the game skipped.
+        return (uint) i < (uint) _flows.Length && _steps[i] == _lastStep ? _flows[i] : -1f;
+      }
+
+      /// <summary>A base-level water column by its 2D index (check against <see cref="ColumnCount"/> first).</summary>
+      public ref readonly ReadOnlyWaterColumn Column(int cell) => ref _columns[cell];
+
+      private float Out(int cell, int direction) {
+        var q = LastOutflow(cell, direction);
         return q > 0f ? q : 0f;
       }
 
@@ -154,11 +183,10 @@ namespace BeaverCurrents.Water {
       public float FlowY(int cell) => Out(cell, Top) - Out(cell + _stride, Bottom);
 
       public float Depth(int cell) {
-        var count = BedFrictionState.ColumnCount;
-        if (cell < 0 || cell >= count) {
+        if (cell < 0 || cell >= ColumnCount) {
           return 0f;
         }
-        var depth = BedFrictionState.Columns[cell].WaterDepth;
+        var depth = _columns[cell].WaterDepth;
         return depth > 0f ? depth : 0f;
       }
     }
