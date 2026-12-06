@@ -123,11 +123,27 @@ namespace BeaverCurrents.Core {
     public static float RatedSpeedAtWheel(float fullPowerCurrent) => fullPowerCurrent * (1f - Induction);
 
     /// <summary>
-    /// How fast the wheel turns (rad/s): the middle of the wet part of its paddles moves with the water at the wheel,
-    /// so ω = v / (R - wet / 2). rpm = 60 ω / 2π.
+    /// Height of the middle of the water on the paddles above the wheel's base (m): the middle of the overlap of the
+    /// column [floor, floor + depth] with the paddles [baseZ, baseZ + paddleHeight] (<see cref="PaddleWetHeight"/>).
+    /// wet / 2 when the floor is at or below the base; higher when the floor is above it.
     /// </summary>
-    public static float TurningRate(float speedAtWheel, float wetHeight, float radius) =>
-        Math.Max(0f, speedAtWheel) / Math.Max(MinLever, radius - Math.Max(0f, wetHeight) / 2f);
+    public static float PaddleWetMiddle(float floor, float depth, float baseZ,
+                                        float paddleHeight = DefaultPaddleHeight) {
+      if (!(depth > 0f)) {
+        return 0f;
+      }
+      var top = Math.Min(floor + depth, baseZ + paddleHeight);
+      var bottom = Math.Max(floor, baseZ);
+      return top > bottom ? (top + bottom) / 2f - baseZ : 0f;
+    }
+
+    /// <summary>
+    /// How fast the wheel turns (rad/s): the middle of the wet part of its paddles moves with the water at the wheel.
+    /// The axle is at the base + R and that middle at <paramref name="wetMiddle"/> above the base
+    /// (<see cref="PaddleWetMiddle"/>), so ω = v / (R - wetMiddle). rpm = 60 ω / 2π.
+    /// </summary>
+    public static float TurningRate(float speedAtWheel, float wetMiddle, float radius) =>
+        Math.Max(0f, speedAtWheel) / Math.Max(MinLever, radius - Math.Max(0f, wetMiddle));
 
     /// <summary>Shortest lever (m) used for <see cref="TurningRate"/>.</summary>
     public const float MinLever = 0.05f;
@@ -135,24 +151,28 @@ namespace BeaverCurrents.Core {
     /// <summary>
     /// The most a wheel tile gives under a torque limit, as a share of the wheel's full power: torque limit x ω, with
     /// the torque in units of the rated torque (its torque at full power with <see cref="RatedDepth"/> on the paddles
-    /// and <see cref="RatedSpeedAtWheel"/>). Power = torque x ω, so the cap grows in step with how fast it turns.
+    /// from the base and <see cref="RatedSpeedAtWheel"/>). Power = torque x ω, so the cap grows in step with how fast
+    /// it turns.
     /// </summary>
-    public static float TorqueCap(float speedAtWheel, float wetHeight, float radius, float fullPowerCurrent,
+    public static float TorqueCap(float speedAtWheel, float wetMiddle, float radius, float fullPowerCurrent,
                                   float torqueLimit) {
-      var ratedRate = TurningRate(RatedSpeedAtWheel(fullPowerCurrent), RatedDepth, radius);
-      return ratedRate > 0f ? torqueLimit * TurningRate(speedAtWheel, wetHeight, radius) / ratedRate : 0f;
+      var ratedRate = TurningRate(RatedSpeedAtWheel(fullPowerCurrent), RatedDepth / 2f, radius);
+      return ratedRate > 0f ? torqueLimit * TurningRate(speedAtWheel, wetMiddle, radius) / ratedRate : 0f;
     }
 
     /// <summary>
     /// A wheel tile's power, fully loaded (<paramref name="full"/>) and under the torque limit
-    /// (<paramref name="capped"/>), as shares of the wheel's full power. <paramref name="heldBack"/>: the wheel slows
-    /// the water (drag on), so the stream ahead is U = v / (1 - 1/3); else U = v.
+    /// (<paramref name="capped"/>), as shares of the wheel's full power, from the water on its paddles
+    /// (<paramref name="wetHeight"/>, <see cref="PaddleWetHeight"/>) and that water's middle above the base
+    /// (<paramref name="wetMiddle"/>, <see cref="PaddleWetMiddle"/>). <paramref name="heldBack"/>: the wheel slows the
+    /// water (drag on), so the stream ahead is U = v / (1 - 1/3); else U = v.
     /// </summary>
-    public static void TilePower(float speedAtWheel, float wetHeight, float radius, float fullPowerCurrent,
-                                 float torqueLimit, bool heldBack, out float full, out float capped) {
+    public static void TilePower(float speedAtWheel, float wetHeight, float wetMiddle, float radius,
+                                 float fullPowerCurrent, float torqueLimit, bool heldBack,
+                                 out float full, out float capped) {
       var freeStream = heldBack ? FreeStream(speedAtWheel, Induction) : Math.Max(0f, speedAtWheel);
       full = PowerFraction(freeStream, wetHeight, Induction, fullPowerCurrent, float.PositiveInfinity);
-      capped = Math.Min(full, TorqueCap(speedAtWheel, wetHeight, radius, fullPowerCurrent, torqueLimit));
+      capped = Math.Min(full, TorqueCap(speedAtWheel, wetMiddle, radius, fullPowerCurrent, torqueLimit));
     }
 
     /// <summary>

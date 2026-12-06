@@ -84,7 +84,8 @@ namespace BeaverCurrents.Patches {
         }
         var depth = waterMap.WaterDepth(cell);
         var speed = WheelBetz.Speed(flow, depth);
-        WheelBetz.TilePower(speed, WheelBetz.PaddleWetHeight(floor, depth, cell.z, paddles), radius,
+        WheelBetz.TilePower(speed, WheelBetz.PaddleWetHeight(floor, depth, cell.z, paddles),
+                            WheelBetz.PaddleWetMiddle(floor, depth, cell.z, paddles), radius,
                             settings.FullPowerCurrent, settings.TorqueLimit, heldBack, out _, out var capped);
         sum += Math.Sign(flow) * capped;
       }

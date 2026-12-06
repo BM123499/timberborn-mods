@@ -143,13 +143,14 @@ namespace BeaverCurrents.Water {
         var depth = _waterMap.WaterDepth(cell);
         var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z, _paddleHeight);
         var cellSpeed = WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
-        WheelBetz.TilePower(cellSpeed, cellWet, _radius, _settings.FullPowerCurrent, _settings.TorqueLimit,
+        var cellMiddle = WheelBetz.PaddleWetMiddle(floor, depth, cell.z, _paddleHeight);
+        WheelBetz.TilePower(cellSpeed, cellWet, cellMiddle, _radius, _settings.FullPowerCurrent, _settings.TorqueLimit,
                             heldBack: true, out var cellFull, out var cellCapped);
         speed += cellSpeed;
         wet += cellWet;
         full += cellFull;
         capped += cellCapped;
-        rate += WheelBetz.TurningRate(cellSpeed, cellWet, _radius);
+        rate += WheelBetz.TurningRate(cellSpeed, cellMiddle, _radius);
         share += WheelBetz.WetShare(cellWet, depth);
       }
       Speed = speed / _grounded.Count;

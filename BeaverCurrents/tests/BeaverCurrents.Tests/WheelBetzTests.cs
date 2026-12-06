@@ -53,9 +53,17 @@ namespace BeaverCurrents.Tests {
 
     [Fact]
     public void WheelTurnsWithTheMiddleOfItsWetPaddles() {
-      // Radius 1.5 m, 1 m wet: the push acts 1 m from the axle, so 1 m/s turns it at 1 rad/s.
-      Assert.Equal(1f, WheelBetz.TurningRate(1f, 1f, 1.5f), 5);
-      Assert.Equal(1f / 1.25f, WheelBetz.TurningRate(1f, 0.5f, 1.5f), 5);
+      // Radius 1.5 m, 1 m wet from the base: the push acts at 0.5 m, 1 m from the axle, so 1 m/s turns it at 1 rad/s.
+      Assert.Equal(0.5f, WheelBetz.PaddleWetMiddle(0f, 1.2f, 0f, 1f), 5);
+      Assert.Equal(1f, WheelBetz.TurningRate(1f, 0.5f, 1.5f), 5);
+      Assert.Equal(1f / 1.25f, WheelBetz.TurningRate(1f, 0.25f, 1.5f), 5);
+      // Floor below the base: only the water above the base counts, its middle measured from the base.
+      Assert.Equal(0.25f, WheelBetz.PaddleWetMiddle(-1f, 1.5f, 0f, 1f), 5);
+      // Floor above the base (0.5 m of water on a floor 1 m up, paddles 2 m): the water sits at 1-1.5 m, middle 1.25 m.
+      Assert.Equal(0.5f, WheelBetz.PaddleWetHeight(1f, 0.5f, 0f, 2f), 5);
+      Assert.Equal(1.25f, WheelBetz.PaddleWetMiddle(1f, 0.5f, 0f, 2f), 5);
+      Assert.Equal(1f / (2.5f - 1.25f), WheelBetz.TurningRate(1f, 1.25f, 2.5f), 5);
+      Assert.Equal(0f, WheelBetz.PaddleWetMiddle(0f, 0f, 0f, 1f));
       Assert.Equal(1.5f, WheelBetz.RadiusFor(3), 5);
       Assert.Equal(2.5f, WheelBetz.RadiusFor(5), 5);
     }
@@ -66,15 +74,15 @@ namespace BeaverCurrents.Tests {
       var rated = WheelBetz.RatedSpeedAtWheel(fp);
       Assert.Equal(1.8f, rated, 4);
       // At its rating the wheel gives full power at exactly its rated torque.
-      WheelBetz.TilePower(rated, WheelBetz.RatedDepth, radius, fp, 1f, true, out var full, out var capped);
+      WheelBetz.TilePower(rated, WheelBetz.RatedDepth, WheelBetz.RatedDepth / 2f, radius, fp, 1f, true, out var full, out var capped);
       Assert.Equal(1f, full, 4);
       Assert.Equal(1f, capped, 4);
       // Past the limit, power grows in step with the speed (not its cube).
-      WheelBetz.TilePower(2.4f, 1f, radius, fp, 1.5f, true, out var full24, out var capped24);
-      WheelBetz.TilePower(3.2f, 1f, radius, fp, 1.5f, true, out var full32, out var capped32);
+      WheelBetz.TilePower(2.4f, 1f, 0.5f, radius, fp, 1.5f, true, out var full24, out var capped24);
+      WheelBetz.TilePower(3.2f, 1f, 0.5f, radius, fp, 1.5f, true, out var full32, out var capped32);
       Assert.True(full24 > capped24 && full32 > capped32);
       Assert.Equal(3.2f / 2.4f, capped32 / capped24, 4);
-      Assert.Equal(1.5f * WheelBetz.TurningRate(3.2f, 1f, radius) / WheelBetz.TurningRate(rated, 0.5f, radius), capped32, 4);
+      Assert.Equal(1.5f * WheelBetz.TurningRate(3.2f, 0.5f, radius) / WheelBetz.TurningRate(rated, 0.25f, radius), capped32, 4);
     }
 
     [Fact]
