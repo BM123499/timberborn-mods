@@ -3,7 +3,7 @@
   "Version": "0.1.0.0",
   "Id": "BeaverBreeze",
   "MinimumGameVersion": "1.0.0.0",
-  "Description": "Local wind: windmill output depends on altitude and shelter from terrain and buildings.",
+  "Description": "Local wind around terrain and buildings drives windmill power. Factories make smog that drifts with the wind and harms beavers. Adds a fan and a tall chimney.",
   "RequiredMods": [
     { "Id": "Harmony", "MinimumVersion": "2.4.1" },
     { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }
