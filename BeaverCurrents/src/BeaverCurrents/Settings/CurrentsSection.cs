@@ -109,10 +109,12 @@ namespace BeaverCurrents.Settings {
       WheelLoadingPercent = Slider("WheelLoadingPercent", 100, 30, 150, Describe(
           "Water wheel loading (%)",
           "How hard a wheel brakes the water, in % of the Betz optimum (100: it takes 59% of the water's energy,\n"
-          + "the most any wheel can). Lighter, it holds the water back less but gives a little less power:\n"
-          + "75% = 95% of the power and 84% of the water held back; 60% = 86% and 72%; 30% = 55% and 41%.\n"
-          + "Heavier, it holds back a little more and gives less: 150% = 84% and 112%.\n"
-          + "The water always loses exactly the energy the wheel takes."));
+          + "the most any wheel can). Lighter, it holds the water back less and gives less power.\n"
+          + "In a river wider than the wheel (the water can go around it): 75% = 95% of the power and 84% of the\n"
+          + "water held back; 60% = 86% and 72%; 30% = 55% and 41%. Heavier: 150% = 84% and 112%.\n"
+          + "In a channel as wide as the wheel all the water goes through it: power and water held back fall\n"
+          + "together (60% = about 56% of the power and 59% of the water held back).\n"
+          + "A wheel at its torque limit doesn't change. The water always loses exactly the energy the wheel takes."));
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
           "Realistic water wheel power",
           "A wheel's power grows with the cube of the current's speed and with the water on its paddles\n"
