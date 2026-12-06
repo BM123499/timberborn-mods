@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Water With Momentum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical comparison for the mod's author
+   IDEA two tanks in a hydraulics lab, same inflow and walls, seen from above, dye streaks showing the current
+   PICTURE two live top views side by side: water coloured by speed, white streaks drifting with the flow
+   COLOUR river blues for speed, earth brown banks, white streaks; series: blue = mod now, teal = with momentum
+   TYPE Barlow Semi Condensed display + Barlow text
+   LAYOUT title, controls, the two tanks side by side with one live reading each; phone: tanks stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1820);--ink:light-dark(#10222c,#e4eef3);--mute:light-dark(#566872,#9ab0bb);--rule:light-dark(#d9e3e8,#24363f);--panel:light-dark(#f1f6f8,#122531);--c1:light-dark(#1f6fb2,#5aa6e8);--c2:#0f9d8a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Barlow Semi Condensed",sans-serif;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.lede{max-width:72ch;margin:0;color:var(--mute)}
+.lede b{color:var(--ink)}
+.controls{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:end;margin:22px 0 18px;padding:14px 16px;background:var(--panel);border-radius:10px}
+.lb{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--bg)}
+.seg button{font:500 15px Barlow,sans-serif;color:var(--ink);background:none;border:0;border-right:1px solid var(--rule);padding:0 12px;min-height:40px;cursor:pointer;white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,.btn:focus-visible{outline:3px solid var(--c1);outline-offset:2px}
+.btn{font:600 15px Barlow,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+@media(max-width:700px){.panes{grid-template-columns:minmax(0,1fr)}}
+.ph{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;align-items:baseline;margin-bottom:6px}
+.ph b{font:700 20px "Barlow Semi Condensed",sans-serif}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.rd{color:var(--mute);font-variant-numeric:tabular-nums}
+.rd span{color:var(--ink);font-weight:600;white-space:nowrap}
+.tank{position:relative;width:100%;border-radius:8px;overflow:hidden;background:#7d5530}
+.tank canvas{display:block;width:100%;height:100%}
+.scale{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin-top:10px}
+.scale i{flex:0 1 220px;height:10px;border-radius:5px;background:linear-gradient(90deg,#cfe8f7,#4a98c9,#08306b)}
+.val{font-weight:600;white-space:nowrap}
+.say{margin:14px 0 0;max-width:80ch}
+.notes{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:18px 28px;border-top:1px solid var(--rule);padding-top:18px}
+.notes p{margin:0;font-size:15px}
+.small{font-size:14px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+<h1>With momentum, water keeps going where it was heading</h1>
+<p class="lede">Two copies of the same water, seen from above, both with earth bed friction (n 0.025). <b>Mod now</b>: the game's rule, where each face's flow only feels the level difference across it. <b>With momentum</b>: the flow is also carried along with the water (advection), as in the real shallow-water equations.</p>
+
+<div class="controls" role="group" aria-label="Simulation settings">
+  <div><span class="lb">Case</span><div class="seg" id="case"></div></div>
+  <div><span class="lb">Speed</span><div class="seg" id="speed"></div></div>
+  <div><span class="lb">Start again</span><button class="btn" id="restart">Restart</button></div>
+</div>
+
+<div class="panes" id="panes"></div>
+<div class="scale"><span>Water speed</span><span class="val">0</span><i></i><span class="val">3+ m/s</span><span>· brown = bank · white streaks follow the current (sped up to be visible)</span></div>
+<p class="say" id="say"></p>
+<p class="small" id="clock"></p>
+
+<div class="notes">
+  <p><b>What the game's water lacks.</b> Each face between two tiles keeps 99.9% of its own last flow and adds the push of the level difference. Nothing moves a flow from one face to the next, so a current only goes where the water surface slopes: it spreads out like a pressure field and fills every corner evenly.</p>
+  <p><b>What momentum adds.</b> Each step, a face takes the flow that was upstream of it a moment ago (traced back along the current). Moving water keeps its direction: a jet crosses the lake, a bend throws the current to the outer bank, and still water forms behind an island.</p>
+  <p><b>In the mod.</b> This can't be a patch on one face's flow: it needs every face's previous flow and the tile velocities, so it would mean replacing the game's flow step, at about twice its cost. Simplified here: signed flows per face, semi-Lagrangian advection, 0.6 s ticks of two 0.3 s steps like the game.</p>
+</div>
+</div></div>
+
+<script>
+{
+const F=0.675,DT=0.3,DECAY=0.999,WALL=1e9;
+function fric(q,h,n){if(!(q>0)||!(n>0))return q;const H=Math.max(0.05,h);const a=F*n*n/(H**(10/3));return 2*q/(1+Math.sqrt(1+4*a*q));}
+function makeSim(sc,mom){
+  const W=sc.W,H=sc.H,fl=new Float64Array(W*H),h=new Float64Array(W*H);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;fl[k]=sc.floor(i,j);h[k]=fl[k]>=WALL?0:Math.max(0,sc.level-fl[k]);}
+  return {sc,mom,W,H,fl,h,qx:new Float64Array((W+1)*H),qy:new Float64Array(W*(H+1)),ax:new Float64Array((W+1)*H),ay:new Float64Array(W*(H+1)),uc:new Float32Array(W*H),vc:new Float32Array(W*H),kk:new Float64Array(W*H),n:0.025};
+}
+function cellVel(s){const {W,H,h,qx,qy,uc,vc}=s;for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,d=h[k];if(d>0.05){uc[k]=(qx[j*(W+1)+i]+qx[j*(W+1)+i+1])/2/d;vc[k]=(qy[j*W+i]+qy[(j+1)*W+i])/2/d;}else{uc[k]=0;vc[k]=0;}}}
+function sampleQx(s,x,y){const W=s.W,H=s.H;y-=0.5;x=Math.max(0,Math.min(W,x));y=Math.max(0,Math.min(H-1,y));const i0=Math.min(W-1,Math.floor(x)),j0=Math.min(H-2,Math.floor(y)),fx=x-i0,fy=y-j0,q=s.qx,R=W+1;
+  return (q[j0*R+i0]*(1-fx)+q[j0*R+i0+1]*fx)*(1-fy)+(q[(j0+1)*R+i0]*(1-fx)+q[(j0+1)*R+i0+1]*fx)*fy;}
+function sampleQy(s,x,y){const W=s.W,H=s.H;x-=0.5;x=Math.max(0,Math.min(W-1,x));y=Math.max(0,Math.min(H,y));const i0=Math.min(W-2,Math.floor(x)),j0=Math.min(H-1,Math.floor(y)),fx=x-i0,fy=y-j0,q=s.qy;
+  return (q[j0*W+i0]*(1-fx)+q[j0*W+i0+1]*fx)*(1-fy)+(q[(j0+1)*W+i0]*(1-fx)+q[(j0+1)*W+i0+1]*fx)*fy;}
+function step(s){
+  const {W,H,fl,h,qx,qy,ax,ay,kk}=s,R=W+1,n=s.n;
+  cellVel(s);
+  if(s.mom){
+    for(let j=0;j<H;j++)for(let i=1;i<W;i++){const f=j*R+i,a=j*W+i-1,b=a+1;let q=qx[f];
+      if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1){const u=Math.max(-4,Math.min(4,q/hf)),v=(s.vc[a]+s.vc[b])/2;const qa=sampleQx(s,i-u*DT,j+0.5-v*DT);if(qa*q>=0)q=qa;else q=0;}}
+      ax[f]=q;}
+    for(let j=1;j<H;j++)for(let i=0;i<W;i++){const f=j*W+i,a=(j-1)*W+i,b=f;let q=qy[f];
+      if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1){const v=Math.max(-4,Math.min(4,q/hf)),u=(s.uc[a]+s.uc[b])/2;const qa=sampleQy(s,i+0.5-u*DT,j-v*DT);if(qa*q>=0)q=qa;else q=0;}}
+      ay[f]=q;}
+  }else{ax.set(qx);ay.set(qy);}
+  const face=(q,a,b)=>{ if(fl[a]>=WALL||fl[b]>=WALL)return 0;const la=fl[a]+h[a],lb=fl[b]+h[b];let qn=DECAY*q+F*(la-lb);
+    if(qn>0&&h[a]<=0)qn=0;if(qn<0&&h[b]<=0)qn=0;const top=Math.max(fl[a],fl[b]);
+    if(qn>0)qn=fric(qn,la-top,n);else if(qn<0)qn=-fric(-qn,lb-top,n);return qn;};
+  for(let j=0;j<H;j++)for(let i=1;i<W;i++)qx[j*R+i]=face(ax[j*R+i],j*W+i-1,j*W+i);
+  for(let j=1;j<H;j++)for(let i=0;i<W;i++)qy[j*W+i]=face(ay[j*W+i],(j-1)*W+i,j*W+i);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;const o=Math.max(0,qx[j*R+i+1])+Math.max(0,-qx[j*R+i])+Math.max(0,qy[(j+1)*W+i])+Math.max(0,-qy[j*W+i]);kk[k]=o*DT>h[k]?h[k]/(o*DT):1;}
+  for(let j=0;j<H;j++)for(let i=1;i<W;i++){const f=j*R+i;qx[f]*=qx[f]>0?kk[j*W+i-1]:kk[j*W+i];}
+  for(let j=1;j<H;j++)for(let i=0;i<W;i++){const f=j*W+i;qy[f]*=qy[f]>0?kk[(j-1)*W+i]:kk[f];}
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;if(fl[k]>=WALL)continue;
+    h[k]=Math.max(0,h[k]+DT*(qx[j*R+i]-qx[j*R+i+1]+qy[j*W+i]-qy[(j+1)*W+i]));}
+  s.sc.bound(s);
+}
+// scenarios
+const SC={
+ jet:{W:120,H:60,level:1,floor:(i,j)=>i<20?(Math.abs(j-30)<=2?0:WALL):(j===0||j===59?WALL:0),
+   bound:s=>{for(let j=28;j<=32;j++)s.h[j*s.W]+=DT*s.sc.src*1;for(let j=0;j<s.H;j++){const k=j*s.W+s.W-1;if(s.fl[k]<WALL)s.h[k]=1;}},src:2.5},
+ island:{W:120,H:40,level:1,floor:(i,j)=>(j===0||j===39)?WALL:((i>=40&&i<46&&j>=17&&j<23)?WALL:0),
+   bound:s=>{for(let j=1;j<s.H-1;j++){s.h[j*s.W]=1.06;s.h[j*s.W+s.W-1]=1.0;}}},
+ harbour:{W:120,H:50,level:1,floor:(i,j)=>{if(j<=1||j>=48)return WALL;if(j<20)return 0;if(i>=40&&i<80)return 0;return WALL;},
+   bound:s=>{for(let j=2;j<20;j++){s.h[j*s.W]=1.05;s.h[j*s.W+s.W-1]=1.0;}}},
+};
+SC.bend={W:90,H:60,level:1,floor:(i,j)=>{if(j>=5&&j<15&&i<80)return 0;if(i>=70&&i<80&&j>=5)return 0;return WALL;},
+  bound:s=>{for(let j=5;j<15;j++)s.h[j*s.W]=1.12;for(let i=70;i<80;i++)s.h[(s.H-1)*s.W+i]=1.0;}};
+
+const CASES=[
+  {key:"jet",label:"Jet into a lake",probe:s=>{cellVel(s);const k=30*s.W+70;return ["jet 50 tiles into the lake",Math.hypot(s.uc[k],s.vc[k])];},
+   say:"A strength 2.5 source in a 5-wide channel opens into a 1 m deep lake. The game's water spreads out at the mouth and the lake barely moves; with momentum the jet crosses the lake."},
+  {key:"bend",label:"River bend",probe:s=>{cellVel(s);const a=30*s.W+70,b=30*s.W+79;return ["inner bank / outer bank after the bend",Math.hypot(s.uc[a],s.vc[a]),Math.hypot(s.uc[b],s.vc[b])];},
+   say:"A 10-wide river turns a right angle. The game's water takes the corner evenly across the whole width; with momentum the current is thrown against the outer bank and the inner bank goes still."},
+  {key:"island",label:"Island in a river",probe:s=>{cellVel(s);const k=20*s.W+50,m=10*s.W+43;return ["just behind the island / beside it",Math.hypot(s.uc[k],s.vc[k]),Math.hypot(s.uc[m],s.vc[m])];},
+   say:"A gentle river (levels 1.06 m in, 1.00 m out) flows past a 6x6 island. The game's water closes in right behind it; with momentum a still wake trails the island."}];
+const SPEEDS=[["slow",2],["normal",8],["fast",20]];
+const MODES=[{name:"Mod now",c:"--c1",mom:false},{name:"With momentum",c:"--c2",mom:true}];
+const st={c:CASES[0],spd:8,time:0};
+let sims=[];
+
+function seg(id,items,init,on){
+  const el=document.getElementById(id);
+  el.innerHTML=items.map((it,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===init}">${it}</button>`).join('');
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of el.children)x.setAttribute('aria-pressed',x===b);on(+b.dataset.i);});
+}
+seg('case',CASES.map(c=>c.label),0,i=>{st.c=CASES[i];start();});
+seg('speed',SPEEDS.map(s=>s[0]),1,i=>{st.spd=SPEEDS[i][1];});
+document.getElementById('restart').addEventListener('click',()=>start());
+
+const panes=document.getElementById('panes');
+panes.innerHTML=MODES.map((m,i)=>`<div><div class="ph"><b><span class="sw" style="background:var(${m.c})"></span>${m.name}</b><span class="rd" id="rd${i}"></span></div><div class="tank" id="tank${i}"><canvas id="cv${i}" aria-label="${m.name}: top view of the water"></canvas></div></div>`).join('');
+
+const ramp=[[207,232,247],[74,152,201],[8,48,107]];
+function col(v){const t=Math.min(1,v/3)*2,i=Math.min(1,Math.floor(t)),f=t-i,a=ramp[i],b=ramp[i+1];return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];}
+
+function start(){
+  sims=MODES.map(m=>{const s=makeSim(SC[st.c.key],m.mom);s.parts=[];s.img=null;return s;});
+  st.time=0;
+  document.getElementById('say').textContent=st.c.say;
+  for(let i=0;i<2;i++){const t=document.getElementById('tank'+i);t.style.aspectRatio=`${sims[i].W} / ${sims[i].H}`;}
+  sims.forEach(seed);
+}
+function wet(s,x,y){const i=Math.floor(x),j=Math.floor(y);if(i<0||j<0||i>=s.W||j>=s.H)return false;const k=j*s.W+i;return s.fl[k]<WALL&&s.h[k]>0.05;}
+function seed(s){
+  s.parts=[];let tries=0;
+  while(s.parts.length<700&&tries<20000){tries++;const x=Math.random()*s.W,y=Math.random()*s.H;if(wet(s,x,y))s.parts.push({x,y,px:x,py:y,age:Math.random()*120});}
+}
+function vel(s,x,y){
+  const fx=x-0.5,fy=y-0.5,i0=Math.max(0,Math.min(s.W-2,Math.floor(fx))),j0=Math.max(0,Math.min(s.H-2,Math.floor(fy))),a=Math.max(0,Math.min(1,fx-i0)),b=Math.max(0,Math.min(1,fy-j0));
+  const k=j0*s.W+i0,W=s.W,u=s.uc,v=s.vc;
+  return [(u[k]*(1-a)+u[k+1]*a)*(1-b)+(u[k+W]*(1-a)+u[k+W+1]*a)*b,(v[k]*(1-a)+v[k+1]*a)*(1-b)+(v[k+W]*(1-a)+v[k+W+1]*a)*b];
+}
+function moveParts(s){
+  const P=0.35;
+  for(const p of s.parts){
+    const [u,v]=vel(s,p.x,p.y);p.px=p.x;p.py=p.y;p.x+=u*P;p.y+=v*P;p.age++;
+    if(!wet(s,p.x,p.y)||p.age>160){let t=0,x,y;do{x=Math.random()*s.W;y=Math.random()*s.H;t++;}while(!wet(s,x,y)&&t<200);p.x=p.px=x;p.y=p.py=y;p.age=0;}
+  }
+}
+function draw(s,idx){
+  const cv=document.getElementById('cv'+idx),r=cv.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
+  const Wp=Math.round(r.width*dpr),Hp=Math.round(r.height*dpr);if(!Wp||!Hp)return;
+  if(cv.width!==Wp||cv.height!==Hp){cv.width=Wp;cv.height=Hp;}
+  if(!s.img){s.off=document.createElement('canvas');s.off.width=s.W;s.off.height=s.H;s.octx=s.off.getContext('2d');s.img=s.octx.createImageData(s.W,s.H);}
+  const d=s.img.data;
+  for(let k=0;k<s.W*s.H;k++){let c;if(s.fl[k]>=WALL)c=[125,85,48];else if(s.h[k]<0.02)c=[214,196,160];else c=col(Math.hypot(s.uc[k],s.vc[k]));d[k*4]=c[0];d[k*4+1]=c[1];d[k*4+2]=c[2];d[k*4+3]=255;}
+  s.octx.putImageData(s.img,0,0);
+  const g=cv.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(s.off,0,0,Wp,Hp);
+  const sx=Wp/s.W,sy=Hp/s.H;
+  g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.4*dpr;g.lineCap='round';g.beginPath();
+  for(const p of s.parts){const dx=(p.x-p.px)*sx,dy=(p.y-p.py)*sy;g.moveTo(p.x*sx,p.y*sy);g.lineTo(p.x*sx-dx*3,p.y*sy-dy*3);}
+  g.stroke();
+}
+const f2=x=>x.toFixed(2);
+function readouts(){
+  sims.forEach((s,i)=>{const r=st.c.probe(s);document.getElementById('rd'+i).innerHTML=`${r[0]}: <span>${r.slice(1).map(f2).join(' / ')} m/s</span>`;});
+  const m=Math.floor(st.time/60);document.getElementById('clock').textContent=`Game time ${m} min ${Math.floor(st.time%60)} s. Both start from still water at 1 m; give them a minute or two of game time to settle.`;
+}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let frameNo=0;
+function frame(){
+  const n=reduce?Math.min(2,st.spd):st.spd;
+  for(let k=0;k<n;k++)for(const s of sims)step(s);
+  st.time+=n*DT;
+  for(const s of sims){cellVel(s);moveParts(s);}
+  sims.forEach(draw);
+  if(frameNo++%10===0)readouts();
+  requestAnimationFrame(frame);
+}
+start();
+for(let k=0;k<300;k++)for(const s of sims)step(s);st.time=300*DT;
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

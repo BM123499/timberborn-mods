@@ -8,11 +8,14 @@ namespace BeaverCurrents.Settings {
     /// <summary>The settings of the game being played, for the patches (null outside a game).</summary>
     public static CurrentsSettings Current { get; private set; }
 
+    private readonly WaterSection _water;
     private readonly WaterWheelSection _wheels;
     private readonly OverlaySection _overlay;
     private readonly GameplaySettingsStore _store;
 
-    public CurrentsSettings(WaterWheelSection wheels, OverlaySection overlay, GameplaySettingsStore store) {
+    public CurrentsSettings(WaterSection water, WaterWheelSection wheels, OverlaySection overlay,
+                            GameplaySettingsStore store) {
+      _water = water;
       _wheels = wheels;
       _overlay = overlay;
       _store = store;
@@ -21,6 +24,9 @@ namespace BeaverCurrents.Settings {
 
     /// <summary>True when the water wheel settings come from the save (always, in a game).</summary>
     public bool PerGame => _store.PerGame;
+
+    /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = no friction.</summary>
+    public float BedRoughness => _water.BedRoughnessValue;
 
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
     public bool RealisticPowerOn => _wheels.RealisticPowerEnabled.Value;

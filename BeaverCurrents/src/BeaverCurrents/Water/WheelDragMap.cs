@@ -8,7 +8,7 @@ namespace BeaverCurrents.Water {
   /// The water wheels' head loss per face (m, Core/WheelBetz) on each tile of their footprint, with the axis of
   /// their water (x or y) and the level of their water (the block's z). Written on the main thread by the wheels
   /// (<see cref="WheelDragComponent"/>), read by the game's parallel water tasks through
-  /// <see cref="Patches.WheelDragPatch"/>; a float write is atomic and a value one tick old is harmless. Indexed like
+  /// <see cref="Patches.OutflowPatch"/>; a float write is atomic and a value one tick old is harmless. Indexed like
   /// the game's water arrays (MapIndexService 2D index, with its one-tile margin; a 3D column index = 2D + slot x
   /// VerticalStride, a slot being a stacked water column).
   /// </summary>

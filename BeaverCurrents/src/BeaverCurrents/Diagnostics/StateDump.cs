@@ -109,13 +109,19 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine($"induction a {F(Core.WheelBetz.Induction)}, game flow factor {F(WheelDragMap.FlowFactor)}, "
                     + $"power patch {(WheelPowerPatch.Target != null ? "found" : "MISSING")}");
       sb.AppendLine();
-      sb.AppendLine("== Drag patch (OutflowsUpdateTask.GetOutflow postfix)");
-      var target = WheelDragPatch.Target;
+      sb.AppendLine("== Outflow patch (OutflowsUpdateTask.GetOutflow postfix: wheel drag, bed friction)");
+      var target = OutflowPatch.Target;
       var info = target != null ? Harmony.GetPatchInfo(target) : null;
       sb.AppendLine($"target found {target != null}, postfixes {info?.Postfixes.Count ?? 0} "
                     + $"(owners: {(info == null ? "-" : string.Join(", ", info.Owners))})");
-      sb.AppendLine($"calls (approx.) {WheelDragPatch.Calls}, flows changed {WheelDragPatch.Changed}, last change "
-                    + $"{F(WheelDragPatch.LastBefore)} -> {F(WheelDragPatch.LastAfter)} (head loss per face {F(WheelDragPatch.LastLoss)})");
+      sb.AppendLine($"wheel drag: flows changed {OutflowPatch.Changed}, last change "
+                    + $"{F(OutflowPatch.LastBefore)} -> {F(OutflowPatch.LastAfter)} (head loss per face {F(OutflowPatch.LastLoss)})");
+      var n = BedFrictionState.Roughness;
+      sb.AppendLine(n > 0f
+          ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
+            + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "
+            + $"steady speed in 1 m on a 1:1000 slope {F(Core.BedFriction.SteadySpeed(0.001f, 1f, n))} m/s"
+          : "bed friction: off");
       sb.AppendLine($"drag map current {WheelDragMap.Current != null}, tiles with drag {_dragMap.ActiveTiles}");
       sb.AppendLine();
       sb.AppendLine("== Overlay");

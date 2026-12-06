@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>River Bed Friction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical comparison for the mod's author
+   IDEA a hydraulics flume: three identical glass channels side by side, same source, same slope, different rules
+   PICTURE three live side views of the channel (water coloured by speed), plus the steady speed/depth curves with live dots
+   COLOUR river water blues for the water, earth brown bed, three series: orange base game, blue mod now, teal Manning only
+   TYPE Barlow Semi Condensed display + Barlow text
+   LAYOUT controls under the title; flumes left (2fr), curve chart right (1fr); phone: title, flumes, chart, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1820);--ink:light-dark(#10222c,#e4eef3);--mute:light-dark(#566872,#9ab0bb);--rule:light-dark(#d9e3e8,#24363f);--panel:light-dark(#f1f6f8,#122531);--bed:light-dark(#9a6a3c,#7d5530);--bedd:light-dark(#6f4a28,#5a3c22);--glass:light-dark(#f7fbfd,#0f1f29);--c0:#e4572e;--c1:#1f6fb2;--c2:#0f9d8a}
+:root[data-theme=dark]{--c1:#5aa6e8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--c1:#5aa6e8}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Barlow Semi Condensed",sans-serif;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font:700 22px/1.2 "Barlow Semi Condensed",sans-serif;margin:0 0 6px}
+.lede{max-width:70ch;margin:0;color:var(--mute)}
+.lede b{color:var(--ink)}
+.controls{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:end;margin:22px 0 18px;padding:14px 16px;background:var(--panel);border-radius:10px}
+.ctl label,.ctl .lb{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--bg)}
+.seg button{font:500 15px Barlow,sans-serif;color:var(--ink);background:none;border:0;border-right:1px solid var(--rule);padding:0 12px;min-height:40px;cursor:pointer;white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--c1);outline-offset:2px}
+input[type=range]{width:200px;accent-color:var(--c1);height:40px}
+.val{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.btn{font:600 15px Barlow,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.lane{margin-bottom:14px}
+.lh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px;align-items:baseline;font-size:15px}
+.lh b{font:700 18px "Barlow Semi Condensed",sans-serif}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.rd{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rd span{color:var(--ink);font-weight:600}
+.flume{position:relative;height:140px;background:var(--glass);border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.flume svg,.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig{position:relative;height:340px}
+svg text{font:13px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--glass);stroke-width:4px}
+.fig svg text{stroke:var(--bg)}
+.scale{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin-top:4px}
+.scale i{flex:0 1 220px;height:10px;border-radius:5px;background:linear-gradient(90deg,#cfe8f7,#4a98c9,#08306b)}
+.notes{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px 28px;border-top:1px solid var(--rule);padding-top:18px}
+.notes p{margin:0;font-size:15px}
+.small{font-size:14px;color:var(--mute)}
+@media(max-width:600px){.flume{height:120px}input[type=range]{width:160px}}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+<h1>Deep water runs slower in the game: bed friction helps only shallow water</h1>
+<p class="lede">Three identical channels, same source and slope, run live by the game's water rules (two substeps of 0.3 s, flow factor 0.675). <b>Base game</b>: only the 0.999 carry-over slows the water. <b>Mod now</b>: the game plus Manning's bed friction. <b>Manning only</b>: the proposed change, the carry-over loss cancelled so the bed alone sets the speed.</p>
+
+<div class="controls" role="group" aria-label="Channel settings">
+  <div class="ctl"><span class="lb">Bed roughness n</span><div class="seg" id="rough"></div></div>
+  <div class="ctl"><span class="lb">Bed slope</span><div class="seg" id="slope"></div></div>
+  <div class="ctl"><label for="src">Source flow: <span class="val" id="srcv"></span></label><input id="src" type="range" min="0.2" max="3" step="0.1" value="1"></div>
+  <div class="ctl"><span class="lb">Time</span><div class="seg" id="speed"></div></div>
+  <div class="ctl"><span class="lb">Disturb</span><button class="btn" id="wave">Flood wave</button> <button class="btn" id="drain">Drain</button></div>
+</div>
+
+<div class="grid">
+  <div>
+    <div id="lanes"></div>
+    <div class="scale"><span>Water speed</span><span class="val">0</span><i></i><span class="val">3+ m/s</span></div>
+    <p class="small">Side view, 80 tiles of 1 m, heights exaggerated; water pours off the map edge on the right. <span id="clock"></span></p>
+  </div>
+  <div>
+    <h2>Steady speed by depth</h2>
+    <p class="small" id="chartsub"></p>
+    <div class="fig"><svg id="chart" role="img" aria-label="Steady water speed against depth for the three rules"></svg></div>
+    <p class="small">Dots: each channel's middle tile right now. A dot reaches its curve only where the surface runs parallel to the bed; in an 80-tile channel the drop at the end pulls the surface down, so settled dots sit to the left of their curves. In the base game the surface needs a slope of 0.0015 per m³/s per metre, so on a gentler bed the depth is set only by the drop at the end.</p>
+  </div>
+</div>
+
+<div class="notes">
+  <p><b>Base game.</b> The 0.999 carry-over is a brake on the flow itself, 0.0015 m of level per tile for each m³/s per metre, whatever the depth. A slope carries the same flow at any depth, so speed falls as 1/depth: a thin sheet races, a deep river crawls.</p>
+  <p><b>Mod now.</b> Manning's loss n²v²/h^(4/3) is added to that brake. Shallow water slows a lot; past about 1.5 m the game's brake dominates and the curve joins the base game's.</p>
+  <p><b>Manning only.</b> Cancel the carry-over loss and the bed alone sets the speed: v = h^(2/3)√S / n, faster with depth, like a real river. Deep rivers would carry several times more water on the same slope.</p>
+</div>
+</div></div>
+
+<script>
+{
+const F=0.675, DT=0.3, N=80, DECAY=0.999, LIN=(1-DECAY)/F;
+const ROUGH=[["smooth",0.015],["earth",0.025],["natural",0.035],["rough",0.05]];
+const SLOPES=[["1:2000",1/2000],["1:1000",1/1000],["1:500",1/500],["1:200",1/200],["1:100",1/100]];
+const SPEEDS=[["×30",30],["×300",300],["×3000",3000]];
+const MODES=[{name:"Base game",c:"--c0",decay:DECAY,fric:false},{name:"Mod now",c:"--c1",decay:DECAY,fric:true},{name:"Manning only",c:"--c2",decay:1,fric:true}];
+const st={n:0.025,S:1/1000,src:1,spd:300,time:0};
+const fmt=(x,d)=>x.toFixed(d);
+
+function seg(id,items,key,init){
+  const el=document.getElementById(id);
+  el.innerHTML=items.map((it,i)=>`<button type="button" data-i="${i}" aria-pressed="${it[1]===init}">${it[0]}</button>`).join('');
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    for(const x of el.children)x.setAttribute('aria-pressed',x===b);
+    st[key]=items[+b.dataset.i][1];if(key==='S')setFloors();drawChart();});
+}
+seg('rough',ROUGH,'n',0.025);seg('slope',SLOPES,'S',1/1000);seg('speed',SPEEDS,'spd',300);
+
+const lanes=MODES.map(m=>({m,d:new Float64Array(N),q:new Float64Array(N),fl:new Float64Array(N+1)}));
+function setFloors(){for(const L of lanes)for(let i=0;i<=N;i++)L.fl[i]=st.S*(N-i);}
+function reset(depth){for(const L of lanes){L.d.fill(depth);L.q.fill(0);}st.time=0;}
+setFloors();reset(0.3);
+
+function fric(q,h,n){if(!(q>0)||!(n>0))return q;const H=Math.max(0.05,h);const a=F*n*n/(H**(10/3));return 2*q/(1+Math.sqrt(1+4*a*q));}
+
+const k=new Float64Array(N);
+function step(L){
+  const {d,q,fl}=L,m=L.m;
+  for(let i=0;i<N;i++){
+    const li=fl[i]+d[i], j=i+1, lj=j<N?fl[j]+d[j]:fl[N];
+    let qn=m.decay*q[i]+F*(li-lj);
+    if(qn>0&&d[i]<=0)qn=0;
+    if(qn<0&&(j>=N||d[j]<=0))qn=0;
+    if(m.fric){const top=Math.max(fl[i],fl[j]);
+      if(qn>0)qn=fric(qn,li-top,st.n);else if(qn<0)qn=-fric(-qn,lj-top,st.n);}
+    q[i]=qn;
+  }
+  for(let i=0;i<N;i++){
+    const out=(q[i]>0?q[i]:0)+(i>0&&q[i-1]<0?-q[i-1]:0);
+    k[i]=out*DT>d[i]?d[i]/(out*DT):1;
+  }
+  for(let i=0;i<N;i++)q[i]*=q[i]>0?k[i]:(i+1<N?k[i+1]:1);
+  for(let i=0;i<N;i++){
+    const inn=i===0?st.src:q[i-1];
+    d[i]=Math.max(0,d[i]+DT*(inn-q[i]));
+  }
+}
+
+function speedAt(L,i){const h=L.d[i];if(h<0.01)return 0;const a=i>0?L.q[i-1]:st.src;return Math.abs((a+L.q[i])/2)/h;}
+
+const lanesEl=document.getElementById('lanes');
+lanesEl.innerHTML=lanes.map((L,i)=>`<div class="lane"><div class="lh"><b><span class="sw" style="background:var(${L.m.c})"></span>${L.m.name}</b><span class="rd" id="rd${i}"></span></div><div class="flume"><svg id="lv${i}" aria-label="${L.m.name} channel side view"></svg></div></div>`).join('');
+
+const ramp=[[207,232,247],[74,152,201],[8,48,107]];
+function vcol(v){const t=Math.min(1,v/3)*2,i=Math.min(1,Math.floor(t)),f=t-i,a=ramp[i],b=ramp[i+1];
+  return `rgb(${a.map((x,j)=>Math.round(x+(b[j]-x)*f)).join(',')})`;}
+
+function drawLane(L,idx){
+  const s=document.getElementById('lv'+idx),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const pl=6,pr=34,pt=8,pb=6,ymin=-0.5,ymax=st.S*N+3.2;
+  const x=i=>pl+i*(W-pl-pr)/N,y=z=>pt+(ymax-z)/(ymax-ymin)*(H-pt-pb);
+  let o='',bed=`M${x(0)},${H}`;
+  for(let i=0;i<N;i++){
+    const f=L.fl[i],h=L.d[i];bed+=`L${x(i)},${y(f)}L${x(i+1)},${y(f)}`;
+    if(h>0.002){const y0=y(f+h);o+=`<rect x="${x(i)}" y="${y0}" width="${x(i+1)-x(i)+0.6}" height="${y(f)-y0}" fill="${vcol(speedAt(L,i))}"/>`;}
+  }
+  bed+=`L${x(N)},${H}Z`;
+  const fall=L.q[N-1]>0?`<path d="M${x(N)},${y(L.fl[N-1]+L.d[N-1])}q10,2 12,${H}" stroke="${vcol(2.5)}" stroke-width="${Math.min(8,1+L.q[N-1]*3)}" fill="none" opacity=".8"/>`:'';
+  const mid=N/2,mf=L.fl[mid],mh=L.d[mid],ty=Math.max(16,y(mf+mh)-8);
+  const label=`<line x1="${x(mid+0.5)}" x2="${x(mid+0.5)}" y1="${y(mf+mh)}" y2="${ty+4}" stroke="var(--mute)"/><text x="${x(mid+0.5)}" y="${ty}" text-anchor="middle">${fmt(mh,2)} m · ${fmt(speedAt(L,mid),2)} m/s</text>`;
+  s.innerHTML=o+fall+`<path d="${bed}" fill="var(--bed)" stroke="var(--bedd)"/>`+label;
+  const up=L.d[2];
+  document.getElementById('rd'+idx).innerHTML=`upstream <span>${fmt(up,2)} m</span> · middle <span>${fmt(mh,2)} m</span>, <span>${fmt(speedAt(L,mid),2)} m/s</span> · out <span>${fmt(Math.max(0,L.q[N-1]),2)} m³/s</span>`;
+}
+
+const curves=[
+  h=>st.S/LIN/h,
+  h=>{const a=st.n*st.n/(h**(10/3));return (-LIN+Math.sqrt(LIN*LIN+4*a*st.S))/(2*a)/h;},
+  h=>h**(2/3)*Math.sqrt(st.S)/st.n];
+const cs=document.getElementById('chart');
+function drawChart(){
+  const W=cs.clientWidth,H=cs.clientHeight;if(!W)return;
+  const ml=40,mr=92,mt=12,mb=36,hmax=3;
+  const vmax=Math.ceil(Math.max(1.5,curves[2](hmax),curves[1](0.7))*1.15*2)/2;
+  const x=h=>ml+h/hmax*(W-ml-mr),y=v=>mt+(1-v/vmax)*(H-mt-mb);
+  let o='';
+  const vstep=vmax>4?1:0.5;
+  for(let v=0;v<=vmax+1e-9;v+=vstep)o+=`<line x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${ml-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  for(let h=0;h<=hmax;h+=0.5)if(W>=520||h%1===0)o+=`<text x="${x(h)}" y="${H-mb+18}" text-anchor="middle">${h}</text>`;
+  o+=`<text x="${W-mr}" y="${H-4}" text-anchor="end">depth (m)</text><text x="${ml-6}" y="${mt-1}" text-anchor="end" dy="0">m/s</text>`;
+  o+=`<clipPath id="pc"><rect x="${ml}" y="${mt}" width="${W-ml-mr}" height="${H-mt-mb}"/></clipPath>`;
+  curves.forEach((f,i)=>{let p='';for(let k=0;k<=120;k++){const h=0.05+k/120*(hmax-0.05);p+=(k?'L':'M')+x(h)+','+y(Math.min(f(h),vmax*1.5));}
+    o+=`<path d="${p}" fill="none" stroke="var(${MODES[i].c})" stroke-width="2" clip-path="url(#pc)"/>`;});
+  const ends=curves.map((f,i)=>({i,yy:y(Math.min(f(hmax),vmax))}));ends.sort((a,b)=>a.yy-b.yy);
+  for(let j=1;j<ends.length;j++)if(ends[j].yy-ends[j-1].yy<16)ends[j].yy=ends[j-1].yy+16;
+  for(const e of ends)o+=`<text x="${W-mr+6}" y="${e.yy+4}">${MODES[e.i].name}</text>`;
+  o+='<g id="dots"></g>';
+  cs.innerHTML=o;cs._x=x;cs._y=y;cs._vmax=vmax;
+  document.getElementById('chartsub').textContent=`Bed slope ${SLOPES.find(s=>s[1]===st.S)[0]}, n ${st.n} (${ROUGH.find(r=>r[1]===st.n)[0]}). Where the surface runs parallel to the bed.`;
+}
+function drawDots(){
+  const g=document.getElementById('dots');if(!g||!cs._x)return;
+  g.innerHTML=lanes.map((L,i)=>{const h=L.d[N/2],v=speedAt(L,N/2);if(h>3||h<0.02)return '';
+    return `<circle cx="${cs._x(h)}" cy="${cs._y(Math.min(v,cs._vmax))}" r="5" fill="var(${L.m.c})" stroke="var(--bg)" stroke-width="2"/>`;}).join('');
+}
+
+const srcEl=document.getElementById('src'),srcV=document.getElementById('srcv');
+const showSrc=()=>{st.src=+srcEl.value;srcV.textContent=fmt(st.src,1)+' m³/s per m';};
+srcEl.addEventListener('input',showSrc);showSrc();
+document.getElementById('wave').addEventListener('click',()=>{for(const L of lanes)for(let i=0;i<12;i++)L.d[i]+=0.8;});
+document.getElementById('drain').addEventListener('click',()=>reset(0));
+
+for(let s=0;s<6000;s++)for(const L of lanes)step(L);st.time=6000*DT;
+
+const clock=document.getElementById('clock');
+let acc=0,last=performance.now();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(t){
+  const dt=Math.min(0.1,(t-last)/1000);last=t;
+  acc+=dt*st.spd/DT*(reduce?0.3:1);
+  let n=Math.min(400,Math.floor(acc));acc-=Math.floor(acc);
+  for(let s=0;s<n;s++)for(const L of lanes)step(L);
+  st.time+=n*DT;
+  lanes.forEach(drawLane);drawDots();
+  const m=Math.floor(st.time/60);clock.textContent=`Game time ${m} min ${Math.floor(st.time%60)} s.`;
+  requestAnimationFrame(frame);
+}
+const ro=new ResizeObserver(()=>{drawChart();});ro.observe(cs);
+drawChart();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

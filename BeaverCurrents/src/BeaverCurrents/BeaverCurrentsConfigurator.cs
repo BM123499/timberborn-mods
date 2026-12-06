@@ -10,12 +10,14 @@ namespace BeaverCurrents {
   public class BeaverCurrentsConfigurator : Configurator {
 
     protected override void Configure() {
+      Bind<WaterSection>().AsSingleton();
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<SavedGameplaySettings>().AsSingleton();
       Bind<CurrentsSettings>().AsSingleton();
       Bind<WheelDragMap>().AsSingleton();
+      Bind<BedFrictionState>().AsSingleton();
       Bind<WaterFlowOverlay>().AsSingleton();
       Bind<FlowOverlayButton>().AsSingleton();
       Bind<DepthOverlayButton>().AsSingleton();
@@ -36,6 +38,7 @@ namespace BeaverCurrents {
   public class BeaverCurrentsMainMenuConfigurator : Configurator {
 
     protected override void Configure() {
+      Bind<WaterSection>().AsSingleton();
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();

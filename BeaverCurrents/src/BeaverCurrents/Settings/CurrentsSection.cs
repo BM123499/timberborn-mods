@@ -64,6 +64,25 @@ namespace BeaverCurrents.Settings {
     }
   }
 
+  /// <summary>The water itself: saved with each game; in the main menu, the defaults for new games.</summary>
+  public class WaterSection : CurrentsSection {
+
+    /// <summary>Manning's n of the river bed in thousandths (25 = 0.025); 0 = off.</summary>
+    public readonly RangeIntModSetting BedRoughnessThousandths;
+
+    public WaterSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
+        : base(store, registry, mods, 0, "Water") {
+      BedRoughnessThousandths = Slider("BedRoughnessThousandths", 25, 0, 60, Describe(
+          "River bed roughness (0.001)",
+          "The river bed slows the water, more where it is shallow and fast (Manning's rule, roughness n):\n"
+          + "deep water runs fast, a thin sheet barely moves. 15 = smooth (n 0.015), 25 = earth,\n"
+          + "35 = natural river, 50 = rough and weedy. 0 = off: the game's water, which only slows a little."));
+    }
+
+    /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>
+    public float BedRoughnessValue => Math.Max(0, BedRoughnessThousandths.Value) / 1000f;
+  }
+
   /// <summary>Water wheels: saved with each game; in the main menu, the defaults for new games.</summary>
   public class WaterWheelSection : CurrentsSection {
 
@@ -71,7 +90,7 @@ namespace BeaverCurrents.Settings {
     public readonly RangeIntModSetting FullPowerCurrentTenths, TorqueLimitPercent;
 
     public WaterWheelSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
-        : base(store, registry, mods, 0, "WaterWheels") {
+        : base(store, registry, mods, 1, "WaterWheels") {
       WheelDragEnabled = Toggle("WheelDragEnabled", true, Describe(
           "Water wheels take energy from the water",
           "A water wheel holds the water back by the energy it takes (Betz law): the water rises before it,\n"
@@ -109,7 +128,7 @@ namespace BeaverCurrents.Settings {
     public readonly ModSetting<bool> WriteDiagnostics;
 
     public OverlaySection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
-        : base(settings, registry, mods, 1, "Overlay") {
+        : base(settings, registry, mods, 2, "Overlay") {
       OverlayFullScaleTenths = Slider("OverlayFullScaleTenths", 20, 5, 60, Describe(
           "Overlay: strongest colour at (0.1 m³/s)",
           "Currents this strong or stronger get the top colour (magenta). 20 = 2 m³/s."));
