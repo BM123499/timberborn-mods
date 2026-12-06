@@ -96,12 +96,13 @@ namespace BeaverCurrents.Settings {
           + "Deep water runs fast; a thin sheet barely moves.\n"
           + "15 = smooth, 25 = earth, 35 = natural river, 50 = rough and weedy.\n"
           + "0 = off (the game's water)."));
-      WaterMomentumPercent = Dev(Slider("WaterMomentumPercent", 0, 0, 300, Describe(
-          "Momentum (test, %)",
+      // Its own key: under the old dev one ("WaterMomentumPercent") every save already holds the test default, 0.
+      WaterMomentumPercent = Slider("WaterMomentum", 100, 0, 300, Describe(
+          "Momentum (%)",
           "Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank.\n"
           + "100 = like real water; more exaggerates it.\n"
           + "0 = off (the game's water).\n"
-          + "Floodgates, dams, waterfalls and water under bridges keep the game's rules.")));
+          + "Floodgates, dams, waterfalls and water under bridges keep the game's rules."));
     }
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>

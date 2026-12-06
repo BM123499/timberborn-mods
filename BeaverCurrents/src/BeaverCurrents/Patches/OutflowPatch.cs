@@ -10,7 +10,7 @@ namespace BeaverCurrents.Patches {
   /// The mod's changes to the game's water, in one postfix of its per-face flow (OutflowsUpdateTask.GetOutflow, every
   /// water substep: last substep's flow x 0.999 + WaterFlowFactor x dt x the level difference). Runs on the game's
   /// water threads for every face of every wet column, so it only reads shared state. In order:
-  /// 1. Momentum (Core/WaterMomentum, setting "Momentum", off by default): the flow carried over from the last step
+  /// 1. Momentum (Core/WaterMomentum, setting "Momentum", 100% by default): the flow carried over from the last step
   ///    is the one found upstream instead of this face's own. Only between base-level columns on the same floor, with
   ///    water on both sides, no pressure and no height limit (floodgates and dams keep the game's rules).
   /// 2. Water wheels hold the water back by their Betz head loss (Core/WheelBetz): a flow along a wheel's axis, out

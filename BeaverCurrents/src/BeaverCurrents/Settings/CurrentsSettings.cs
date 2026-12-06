@@ -35,11 +35,8 @@ namespace BeaverCurrents.Settings {
     /// <summary>The game's dev mode is on (Alt+Shift+Z): the settings for testing the mod show and act.</summary>
     public bool DevMode => _devMode.Enabled;
 
-    /// <summary>
-    /// Water momentum, 1 = real (scaled to the game's slope push), 0 = off, up to 3 for tests. A dev setting: 0 outside
-    /// dev mode.
-    /// </summary>
-    public int WaterMomentumPercent => DevMode ? _water.WaterMomentumPercent.Value : 0;
+    /// <summary>Water momentum in %: 100 = real (scaled to the game's slope push), 0 = off, up to 300.</summary>
+    public int WaterMomentumPercent => _water.WaterMomentumPercent.Value;
     public float WaterMomentum => System.Math.Max(0, System.Math.Min(300, WaterMomentumPercent)) / 100f;
 
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
