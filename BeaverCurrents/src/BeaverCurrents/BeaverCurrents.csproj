@@ -14,6 +14,7 @@
     <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.ImageConversionModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.UIElementsModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
@@ -40,6 +41,11 @@
     <Reference Include="$(ModSettingsDir)\ModSettings.Core.dll" Private="false" />
     <Reference Include="$(ModSettingsDir)\ModSettings.CoreUI.dll" Private="false" />
     <Reference Include="$(ModSettingsDir)\ModSettings.CommonUI.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- The overlay buttons' icons, inside the DLL as "BeaverCurrents.Icons.<file>". -->
+  <ItemGroup>
+    <EmbeddedResource Include="Overlay\Icons\*.png" LogicalName="BeaverCurrents.Icons.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Pure code (Core/) has no Unity deps and is shared with the test project. -->
