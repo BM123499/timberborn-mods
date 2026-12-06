@@ -32,6 +32,7 @@ namespace BeaverCurrents.Settings {
     public float DepthFullScale => _overlay.DepthFullScaleTenths.Value / 10f;
     public int OverlayOpacityPercent => _overlay.OverlayOpacityPercent.Value;
     public float OverlayOpacity => OverlayOpacityPercent / 100f;
+    public float OverlayRefreshInterval => _overlay.OverlayRefreshSeconds;
     public bool WriteDiagnostics => _overlay.WriteDiagnostics.Value;
   }
 }

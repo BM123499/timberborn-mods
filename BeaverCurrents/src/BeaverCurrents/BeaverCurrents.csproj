@@ -38,6 +38,8 @@
   <ItemGroup>
     <Reference Include="$(ModSettingsDir)\ModSettings.Common.dll" Private="false" />
     <Reference Include="$(ModSettingsDir)\ModSettings.Core.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.CoreUI.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.CommonUI.dll" Private="false" />
   </ItemGroup>
 
   <!-- Pure code (Core/) has no Unity deps and is shared with the test project. -->

@@ -54,6 +54,10 @@ namespace BeaverCurrents.Settings {
     protected ModSetting<bool> Toggle(string id, bool defaultValue, ModSettingDescriptor d) =>
         Row<ModSetting<bool>, bool>(id, new ModSetting<bool>(defaultValue, d));
 
+    /// <summary>A slider over fixed choices (any spacing), shown by their labels; its value is the position.</summary>
+    protected StepSliderModSetting Steps(string id, int defaultIndex, string[] labels, ModSettingDescriptor d) =>
+        Row<StepSliderModSetting, int>(id, new StepSliderModSetting(defaultIndex, labels, d));
+
     protected static ModSettingDescriptor Describe(string name, string tooltip, Func<bool> enabled = null) {
       var d = ModSettingDescriptor.Create(name).SetTooltip(tooltip);
       return enabled != null ? d.SetEnableCondition(enabled) : d;
@@ -95,7 +99,13 @@ namespace BeaverCurrents.Settings {
   /// <summary>Overlays and diagnostics: this computer's settings, the same in every game.</summary>
   public class OverlaySection : CurrentsSection {
 
+    /// <summary>The overlay's redraw intervals (s; 0 = every frame) and their labels on the slider.</summary>
+    private static readonly float[] RefreshSeconds = { 0f, 0.1f, 0.2f, 0.3f, 0.5f, 1f, 2f, 3f };
+    private static readonly string[] RefreshLabels =
+        { "every frame", "0.1 s", "0.2 s", "0.3 s", "0.5 s", "1 s", "2 s", "3 s" };
+
     public readonly RangeIntModSetting OverlayFullScaleTenths, DepthFullScaleTenths, OverlayOpacityPercent;
+    public readonly StepSliderModSetting OverlayRefresh;
     public readonly ModSetting<bool> WriteDiagnostics;
 
     public OverlaySection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
@@ -109,10 +119,18 @@ namespace BeaverCurrents.Settings {
           + "20 = 2 m, one colour per 0.25 m."));
       OverlayOpacityPercent = Slider("OverlayOpacityPercent", 70, 20, 100, Describe(
           "Overlay opacity (%)", "How strongly the overlay covers the water."));
+      OverlayRefresh = Steps("OverlayRefreshStep", 3, RefreshLabels, Describe(
+          "Overlay refresh",
+          "How often the shown overlay is redrawn from the water.\n"
+          + "More often follows the water more closely but costs more on large maps."));
       WriteDiagnostics = Toggle("WriteDiagnostics", true, Describe(
           "Write diagnostic files",
           "Every 10 seconds in a game: BeaverCurrents_dump.txt, _water.csv and _history.csv next to Player.log\n"
           + "(water wheels, stream gauges, the water and the mod's state), for checking the mod."));
     }
+
+    /// <summary>The chosen redraw interval (s; 0 = every frame).</summary>
+    public float OverlayRefreshSeconds =>
+        RefreshSeconds[Math.Max(0, Math.Min(RefreshSeconds.Length - 1, OverlayRefresh.Value))];
   }
 }

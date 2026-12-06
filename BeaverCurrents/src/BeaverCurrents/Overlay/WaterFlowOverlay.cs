@@ -23,14 +23,13 @@ namespace BeaverCurrents.Overlay {
   /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "deepest colour" setting:
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
   /// In both, water wheels' footprints get an orange frame, brighter the more they hold the water back.
-  /// One mesh, rebuilt about once a second while shown; water above the game's layer cut is left out.
+  /// One mesh, rebuilt while shown as often as the "Overlay refresh" setting says (default 0.3 s); water above the
+  /// game's layer cut is left out.
   /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time). While
   /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water
   /// stays transparent while any toggle asks for it, so the player's button keeps working).
   /// </summary>
   public class WaterFlowOverlay : IUpdatableSingleton, IUnloadableSingleton {
-
-    private const float RedrawInterval = 1f;
 
     // After the game's water (transparent queue): drawn before it, the water blends over the overlay, more the
     // deeper it is, and hides it entirely where the water is ~0.7 m or deeper.
@@ -127,7 +126,7 @@ namespace BeaverCurrents.Overlay {
         return;
       }
       var level = _levelVisibilityService.MaxVisibleLevel;
-      if (Time.unscaledTime - _lastRedraw < RedrawInterval && level == _drawnLevel) {
+      if (Time.unscaledTime - _lastRedraw < _settings.OverlayRefreshInterval && level == _drawnLevel) {
         return;
       }
       _lastRedraw = Time.unscaledTime;
