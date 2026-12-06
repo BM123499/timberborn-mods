@@ -49,7 +49,7 @@ namespace BeaverCurrents.Patches {
 
     private static bool Prepare() => Target != null;
 
-    private static float MinRequiredOutflow(WaterPoweredGenerator generator) {
+    internal static float MinRequiredOutflow(WaterPoweredGenerator generator) {
       var spec = SpecField?.GetValue(generator);
       return spec != null && MinOutflowProperty?.GetValue(spec) is float value ? value : 0f;
     }

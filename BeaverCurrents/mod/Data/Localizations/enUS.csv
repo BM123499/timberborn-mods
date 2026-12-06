@@ -10,3 +10,13 @@ BeaverCurrents.Settings.Water.ThisSave,Beaver Currents · water · this save,Bea
 BeaverCurrents.Settings.WaterWheels.NewGames,Beaver Currents · water wheels · new games,Beaver Currents settings section header (main menu)
 BeaverCurrents.Settings.WaterWheels.ThisSave,Beaver Currents · water wheels · this save,Beaver Currents settings section header (in game)
 BeaverCurrents.Settings.Overlay,Beaver Currents · overlays,Beaver Currents settings section header
+BeaverCurrents.WaterWheel.Amount,{0} at {1},"Water wheel build tooltip: {0} = full power (e.g. 540 hp), {1} = the current that gives it (e.g. 2.5 m/s)"
+BeaverCurrents.WaterWheel.MetersPerSecond,{0} m/s,Water wheel build tooltip: a current's speed
+BeaverCurrents.WaterWheel.Meters,{0} m,Water wheel build tooltip: a water depth
+BeaverCurrents.WaterWheel.Cube,"Grows with the current cubed, in {0} of water:","Water wheel build tooltip, Realistic power: {0} = depth (e.g. 0.5 m)"
+BeaverCurrents.WaterWheel.NoneBelow,none below {0},Water wheel build tooltip: the game's minimum flow as a current
+BeaverCurrents.WaterWheel.At,{0} at {1},"Water wheel build tooltip: {0} = power, {1} = current"
+BeaverCurrents.WaterWheel.AtTorqueLimit,{0} at {1} (torque limit),"Water wheel build tooltip: {0} = power, {1} = current, where the torque limit holds the wheel"
+BeaverCurrents.WaterWheel.Beyond,then only in step with the current: {0} at {1},"Water wheel build tooltip: past the torque limit; {0} = power, {1} = current"
+BeaverCurrents.WaterWheel.Deeper,"More with deeper water, up to {0} on the paddles: {1}","Water wheel build tooltip: {0} = paddle height (e.g. 2 m), {1} = power at a current (e.g. 1215 hp at 2.5 m/s)"
+BeaverCurrents.WaterWheel.Rate,Rate: {0} hp/(m/s)³ per {1} of water,"Water wheel build tooltip, last line: power = rate x current³; {1} = depth (e.g. 0.5 m), like the game's hp/m³/s"
