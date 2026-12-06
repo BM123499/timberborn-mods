@@ -40,12 +40,25 @@ namespace BeaverCurrents.Tests {
     }
 
     [Fact]
-    public void PowerFractionIsTheCappedCube() {
+    public void PowerFractionIsTheCappedCubeTimesDepth() {
       const float a = WheelBetz.Induction;
-      Assert.Equal(1f, WheelBetz.PowerFraction(2.7f, a, 2.7f, 1.5f), 4);
-      Assert.Equal(0.125f, WheelBetz.PowerFraction(1.35f, a, 2.7f, 1.5f), 4);
-      Assert.Equal(1.5f, WheelBetz.PowerFraction(5f, a, 2.7f, 1.5f), 4);
-      Assert.Equal(0f, WheelBetz.PowerFraction(0f, a, 2.7f, 1.5f));
+      Assert.Equal(1f, WheelBetz.PowerFraction(2.7f, 0.5f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(0.125f, WheelBetz.PowerFraction(1.35f, 0.5f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(0.25f, WheelBetz.PowerFraction(1.35f, 1f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(1.5f, WheelBetz.PowerFraction(5f, 0.5f, a, 2.7f, 1.5f), 4);
+      Assert.Equal(0f, WheelBetz.PowerFraction(0f, 0.5f, a, 2.7f, 1.5f));
+      Assert.Equal(0f, WheelBetz.PowerFraction(2.7f, 0f, a, 2.7f, 1.5f));
+      // Deeper than the wheel floods counts as 2 m.
+      Assert.Equal(WheelBetz.PowerFraction(1f, 2f, a, 2.7f, 9f), WheelBetz.PowerFraction(1f, 3f, a, 2.7f, 9f), 5);
+    }
+
+    [Fact]
+    public void PowerMatchesTheEnergyTheHeadLossTakes() {
+      // rho g Q dh = 1/2 rho h U^3 Cp (per metre of width): the power's depth x cube is the water's lost energy.
+      const float a = WheelBetz.Induction, h = 0.8f, v = 1.5f;
+      var u = WheelBetz.FreeStream(v, a);
+      var lost = WheelBetz.Gravity * (v * h) * WheelBetz.HeadLoss(a, v);
+      Assert.Equal(0.5f * h * u * u * u * WheelBetz.Cp(a), lost, 3);
     }
   }
 
