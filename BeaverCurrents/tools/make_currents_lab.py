@@ -11,6 +11,8 @@ east edge (the game removes water there), so they settle into steady currents:
     current where the backed-up water can flood the wheel (it floods when the water is over 2 m above its base);
   - an overlay showcase (south, y 60-125): a river with a 2 m waterfall, a lake with an inlet and an outlet,
     and a still pond.
+  - water structures (north, y 196-247): dams, a staircase of floodgates at fractional heights, a weir (levee),
+    a cascade of waterfalls off a plateau, a narrows, two bends, and a wheel below a waterfall.
 Stream gauges sit before and after the wheels. Water wheels: WaterWheel.Folktails (3 x 2 x 3, water tiles = its
 middle column, water expected along x), placed finished on the channel floor. Keeps the district centre and
 beavers of the base save; everything else is rebuilt. The save requires only Harmony, Mod Settings and Beaver Currents.
@@ -244,6 +246,119 @@ labels.append("G. Lake x 170-200, y 90-110 (3 deep), inlet y 99-100 from x 150, 
 channel(160, 166, 118, 124, G - 2, 1.5)
 labels.append("H. Still pond: x 160-166, y 118-124")
 
+# ---- Water structures (north, y 196-247): dams, floodgates, a weir, waterfalls, a narrows, a bend ---------------
+# Same blueprints for both factions (Template.<faction>): Dam 1x1x1 (water obstacle 0.65 m: the game's partial
+# obstacle, water spills over its top), Levee 1x1x1 (1 m, solid), Floodgate / DoubleFloodgate / TripleFloodgate
+# 1x1 (3 / 4 / 5 blocks tall, gate up to 1 / 2 / 3 m; saved "Floodgate": Height, AutomationHeight = max).
+# Structures stand on the channel floor; their tiles start dry (the game fills them; a solid obstacle moves the
+# water column's floor up).
+FLOODGATES = {1: "Floodgate", 2: "DoubleFloodgate", 3: "TripleFloodgate"}
+
+
+def structure(kind, x, y, cost, components=None, name=""):
+    assert (x, y) in water and (x, y) not in occupied, ("structure site", kind, x, y)
+    occupied.add((x, y))
+    water.pop((x, y))
+    c = {"Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": g, "Amount": n} for g, n in cost]}}}
+    c.update(components or {})
+    entity(f"{kind}.{FACTION}", x, y, H[x][y], c)
+    labels.append(f"  {kind}.{FACTION} {name}: ({x}, {y})")
+
+
+def dam_across(x, ys, name):
+    for y in ys:
+        structure("Dam", x, y, [("Log", 20)], name=name)
+
+
+def levee_across(x, ys, name):
+    for y in ys:
+        structure("Levee", x, y, [("Log", 12)], name=name)
+
+
+def floodgate_across(x, ys, max_height, height, name):
+    kind = FLOODGATES[max_height]
+    for y in ys:
+        structure(kind, x, y, [("Log", 10 * max_height), ("Plank", 5 * max_height)],
+                  {"Floodgate": {"Height": height, "AutomationHeight": float(max_height), "IsSynchronized": True}},
+                  name=f"{name}, gate at {height} m")
+
+
+def faction_wheel(x, y, name):
+    """The faction's 3-high wheel: Folktails' 3 x 2 wheel, or Iron Teeth's compact 3 x 1 (in a 2-wide channel half
+    the water passes beside it)."""
+    (wheel if FACTION == "Folktails" else compact_wheel)(x, y, name)
+
+
+def sources(x, ys, strength):
+    for y in ys:
+        source(x, y, strength)
+
+
+# I. Two dams across the channel: the water backs up to 0.65 m over the dams' base and spills over them.
+lane(196, "I. Dams across the channel at x 190 (0.65 m)", LANE_STRENGTH)
+gauge(185, 196, "I before the dams")
+dam_across(190, (196, 197), "I")
+gauge(200, 196, "I after the dams")
+
+# J. A staircase of floodgates at fractional heights (the overlay's gate-top rule), highest upstream.
+lane(202, "J. Floodgates: triple at 2.3 m (x 175), double at 1.4 m (x 195), single at 0.6 m (x 215)",
+     LANE_STRENGTH)
+gauge(170, 202, "J before the triple gate")
+floodgate_across(175, (202, 203), 3, 2.3, "J1")
+gauge(185, 202, "J between triple and double")
+floodgate_across(195, (202, 203), 2, 1.4, "J2")
+gauge(205, 202, "J between double and single")
+floodgate_across(215, (202, 203), 1, 0.6, "J3")
+gauge(225, 202, "J after the single gate")
+
+# K. A weir: a levee (1 m, solid) across the channel; the water climbs over it and falls 1 m on the far side.
+lane(208, "K. Weir: levees across the channel at x 190 (1 m)", LANE_STRENGTH)
+gauge(185, 208, "K before the weir")
+levee_across(190, (208, 209), "K")
+gauge(195, 208, "K below the weir")
+
+# L. Cascade: a channel cut 1 deep into a 2 m plateau (x 150-169), then falls of 2 m, 1 m and 1 m.
+rect(X0 - 2, 169, 212, 218, G + 2)  # 2 tiles past the sources: a wall closing the channel's west end
+channel(X0, 169, 214, 216, G + 1, 0.3)
+channel(170, 184, 214, 216, G - 1, 0.3)
+channel(185, 199, 214, 216, G - 2, 0.3)
+channel(200, X - 1, 214, 216, G - 3, 0.3)
+sources(X0, (214, 215, 216), 0.6)
+gauge(165, 215, "L on the plateau")
+gauge(178, 215, "L below the 2 m fall")
+gauge(192, 215, "L below the first 1 m fall")
+gauge(207, 215, "L below the second 1 m fall")
+labels.append("L. Cascade: y 214-216, on a 2 m plateau to x 169, falls at x 170 (2 m), 185 (1 m), 200 (1 m)")
+
+# M. Narrows: 4 wide, 1 wide for 15 tiles (x 190-204, y 223), 4 wide again.
+channel(X0, 189, 221, 224, FLOOR, 0.4)
+channel(190, 204, 223, 223, FLOOR, 0.4)
+channel(205, X - 1, 221, 224, FLOOR, 0.4)
+sources(X0, (221, 222, 223, 224), 0.5)
+gauge(185, 223, "M before the narrows")
+gauge(197, 223, "M in the narrows")
+gauge(210, 223, "M after the narrows")
+labels.append("M. Narrows: y 221-224 (4 wide), 1 wide at y 223 for x 190-204, sources 4 x 0.5")
+
+# N. Bend: east along y 230-231 to x 189, north to y 241, east again along y 240-241.
+channel(X0, 189, 230, 231, FLOOR, 0.4)
+channel(188, 189, 230, 241, FLOOR, 0.4)
+channel(188, X - 1, 240, 241, FLOOR, 0.4)
+sources(X0, (230, 231), LANE_STRENGTH)
+gauge(180, 230, "N before the first bend")
+gauge(188, 236, "N between the bends")
+gauge(200, 240, "N after the second bend")
+labels.append("N. Two bends: y 230-231 east to x 189, north to y 241, east along y 240-241")
+
+# O. A wheel below a waterfall: 2 m fall at x 190, the faction's 3-high wheel at x 196.
+channel(X0, 189, 246, 247, G - 1, 0.3)
+channel(190, X - 1, 246, 247, FLOOR, 0.4)
+sources(X0, (246, 247), LANE_STRENGTH)
+gauge(185, 246, "O above the fall")
+faction_wheel(196, 246, "O")
+gauge(210, 246, "O after the wheel")
+labels.append("O. Wheel below a 2 m waterfall: y 246-247, fall at x 190")
+
 # Goods only the other faction has (the game's GoodCollectionSpec "Folktails" / "IronTeeth", minus the shared ones).
 OTHER_FACTION_GOODS = {
     "IronTeeth": {"Antidote", "Biofuel", "Book", "Bread", "Carrot", "Catalyst", "CattailCracker", "CattailFlour",
@@ -308,7 +423,7 @@ s.pop("ExplosionService", None)
 s["FactionService"]["Id"] = FACTION
 s["BuildEveryStructureAchievement"] = {"BuiltStructures": [f"DistrictCenter.{FACTION}"]}
 s["BuildingUnlockingService"] = {"UnlockedBuildings": sorted({e["Template"] for e in entities
-                                                             if "Wheel" in e["Template"] or "Gauge" in e["Template"]})}
+                                                             if any(k in e["Template"] for k in ("Wheel", "Gauge", "Dam", "Floodgate", "Levee"))})}
 s["CameraService"]["CameraState"]["Target"] = {"X": 200.0, "Y": float(G), "Z": 168.0}
 s["CameraService"]["CameraState"]["ZoomLevel"] = 8.0
 
