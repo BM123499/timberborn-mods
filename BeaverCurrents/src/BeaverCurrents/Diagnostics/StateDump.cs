@@ -66,7 +66,7 @@ namespace BeaverCurrents.Diagnostics {
     public void Load() {
       _folder = Path.GetDirectoryName(Application.consoleLogPath) ?? Application.persistentDataPath;
       try {
-        File.WriteAllText(HistoryPath, "dump,day,kind,x,y,z,a,b,c,d,e,f\n");
+        File.WriteAllText(HistoryPath, "dump,day,kind,x,y,z,a,b,c,d,e,f,g,h\n");
       } catch (Exception e) {
         Debug.LogWarning("[BeaverCurrents] dump: can't write " + HistoryPath + ": " + e.Message);
       }
@@ -117,6 +117,11 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine($"wheel drag: flows changed {OutflowPatch.Changed}, last change "
                     + $"{F(OutflowPatch.LastBefore)} -> {F(OutflowPatch.LastAfter)} (head loss per face {F(OutflowPatch.LastLoss)})");
       var n = BedFrictionState.Roughness;
+      // The settings each dump ran with, so a history can be read without guessing (a = bed roughness n,
+      // b = full power current, c = torque limit %, d = wheel drag on, e = realistic power on, f = time scale).
+      history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
+                             _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
+                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale));
       sb.AppendLine(n > 0f
           ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
             + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "
@@ -200,7 +205,8 @@ namespace BeaverCurrents.Diagnostics {
       }
       history.AppendLine(Csv(_count, day, "wheel", c.x, c.y, c.z, generator.GeneratorRotation,
                              drag?.HeadLoss ?? -1f, graph?.PowerSupply ?? -1, graph?.PowerDemand ?? -1,
-                             flood != null && flood.IsFlooded ? 1 : 0, drag?.Speed ?? -1f));
+                             flood != null && flood.IsFlooded ? 1 : 0, drag?.Speed ?? -1f,
+                             drag?.WetHeight ?? -1f, drag?.LoadShare ?? -1f));
       return (first, sb.ToString());
     }
 
