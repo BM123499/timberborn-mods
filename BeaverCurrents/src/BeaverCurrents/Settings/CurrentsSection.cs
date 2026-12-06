@@ -102,10 +102,10 @@ namespace BeaverCurrents.Settings {
           + "(they reach half the wheel's height; water above them passes free), up to the torque limit.\n"
           + "Off = the game's rule: power in proportion to the flow, with no limit."));
       bool Realistic() => RealisticPowerEnabled.Value;
-      FullPowerCurrentTenths = Slider("FullPowerCurrentTenths", 27, 10, 60, Describe(
+      FullPowerCurrentTenths = Slider("FullPowerCurrentTenths", 25, 10, 60, Describe(
           "Full power at current (0.1 m/s)",
-          "The current ahead of the wheel that gives its full power in 0.5 m of water. 27 = 2.7 m/s\n"
-          + "(about a source of strength 1 in a channel as wide as the wheel).",
+          "The current ahead of the wheel that gives its full power in 0.5 m of water. 25 = 2.5 m/s:\n"
+          + "with its paddles under water, a wheel then gives about the game's power at 1.5 m/s.",
           Realistic));
       TorqueLimitPercent = Slider("TorqueLimitPercent", 150, 50, 400, Describe(
           "Water wheel torque limit (%)",
