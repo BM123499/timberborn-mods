@@ -14,7 +14,8 @@ namespace BeaverCurrents.Patches {
   /// WaterPoweredGenerator.CalculateGeneratedRotation (the game: the flow along the wheel, m³/s per metre, so a
   /// wheel in a 3 m³/s current gives 3x its power). Per water tile, like the game (same direction sign, same
   /// minimum flow): the speed v = flow / depth, the stream ahead U = v / (1 - a) when the wheel holds the water
-  /// back (v when drag is off), and the share (depth / 0.5 m) x (U / full-power current)^3, capped. The result is the generator's
+  /// back (v when drag is off), and the share (water on the paddles / 0.5 m) x (U / full-power current)^3,
+  /// capped; the paddles reach the wheel's bottom 1 m. The result is the generator's
   /// rotation, which the game uses as the output multiplier and for the animation.
   /// </summary>
   [HarmonyPatch]
@@ -69,7 +70,7 @@ namespace BeaverCurrents.Patches {
       var heldBack = settings.WheelDragOn;
       var sum = 0f;
       foreach (var cell in cells) {
-        if (!waterMap.CellIsUnderwater(cell)) {
+        if (!waterMap.CellIsUnderwater(cell) || !waterMap.TryGetColumnFloor(cell, out var floor)) {
           continue;
         }
         var vector = waterMap.WaterFlowDirection(cell);
@@ -80,7 +81,8 @@ namespace BeaverCurrents.Patches {
         var depth = waterMap.WaterDepth(cell);
         var speed = WheelBetz.Speed(flow, depth);
         var freeStream = heldBack ? WheelBetz.FreeStream(speed, WheelBetz.Induction) : speed;
-        sum += Math.Sign(flow) * WheelBetz.PowerFraction(freeStream, depth, WheelBetz.Induction, settings.FullPowerCurrent,
+        sum += Math.Sign(flow) * WheelBetz.PowerFraction(freeStream, WheelBetz.PaddleWetHeight(floor, depth, cell.z),
+                                                         WheelBetz.Induction, settings.FullPowerCurrent,
                                                          settings.MaxOutput);
       }
       __result = sum / cells.Count;

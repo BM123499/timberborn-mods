@@ -16,7 +16,8 @@ namespace BeaverCurrents.Water {
   /// <summary>
   /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
   /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
-  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>, fully loaded: a = 1/3) and writes that, split over
+  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>, fully loaded: a = 1/3, on the share of the water
+  /// its paddles reach: the bottom 1 m) and writes that, split over
   /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
   /// or one with drag off, holds nothing back.
   /// </summary>
@@ -40,6 +41,12 @@ namespace BeaverCurrents.Water {
 
     /// <summary>Speed of the water on the wheel's tiles (m/s), last tick.</summary>
     public float Speed { get; private set; }
+
+    /// <summary>Height of water on the paddles (m, average over the wheel's tiles), last tick.</summary>
+    public float WetHeight { get; private set; }
+
+    /// <summary>The paddles' share of the water column (0..1), last tick.</summary>
+    public float WetShare { get; private set; }
 
     /// <summary>The wheel's head loss now (m, all faces together).</summary>
     public float HeadLoss { get; private set; }
@@ -77,9 +84,9 @@ namespace BeaverCurrents.Water {
         _direction = direction;
         BuildFootprint();
       }
-      Speed = MeasureSpeed();
+      MeasureWater();
       var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
-          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed)
+          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed, WetShare)
           : 0f;
       HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
       var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
@@ -101,17 +108,26 @@ namespace BeaverCurrents.Water {
       }
     }
 
-    /// <summary>Average speed along the wheel's axis over its water tiles (m/s), 0 on dry tiles.</summary>
-    private float MeasureSpeed() {
-      var sum = 0f;
+    /// <summary>
+    /// Averages over the wheel's water tiles (dry tiles count as 0): the speed along its axis (m/s), the water on
+    /// its paddles (m) and the paddles' share of the column.
+    /// </summary>
+    private void MeasureWater() {
+      float speed = 0f, wet = 0f, share = 0f;
       foreach (var cell in _grounded) {
-        if (!_waterMap.CellIsUnderwater(cell)) {
+        if (!_waterMap.CellIsUnderwater(cell) || !_waterMap.TryGetColumnFloor(cell, out var floor)) {
           continue;
         }
         var flow = _waterMap.WaterFlowDirection(cell);
-        sum += WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, _waterMap.WaterDepth(cell));
+        var depth = _waterMap.WaterDepth(cell);
+        var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z);
+        speed += WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
+        wet += cellWet;
+        share += WheelBetz.WetShare(cellWet, depth);
       }
-      return sum / _grounded.Count;
+      Speed = speed / _grounded.Count;
+      WetHeight = wet / _grounded.Count;
+      WetShare = share / _grounded.Count;
     }
 
     private bool SameCells(List<Vector3Int> cells) {
@@ -134,6 +150,8 @@ namespace BeaverCurrents.Water {
       _footprint.Clear();
       HeadLoss = 0f;
       Speed = 0f;
+      WetHeight = 0f;
+      WetShare = 0f;
     }
   }
 }

@@ -172,7 +172,7 @@ namespace BeaverCurrents.Diagnostics {
       var c = block.Coordinates;
       sb.AppendLine($"wheel at ({c.x}, {c.y}, {c.z}) {block.Orientation}, finished {block.IsFinished}, "
                     + $"generator enabled {generator.Enabled}, rotation {F(generator.GeneratorRotation)}");
-      sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, Core.WheelBetz.Induction))} m/s, head loss {F(drag.HeadLoss)} m")}"
+      sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, Core.WheelBetz.Induction))} m/s, wet {F(drag.WetHeight)} m (share {F(drag.WetShare)}), head loss {F(drag.HeadLoss)} m")}"
                     + $", flooded {(flood != null ? flood.IsFlooded.ToString() : "-")}, "
                     + $"unblocked {(blockable != null ? blockable.IsUnblocked.ToString() : "-")}");
       sb.AppendLine($"  node active {node?.Active}, output multiplier {F(node?.OutputMultiplier ?? 0f)}, network "

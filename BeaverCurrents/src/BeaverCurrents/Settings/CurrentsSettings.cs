@@ -32,7 +32,8 @@ namespace BeaverCurrents.Settings {
           + "Off = the game's wheels, which leave the water as it is.")));
       RealisticPowerEnabled = Row<ModSetting<bool>, bool>("RealisticPowerEnabled", new ModSetting<bool>(true, Describe(
           "Realistic water wheel power",
-          "A wheel's power grows with the cube of the current's speed and with the water's depth (up to 2 m),\n"
+          "A wheel's power grows with the cube of the current's speed and with the water on its paddles\n"
+          + "(the bottom 1 m; water above them passes free),\n"
           + "up to the maximum output.\n"
           + "Off = the game's rule: power in proportion to the flow, with no limit.")));
       FullPowerCurrentTenths = Slider("FullPowerCurrentTenths", 27, 10, 60, Describe(

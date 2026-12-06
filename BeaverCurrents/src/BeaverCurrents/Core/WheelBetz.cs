@@ -14,8 +14,9 @@ namespace BeaverCurrents.Core {
   /// water direction, split over the <see cref="Faces"/> faces into, through and out of its 3-tile footprint.
   /// The game's steady flow then backs up by exactly that drop (checked with tools/wheel_betz_1d.js).
   /// The wheel's power follows the same P (<see cref="PowerFraction"/>), as a capped cube rule: P grows with the
-  /// water's depth h too (A = h x width: the whole column passes the wheel, and the head loss takes energy from
-  /// all of it), so a wheel in deep, slow backwater still gets the energy the water loses there.
+  /// height of water on its paddles too (A = wet height x width). The paddles only reach the wheel's bottom tile
+  /// (<see cref="PaddleHeight"/>): water above them passes free, so the head loss is scaled by the paddles' share
+  /// of the column (<see cref="HeadLoss"/>), and the water loses exactly the energy the wheel gets.
   /// </summary>
   public static class WheelBetz {
 
@@ -34,8 +35,8 @@ namespace BeaverCurrents.Core {
     /// <summary>The depth (m) at which "full power at current" gives exactly full power.</summary>
     public const float RatedDepth = 0.5f;
 
-    /// <summary>Deepest water that counts for power (m): deeper, the game floods the wheel.</summary>
-    public const float MaxPowerDepth = 2f;
+    /// <summary>How high the paddles reach above the wheel's base (m): its bottom tile.</summary>
+    public const float PaddleHeight = 1f;
 
     /// <summary>Shallowest depth used for speeds (m), so thin water doesn't blow up.</summary>
     public const float MinDepth = 0.05f;
@@ -57,12 +58,30 @@ namespace BeaverCurrents.Core {
 
     /// <summary>
     /// The drop in the water level across the wheel (m): Ct U^2 / 2g = 4a / (1 - a) x v^2 / 2g, with v the speed
-    /// at the wheel (m/s).
+    /// at the wheel (m/s), times the share of the column on the paddles (<paramref name="wetShare"/>, wet height /
+    /// depth, 0..1): the water above the paddles passes free.
     /// </summary>
-    public static float HeadLoss(float a, float speedAtWheel) {
+    public static float HeadLoss(float a, float speedAtWheel, float wetShare = 1f) {
       a = Clamp(a, 0f, 0.5f);
-      return 4f * a / (1f - a) * speedAtWheel * speedAtWheel / (2f * Gravity);
+      return 4f * a / (1f - a) * speedAtWheel * speedAtWheel / (2f * Gravity) * Clamp(wetShare, 0f, 1f);
     }
+
+    /// <summary>
+    /// Height of water on the paddles (m): the overlap of the water column [floor, floor + depth] with the paddles'
+    /// band [baseZ, baseZ + <see cref="PaddleHeight"/>]. On ground at the wheel's base: min(depth, 1 m).
+    /// </summary>
+    public static float PaddleWetHeight(float floor, float depth, float baseZ) {
+      if (!(depth > 0f)) {
+        return 0f;
+      }
+      var top = Math.Min(floor + depth, baseZ + PaddleHeight);
+      var bottom = Math.Max(floor, baseZ);
+      return Math.Max(0f, top - bottom);
+    }
+
+    /// <summary>The paddles' share of the column (wet height / depth, 0..1).</summary>
+    public static float WetShare(float wetHeight, float depth) =>
+        depth > 0f ? Clamp(wetHeight / depth, 0f, 1f) : 0f;
 
     /// <summary>
     /// Moves a value one tick toward its target (the wheel reads its speed one tick late; a half step keeps the
@@ -74,16 +93,17 @@ namespace BeaverCurrents.Core {
     public static float Speed(float flow, float depth) => Math.Abs(flow) / Math.Max(MinDepth, depth);
 
     /// <summary>
-    /// A wheel tile's share of the wheel's full power: (h / <see cref="RatedDepth"/>) x (U / rated)^3 x Cp(a) /
-    /// Betz limit, at most <paramref name="cap"/>; h counts up to <see cref="MaxPowerDepth"/>. A fully loaded wheel
-    /// (a = 1/3) in 0.5 m of water moving at <paramref name="rated"/> m/s gives exactly its full power.
+    /// A wheel tile's share of the wheel's full power: (wet height / <see cref="RatedDepth"/>) x (U / rated)^3 x
+    /// Cp(a) / Betz limit, at most <paramref name="cap"/>; the wet height is the water on the paddles
+    /// (<see cref="PaddleWetHeight"/>, at most 1 m). A fully loaded wheel (a = 1/3) in 0.5 m of water moving at
+    /// <paramref name="rated"/> m/s gives exactly its full power.
     /// </summary>
-    public static float PowerFraction(float freeStream, float depth, float a, float rated, float cap) {
-      if (freeStream <= 0f || rated <= 0f || !(depth > 0f)) {
+    public static float PowerFraction(float freeStream, float wetHeight, float a, float rated, float cap) {
+      if (freeStream <= 0f || rated <= 0f || !(wetHeight > 0f)) {
         return 0f;
       }
       var r = freeStream / rated;
-      var h = Math.Min(depth, MaxPowerDepth) / RatedDepth;
+      var h = Math.Min(wetHeight, PaddleHeight) / RatedDepth;
       return Math.Min(cap, h * r * r * r * Cp(a) / BetzLimit);
     }
 

@@ -48,8 +48,47 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(1.5f, WheelBetz.PowerFraction(5f, 0.5f, a, 2.7f, 1.5f), 4);
       Assert.Equal(0f, WheelBetz.PowerFraction(0f, 0.5f, a, 2.7f, 1.5f));
       Assert.Equal(0f, WheelBetz.PowerFraction(2.7f, 0f, a, 2.7f, 1.5f));
-      // Deeper than the wheel floods counts as 2 m.
-      Assert.Equal(WheelBetz.PowerFraction(1f, 2f, a, 2.7f, 9f), WheelBetz.PowerFraction(1f, 3f, a, 2.7f, 9f), 5);
+      // The paddles reach 1 m: more water on them doesn't count.
+      Assert.Equal(WheelBetz.PowerFraction(1f, 1f, a, 2.7f, 9f), WheelBetz.PowerFraction(1f, 3f, a, 2.7f, 9f), 5);
+    }
+
+    [Fact]
+    public void PaddleWetHeightIsTheWaterInTheBottomTile() {
+      // Ground at the wheel's base (floor 1, base 1).
+      Assert.Equal(0.6f, WheelBetz.PaddleWetHeight(1f, 0.6f, 1f), 5);
+      Assert.Equal(1f, WheelBetz.PaddleWetHeight(1f, 1.1f, 1f), 5);
+      Assert.Equal(0f, WheelBetz.PaddleWetHeight(1f, 0f, 1f));
+      // Base above a deeper channel's floor (floor 0, base 1): only the water above the base.
+      Assert.Equal(0.5f, WheelBetz.PaddleWetHeight(0f, 1.5f, 1f), 5);
+      Assert.Equal(0f, WheelBetz.PaddleWetHeight(0f, 0.8f, 1f));
+    }
+
+    [Fact]
+    public void SameSpeedSamePowerAtOneAndOnePointOneMetres() {
+      const float a = WheelBetz.Induction;
+      var u = WheelBetz.FreeStream(1f, a);
+      var at1 = WheelBetz.PowerFraction(u, WheelBetz.PaddleWetHeight(1f, 1.0f, 1f), a, 2.7f, 1.5f);
+      var at11 = WheelBetz.PowerFraction(u, WheelBetz.PaddleWetHeight(1f, 1.1f, 1f), a, 2.7f, 1.5f);
+      Assert.Equal(at1, at11, 6);
+      Assert.Equal(0.343f, at1, 3);
+    }
+
+    [Fact]
+    public void HeadLossScalesWithTheWetShare() {
+      const float a = WheelBetz.Induction, v = 1.5f;
+      Assert.Equal(WheelBetz.HeadLoss(a, v) * 0.5f, WheelBetz.HeadLoss(a, v, 0.5f), 6);
+      Assert.Equal(WheelBetz.HeadLoss(a, v), WheelBetz.HeadLoss(a, v, 2f), 6);
+      Assert.Equal(1f / 1.5f, WheelBetz.WetShare(1f, 1.5f), 6);
+    }
+
+    [Fact]
+    public void DeepWaterLosesWhatThePaddlesGet() {
+      // 1.5 m deep: the paddles get 1 m of it; the water loses rho g Q dh = 1/2 rho wet U^3 Cp.
+      const float a = WheelBetz.Induction, depth = 1.5f, v = 1.2f;
+      var wet = WheelBetz.PaddleWetHeight(1f, depth, 1f);
+      var u = WheelBetz.FreeStream(v, a);
+      var lost = WheelBetz.Gravity * (v * depth) * WheelBetz.HeadLoss(a, v, WheelBetz.WetShare(wet, depth));
+      Assert.Equal(0.5f * wet * u * u * u * WheelBetz.Cp(a), lost, 3);
     }
 
     [Fact]
