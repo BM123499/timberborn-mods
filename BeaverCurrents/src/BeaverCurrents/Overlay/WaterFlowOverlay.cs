@@ -7,6 +7,7 @@ using Timberborn.LevelVisibilitySystem;
 using Timberborn.MapIndexSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.WaterSystem;
+using Timberborn.WaterSystemRendering;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -23,11 +24,17 @@ namespace BeaverCurrents.Overlay {
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
   /// In both, water wheels' footprints get an orange frame, brighter the more they hold the water back.
   /// One mesh, rebuilt about once a second while shown; water above the game's layer cut is left out.
-  /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time).
+  /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time). While
+  /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water
+  /// stays transparent while any toggle asks for it, so the player's button keeps working).
   /// </summary>
   public class WaterFlowOverlay : IUpdatableSingleton, IUnloadableSingleton {
 
     private const float RedrawInterval = 1f;
+
+    // After the game's water (transparent queue): drawn before it, the water blends over the overlay, more the
+    // deeper it is, and hides it entirely where the water is ~0.7 m or deeper.
+    private const int RenderQueue = 3900;
     private const float MinDepth = 0.02f;
     private const float SurfaceLift = 0.03f;
     private const float ArrowLift = 0.05f;
@@ -50,6 +57,7 @@ namespace BeaverCurrents.Overlay {
     private readonly ILevelVisibilityService _levelVisibilityService;
     private readonly WheelDragMap _wheelDragMap;
     private readonly CurrentsSettings _settings;
+    private readonly WaterOpacityToggle _waterOpacityToggle;
 
     private readonly List<Vector3> _vertices = new();
     private readonly List<Color32> _colors = new();
@@ -64,12 +72,13 @@ namespace BeaverCurrents.Overlay {
 
     public WaterFlowOverlay(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService,
                             ILevelVisibilityService levelVisibilityService, WheelDragMap wheelDragMap,
-                            CurrentsSettings settings) {
+                            CurrentsSettings settings, WaterOpacityService waterOpacityService) {
       _waterMap = waterMap;
       _mapIndexService = mapIndexService;
       _levelVisibilityService = levelVisibilityService;
       _wheelDragMap = wheelDragMap;
       _settings = settings;
+      _waterOpacityToggle = waterOpacityService.GetWaterOpacityToggle();
     }
 
     /// <summary>For the diagnostic dump: what the last rebuild drew, and the Unity objects' state.</summary>
@@ -89,6 +98,11 @@ namespace BeaverCurrents.Overlay {
         _lastRedraw = -10f;
         if (value == WaterOverlayMode.Off && _object != null) {
           _object.SetActive(false);
+        }
+        if (value == WaterOverlayMode.Off) {
+          _waterOpacityToggle.ShowWater();
+        } else if (!_waterOpacityToggle.Hidden) {
+          _waterOpacityToggle.HideWater();
         }
         ModeChanged?.Invoke();
       }
@@ -148,7 +162,6 @@ namespace BeaverCurrents.Overlay {
       var depthScale = _settings.DepthFullScale;
       var depthMode = _mode == WaterOverlayMode.Depth;
       var opacity = _settings.OverlayOpacity;
-      var spacing = Mathf.Max(1, _settings.ArrowSpacing.Value);
       var tiles = 0;
       for (var y = 0; y < size.y; y++) {
         for (var x = 0; x < size.x; x++) {
@@ -174,9 +187,9 @@ namespace BeaverCurrents.Overlay {
             if (loss > 0f) {
               AddFrame(x, y, surface + ArrowLift, FrameColor(loss));
             }
-            if (!depthMode && strength >= FlowScale.StillBelow && x % spacing == 0 && y % spacing == 0) {
-              AddArrow(x + 0.5f * spacing, y + 0.5f * spacing, surface + ArrowLift, flow / strength,
-                       FlowScale.ArrowLength(strength, fullScale) * Mathf.Min(spacing, 2));
+            if (!depthMode && strength >= FlowScale.StillBelow) {
+              AddArrow(x + 0.5f, y + 0.5f, surface + ArrowLift, flow / strength,
+                       FlowScale.ArrowLength(strength, fullScale));
             }
           }
         }
@@ -292,7 +305,7 @@ namespace BeaverCurrents.Overlay {
         Mode = WaterOverlayMode.Off;
         return false;
       }
-      _material = TransparentMaterial(shader, 3000);
+      _material = TransparentMaterial(shader, RenderQueue);
       _mesh = new Mesh { name = "BeaverCurrentsFlowOverlay", indexFormat = IndexFormat.UInt32 };
       _mesh.MarkDynamic();
       _object = new GameObject("BeaverCurrentsFlowOverlay");

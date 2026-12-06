@@ -18,7 +18,7 @@ namespace BeaverCurrents.Settings {
 
     public readonly ModSetting<bool> WheelDragEnabled, RealisticPowerEnabled;
     public readonly RangeIntModSetting FullPowerCurrentTenths, MaxOutputPercent;
-    public readonly RangeIntModSetting OverlayFullScaleTenths, DepthFullScaleTenths, OverlayOpacityPercent, ArrowSpacing;
+    public readonly RangeIntModSetting OverlayFullScaleTenths, DepthFullScaleTenths, OverlayOpacityPercent;
     public readonly ModSetting<bool> WriteDiagnostics;
 
     private List<Action> _rows;
@@ -53,8 +53,6 @@ namespace BeaverCurrents.Settings {
           + "20 = 2 m, one colour per 0.25 m."));
       OverlayOpacityPercent = Slider("OverlayOpacityPercent", 70, 20, 100, Describe(
           "Overlay opacity (%)", "How strongly the overlay covers the water."));
-      ArrowSpacing = Slider("ArrowSpacing", 2, 1, 6, Describe(
-          "Overlay arrow spacing (tiles)", "One arrow every this many tiles. 1 = an arrow on every moving tile."));
       WriteDiagnostics = Row<ModSetting<bool>, bool>("WriteDiagnostics", new ModSetting<bool>(true, Describe(
           "Write diagnostic files",
           "Every 10 seconds in a game: BeaverCurrents_dump.txt, _water.csv and _history.csv next to Player.log\n"

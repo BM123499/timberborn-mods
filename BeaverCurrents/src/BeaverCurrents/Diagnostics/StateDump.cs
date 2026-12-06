@@ -104,8 +104,7 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine("== Settings");
       sb.AppendLine($"drag on {_settings.WheelDragOn}, realistic power {_settings.RealisticPowerOn}, full power at "
                     + $"{F(_settings.FullPowerCurrent)} m/s, max output {_settings.MaxOutputPercent.Value}%, overlay full scale "
-                    + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent.Value}%, "
-                    + $"arrow spacing {_settings.ArrowSpacing.Value}");
+                    + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent.Value}%");
       sb.AppendLine($"induction a {F(Core.WheelBetz.Induction)}, game flow factor {F(WheelDragMap.FlowFactor)}, "
                     + $"power patch {(WheelPowerPatch.Target != null ? "found" : "MISSING")}");
       sb.AppendLine();
