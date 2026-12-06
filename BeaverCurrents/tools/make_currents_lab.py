@@ -241,6 +241,17 @@ labels.append("G. Lake x 170-200, y 90-110 (3 deep), inlet y 99-100 from x 150, 
 channel(160, 166, 118, 124, G - 2, 1.5)
 labels.append("H. Still pond: x 160-166, y 118-124")
 
+# Goods only the other faction has (the game's GoodCollectionSpec "Folktails" / "IronTeeth", minus the shared ones).
+OTHER_FACTION_GOODS = {
+    "IronTeeth": {"Antidote", "Biofuel", "Book", "Bread", "Carrot", "Catalyst", "CattailCracker", "CattailFlour",
+                  "CattailRoot", "Chestnut", "Dandelion", "GrilledChestnut", "GrilledPotato", "GrilledSpadderdock",
+                  "MaplePastry", "MapleSyrup", "Paper", "Potato", "PunchCard", "Spadderdock", "SunflowerSeeds",
+                  "Wheat", "WheatFlour"},
+    "Folktails": {"Algae", "AlgaeRation", "CanolaOil", "CanolaSeeds", "Cassava", "Coffee", "CoffeeBean", "Corn",
+                  "CornRation", "Eggplant", "EggplantRation", "FermentedCassava", "FermentedMushroom",
+                  "FermentedSoybean", "Grease", "Kohlrabi", "MangroveFruit", "MetalPart", "Mushroom", "Soybean"},
+}
+
 # ---- Keep the settlement (district centre + beavers), at the ground height -------------------------------------
 for e in world["Entities"]:
     t, c = e["Template"], e["Components"]
@@ -249,10 +260,19 @@ for e in world["Entities"]:
         assert all(H[bx + i][by + j] == G for i in range(-2, 5) for j in range(-2, 5)), "DC area not flat"
         c["BlockObject"]["Coordinates"]["Z"] = G
         if not t.endswith("." + FACTION):
-            # Same 3 x 3 x 5 building; drop the per-good records (the other faction's goods), the game remakes them.
+            # Same 3 x 3 x 5 building. The game requires its components, so keep them with only the goods both
+            # factions share (the game adds default records for the missing ones when it loads).
             e["Template"] = "DistrictCenter." + FACTION
-            for k in ("DistrictDistributionSetting", "DistrictGoodSamplingRegistry", "DistrictGoodsBalance"):
-                c.pop(k, None)
+            keep = lambda good: good not in OTHER_FACTION_GOODS[FACTION]
+            dist = c.get("DistrictDistributionSetting", {})
+            dist["GoodDistributionSettings"] = [g for g in dist.get("GoodDistributionSettings", []) if keep(g["GoodId"])]
+            reg = c.get("DistrictGoodSamplingRegistry", {}).get("GoodSamplingRegistry", {})
+            reg["GoodSampleHistory"] = [g for g in reg.get("GoodSampleHistory", []) if keep(g["Good"])]
+            for registry in c.get("DistrictGoodsBalance", {}).values():
+                registry["Goods"] = [g for g in registry.get("Goods", []) if keep(g if isinstance(g, str) else
+                                                                                  g.get("Good", g.get("Id")))]
+            inv = c.get("Inventory:SimpleOutputInventory", {}).get("Storage", {})
+            inv["Goods"] = [g for g in inv.get("Goods", []) if keep(g["Good"])]
         entities.append(e)
     elif t in ("BeaverAdult", "BeaverChild"):
         c["Character"]["Position"]["Y"] = float(G)
