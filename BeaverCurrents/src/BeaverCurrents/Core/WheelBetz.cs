@@ -21,8 +21,15 @@ namespace BeaverCurrents.Core {
   /// </summary>
   public static class WheelBetz {
 
-    /// <summary>The induction of every wheel for now: the Betz optimum (fully loaded).</summary>
+    /// <summary>The Betz optimum loading (a = 1/3): the most power, and the wheel's rating.</summary>
     public const float Induction = 1f / 3f;
+
+    /// <summary>The heaviest loading a wheel can run at (a = 1/2: the water leaves it at rest).</summary>
+    public const float MaxInduction = 0.5f;
+
+    /// <summary>A wheel's induction for a loading in % of the Betz optimum (100 = a 1/3), at most <see cref="MaxInduction"/>.</summary>
+    public static float InductionForLoading(float loadingPercent) =>
+        Clamp(Induction * loadingPercent / 100f, 0f, MaxInduction);
 
     /// <summary>The Betz limit, Cp at a = 1/3.</summary>
     public const float BetzLimit = 16f / 27f;
@@ -161,29 +168,31 @@ namespace BeaverCurrents.Core {
     }
 
     /// <summary>
-    /// A wheel tile's power, fully loaded (<paramref name="full"/>) and under the torque limit
+    /// A wheel tile's power at its loading <paramref name="a"/> (<paramref name="full"/>) and under the torque limit
     /// (<paramref name="capped"/>), as shares of the wheel's full power, from the water on its paddles
     /// (<paramref name="wetHeight"/>, <see cref="PaddleWetHeight"/>) and that water's middle above the base
     /// (<paramref name="wetMiddle"/>, <see cref="PaddleWetMiddle"/>). <paramref name="heldBack"/>: the wheel slows the
-    /// water (drag on), so the stream ahead is U = v / (1 - 1/3); else U = v.
+    /// water (drag on), so the stream ahead is U = v / (1 - a); else U = v. Full power stays rated at the Betz optimum:
+    /// a lighter or heavier loading gives Cp(a) / Betz limit of it from the same stream.
     /// </summary>
     public static void TilePower(float speedAtWheel, float wetHeight, float wetMiddle, float radius,
                                  float fullPowerCurrent, float torqueLimit, bool heldBack,
-                                 out float full, out float capped) {
-      var freeStream = heldBack ? FreeStream(speedAtWheel, Induction) : Math.Max(0f, speedAtWheel);
-      full = PowerFraction(freeStream, wetHeight, Induction, fullPowerCurrent, float.PositiveInfinity);
+                                 out float full, out float capped, float a = Induction) {
+      var freeStream = heldBack ? FreeStream(speedAtWheel, a) : Math.Max(0f, speedAtWheel);
+      full = PowerFraction(freeStream, wetHeight, a, fullPowerCurrent, float.PositiveInfinity);
       capped = Math.Min(full, TorqueCap(speedAtWheel, wetMiddle, radius, fullPowerCurrent, torqueLimit));
     }
 
     /// <summary>
-    /// The wheel's loading for a share of its fully loaded power at the same speed at the wheel. Measured at the
-    /// wheel (v fixed), power and head loss both go with 4a / (1 - a): share = 2a / (1 - a), so a = share / (2 + share)
-    /// (1/3 at share 1), and the head loss is the fully loaded one x share: the water loses exactly what the wheel
-    /// gives.
+    /// The wheel's loading for a share of its power at loading <paramref name="a"/> at the same speed at the wheel.
+    /// Measured at the wheel (v fixed), power and head loss both go with k = 4a / (1 - a): k' = share x k, so
+    /// a' = k' / (4 + k') (share / (2 + share) from a = 1/3), and the head loss is the one at a x share: the water
+    /// loses exactly what the wheel gives.
     /// </summary>
-    public static float InductionForShare(float share) {
-      share = Clamp(share, 0f, 1f);
-      return share / (2f + share);
+    public static float InductionForShare(float share, float a = Induction) {
+      a = Clamp(a, 0f, MaxInduction);
+      var k = Clamp(share, 0f, 1f) * 4f * a / (1f - a);
+      return k / (4f + k);
     }
 
     private static float Clamp(float v, float lo, float hi) => v < lo ? lo : v > hi ? hi : v;

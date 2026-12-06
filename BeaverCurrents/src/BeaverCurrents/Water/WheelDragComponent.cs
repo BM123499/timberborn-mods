@@ -17,9 +17,9 @@ namespace BeaverCurrents.Water {
   /// <summary>
   /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
   /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
-  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>, fully loaded: a = 1/3, on the share of the water
-  /// its paddles reach: half the building's height; scaled by the share of its fully loaded power it gives under the
-  /// torque limit, <see cref="LoadShare"/>: a lighter-loaded wheel holds back less) and writes that, split over
+  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/> at the loading set by "Water wheel loading": a = 1/3 at
+  /// 100%, on the share of the water its paddles reach: half the building's height; scaled by the share of that power
+  /// it gives under the torque limit, <see cref="LoadShare"/>: a lighter-loaded wheel holds back less) and writes that, split over
   /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
   /// or one with drag off, holds nothing back.
   /// </summary>
@@ -53,13 +53,13 @@ namespace BeaverCurrents.Water {
     public float WetShare { get; private set; }
 
     /// <summary>
-    /// The power the wheel gives under the torque limit, as a share of its fully loaded power at the same water
+    /// The power the wheel gives under the torque limit, as a share of its power at the set loading at the same water
     /// (0..1, 1 below the limit), last tick.
     /// </summary>
     public float LoadShare { get; private set; } = 1f;
 
-    /// <summary>The wheel's induction a (1/3 fully loaded, less at the torque limit), last tick.</summary>
-    public float Induction => WheelBetz.InductionForShare(LoadShare);
+    /// <summary>The wheel's induction a (the set loading, less at the torque limit), last tick.</summary>
+    public float Induction => WheelBetz.InductionForShare(LoadShare, _settings.WheelInduction);
 
     /// <summary>How fast the wheel turns (rpm, average over its tiles), last tick.</summary>
     public float Rpm { get; private set; }
@@ -107,7 +107,7 @@ namespace BeaverCurrents.Water {
       }
       MeasureWater();
       var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
-          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed, WetShare) * LoadShare * _settings.WaterRetention
+          ? WheelBetz.HeadLoss(_settings.WheelInduction, Speed, WetShare) * LoadShare
           : 0f;
       HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
       var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
@@ -145,7 +145,7 @@ namespace BeaverCurrents.Water {
         var cellSpeed = WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
         var cellMiddle = WheelBetz.PaddleWetMiddle(floor, depth, cell.z, _paddleHeight);
         WheelBetz.TilePower(cellSpeed, cellWet, cellMiddle, _radius, _settings.FullPowerCurrent, _settings.TorqueLimit,
-                            heldBack: true, out var cellFull, out var cellCapped);
+                            heldBack: true, out var cellFull, out var cellCapped, _settings.WheelInduction);
         speed += cellSpeed;
         wet += cellWet;
         full += cellFull;

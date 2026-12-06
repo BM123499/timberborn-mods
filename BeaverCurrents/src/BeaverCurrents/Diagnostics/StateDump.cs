@@ -103,10 +103,10 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine();
       sb.AppendLine("== Settings");
       sb.AppendLine($"water wheel settings from {(_settings.PerGame ? "this save" : "this computer")}");
-      sb.AppendLine($"drag on {_settings.WheelDragOn}, water held back {_settings.WaterRetentionPercent}%, realistic power {_settings.RealisticPowerOn}, full power at "
+      sb.AppendLine($"drag on {_settings.WheelDragOn}, loading {_settings.WheelLoadingPercent}% (a {F(_settings.WheelInduction)}), realistic power {_settings.RealisticPowerOn}, full power at "
                     + $"{F(_settings.FullPowerCurrent)} m/s, torque limit {_settings.TorqueLimitPercent}%, overlay full scale "
                     + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent}%");
-      sb.AppendLine($"induction a {F(Core.WheelBetz.Induction)}, game flow factor {F(WheelDragMap.FlowFactor)}, "
+      sb.AppendLine($"induction a {F(_settings.WheelInduction)} (Betz optimum {F(Core.WheelBetz.Induction)}), game flow factor {F(WheelDragMap.FlowFactor)}, "
                     + $"power patch {(WheelPowerPatch.Target != null ? "found" : "MISSING")}");
       sb.AppendLine();
       sb.AppendLine("== Outflow patch (OutflowsUpdateTask.GetOutflow postfix: wheel drag, bed friction)");
@@ -119,10 +119,10 @@ namespace BeaverCurrents.Diagnostics {
       var n = BedFrictionState.Roughness;
       // The settings each dump ran with, so a history can be read without guessing (a = bed roughness n,
       // b = full power current, c = torque limit %, d = wheel drag on, e = realistic power on, f = time scale,
-      // g = water held back %).
+      // g = wheel loading %).
       history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
                              _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
-                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WaterRetentionPercent));
+                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent));
       sb.AppendLine(n > 0f
           ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
             + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "
@@ -185,7 +185,7 @@ namespace BeaverCurrents.Diagnostics {
       var c = block.Coordinates;
       sb.AppendLine($"wheel at ({c.x}, {c.y}, {c.z}) {block.Orientation}, finished {block.IsFinished}, "
                     + $"generator enabled {generator.Enabled}, rotation {F(generator.GeneratorRotation)}");
-      sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, Core.WheelBetz.Induction))} m/s, wet {F(drag.WetHeight)} m (share {F(drag.WetShare)}), head loss {F(drag.HeadLoss)} m, load {F(drag.LoadShare)} (a {F(drag.Induction)}), {F(drag.Rpm)} rpm")}"
+      sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, _settings.WheelInduction))} m/s, wet {F(drag.WetHeight)} m (share {F(drag.WetShare)}), head loss {F(drag.HeadLoss)} m, load {F(drag.LoadShare)} (a {F(drag.Induction)}), {F(drag.Rpm)} rpm")}"
                     + $", flooded {(flood != null ? flood.IsFlooded.ToString() : "-")}, "
                     + $"unblocked {(blockable != null ? blockable.IsUnblocked.ToString() : "-")}");
       sb.AppendLine($"  node active {node?.Active}, output multiplier {F(node?.OutputMultiplier ?? 0f)}, network "

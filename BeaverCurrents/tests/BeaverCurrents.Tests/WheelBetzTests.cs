@@ -100,6 +100,37 @@ namespace BeaverCurrents.Tests {
                                                 2.7f, float.PositiveInfinity);
         Assert.Equal(fullPower * share, power, 4);
       }
+      // From a lighter set loading the same rule holds: power and head loss at the same v both scale by the share.
+      const float set = 0.2f;
+      var a2 = WheelBetz.InductionForShare(0.5f, set);
+      Assert.Equal(WheelBetz.HeadLoss(set, v) * 0.5f, WheelBetz.HeadLoss(a2, v), 5);
+      Assert.Equal(set, WheelBetz.InductionForShare(1f, set), 5);
+    }
+
+    [Fact]
+    public void LoadingTradesPowerForWaterHeldBack() {
+      Assert.Equal(1f / 3f, WheelBetz.InductionForLoading(100), 5);
+      Assert.Equal(0.2f, WheelBetz.InductionForLoading(60), 5);
+      Assert.Equal(0.5f, WheelBetz.InductionForLoading(150), 5);
+      Assert.Equal(0.5f, WheelBetz.InductionForLoading(400), 5);
+      // The same stream U ahead of the wheel: power ~ Cp(a), water held back ~ Ct(a) (drop Ct U^2 / 2g).
+      const float u = 2.4f;
+      float Power(float a) {
+        WheelBetz.TilePower(u * (1f - a), 1f, 0.5f, 1.5f, 2.5f, float.PositiveInfinity, true, out var full, out _, a);
+        return full;
+      }
+      float Drop(float a) => WheelBetz.HeadLoss(a, u * (1f - a));
+      var betzPower = Power(1f / 3f);
+      var betzDrop = Drop(1f / 3f);
+      Assert.Equal(0.864f, Power(0.2f) / betzPower, 3);
+      Assert.Equal(0.72f, Drop(0.2f) / betzDrop, 3);
+      Assert.Equal(0.84375f, Power(0.5f) / betzPower, 4);
+      Assert.Equal(1.125f, Drop(0.5f) / betzDrop, 4);
+      // Energy: rho g (v x 1 m) x drop = 1/2 rho U^3 Cp(a) per metre of paddle, at any loading.
+      foreach (var a in new[] {0.1f, 0.2f, 1f / 3f, 0.5f}) {
+        var v = u * (1f - a);
+        Assert.Equal(0.5f * u * u * u * WheelBetz.Cp(a), WheelBetz.Gravity * v * Drop(a), 3);
+      }
     }
 
     [Fact]

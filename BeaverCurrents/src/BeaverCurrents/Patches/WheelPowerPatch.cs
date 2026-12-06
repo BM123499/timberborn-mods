@@ -86,7 +86,8 @@ namespace BeaverCurrents.Patches {
         var speed = WheelBetz.Speed(flow, depth);
         WheelBetz.TilePower(speed, WheelBetz.PaddleWetHeight(floor, depth, cell.z, paddles),
                             WheelBetz.PaddleWetMiddle(floor, depth, cell.z, paddles), radius,
-                            settings.FullPowerCurrent, settings.TorqueLimit, heldBack, out _, out var capped);
+                            settings.FullPowerCurrent, settings.TorqueLimit, heldBack, out _, out var capped,
+                            settings.WheelInduction);
         sum += Math.Sign(flow) * capped;
       }
       __result = sum / cells.Count;

@@ -29,9 +29,10 @@ namespace BeaverCurrents.Settings {
     public float BedRoughness => _water.BedRoughnessValue;
 
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
-    /// <summary>How strongly wheels hold the water back, in % of the Betz head loss (100 = by the energy they take).</summary>
-    public int WaterRetentionPercent => _wheels.WaterRetentionPercent.Value;
-    public float WaterRetention => System.Math.Max(0, WaterRetentionPercent) / 100f;
+    /// <summary>How hard wheels load the water, in % of the Betz optimum (100 = a 1/3, the most power).</summary>
+    public int WheelLoadingPercent => _wheels.WheelLoadingPercent.Value;
+    /// <summary>The wheels' induction a from <see cref="WheelLoadingPercent"/> (0.1 .. 0.5).</summary>
+    public float WheelInduction => Core.WheelBetz.InductionForLoading(WheelLoadingPercent);
     public bool RealisticPowerOn => _wheels.RealisticPowerEnabled.Value;
     public float FullPowerCurrent => _wheels.FullPowerCurrentTenths.Value / 10f;
     public int TorqueLimitPercent => _wheels.TorqueLimitPercent.Value;
