@@ -87,7 +87,7 @@ namespace BeaverCurrents.Settings {
   public class WaterWheelSection : CurrentsSection {
 
     public readonly ModSetting<bool> WheelDragEnabled, RealisticPowerEnabled;
-    public readonly RangeIntModSetting FullPowerCurrentTenths, TorqueLimitPercent;
+    public readonly RangeIntModSetting WaterRetentionPercent, FullPowerCurrentTenths, TorqueLimitPercent;
 
     public WaterWheelSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 1, "WaterWheels") {
@@ -96,6 +96,12 @@ namespace BeaverCurrents.Settings {
           "A water wheel holds the water back by the energy it takes (Betz law): the water rises before it,\n"
           + "or goes around it if the river is wider than the wheel.\n"
           + "Off = the game's wheels, which leave the water as it is."));
+      WaterRetentionPercent = Slider("WaterRetentionPercent", 100, 0, 200, Describe(
+          "Water held back by wheels (%)",
+          "How strongly a water wheel holds the water back, in % of what the energy it takes calls for.\n"
+          + "100 = by the Betz law. Less: the water rises less before a wheel and keeps more of its speed;\n"
+          + "more: it rises higher. The wheels' power doesn't change.",
+          () => WheelDragEnabled.Value));
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
           "Realistic water wheel power",
           "A wheel's power grows with the cube of the current's speed and with the water on its paddles\n"

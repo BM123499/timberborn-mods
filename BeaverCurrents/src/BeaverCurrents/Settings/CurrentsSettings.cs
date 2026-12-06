@@ -29,6 +29,9 @@ namespace BeaverCurrents.Settings {
     public float BedRoughness => _water.BedRoughnessValue;
 
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
+    /// <summary>How strongly wheels hold the water back, in % of the Betz head loss (100 = by the energy they take).</summary>
+    public int WaterRetentionPercent => _wheels.WaterRetentionPercent.Value;
+    public float WaterRetention => System.Math.Max(0, WaterRetentionPercent) / 100f;
     public bool RealisticPowerOn => _wheels.RealisticPowerEnabled.Value;
     public float FullPowerCurrent => _wheels.FullPowerCurrentTenths.Value / 10f;
     public int TorqueLimitPercent => _wheels.TorqueLimitPercent.Value;

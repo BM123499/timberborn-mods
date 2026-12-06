@@ -103,7 +103,7 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine();
       sb.AppendLine("== Settings");
       sb.AppendLine($"water wheel settings from {(_settings.PerGame ? "this save" : "this computer")}");
-      sb.AppendLine($"drag on {_settings.WheelDragOn}, realistic power {_settings.RealisticPowerOn}, full power at "
+      sb.AppendLine($"drag on {_settings.WheelDragOn}, water held back {_settings.WaterRetentionPercent}%, realistic power {_settings.RealisticPowerOn}, full power at "
                     + $"{F(_settings.FullPowerCurrent)} m/s, torque limit {_settings.TorqueLimitPercent}%, overlay full scale "
                     + $"{F(_settings.OverlayFullScale)} m3/s, opacity {_settings.OverlayOpacityPercent}%");
       sb.AppendLine($"induction a {F(Core.WheelBetz.Induction)}, game flow factor {F(WheelDragMap.FlowFactor)}, "
@@ -118,10 +118,11 @@ namespace BeaverCurrents.Diagnostics {
                     + $"{F(OutflowPatch.LastBefore)} -> {F(OutflowPatch.LastAfter)} (head loss per face {F(OutflowPatch.LastLoss)})");
       var n = BedFrictionState.Roughness;
       // The settings each dump ran with, so a history can be read without guessing (a = bed roughness n,
-      // b = full power current, c = torque limit %, d = wheel drag on, e = realistic power on, f = time scale).
+      // b = full power current, c = torque limit %, d = wheel drag on, e = realistic power on, f = time scale,
+      // g = water held back %).
       history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
                              _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
-                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale));
+                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WaterRetentionPercent));
       sb.AppendLine(n > 0f
           ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
             + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "

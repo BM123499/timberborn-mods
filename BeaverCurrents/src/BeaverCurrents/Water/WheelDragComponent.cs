@@ -107,7 +107,7 @@ namespace BeaverCurrents.Water {
       }
       MeasureWater();
       var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
-          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed, WetShare) * LoadShare
+          ? WheelBetz.HeadLoss(WheelBetz.Induction, Speed, WetShare) * LoadShare * _settings.WaterRetention
           : 0f;
       HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
       var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
