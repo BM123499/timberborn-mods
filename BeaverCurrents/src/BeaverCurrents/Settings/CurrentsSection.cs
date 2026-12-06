@@ -70,6 +70,9 @@ namespace BeaverCurrents.Settings {
     /// <summary>Manning's n of the river bed in thousandths (25 = 0.025); 0 = off.</summary>
     public readonly RangeIntModSetting BedRoughnessThousandths;
 
+    /// <summary>How much of the flow is carried along with the water, in % (0 = off, the game's water).</summary>
+    public readonly RangeIntModSetting WaterMomentumPercent;
+
     public WaterSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 0, "Water") {
       BedRoughnessThousandths = Slider("BedRoughnessThousandths", 25, 0, 60, Describe(
@@ -77,6 +80,13 @@ namespace BeaverCurrents.Settings {
           "The river bed slows the water, more where it is shallow and fast (Manning's rule, roughness n):\n"
           + "deep water runs fast, a thin sheet barely moves. 15 = smooth (n 0.015), 25 = earth,\n"
           + "35 = natural river, 50 = rough and weedy. 0 = off: the game's water, which only slows a little."));
+      WaterMomentumPercent = Slider("WaterMomentumPercent", 0, 0, 300, Describe(
+          "Water momentum (test, %)",
+          "Moving water keeps going where it was heading: a jet crosses a lake, a bend throws the current to the\n"
+          + "outer bank, still water forms behind an island. 100 = as real water (water needs about the real\n"
+          + "height to speed up, v²/2g); more exaggerates it (the water piles up where it has to speed up).\n"
+          + "0 = off: the game's water, which only follows the slope at each tile and spreads out at once.\n"
+          + "Test feature: floodgates, dams, waterfalls and water under bridges keep the game's rules."));
     }
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>

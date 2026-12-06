@@ -68,7 +68,7 @@ h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Barlow Semi Condensed",sans-serif;lette
 <div class="notes">
   <p><b>What the game's water lacks.</b> Each face between two tiles keeps 99.9% of its own last flow and adds the push of the level difference. Nothing moves a flow from one face to the next, so a current only goes where the water surface slopes: it spreads out like a pressure field and fills every corner evenly.</p>
   <p><b>What momentum adds.</b> Each step, a face takes the flow that was upstream of it a moment ago (traced back along the current). Moving water keeps its direction: a jet crosses the lake, a bend throws the current to the outer bank, and still water forms behind an island.</p>
-  <p><b>In the mod.</b> This can't be a patch on one face's flow: it needs every face's previous flow and the tile velocities, so it would mean replacing the game's flow step, at about twice its cost. Simplified here: signed flows per face, semi-Lagrangian advection, 0.6 s ticks of two 0.3 s steps like the game.</p>
+  <p><b>In the mod.</b> A test setting, "Water momentum (test, %)", off by default. It works inside the mod's patch on each face's flow: the mod keeps its own record of every face's flow from the last water step and swaps the game's carried-over flow for the one found upstream. Floodgates, dams, waterfalls and water under bridges keep the game's rules. Simplified here: signed flows per face, semi-Lagrangian advection, 0.6 s ticks of two 0.3 s steps like the game.</p>
 </div>
 </div></div>
 

@@ -119,15 +119,20 @@ namespace BeaverCurrents.Diagnostics {
       var n = BedFrictionState.Roughness;
       // The settings each dump ran with, so a history can be read without guessing (a = bed roughness n,
       // b = full power current, c = torque limit %, d = wheel drag on, e = realistic power on, f = time scale,
-      // g = wheel loading %).
+      // g = wheel loading %, h = water momentum %).
       history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
                              _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
-                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent));
+                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent,
+                             _settings.WaterMomentumPercent));
       sb.AppendLine(n > 0f
           ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
             + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "
             + $"steady speed in 1 m on a 1:1000 slope {F(Core.BedFriction.SteadySpeed(0.001f, 1f, n))} m/s"
           : "bed friction: off");
+      sb.AppendLine(WaterMomentumState.Strength > 0f
+          ? $"water momentum: {_settings.WaterMomentumPercent}%, water step {WaterMomentumState.Step}, dt "
+            + $"{F(WaterMomentumState.DeltaTime)} s, step patch {(ClearBuffersPatch.Target != null ? "found" : "MISSING")}"
+          : $"water momentum: off (step patch {(ClearBuffersPatch.Target != null ? "found" : "MISSING")})");
       sb.AppendLine($"drag map current {WheelDragMap.Current != null}, tiles with drag {_dragMap.ActiveTiles}");
       sb.AppendLine();
       sb.AppendLine("== Overlay");

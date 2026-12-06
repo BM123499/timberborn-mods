@@ -28,6 +28,10 @@ namespace BeaverCurrents.Settings {
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = no friction.</summary>
     public float BedRoughness => _water.BedRoughnessValue;
 
+    /// <summary>Water momentum, 1 = real (scaled to the game's slope push), 0 = off, up to 3 for tests.</summary>
+    public int WaterMomentumPercent => _water.WaterMomentumPercent.Value;
+    public float WaterMomentum => System.Math.Max(0, System.Math.Min(300, WaterMomentumPercent)) / 100f;
+
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
     /// <summary>How hard wheels load the water, in % of the Betz optimum (100 = a 1/3, the most power).</summary>
     public int WheelLoadingPercent => _wheels.WheelLoadingPercent.Value;

@@ -1,0 +1,130 @@
+using System;
+
+namespace BeaverCurrents.Core {
+  /// <summary>
+  /// The last water step's flows and depths around a face, as <see cref="WaterMomentum"/> reads them. Cells are the
+  /// game's 2D column indices (x + 1, y + stride); a face is named by the cell on its low side: the x face of cell c
+  /// lies between c and c + 1, its y face between c and c + stride. Unknown, dry or off-map: 0.
+  /// </summary>
+  public interface IFaceFlows {
+    /// <summary>The flow through the x face of a cell, towards +x (m³/s per metre of face).</summary>
+    float FlowX(int cell);
+    /// <summary>The flow through the y face of a cell, towards +y.</summary>
+    float FlowY(int cell);
+    /// <summary>The water depth of a cell (m).</summary>
+    float Depth(int cell);
+  }
+
+  /// <summary>
+  /// Momentum for the game's water (the advection term of the shallow-water equations, semi-Lagrangian). The game
+  /// sets each face's flow to 0.999 x its own last flow + F x the level difference, so water only feels the slope at
+  /// each face and spreads out wherever it can. With momentum the flow carried over is the one found upstream: the
+  /// face's position traced back along the current for one water step (its speed across the face from its own flow
+  /// and depth, along it from the two cells beside it), sampled bilinearly from the faces of the same direction
+  /// around it. Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank, still
+  /// water forms behind an island (docs/momentum.html). The sample never reverses a face (a different sign carries
+  /// nothing), and speeds are capped, so the trace stays within two tiles.
+  /// </summary>
+  public static class WaterMomentum {
+
+    /// <summary>The game's carry-over of a face's last flow, each water step.</summary>
+    public const float Carry = 0.999f;
+
+    /// <summary>The fastest speed used to trace the water back (m/s).</summary>
+    public const float MaxSpeed = 4f;
+
+    /// <summary>Cells shallower than this have no speed of their own (m).</summary>
+    public const float MinCellDepth = 0.05f;
+
+    /// <summary>Real gravity (m/s²).</summary>
+    public const float Gravity = 9.81f;
+
+    /// <summary>
+    /// The share of full momentum that matches the game's weak slope push (0..1). Each step the game adds
+    /// F x the level difference to a face's flow (F = <paramref name="flowFactor"/>, 0.675); real water at depth h
+    /// gets g h dt x the level difference (2.9 h at dt 0.3 s). Momentum is scaled by the ratio, F / (g h dt), at most
+    /// 1 (0.23 at 1 m deep, 0.46 at 0.5 m), so the water needs about the real head to speed up (v²/2g) instead of
+    /// ~4-5x it, which flooded channel heads at full momentum. Jets, bends and wakes stay (docs/momentum.html).
+    /// </summary>
+    public static float GravityShare(float faceDepth, float flowFactor, float dt) {
+      var real = Gravity * Math.Max(MinCellDepth, faceDepth) * dt;
+      return real > 0f && flowFactor > 0f ? Math.Min(1f, flowFactor / real) : 0f;
+    }
+
+    /// <summary>
+    /// The flow carried over to an x face (towards +x) from upstream. <paramref name="cell"/>: the face's low cell;
+    /// <paramref name="faceDepth"/>: the water's depth at the face (m); <paramref name="dt"/>: the water step (s).
+    /// </summary>
+    public static float CarriedX<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
+      var q = flows.FlowX(cell);
+      var u = Clamp(q / Math.Max(MinCellDepth, faceDepth));
+      var v = Clamp((CellSpeedY(flows, cell, stride) + CellSpeedY(flows, cell + 1, stride)) / 2f);
+      var sample = SampleX(flows, cell, stride, -u * dt, -v * dt);
+      return Keep(sample, q);
+    }
+
+    /// <summary>The flow carried over to a y face (towards +y) from upstream; as <see cref="CarriedX{T}"/>.</summary>
+    public static float CarriedY<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
+      var q = flows.FlowY(cell);
+      var v = Clamp(q / Math.Max(MinCellDepth, faceDepth));
+      var u = Clamp((CellSpeedX(flows, cell) + CellSpeedX(flows, cell + stride)) / 2f);
+      var sample = SampleY(flows, cell, stride, -u * dt, -v * dt);
+      return Keep(sample, q);
+    }
+
+    /// <summary>
+    /// How much a face's new outflow changes (m³/s per metre): the game carries over 0.999 x its own last outflow
+    /// (<paramref name="ownOutflow"/>, ≥ 0); with momentum it carries the upstream flow in its direction instead
+    /// (<paramref name="carried"/>, signed along +x / +y; <paramref name="towardsPlus"/>: this outflow goes that
+    /// way), blended by <paramref name="strength"/> (0 = the game, 1 = full momentum).
+    /// </summary>
+    public static float Correction(float carried, bool towardsPlus, float ownOutflow, float strength) {
+      var along = towardsPlus ? carried : -carried;
+      return Carry * Math.Max(0f, Math.Min(1f, strength)) * (Math.Max(0f, along) - Math.Max(0f, ownOutflow));
+    }
+
+    /// <summary>A cell's speed along x (m/s): the mean of its two x faces over its depth; 0 when shallower than 5 cm.</summary>
+    public static float CellSpeedX<T>(in T flows, int cell) where T : IFaceFlows {
+      var h = flows.Depth(cell);
+      return h > MinCellDepth ? (flows.FlowX(cell - 1) + flows.FlowX(cell)) / 2f / h : 0f;
+    }
+
+    /// <summary>A cell's speed along y (m/s), as <see cref="CellSpeedX{T}"/>.</summary>
+    public static float CellSpeedY<T>(in T flows, int cell, int stride) where T : IFaceFlows {
+      var h = flows.Depth(cell);
+      return h > MinCellDepth ? (flows.FlowY(cell - stride) + flows.FlowY(cell)) / 2f / h : 0f;
+    }
+
+    /// <summary>The x-face flow at an offset (tiles) from the x face of <paramref name="cell"/>, bilinear.</summary>
+    public static float SampleX<T>(in T flows, int cell, int stride, float dx, float dy) where T : IFaceFlows {
+      Split(dx, out var i0, out var fx);
+      Split(dy, out var j0, out var fy);
+      var c = cell + i0 + j0 * stride;
+      return Lerp(Lerp(flows.FlowX(c), flows.FlowX(c + 1), fx),
+                  Lerp(flows.FlowX(c + stride), flows.FlowX(c + stride + 1), fx), fy);
+    }
+
+    /// <summary>The y-face flow at an offset (tiles) from the y face of <paramref name="cell"/>, bilinear.</summary>
+    public static float SampleY<T>(in T flows, int cell, int stride, float dx, float dy) where T : IFaceFlows {
+      Split(dx, out var i0, out var fx);
+      Split(dy, out var j0, out var fy);
+      var c = cell + i0 + j0 * stride;
+      return Lerp(Lerp(flows.FlowY(c), flows.FlowY(c + 1), fx),
+                  Lerp(flows.FlowY(c + stride), flows.FlowY(c + stride + 1), fx), fy);
+    }
+
+    /// <summary>The upstream sample if it doesn't reverse the face's last flow, else nothing.</summary>
+    private static float Keep(float sample, float last) => sample * last >= 0f ? sample : 0f;
+
+    private static void Split(float offset, out int whole, out float fraction) {
+      var f = (float) Math.Floor(offset);
+      whole = (int) f;
+      fraction = offset - f;
+    }
+
+    private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+
+    private static float Clamp(float speed) =>
+        float.IsNaN(speed) ? 0f : speed < -MaxSpeed ? -MaxSpeed : speed > MaxSpeed ? MaxSpeed : speed;
+  }
+}
