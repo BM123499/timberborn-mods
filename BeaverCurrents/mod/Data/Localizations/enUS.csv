@@ -5,11 +5,11 @@ BeaverCurrents.FlowOverlay.Show,Show water flow,Beaver Currents top-right toggle
 BeaverCurrents.FlowOverlay.Hide,Hide water flow,Beaver Currents top-right toggle tooltip
 BeaverCurrents.DepthOverlay.Show,Show water depth,Beaver Currents top-right toggle tooltip
 BeaverCurrents.DepthOverlay.Hide,Hide water depth,Beaver Currents top-right toggle tooltip
-BeaverCurrents.Settings.Water.NewGames,Beaver Currents · water · new games,Beaver Currents settings section header (main menu)
-BeaverCurrents.Settings.Water.ThisSave,Beaver Currents · water · this save,Beaver Currents settings section header (in game)
-BeaverCurrents.Settings.WaterWheels.NewGames,Beaver Currents · water wheels · new games,Beaver Currents settings section header (main menu)
-BeaverCurrents.Settings.WaterWheels.ThisSave,Beaver Currents · water wheels · this save,Beaver Currents settings section header (in game)
-BeaverCurrents.Settings.Overlay,Beaver Currents · overlays,Beaver Currents settings section header
+BeaverCurrents.Settings.Water.NewGames,Water · new games,Beaver Currents settings section header (main menu)
+BeaverCurrents.Settings.Water.ThisSave,Water · this save,Beaver Currents settings section header (in game)
+BeaverCurrents.Settings.WaterWheels.NewGames,Water wheels · new games,Beaver Currents settings section header (main menu)
+BeaverCurrents.Settings.WaterWheels.ThisSave,Water wheels · this save,Beaver Currents settings section header (in game)
+BeaverCurrents.Settings.Overlay,Overlays · global,Beaver Currents settings section header
 BeaverCurrents.WaterWheel.Amount,{0} at {1},"Water wheel build tooltip: {0} = full power (e.g. 540 hp), {1} = the current that gives it (e.g. 2.5 m/s)"
 BeaverCurrents.WaterWheel.MetersPerSecond,{0} m/s,Water wheel build tooltip: a current's speed
 BeaverCurrents.WaterWheel.Meters,{0} m,Water wheel build tooltip: a water depth

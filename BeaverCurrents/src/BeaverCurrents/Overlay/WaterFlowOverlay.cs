@@ -18,12 +18,12 @@ namespace BeaverCurrents.Overlay {
   /// <summary>
   /// The water overlay, a coloured tile on every water surface, in one of two modes:
   /// - Flow: by the strength of its current (the game's flow at the top of the column, in m³/s like the stream
-  ///   gauge): still = dark blue, slow = teal, strong = yellow, at or past the "strongest colour" setting =
+  ///   gauge): still = dark blue, slow = teal, strong = yellow, at or past the "Flow: top colour at" setting =
   ///   magenta; white arrows show the direction where the water moves.
-  /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "deepest colour" setting:
+  /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "Depth: top colour at" setting:
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
   /// In both, water wheels' footprints get an orange frame, brighter the more they hold the water back.
-  /// One mesh, rebuilt while shown as often as the "Overlay refresh" setting says (default 0.3 s); water above the
+  /// One mesh, rebuilt while shown as often as the "Refresh" overlay setting says (default 0.3 s); water above the
   /// game's layer cut is left out.
   /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time). While
   /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water

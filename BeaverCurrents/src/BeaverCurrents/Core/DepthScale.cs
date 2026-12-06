@@ -3,7 +3,7 @@ using System;
 namespace BeaverCurrents.Core {
   /// <summary>
   /// Where a water depth sits on the depth overlay's colour ramp: in <see cref="Bands"/> equal steps from 0 to the
-  /// "deepest colour" setting, so a colour reads as a range (with 2 m: 0-0.25 m, 0.25-0.5 m, ...) and the edges
+  /// "Depth: top colour at" setting, so a colour reads as a range (with 2 m: 0-0.25 m, 0.25-0.5 m, ...) and the edges
   /// between colours draw depth contours. Pure math, shared with the tests.
   /// </summary>
   public static class DepthScale {

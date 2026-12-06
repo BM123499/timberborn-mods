@@ -23,7 +23,7 @@ using UnityEngine;
 
 namespace BeaverCurrents.Diagnostics {
   /// <summary>
-  /// Diagnostic dump for checking the mod from outside the game: while a game runs (setting "Write diagnostic
+  /// Diagnostic dump for checking the mod from outside the game: while a game runs (setting "Diagnostic
   /// files", on by default for now), every <see cref="Interval"/> seconds it writes, next to Player.log:
   ///   - BeaverCurrents_dump.txt: the state now: settings, the drag patch (applied? calls, flows changed), the drag
   ///     map, the overlay and its button, every water wheel (tiles, resistance, rotation, power network, flooded,

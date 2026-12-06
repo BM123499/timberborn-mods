@@ -18,7 +18,7 @@ namespace BeaverCurrents.Patches {
   /// 0. Momentum (Core/WaterMomentum, setting "Water momentum", off by default): the flow carried over from the last
   ///    step is the one found upstream instead of this face's own. Only between base-level columns on the same floor,
   ///    with water on both sides, no pressure and no height limit (floodgates, dams keep the game's rules).
-  /// 2. The river bed's friction (Core/BedFriction, Manning's rule, setting "River bed roughness"): the flow loses
+  /// 2. The river bed's friction (Core/BedFriction, Manning's rule, setting "Bed roughness"): the flow loses
   ///    the bed's head loss at its speed and depth, solved implicitly (it never reverses the flow).
   /// 3. With momentum on, the final outflow of a base-level column is recorded for the next step
   ///    (<see cref="WaterMomentumState"/>).

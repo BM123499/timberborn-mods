@@ -17,7 +17,7 @@ namespace BeaverCurrents.Water {
   /// <summary>
   /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
   /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
-  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/> at the loading set by "Water wheel loading": a = 1/3 at
+  /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/> at the loading set by "Loading" (water wheels): a = 1/3 at
   /// 100%, on the share of the water its paddles reach: half the building's height; scaled by the share of that power
   /// it gives under the torque limit, <see cref="LoadShare"/>: a lighter-loaded wheel holds back less) and writes that, split over
   /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
