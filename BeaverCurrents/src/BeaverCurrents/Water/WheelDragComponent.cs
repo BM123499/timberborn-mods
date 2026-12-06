@@ -17,7 +17,7 @@ namespace BeaverCurrents.Water {
   /// Added to every water wheel (decorator on the game's WaterPoweredGenerator). Each tick it reads the speed of
   /// the water on the wheel's tiles (the game's own list, so it follows orientation and moves), turns it into the
   /// wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>, fully loaded: a = 1/3, on the share of the water
-  /// its paddles reach: the bottom 1 m) and writes that, split over
+  /// its paddles reach: half the building's height) and writes that, split over
   /// the faces along the wheel's water, onto its 3-tile footprint in <see cref="WheelDragMap"/>. A flooded wheel,
   /// or one with drag off, holds nothing back.
   /// </summary>
@@ -38,6 +38,7 @@ namespace BeaverCurrents.Water {
     private Vector2 _direction;
     private WaterPoweredGenerator _generator;
     private FloodableObject _floodable;
+    private float _paddleHeight = WheelBetz.DefaultPaddleHeight;
 
     /// <summary>Speed of the water on the wheel's tiles (m/s), last tick.</summary>
     public float Speed { get; private set; }
@@ -60,6 +61,10 @@ namespace BeaverCurrents.Water {
     public void Awake() {
       _generator = GetComponent<WaterPoweredGenerator>();
       _floodable = GetComponent<FloodableObject>();
+      var spec = GetComponent<BlockObjectSpec>();
+      if (spec != null) {
+        _paddleHeight = WheelBetz.PaddleHeightFor(spec.Size.z);
+      }
       DisableComponent();
     }
 
@@ -120,7 +125,7 @@ namespace BeaverCurrents.Water {
         }
         var flow = _waterMap.WaterFlowDirection(cell);
         var depth = _waterMap.WaterDepth(cell);
-        var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z);
+        var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z, _paddleHeight);
         speed += WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
         wet += cellWet;
         share += WheelBetz.WetShare(cellWet, depth);

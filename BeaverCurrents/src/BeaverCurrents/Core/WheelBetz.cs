@@ -14,8 +14,9 @@ namespace BeaverCurrents.Core {
   /// water direction, split over the <see cref="Faces"/> faces into, through and out of its 3-tile footprint.
   /// The game's steady flow then backs up by exactly that drop (checked with tools/wheel_betz_1d.js).
   /// The wheel's power follows the same P (<see cref="PowerFraction"/>), as a capped cube rule: P grows with the
-  /// height of water on its paddles too (A = wet height x width). The paddles only reach the wheel's bottom tile
-  /// (<see cref="PaddleHeight"/>): water above them passes free, so the head loss is scaled by the paddles' share
+  /// height of water on its paddles too (A = wet height x width). The paddles reach half the building's height,
+  /// rounded down (<see cref="PaddleHeightFor"/>: 1 m on a 3-high wheel, 2 m on a 5-high one): water above them
+  /// passes free, so the head loss is scaled by the paddles' share
   /// of the column (<see cref="HeadLoss"/>), and the water loses exactly the energy the wheel gets.
   /// </summary>
   public static class WheelBetz {
@@ -35,8 +36,15 @@ namespace BeaverCurrents.Core {
     /// <summary>The depth (m) at which "full power at current" gives exactly full power.</summary>
     public const float RatedDepth = 0.5f;
 
-    /// <summary>How high the paddles reach above the wheel's base (m): its bottom tile.</summary>
-    public const float PaddleHeight = 1f;
+    /// <summary>How high the paddles reach above the wheel's base (m) when the building's height isn't known.</summary>
+    public const float DefaultPaddleHeight = 1f;
+
+    /// <summary>
+    /// How high a wheel's paddles reach above the bottom of the building (m): half its height in blocks, rounded
+    /// down, at least 1 (WaterWheel.Folktails and CompactWaterWheel.IronTeeth, 3 high: 1 m;
+    /// LargeWaterWheel.IronTeeth, 5 high: 2 m).
+    /// </summary>
+    public static float PaddleHeightFor(int buildingHeight) => Math.Max(1, buildingHeight / 2);
 
     /// <summary>Shallowest depth used for speeds (m), so thin water doesn't blow up.</summary>
     public const float MinDepth = 0.05f;
@@ -68,13 +76,14 @@ namespace BeaverCurrents.Core {
 
     /// <summary>
     /// Height of water on the paddles (m): the overlap of the water column [floor, floor + depth] with the paddles'
-    /// band [baseZ, baseZ + <see cref="PaddleHeight"/>]. On ground at the wheel's base: min(depth, 1 m).
+    /// band [baseZ, baseZ + <paramref name="paddleHeight"/>]. On ground at the wheel's base: min(depth, paddles).
     /// </summary>
-    public static float PaddleWetHeight(float floor, float depth, float baseZ) {
+    public static float PaddleWetHeight(float floor, float depth, float baseZ,
+                                        float paddleHeight = DefaultPaddleHeight) {
       if (!(depth > 0f)) {
         return 0f;
       }
-      var top = Math.Min(floor + depth, baseZ + PaddleHeight);
+      var top = Math.Min(floor + depth, baseZ + paddleHeight);
       var bottom = Math.Max(floor, baseZ);
       return Math.Max(0f, top - bottom);
     }
@@ -95,7 +104,7 @@ namespace BeaverCurrents.Core {
     /// <summary>
     /// A wheel tile's share of the wheel's full power: (wet height / <see cref="RatedDepth"/>) x (U / rated)^3 x
     /// Cp(a) / Betz limit, at most <paramref name="cap"/>; the wet height is the water on the paddles
-    /// (<see cref="PaddleWetHeight"/>, at most 1 m). A fully loaded wheel (a = 1/3) in 0.5 m of water moving at
+    /// (<see cref="PaddleWetHeight"/>, at most the paddles' height). A fully loaded wheel (a = 1/3) in 0.5 m of water moving at
     /// <paramref name="rated"/> m/s gives exactly its full power.
     /// </summary>
     public static float PowerFraction(float freeStream, float wetHeight, float a, float rated, float cap) {
@@ -103,7 +112,7 @@ namespace BeaverCurrents.Core {
         return 0f;
       }
       var r = freeStream / rated;
-      var h = Math.Min(wetHeight, PaddleHeight) / RatedDepth;
+      var h = wetHeight / RatedDepth;
       return Math.Min(cap, h * r * r * r * Cp(a) / BetzLimit);
     }
 

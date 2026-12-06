@@ -76,7 +76,7 @@ namespace BeaverCurrents.Settings {
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
           "Realistic water wheel power",
           "A wheel's power grows with the cube of the current's speed and with the water on its paddles\n"
-          + "(the bottom 1 m; water above them passes free), up to the maximum output.\n"
+          + "(they reach half the wheel's height; water above them passes free), up to the maximum output.\n"
           + "Off = the game's rule: power in proportion to the flow, with no limit."));
       bool Realistic() => RealisticPowerEnabled.Value;
       FullPowerCurrentTenths = Slider("FullPowerCurrentTenths", 27, 10, 60, Describe(

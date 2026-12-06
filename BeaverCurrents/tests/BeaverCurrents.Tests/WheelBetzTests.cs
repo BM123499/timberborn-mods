@@ -48,8 +48,18 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(1.5f, WheelBetz.PowerFraction(5f, 0.5f, a, 2.7f, 1.5f), 4);
       Assert.Equal(0f, WheelBetz.PowerFraction(0f, 0.5f, a, 2.7f, 1.5f));
       Assert.Equal(0f, WheelBetz.PowerFraction(2.7f, 0f, a, 2.7f, 1.5f));
-      // The paddles reach 1 m: more water on them doesn't count.
-      Assert.Equal(WheelBetz.PowerFraction(1f, 1f, a, 2.7f, 9f), WheelBetz.PowerFraction(1f, 3f, a, 2.7f, 9f), 5);
+    }
+
+    [Fact]
+    public void PaddlesReachHalfTheBuildingHeight() {
+      Assert.Equal(1f, WheelBetz.PaddleHeightFor(3));  // WaterWheel.Folktails, CompactWaterWheel.IronTeeth
+      Assert.Equal(2f, WheelBetz.PaddleHeightFor(5));  // LargeWaterWheel.IronTeeth
+      Assert.Equal(1f, WheelBetz.PaddleHeightFor(1));
+      // 3 m of water: 1 m on the paddles of a 3-high wheel, 2 m on a 5-high one (twice the power).
+      Assert.Equal(1f, WheelBetz.PaddleWetHeight(0f, 3f, 0f, WheelBetz.PaddleHeightFor(3)), 5);
+      Assert.Equal(2f, WheelBetz.PaddleWetHeight(0f, 3f, 0f, WheelBetz.PaddleHeightFor(5)), 5);
+      const float a = WheelBetz.Induction;
+      Assert.Equal(2f * WheelBetz.PowerFraction(1f, 1f, a, 2.7f, 9f), WheelBetz.PowerFraction(1f, 2f, a, 2.7f, 9f), 5);
     }
 
     [Fact]
