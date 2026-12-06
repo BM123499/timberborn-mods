@@ -85,7 +85,8 @@ namespace BeaverBreeze.Diagnostics {
 
     public void UpdateSingleton() {
       var keyboard = Keyboard.current;
-      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
+      if (keyboard != null && (_settings.DevMode || IsRecording)  // dev mode only; a running recording can still stop
+          && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
           && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
           && keyboard.pKey.wasPressedThisFrame) {
         Toggle(baseline: keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);

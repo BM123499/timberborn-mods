@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 
 namespace BeaverBreeze.Diagnostics {
   /// <summary>
-  /// Alt+P: on-screen performance panel. Once per second it shows FPS, the mod's main-thread cost
+  /// Alt+P (dev mode only): on-screen performance panel. Once per second it shows FPS, the mod's main-thread cost
   /// (what can lower FPS) and its background jobs (air flow, smog: what uses extra CPU cores, and
   /// whether they keep up with the game ticks).
   /// </summary>
@@ -43,6 +43,12 @@ namespace BeaverBreeze.Diagnostics {
     public void Tick() => _ticks++;
 
     public void UpdateSingleton() {
+      if (!_settings.DevMode) {  // a debug tool: only in the game's dev mode
+        if (_visible) {
+          SetVisible(false);
+        }
+        return;
+      }
       var keyboard = Keyboard.current;
       if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
           && !keyboard.leftShiftKey.isPressed && !keyboard.rightShiftKey.isPressed  // Alt+Shift+P: recording
