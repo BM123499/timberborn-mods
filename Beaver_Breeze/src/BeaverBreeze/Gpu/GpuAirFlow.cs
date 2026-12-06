@@ -292,6 +292,12 @@ namespace BeaverBreeze.Gpu {
       _smogWater.SetData(new Vector2[_cells]);
     }
 
+    /// <summary>Sets the smog concentration (cell order), e.g. restored from a save.</summary>
+    public void SetSmog(float[] concentrations) {
+      _smog[0].SetData(concentrations);
+      _smog[1].SetData(concentrations);
+    }
+
     // Sparse source updates: Begin, Add each changed cell once, Upload (a few KB instead of the whole grid).
 
     public void BeginSourceChanges() => _sourceChangeCount = 0;

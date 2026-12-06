@@ -11,6 +11,7 @@ using BeaverBreeze.Settings;
 using Timberborn.BlockSystem;
 using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.MapIndexSystem;
+using Timberborn.Persistence;
 using Timberborn.SingletonSystem;
 using Timberborn.SoilBarrierSystem;
 using Timberborn.TemplateSystem;
@@ -18,6 +19,7 @@ using Timberborn.TerrainSystem;
 using Timberborn.TickSystem;
 using Timberborn.TimeSystem;
 using Timberborn.WaterSystem;
+using Timberborn.WorldPersistence;
 using Timberborn.Workshops;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -31,8 +33,12 @@ namespace BeaverBreeze.Wind {
   /// SmogWaterPatch in the game's water simulation; setting "Contaminates water").
   /// Steps once per game tick on a worker task. Publishes, for the game's parallel soil task, the
   /// smog level per terrain column (SoilSmog) and samples smog for beavers (SampleAt).
+  /// The smog is saved with the game (SmogSnapshot) and restored when it first starts after a load.
   /// </summary>
-  public class SmogService : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton {
+  public class SmogService : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton, ISaveableSingleton {
+
+    private static readonly SingletonKey SmogKey = new("BeaverBreeze.Smog");
+    private static readonly PropertyKey<string> LevelsKey = new("Levels");
 
     /// <summary>Emission per industry building (template name before the faction suffix), while working.</summary>
     private static readonly Dictionary<string, float> EmitterStrengths = new() {
@@ -133,11 +139,16 @@ namespace BeaverBreeze.Wind {
     private Task<float[]> _soilJob;
 
     private readonly PlantAirService _plantAirService;
+    private readonly ISingletonLoader _singletonLoader;
+
+    /// <summary>The smog read from the save, until the smog first starts (then restored, or dropped).</summary>
+    private string _savedSmog;
 
     public SmogService(AirFlowService airFlowService, LocalWindService localWindService, PlantAirService plantAirService,
                        IThreadSafeWaterMap waterMap, IThreadSafeColumnTerrainMap terrainMap,
                        SoilBarrierMap soilBarrierMap, MapIndexService mapIndexService, EventBus eventBus,
-                       BeaverBreezeSettings settings, IDayNightCycle dayNightCycle) {
+                       BeaverBreezeSettings settings, IDayNightCycle dayNightCycle, ISingletonLoader singletonLoader) {
+      _singletonLoader = singletonLoader;
       _dayNightCycle = dayNightCycle;
       _airFlowService = airFlowService;
       _localWindService = localWindService;
@@ -180,6 +191,57 @@ namespace BeaverBreeze.Wind {
     public void Load() {
       Instance = this;
       _eventBus.Register(this);
+      if (_singletonLoader.TryGetSingleton(SmogKey, out var loader) && loader.Has(LevelsKey)) {
+        _savedSmog = loader.Get(LevelsKey);
+      }
+    }
+
+    public void Save(ISingletonSaver singletonSaver) {
+      var sw = Stopwatch.StartNew();
+      var text = SmogToSave();
+      if (text == null) {
+        return;
+      }
+      singletonSaver.GetSingleton(SmogKey).Set(LevelsKey, text);
+      Debug.Log($"[BeaverBreeze] Smog saved: {text.Length / 1024} KB in {sw.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    /// <summary>
+    /// The smog as save text (null: none). Before the smog starts after a load (air flow warming up) the loaded
+    /// smog is kept as it was. On the GPU the last readback is saved (at most "Air data refreshes" old).
+    /// </summary>
+    private string SmogToSave() {
+      if (!_settings.SmogEnabled.Value) {
+        return null;
+      }
+      var smog = _smog;
+      if (smog == null) {
+        return _savedSmog;
+      }
+      if (_job != null && !_job.IsCompleted) {
+        try {
+          _job.Wait();  // a step in progress writes the array being saved
+        } catch (AggregateException) {
+          return null;  // the step failed: Tick reports it and restarts the smog
+        }
+      }
+      return SmogSnapshot.Encode(smog.Grid, smog.Concentrations);
+    }
+
+    /// <summary>Fills a new simulation with the smog from the save, once after a load. True if restored.</summary>
+    private bool Restore(SmogSimulation smog) {
+      var text = _savedSmog;
+      _savedSmog = null;
+      if (text == null) {
+        return false;
+      }
+      if (!SmogSnapshot.TryDecode(text, smog.Grid, smog.Concentrations, out var problem)) {
+        Array.Clear(smog.Concentrations, 0, smog.Concentrations.Length);
+        Debug.LogWarning($"[BeaverBreeze] Saved smog not restored, starting with clean air: {problem}");
+        return false;
+      }
+      Debug.Log("[BeaverBreeze] Smog restored from the save");
+      return true;
     }
 
     public void Unload() {
@@ -188,6 +250,7 @@ namespace BeaverBreeze.Wind {
       }
       SoilSmog = null;
       WaterDeposit = null;
+      _savedSmog = null;
       _eventBus.Unregister(this);
       _emitters.Clear();
       _chimneys.Clear();
@@ -259,6 +322,7 @@ namespace BeaverBreeze.Wind {
     public void Tick() {
       if (!_settings.SmogEnabled.Value) {
         StopSmog();
+        _savedSmog = null;  // turned on later: start clean, not with smog from the load
         return;
       }
       if (_job == null && _airFlowService.Gpu != null) {
@@ -326,13 +390,18 @@ namespace BeaverBreeze.Wind {
       _soilSpare = null;
     }
 
-    /// <summary>A new simulation (new air flow): clean air, sources rebuilt on this tick.</summary>
-    private void Start(SmogSimulation smog) {
-      BreezePerf.Event("smog restarted with clean air (new air flow)");
+    /// <summary>
+    /// A new simulation (new air flow): the smog from the save once after a load, else clean air; sources rebuilt
+    /// on this tick. True if the smog was restored.
+    /// </summary>
+    private bool Start(SmogSimulation smog) {
+      var restored = Restore(smog);
+      BreezePerf.Event(restored ? "smog started from the save" : "smog restarted with clean air (new air flow)");
       _smog = smog;
       _sourceCells.Clear();
       _previousSourceCells.Clear();
       _ticks = 0;
+      return restored;
     }
 
     /// <summary>Every SourceInterval ticks rebuilds the sources (returns true), half-way between updates the soil.</summary>
@@ -359,7 +428,9 @@ namespace BeaverBreeze.Wind {
       if (_smog == null || _smog.Air != gpu.Host || _smogGpu != gpu) {
         _smogGpu = gpu;
         gpu.ClearSmog();
-        Start(new SmogSimulation(gpu.Host, SmogParams.Default));
+        if (Start(new SmogSimulation(gpu.Host, SmogParams.Default))) {
+          gpu.SetSmog(_smog.Concentrations);
+        }
       }
       if (SourcesOrSoil()) {
         using var perf = BreezePerf.SmogUpload.Measure();
