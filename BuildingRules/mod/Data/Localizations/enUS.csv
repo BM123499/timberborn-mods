@@ -23,8 +23,22 @@ BeaverLogic.Group.Empty,"empty: it doesn't count until it holds a condition",Nex
 BeaverLogic.Picker.Kind,Pick a kind,Picker title (click on a container's title)
 BeaverLogic.Value.True,"true ({0} of {1})","Container result, {0} children true of {1}"
 BeaverLogic.Value.False,"false ({0} of {1})","Container result, {0} children true of {1}"
-BeaverLogic.Measure.DistrictStock,District has,"Condition: the district's stock of a good"
-BeaverLogic.Measure.DistrictFillRate,District storage of,"Condition: how full the district's storage of a good is"
+BeaverLogic.Measure.DistrictStock,Stock of,"Condition: the district's stock of a good"
+BeaverLogic.Measure.DistrictFillRate,Storage filled with,"Condition: how full the district's storage of a good is"
+BeaverLogic.Measure.DistrictProduced,Daily production of,"Condition: a good made per day (the game's statistics, at each dawn)"
+BeaverLogic.Measure.DistrictConsumed,Daily use of,Condition: a good used per day
+BeaverLogic.Measure.DistrictNet,Daily surplus of,"Condition: made minus used per day, below 0 for a deficit"
+BeaverLogic.Unit.DistrictProduced,per day,
+BeaverLogic.Unit.DistrictConsumed,per day,
+BeaverLogic.Unit.DistrictNet,per day,
+BeaverLogic.Field.ThisDistrict,in this district,District condition: the building's own district
+BeaverLogic.Field.AllDistricts,in all districts,District condition: all districts together
+BeaverLogic.Field.InDistrict,in {0},"District condition: one district, chosen by name ({0}: its name)"
+BeaverLogic.Field.AverageOf,average of,"Daily condition, before the days"
+BeaverLogic.Field.Day,{0} day,"{0} = 1"
+BeaverLogic.Field.Days,{0} days,"{0} = days"
+BeaverLogic.Leaf.Where,{0} {1},"{0} = what, {1} = in this district / in all districts"
+BeaverLogic.Leaf.Averaged,"{0}, average of {1}","{0} = what, {1} = 3 days"
 BeaverLogic.Measure.OutputStock,This building holds,Condition: this building's stock of its products
 BeaverLogic.Measure.InputStock,This building's input,Condition: this building's stock of an ingredient
 BeaverLogic.Measure.WaterDepth,Water depth,"Condition, a building with one water spot (a water wheel)"
@@ -158,9 +172,9 @@ BeaverLogic.Picker.RemoveAction,Remove this action,"Last button of an action's p
 BeaverLogic.Measure.PowerSupply,Power made,"Condition: power the building's network makes, hp"
 BeaverLogic.Measure.PowerDemand,Power needed,"Condition: power the building's network needs, hp"
 BeaverLogic.Measure.BatteryCharge,Batteries charged,"Condition: how full the network's batteries are"
-BeaverLogic.Measure.DistrictBeavers,District beavers,Condition: adults and kits in the district
-BeaverLogic.Measure.DistrictBots,District bots,Condition
-BeaverLogic.Measure.DistrictBeds,District beds,Condition: beds in the district's homes
+BeaverLogic.Measure.DistrictBeavers,Beavers,Condition: adults and kits in the district
+BeaverLogic.Measure.DistrictBots,Bots,Condition
+BeaverLogic.Measure.DistrictBeds,Beds,Condition: beds in the district's homes
 BeaverLogic.Measure.DistrictHomeless,Homeless beavers,Condition: beavers in the district without a bed
 BeaverLogic.Measure.DistrictUnemployed,Unemployed beavers,Condition: beavers in the district who could work and have no job
 BeaverLogic.Measure.Workers,Workers here,Condition: workers assigned to this building

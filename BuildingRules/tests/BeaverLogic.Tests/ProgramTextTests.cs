@@ -134,6 +134,53 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void DistrictScopeAndDays() {
+      var net = new MeasureCondition(Measure.DistrictNet, "Plank", Direction.Below, -5) { District = DistrictScope.All, Days = 3 };
+      var text = ProgramText.Write(BlockProgram.WorksWhen(net));
+      Assert.Equal("v1|W|M[DistrictNet;Plank;B;-5;;1;all;3]", text);
+      var read = (MeasureCondition) ProgramText.Read(text).Root;
+      Assert.Equal(DistrictScope.All, read.District);
+      Assert.Equal(3, read.Days);
+      Assert.Equal(text, ProgramText.Write(BlockProgram.WorksWhen(read)));
+      // Defaults keep the old form.
+      Assert.Equal("v1|W|M[DistrictStock;Plank;B;5;;1]",
+          ProgramText.Write(BlockProgram.WorksWhen(new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Below, 5))));
+      Assert.False(ProgramText.TryRead("v1|W|M[DistrictNet;Plank;B;1;;1;all;0]", out _));
+      Assert.False(ProgramText.TryRead("v1|W|M[DistrictNet;Plank;B;1;;1;all;31]", out _));
+      Assert.False(ProgramText.TryRead("v1|W|M[DistrictNet;Plank;B;1;;1;all]", out _));
+
+      // The scope reaches the readings for district measures only; days for daily ones only.
+      var readings = new FakeReadings().Set(Measure.DistrictNet, "Plank", -8).Set(Measure.WaterDepth, "", 1);
+      Assert.True(net.Evaluate(readings, out var reading));
+      Assert.Equal(-8f, reading);
+      Assert.Equal((DistrictScope.All, 3), readings.LastAsked);
+      new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Below, 5) { District = DistrictScope.All, Days = 3 }.Evaluate(readings, out _);
+      Assert.Equal((DistrictScope.All, 1), readings.LastAsked);
+      new MeasureCondition(Measure.WaterDepth, "", Direction.Below, 5) { District = DistrictScope.All, Days = 3 }.Evaluate(readings, out _);
+      Assert.Equal((DistrictScope.Own, 1), readings.LastAsked);
+    }
+
+    [Fact]
+    public void NamedDistrict() {
+      var ironwood = DistrictScope.Named("5f1c-guid", "Iron;wood: [north]");
+      var stock = new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Below, 5) { District = ironwood };
+      var text = ProgramText.Write(BlockProgram.WorksWhen(stock));
+      Assert.Equal("v1|W|M[DistrictStock;Plank;B;5;;1;d:5f1c-guid:Iron%3Bwood%3A%20%5Bnorth%5D;1]", text);
+      var read = (MeasureCondition) ProgramText.Read(text).Root;
+      Assert.Equal(ironwood, read.District);
+      Assert.True(read.District.IsNamed);
+      Assert.Equal(text, ProgramText.Write(BlockProgram.WorksWhen(read)));
+      // A name alone (typed by hand) is enough.
+      Assert.Equal("North", ((MeasureCondition) ProgramText.Read("v1|W|M[DistrictStock;Plank;B;5;;1;d::North;1]").Root).District.Name);
+      Assert.False(ProgramText.TryRead("v1|W|M[DistrictStock;Plank;B;5;;1;d::;1]", out _));
+      Assert.False(ProgramText.TryRead("v1|W|M[DistrictStock;Plank;B;5;;1;elsewhere;1]", out _));
+
+      var readings = new FakeReadings().Set(Measure.DistrictStock, "Plank", 2);
+      Assert.True(stock.Evaluate(readings, out _));
+      Assert.Equal((ironwood, 1), readings.LastAsked);
+    }
+
+    [Fact]
     public void EmptyWorksWhen() {
       Assert.Null(ProgramText.Read("v1|W|").Root);
     }

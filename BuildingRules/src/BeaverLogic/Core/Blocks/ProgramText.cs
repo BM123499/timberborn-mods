@@ -11,10 +11,11 @@ namespace BeaverLogic.Core.Blocks {
   /// program := "v1|W|" node?                         works when
   ///          | "v1|S|" otherwise ("|" state "=" node?)*   states
   /// node    := ("A" | "Y" | "N") "(" node ("," node)* ")"   all / any / none (or "()" when empty)
-  ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") "]"
+  ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") (";" scope ";" days)? "]"
   ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]" | "B[" state "]"
   ///          | "T[" setting ";" state "]"   (both escaped)
   ///          | "T[" setting ";;" from ";" to "]"   (a number setting between from and to)
+  /// scope   := "" (the building's own district) | "all" | "d:" id ":" name   (id and name escaped)
   /// </code>
   /// The latch of a measure is saved with it, so a load doesn't flip buildings.
   /// </summary>
@@ -106,8 +107,12 @@ namespace BeaverLogic.Core.Blocks {
         case MeasureCondition m:
           sb.Append("M[").Append(m.Measure).Append(';').Append(Escape(m.Good)).Append(';')
               .Append(m.Direction == Direction.Below ? 'B' : 'A').Append(';').Append(Num(m.Threshold)).Append(';')
-              .Append(m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0')
-              .Append(']');
+              .Append(m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0');
+          if (!m.District.IsOwn || m.Days != 1) {
+            // Only when set: older texts stay as they were.
+            sb.Append(';').Append(Scope(m.District)).Append(';').Append(m.Days.ToString(CultureInfo.InvariantCulture));
+          }
+          sb.Append(']');
           return;
         case InputsCondition:
           sb.Append("I[]");
@@ -194,13 +199,25 @@ namespace BeaverLogic.Core.Blocks {
       var args = text.Substring(pos, end - pos).Split(';');
       pos = end + 1;
       switch (tag) {
-        case 'M':
-          Expect(args, 6, tag);
-          if (!Enum.TryParse<Measure>(args[0], out var measure)) {
+        case 'M': {
+          if (args.Length != 8) {
+            Expect(args, 6, tag);
+          }
+          if (!Enum.TryParse<Measure>(args[0], out var measure) || !Enum.IsDefined(typeof(Measure), measure)) {
             throw new FormatException($"Unknown measure {args[0]}");
           }
-          return new MeasureCondition(measure, Unescape(args[1]), args[2] == "A" ? Direction.Above : Direction.Below,
+          var m = new MeasureCondition(measure, Unescape(args[1]), args[2] == "A" ? Direction.Above : Direction.Below,
               ParseNum(args[3]), args[4].Length == 0 ? null : ParseNum(args[4])) { Latched = args[5] != "0" };
+          if (args.Length == 8) {
+            m.District = ReadScope(args[6]);
+            if (!int.TryParse(args[7], NumberStyles.None, CultureInfo.InvariantCulture, out var days)
+                || days < 1 || days > DistrictMeasures.MaxDays) {
+              throw new FormatException($"Bad days {args[7]}");
+            }
+            m.Days = days;
+          }
+          return m;
+        }
         case 'I':
           return new InputsCondition();
         case 'S':
@@ -245,6 +262,24 @@ namespace BeaverLogic.Core.Blocks {
         throw new FormatException($"Not a number: {text}");
       }
       return value;
+    }
+
+    /// <summary>"" (the building's own district), "all", or "d:" id ":" name, both escaped.</summary>
+    private static string Scope(DistrictScope scope) =>
+        scope.IsAll ? "all" : scope.IsNamed ? "d:" + Escape(scope.Id) + ":" + Escape(scope.Name) : "";
+
+    private static DistrictScope ReadScope(string text) {
+      if (text.Length == 0) {
+        return DistrictScope.Own;
+      }
+      if (text == "all") {
+        return DistrictScope.All;
+      }
+      var parts = text.Split(':');
+      if (parts.Length != 3 || parts[0] != "d" || parts[1].Length + parts[2].Length == 0) {
+        throw new FormatException($"Bad district {text}");
+      }
+      return DistrictScope.Named(Unescape(parts[1]), Unescape(parts[2]));
     }
 
     private static string Escape(string text) => Uri.EscapeDataString(text ?? "");

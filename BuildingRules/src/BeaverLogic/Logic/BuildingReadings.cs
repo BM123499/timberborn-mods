@@ -8,6 +8,7 @@ using Timberborn.ScienceSystem;
 using Timberborn.GameCycleSystem;
 using Timberborn.GameDistricts;
 using Timberborn.Goods;
+using Timberborn.GoodsSampling;
 using Timberborn.HazardousWeatherSystem;
 using Timberborn.ResourceCountingSystem;
 using Timberborn.TimeSystem;
@@ -30,11 +31,19 @@ namespace BeaverLogic.Logic {
     public readonly WorkingHoursManager WorkingHours;
     public readonly IThreadSafeWaterMap WaterMap;
     public readonly ScienceService Science;
+    public readonly DistrictCenterRegistry Districts;
+    public readonly DistrictFinder DistrictFinder;
+    /// <summary>The whole settlement's daily samples (the game's statistics window).</summary>
+    public readonly GlobalGoodSamplingRegistry GlobalSamples;
 
     public ReadingServices(ResourceCountingService resourceCounting, IGoodService goods, WeatherService weather,
                            HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
                            IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
-                           ScienceService science) {
+                           ScienceService science, DistrictCenterRegistry districts,
+                           GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder) {
+      Districts = districts;
+      DistrictFinder = districtFinder;
+      GlobalSamples = globalSamples;
       ResourceCounting = resourceCounting;
       Goods = goods;
       Weather = weather;
@@ -89,20 +98,29 @@ namespace BeaverLogic.Logic {
 
     public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
-    public float? Read(Measure measure, string good) {
+    public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
       switch (measure) {
         case Measure.DistrictStock:
         case Measure.DistrictFillRate: {
-          if (string.IsNullOrEmpty(good) || !_s.Goods.HasGood(good) || !_districtBuilding) {
+          if (string.IsNullOrEmpty(good) || !_s.Goods.HasGood(good)) {
             return null;
           }
-          var district = _districtBuilding.GetInstantOrConstructionDistrict();
-          if (!district) {
-            return null;
+          ResourceCount count;
+          if (scope.IsAll) {
+            count = _s.ResourceCounting.GetGlobalResourceCount(good);
+          } else {
+            var district = DistrictOf(scope);
+            if (!district) {
+              return null;
+            }
+            count = _s.ResourceCounting.GetDistrictResourceCounter(district).GetResourceCount(good);
           }
-          var count = _s.ResourceCounting.GetDistrictResourceCounter(district).GetResourceCount(good);
           return measure == Measure.DistrictStock ? count.AvailableStock : count.FillRate * 100f;
         }
+        case Measure.DistrictProduced:
+        case Measure.DistrictConsumed:
+        case Measure.DistrictNet:
+          return Daily(measure, good, scope, days);
         case Measure.OutputStock:
           return OutputStock(good);
         case Measure.InputStock:
@@ -132,7 +150,7 @@ namespace BeaverLogic.Logic {
         case Measure.DistrictBeds:
         case Measure.DistrictHomeless:
         case Measure.DistrictUnemployed:
-          return Population(measure);
+          return Population(measure, scope);
         case Measure.Workers:
           return _workplace ? _workplace.NumberOfAssignedWorkers : null;
         case Measure.SciencePoints:
@@ -155,12 +173,65 @@ namespace BeaverLogic.Logic {
       };
     }
 
-    /// <summary>The district's population, counted like the game's population panel.</summary>
-    private float? Population(Measure measure) {
-      var district = _districtBuilding ? _districtBuilding.GetInstantOrConstructionDistrict() : null;
-      if (!district) {
+    private DistrictCenter OwnDistrict => _districtBuilding ? _districtBuilding.GetInstantOrConstructionDistrict() : null;
+
+    /// <summary>The one district a measure reads: the chosen one (null when it's gone), else the building's own.</summary>
+    private DistrictCenter DistrictOf(DistrictScope scope) => scope.IsNamed ? _s.DistrictFinder.Find(scope) : OwnDistrict;
+
+    /// <summary>
+    /// A good made / used / made minus used per day, averaged over the last <paramref name="days"/> samples: the
+    /// game's statistics, taken at each dawn (fewer days at the start of a game: those there are; none: 0).
+    /// </summary>
+    private float? Daily(Measure measure, string good, DistrictScope scope, int days) {
+      if (string.IsNullOrEmpty(good) || !_s.Goods.HasGood(good)) {
         return null;
       }
+      GoodSamplingRegistry registry;
+      if (scope.IsAll) {
+        registry = _s.GlobalSamples.GoodSamplingRegistry;
+      } else {
+        var district = DistrictOf(scope);
+        var sampling = district ? district.GetComponent<DistrictGoodSamplingRegistry>() : null;
+        if (!sampling) {
+          return null;
+        }
+        registry = sampling.GoodSamplingRegistry;
+      }
+      if (registry == null) {
+        return null;
+      }
+      var samples = registry.GetGoodSampleHistory(good).GoodSamples;
+      if (samples.Count == 0) {
+        return 0f;
+      }
+      var n = Mathf.Clamp(days, 1, samples.Count);
+      float made = 0f, used = 0f;
+      for (var i = samples.Count - n; i < samples.Count; i++) {
+        made += samples[i].Production;
+        used += Mathf.Abs(samples[i].Consumption);
+      }
+      var total = measure switch {
+        Measure.DistrictProduced => made,
+        Measure.DistrictConsumed => used,
+        _ => made - used,
+      };
+      return total / n;
+    }
+
+    /// <summary>The district's population (or all districts'), counted like the game's population panel.</summary>
+    private float? Population(Measure measure, DistrictScope scope) {
+      if (!scope.IsAll) {
+        var district = DistrictOf(scope);
+        return district ? Population(measure, district) : null;
+      }
+      var sum = 0f;
+      foreach (var district in _s.Districts.FinishedDistrictCenters) {
+        sum += Population(measure, district) ?? 0f;
+      }
+      return sum;
+    }
+
+    private static float? Population(Measure measure, DistrictCenter district) {
       var population = district.DistrictPopulation;
       switch (measure) {
         case Measure.DistrictBeavers:

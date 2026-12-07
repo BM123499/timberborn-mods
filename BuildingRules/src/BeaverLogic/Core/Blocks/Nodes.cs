@@ -82,6 +82,62 @@ namespace BeaverLogic.Core.Blocks {
     OutletDepth,
     OutletFlow,
     OutletContamination,
+    /// <summary>
+    /// A good made in the district per day (the game's statistics: counted at each dawn), on average over the
+    /// condition's <see cref="MeasureCondition.Days"/>.
+    /// </summary>
+    DistrictProduced,
+    /// <summary>A good used in the district per day, on average (like <see cref="DistrictProduced"/>).</summary>
+    DistrictConsumed,
+    /// <summary>Made minus used per day, on average: below 0 when the district uses more than it makes.</summary>
+    DistrictNet,
+  }
+
+  /// <summary>The measures about a district: they read the building's district, or all of them together.</summary>
+  /// <summary>
+  /// Which district a district measure reads: the building's own (the default), all of them together, or one
+  /// chosen district, kept by its id (it follows a rename) and its name (it finds the same name in another game).
+  /// </summary>
+  public readonly struct DistrictScope : IEquatable<DistrictScope> {
+    public static readonly DistrictScope Own = default;
+    public static readonly DistrictScope All = new(true, "", "");
+
+    public readonly bool IsAll;
+    public readonly string Id;
+    public readonly string Name;
+
+    private DistrictScope(bool all, string id, string name) {
+      IsAll = all;
+      Id = id ?? "";
+      Name = name ?? "";
+    }
+
+    public static DistrictScope Named(string id, string name) => new(false, id, name);
+
+    public bool IsNamed => !IsAll && (!string.IsNullOrEmpty(Id) || !string.IsNullOrEmpty(Name));
+
+    public bool IsOwn => !IsAll && !IsNamed;
+
+    public bool Equals(DistrictScope other) =>
+        IsAll == other.IsAll && (Id ?? "") == (other.Id ?? "") && (Name ?? "") == (other.Name ?? "");
+
+    public override bool Equals(object obj) => obj is DistrictScope other && Equals(other);
+
+    public override int GetHashCode() => (IsAll, Id ?? "", Name ?? "").GetHashCode();
+  }
+
+  public static class DistrictMeasures {
+    /// <summary>The longest average of a daily measure, days.</summary>
+    public const int MaxDays = 30;
+
+    public static bool IsDistrict(Measure m) =>
+        m is Measure.DistrictStock or Measure.DistrictFillRate or Measure.DistrictProduced or Measure.DistrictConsumed
+            or Measure.DistrictNet or Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds
+            or Measure.DistrictHomeless or Measure.DistrictUnemployed;
+
+    /// <summary>Per-day measures, averaged over some days.</summary>
+    public static bool IsDaily(Measure m) =>
+        m is Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet;
   }
 
   /// <summary>How a building names its water spots.</summary>
@@ -137,6 +193,10 @@ namespace BeaverLogic.Core.Blocks {
     public float? Restart;
     /// <summary>The latch: the result last time (only used with <see cref="Restart"/>). Saved with the program.</summary>
     public bool Latched = true;
+    /// <summary>District measures: which district (the building's own, all together, or one by name).</summary>
+    public DistrictScope District;
+    /// <summary>Daily measures: the days averaged, 1 (the last day) to <see cref="DistrictMeasures.MaxDays"/>.</summary>
+    public int Days = 1;
 
     public MeasureCondition(Measure measure, string good, Direction direction, float threshold, float? restart = null) {
       Measure = measure;
@@ -147,7 +207,8 @@ namespace BeaverLogic.Core.Blocks {
     }
 
     public override bool Evaluate(IReadings readings, out float? reading) {
-      reading = readings.Read(Measure, Good);
+      reading = readings.Read(Measure, Good, DistrictMeasures.IsDistrict(Measure) ? District : DistrictScope.Own,
+          DistrictMeasures.IsDaily(Measure) ? Days : 1);
       if (reading == null) {
         return false;
       }

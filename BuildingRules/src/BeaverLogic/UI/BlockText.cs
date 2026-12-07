@@ -1,5 +1,6 @@
 using System.Globalization;
 using BeaverLogic.Core.Blocks;
+using BeaverLogic.Logic;
 using Timberborn.Goods;
 using Timberborn.Localization;
 
@@ -11,11 +12,17 @@ namespace BeaverLogic.UI {
 
     private readonly ILoc _loc;
     private readonly IGoodService _goods;
+    private readonly DistrictFinder _districts;
 
-    public BlockText(ILoc loc, IGoodService goods) {
+    public BlockText(ILoc loc, IGoodService goods, DistrictFinder districts) {
       _loc = loc;
       _goods = goods;
+      _districts = districts;
     }
+
+    /// <summary>"in this district", "in all districts", "in Ironwood".</summary>
+    public string DistrictName(DistrictScope scope) =>
+        scope.IsAll ? T("Field.AllDistricts") : scope.IsNamed ? T("Field.InDistrict", _districts.NameOf(scope)) : T("Field.ThisDistrict");
 
     public string T(string key) => _loc.T(Prefix + key);
 
@@ -59,7 +66,8 @@ namespace BeaverLogic.UI {
     }
 
     public static bool HasGood(Measure measure) =>
-        measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock;
+        measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock
+            or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet;
 
     /// <summary>Counts: whole numbers with no unit.</summary>
     public static bool IsCount(Measure measure) =>
@@ -74,6 +82,8 @@ namespace BeaverLogic.UI {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerSupply
           or Measure.PowerDemand => value.ToString("0", CultureInfo.CurrentCulture),
+      // Averages per day: 12.3.
+      Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => value.ToString("0.#", CultureInfo.CurrentCulture),
       // Up to two decimals: 0.3 m, 0.25 m, 1.5 m³/s.
       _ => value.ToString("0.0#", CultureInfo.CurrentCulture),
     };
@@ -104,6 +114,12 @@ namespace BeaverLogic.UI {
           return GroupTitle(g.Kind);
         case MeasureCondition m: {
           var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good)) : MeasureName(m.Measure, water);
+          if (DistrictMeasures.IsDistrict(m.Measure)) {
+            what = T("Leaf.Where", what, DistrictName(m.District));
+          }
+          if (DistrictMeasures.IsDaily(m.Measure)) {
+            what = T("Leaf.Averaged", what, T(m.Days == 1 ? "Field.Day" : "Field.Days", m.Days));
+          }
           var cmp = T(m.Direction == Direction.Below ? "Leaf.Below" : "Leaf.Above", what, Value(m.Measure, m.Threshold));
           return m.Restart.HasValue ? T("Leaf.Again", cmp, Value(m.Measure, m.Restart.Value)) : cmp;
         }

@@ -22,6 +22,7 @@ namespace BeaverLogic {
   public class BeaverLogicConfigurator : Configurator {
 
     protected override void Configure() {
+      Bind<DistrictFinder>().AsSingleton();
       Bind<ReadingServices>().AsSingleton();
       Bind<LogicService>().AsSingleton();
       Bind<LogicBuilding>().AsTransient();

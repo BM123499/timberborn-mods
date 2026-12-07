@@ -16,8 +16,13 @@ namespace BeaverLogic.Tests {
 
     public string StateOf(string setting) => SettingStates.TryGetValue(setting, out var v) ? v : null;
 
-    public float? Read(Measure measure, string good) =>
-        Values.TryGetValue((measure, good ?? ""), out var v) ? v : null;
+    /// <summary>What the last <see cref="Read"/> asked for: which district, and how many days.</summary>
+    public (DistrictScope District, int Days) LastAsked;
+
+    public float? Read(Measure measure, string good, DistrictScope district = default, int days = 1) {
+      LastAsked = (district, days);
+      return Values.TryGetValue((measure, good ?? ""), out var v) ? v : null;
+    }
 
     public FakeReadings Set(Measure measure, string good, float value) {
       Values[(measure, good)] = value;

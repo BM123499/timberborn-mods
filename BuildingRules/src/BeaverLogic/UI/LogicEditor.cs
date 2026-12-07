@@ -49,6 +49,7 @@ namespace BeaverLogic.UI {
     private readonly StatusSpriteLoader _statusSprites;
     private readonly InputBoxShower _inputBox;
     private readonly InputBlocker _inputBlocker;
+    private readonly DistrictFinder _districtFinder;
     /// <summary>A number field has the focus: the game's keys are blocked until it loses it (or the editor redraws).</summary>
     private bool _typing;
     private readonly Dictionary<string, Sprite> _statusSpriteCache = new();
@@ -73,7 +74,8 @@ namespace BeaverLogic.UI {
 
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
-                       InputBoxShower inputBox, InputBlocker inputBlocker) {
+                       InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder) {
+      _districtFinder = districtFinder;
       _inputBlocker = inputBlocker;
       _statusSprites = statusSprites;
       _inputBox = inputBox;
@@ -318,6 +320,9 @@ namespace BeaverLogic.UI {
         yield return (_text.T("Picker.District"), null);
         yield return (_text.MeasureName(Measure.DistrictStock), () => new MeasureCondition(Measure.DistrictStock, good, Direction.Below, 200, 150));
         yield return (_text.MeasureName(Measure.DistrictFillRate), () => new MeasureCondition(Measure.DistrictFillRate, good, Direction.Below, 90, 70));
+        yield return (_text.MeasureName(Measure.DistrictProduced), () => new MeasureCondition(Measure.DistrictProduced, good, Direction.Below, 20) { Days = 3 });
+        yield return (_text.MeasureName(Measure.DistrictConsumed), () => new MeasureCondition(Measure.DistrictConsumed, good, Direction.Above, 20) { Days = 3 });
+        yield return (_text.MeasureName(Measure.DistrictNet), () => new MeasureCondition(Measure.DistrictNet, good, Direction.Below, 0) { Days = 3 });
         yield return (_text.MeasureName(Measure.DistrictBeavers), () => new MeasureCondition(Measure.DistrictBeavers, "", Direction.Below, 50));
         yield return (_text.MeasureName(Measure.DistrictHomeless), () => new MeasureCondition(Measure.DistrictHomeless, "", Direction.Above, 0));
         yield return (_text.MeasureName(Measure.DistrictUnemployed), () => new MeasureCondition(Measure.DistrictUnemployed, "", Direction.Above, 0));
@@ -936,9 +941,16 @@ namespace BeaverLogic.UI {
     private void Fields(VisualElement tile, Condition condition) {
       switch (condition) {
         case MeasureCondition m:
-          Layout.Add(tile, Skin.Text(_text.MeasureName(m.Measure, _building.Readings.WaterNaming), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, Choice(_text.MeasureName(m.Measure, _building.Readings.WaterNaming), null, () => MeasureChoices(m)));
           if (BlockText.HasGood(m.Measure)) {
             Layout.Add(tile, GoodChip(m));
+          }
+          if (DistrictMeasures.IsDistrict(m.Measure)) {
+            Layout.Add(tile, Choice(_text.DistrictName(m.District), null, () => DistrictChoices(m)));
+          }
+          if (DistrictMeasures.IsDaily(m.Measure)) {
+            Layout.Add(tile, Skin.Text(_text.T("Field.AverageOf"), Skin.Normal, Skin.Bold));
+            Layout.Add(tile, DaysStepper(m));
           }
           Layout.Add(tile, Choice(_text.T(m.Direction == Direction.Below ? "Field.Below" : "Field.Above"), null,
               () => DirectionChoices(m)));
@@ -1020,6 +1032,76 @@ namespace BeaverLogic.UI {
       }
     }
 
+    /// <summary>
+    /// The measures of the condition's picker section ("District": stock, fill rate, made per day…), to switch it in
+    /// place. A district good stays when the new measure is about a district good too; the rest is the new one's default.
+    /// </summary>
+    private IEnumerable<(string, VisualElement, Action)> MeasureChoices(MeasureCondition m) {
+      var sections = new List<List<(string Label, MeasureCondition Made)>>();
+      List<(string, MeasureCondition)> section = null;
+      foreach (var (label, make) in ConditionFactories()) {
+        if (make == null) {
+          section = new List<(string, MeasureCondition)>();
+          sections.Add(section);
+        } else if (section != null && make() is MeasureCondition made) {
+          section.Add((label, made));
+        }
+      }
+      var mine = sections.FirstOrDefault(list => list.Any(c => c.Made.Measure == m.Measure));
+      if (mine == null) {
+        yield return (_text.MeasureName(m.Measure, _building.Readings.WaterNaming), null, () => { });
+        yield break;
+      }
+      foreach (var (label, made) in mine) {
+        var n = made;
+        yield return (label, null, () => SwitchMeasure(m, n));
+      }
+    }
+
+    /// <summary>This district, all districts, then each district by name (and a chosen one that's gone).</summary>
+    private IEnumerable<(string, VisualElement, Action)> DistrictChoices(MeasureCondition m) {
+      yield return (_text.DistrictName(DistrictScope.Own), null, () => m.District = DistrictScope.Own);
+      yield return (_text.DistrictName(DistrictScope.All), null, () => m.District = DistrictScope.All);
+      var found = false;
+      foreach (var district in _districtFinder.Districts) {
+        var scope = DistrictFinder.ScopeOf(district);
+        found |= m.District.IsNamed && _districtFinder.Find(m.District) == district;
+        yield return (_text.DistrictName(scope), null, () => m.District = scope);
+      }
+      if (m.District.IsNamed && !found) {
+        yield return (_text.DistrictName(m.District), null, () => { });
+      }
+    }
+
+    private static void SwitchMeasure(MeasureCondition m, MeasureCondition n) {
+      if (m.Measure == n.Measure) {
+        return;
+      }
+      static bool DistrictGood(Measure x) => DistrictMeasures.IsDistrict(x) && BlockText.HasGood(x);
+      var keepGood = DistrictGood(m.Measure) && DistrictGood(n.Measure) && m.Good.Length > 0;
+      m.Measure = n.Measure;
+      m.Good = keepGood ? m.Good : n.Good;
+      m.Direction = n.Direction;
+      m.Threshold = n.Threshold;
+      m.Restart = n.Restart;
+      m.Latched = true;
+      m.Days = n.Days;
+      if (!DistrictMeasures.IsDistrict(n.Measure)) {
+        m.District = DistrictScope.Own;
+      }
+    }
+
+    /// <summary>"3 days": the days a daily measure averages, 1 to <see cref="DistrictMeasures.MaxDays"/>.</summary>
+    private VisualElement DaysStepper(MeasureCondition m) =>
+        StepperOf(_text.T(m.Days == 1 ? "Field.Day" : "Field.Days", m.Days), delta => {
+          m.Days = Mathf.Clamp(m.Days + delta, 1, DistrictMeasures.MaxDays);
+          Render();
+        }, typed => {
+          if (NumberInput.TryParse(typed, true, out var days)) {
+            m.Days = Mathf.Clamp(Mathf.RoundToInt(days), 1, DistrictMeasures.MaxDays);
+          }
+        });
+
     /// <summary>Below / Above; a restart value moves to the new side.</summary>
     private IEnumerable<(string, VisualElement, Action)> DirectionChoices(MeasureCondition m) {
       foreach (var direction in new[] { Direction.Below, Direction.Above }) {
@@ -1058,11 +1140,12 @@ namespace BeaverLogic.UI {
 
     private static float DefaultRestart(MeasureCondition m) {
       var step = Step(m.Measure) * 5f;
-      return m.Direction == Direction.Below ? Mathf.Max(0f, m.Threshold - step) : m.Threshold + step;
+      return m.Direction == Direction.Below ? Mathf.Max(Min(m.Measure), m.Threshold - step) : m.Threshold + step;
     }
 
     private static float Step(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictStock => 10f,
+      Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => 1f,
       Measure.OutputStock or Measure.InputStock => 1f,
       Measure.DistrictFillRate or Measure.WaterContamination => 5f,
       Measure.WaterDepth => 0.1f,
@@ -1075,6 +1158,9 @@ namespace BeaverLogic.UI {
       _ => 0.5f,
     };
 
+    /// <summary>The lowest value: 0, but a daily surplus can be below 0 (a deficit).</summary>
+    private static float Min(Measure measure) => measure == Measure.DistrictNet ? -Max(measure) : 0f;
+
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge => 100f,
       Measure.Workers => 20f,
@@ -1086,16 +1172,17 @@ namespace BeaverLogic.UI {
 
     private VisualElement Stepper(Measure measure, Func<float> get, Action<float> set) {
       var step = Step(measure);
+      var min = Min(measure);
       var max = Max(measure);
       var whole = BlockText.Number(measure, 1.5f).IndexOfAny(new[] { '.', ',' }) < 0;
       var decimals = whole ? 0 : 2;
       return StepperOf(BlockText.Number(measure, get()) + _text.Unit(measure), delta => {
         // From a typed 0.25, − / + go 0.15 / 0.35 (no snapping to the step); Tidy drops float noise.
-        set(NumberInput.Tidy(get() + delta * step, max, decimals));
+        set(NumberInput.Tidy(get() + delta * step, min, max, decimals));
         Render();
       }, typed => {
         if (NumberInput.TryParse(typed, whole, out var value)) {
-          set(NumberInput.Tidy(value, max, decimals));
+          set(NumberInput.Tidy(value, min, max, decimals));
         }
       });
     }

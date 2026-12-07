@@ -2,8 +2,12 @@ namespace BeaverLogic.Core.Blocks {
 
   /// <summary>What a program can read about its building and the world. The game implements it; tests fake it.</summary>
   public interface IReadings {
-    /// <summary>The value, or null when it can't be read for this building (no such good, no water here...).</summary>
-    float? Read(Measure measure, string good);
+    /// <summary>
+    /// The value, or null when it can't be read for this building (no such good, no water here...). District measures
+    /// read the <paramref name="district"/> chosen (the building's own by default); daily ones average the last
+    /// <paramref name="days"/> days.
+    /// </summary>
+    float? Read(Measure measure, string good, DistrictScope district = default, int days = 1);
 
     /// <summary>Null when the building has no recipe with ingredients.</summary>
     bool? InputsAvailable { get; }
