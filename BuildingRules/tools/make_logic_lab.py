@@ -14,7 +14,8 @@ Everything is placed finished, on flat ground (top z = G), Folktails:
     blueberry bushes.
   - Water channel y 100-101, 3 deep, sources at x 100 draining off the east edge, with a floodgate, a double and a
     triple floodgate across it (height states, water conditions); two side channels north off it at x 150 and 152
-    with a throttling valve and a fill valve.
+    with a throttling valve and a fill valve; a water wheel in the canal and a water pump on its north bank
+    (water read at the wheel and at the pump's intake).
   - A forester (planting priority), a clutch (alone), the lever driven by its own logic.
 Example rules are already set on most buildings (Beaver Logic's save text, `logic()` below; listed in the output).
 Blueprint facts (from resources.assets): entrances are local (ex, -1) = the tile south of the building at
@@ -339,6 +340,38 @@ for x, kind, top, height in ((140, "Floodgate", 1, 0.5), (165, "DoubleFloodgate"
             logic(g, "1.5 m (holding water) while the water upstream is under 1.0 m, else 0.0 m"
                   if g is gates[0] else "the same",
                   [(measure("WaterDepth", "", True, 1.0), {"floodgate": "1.5"})], {"floodgate": "0.0"})
+
+# ---- A water wheel in the canal and a water pump on its north bank ---------------------------------------------
+# WaterWheel.Folktails: 3 x 2, unrotated = water along +x (the canal's flow), on the canal floor; its tiles stay water.
+take(120, CANAL, 3, 2, "water wheel")
+labels.append(f"Water wheel: x 120-122, y {CANAL}-{CANAL + 1} in the canal")
+logic(entity("WaterWheel.Folktails", 120, CANAL, FLOOR, cost(("Log", 50))),
+      "warning (not enough water icon) while the water under it flows slower than 0.3 m/s",
+      [(measure("WaterFlow", "", True, 0.3), {"notice": "icon|NotEnoughWater|Slow water: little power"})],
+      {"notice": "none"})
+# WaterPump.Folktails: 2 x 3, BaseZ 1; local rows y 0-1 stand on the ground, row y 2 overhangs the water with the
+# intake at local (0, 2, -1) (its pipe goes down up to 2); entrance local (1, -1). Turned Cw180 (local (x, y) ->
+# (-x, -y) + corner): corner (134, 103) covers x 133-134, y 101-103, overhangs the canal at y 101, and its
+# entrance is (133, 104); a path runs north from there to the side road (past the gate at x 116).
+take(133, CANAL + 2, 2, 2, "water pump")
+pump = dict(WORKER)
+pump.update({
+    "Manufactory": {"ProductionProgress": 0.0, "IngredientsConsumed": False},
+    "Inventory:Manufactory": {"Storage": {"Goods": []}},
+    "WorkshopProductivityCounter": json.loads(json.dumps(PRODUCTIVITY)),
+    "WaterInput": {"CleanWaterAmount": 0.0, "ContaminatedWaterAmount": 0.0},
+    "WaterInputPipeCoordinates": {"DepthLimit": 2, "UseDepthLimit": False},
+})
+pump.update(cost(("Log", 12)))
+pump_entity = entity("WaterPump.Folktails", 134, CANAL + 3, G, pump)
+pump_entity["Components"]["BlockObject"]["Orientation"] = "Cw180"
+labels.append(f"Water pump: x 133-134, y {CANAL + 1}-{CANAL + 3} (turned, intake over the canal at (134, {CANAL + 1}))")
+logic(pump_entity,
+      "works while the water at its intake is deeper than 0.3 m and under 5 % badwater, else paused",
+      [(ALL(measure("WaterDepth", "", False, 0.3), measure("WaterContamination", "", True, 5)), {"works": "work"})],
+      {"works": "pause"})
+for y in range(CANAL + 4, ROAD2):
+    path(133, y)
 
 # ---- Side channels off the canal, north along x 150 and 152, with a valve and a fill valve ---------------------
 # Valves are 1 x 2: input at local y 0, output at y 1 (north), so they sit unrotated in a north-south channel.
