@@ -56,14 +56,15 @@ namespace BeaverLogic.Logic {
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
     private readonly Workplace _workplace;
-    private readonly bool _hasWater;
+    private readonly System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> _waterCells;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
     private const string BeaverWorkerType = "Beaver";
 
     public BuildingReadings(ReadingServices services, BlockObject blockObject, DistrictBuilding districtBuilding,
                             Manufactory manufactory, Automatable automatable, MechanicalNode mechanicalNode,
-                            Workplace workplace, bool hasWater) {
+                            Workplace workplace,
+                            System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> waterCells) {
       _s = services;
       _blockObject = blockObject;
       _districtBuilding = districtBuilding;
@@ -71,12 +72,13 @@ namespace BeaverLogic.Logic {
       _automatable = automatable;
       _mechanicalNode = mechanicalNode;
       _workplace = workplace;
-      _hasWater = hasWater;
+      _waterCells = waterCells;
     }
 
     public bool HasDistrict => _districtBuilding;
     public bool HasRecipes => _manufactory && _manufactory.ProductionRecipes.Length > 0;
-    public bool HasWater => _hasWater;
+    /// <summary>Only buildings that touch water read it (<see cref="WaterSpots"/>).</summary>
+    public bool HasWater => _waterCells != null;
     public bool HasPower => _mechanicalNode;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
     public bool HasWorkers => _workplace;
@@ -219,19 +221,31 @@ namespace BeaverLogic.Logic {
       return total;
     }
 
+    /// <summary>The water at the building's spot: of its cells, the one with the deepest water (upstream).</summary>
     private float? Water(Measure measure) {
-      if (!_hasWater) {
+      if (_waterCells == null) {
         return null;
       }
-      var c = _blockObject.Coordinates;
-      if (!_s.WaterMap.TryGetColumnFloor(c, out var floor)) {
-        return 0f;  // no water column here: dry
+      Vector3Int? best = null;
+      var bestDepth = -1f;
+      foreach (var c in _waterCells()) {
+        if (!_s.WaterMap.TryGetColumnFloor(c, out var floor)) {
+          continue;  // no water column here: dry
+        }
+        var cell = new Vector3Int(c.x, c.y, floor);
+        var depth = _s.WaterMap.WaterDepth(cell);
+        if (depth > bestDepth) {
+          bestDepth = depth;
+          best = cell;
+        }
       }
-      var cell = new Vector3Int(c.x, c.y, floor);
+      if (!best.HasValue) {
+        return 0f;
+      }
       return measure switch {
-        Measure.WaterDepth => _s.WaterMap.WaterDepth(cell),
-        Measure.WaterFlow => _s.WaterMap.WaterFlowDirection(cell).magnitude,
-        _ => _s.WaterMap.ColumnContamination(cell) * 100f,
+        Measure.WaterDepth => bestDepth,
+        Measure.WaterFlow => _s.WaterMap.WaterFlowDirection(best.Value).magnitude,
+        _ => _s.WaterMap.ColumnContamination(best.Value) * 100f,
       };
     }
 

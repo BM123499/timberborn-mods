@@ -168,7 +168,7 @@ namespace BeaverLogic.Logic {
       _available.Sort((a, b) => Settings.Rank(a).CompareTo(Settings.Rank(b)));
 
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
-          GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), hasWater: true);
+          GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject));
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;

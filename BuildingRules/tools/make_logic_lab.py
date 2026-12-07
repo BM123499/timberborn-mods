@@ -333,6 +333,12 @@ for x, kind, top, height in ((140, "Floodgate", 1, 0.5), (165, "DoubleFloodgate"
             logic(g, "1.0 m (holding water) when the drought or badtide is less than 3 days away, else 0.0 m"
                   if g is gates[0] else "the same",
                   [(measure("DaysUntilHazard", "", True, 3), {"floodgate": "1.0"})], {"floodgate": "0.0"})
+    elif kind == "TripleFloodgate":
+        for g in gates:
+            # A floodgate reads the water on its deeper (upstream) side.
+            logic(g, "1.5 m (holding water) while the water upstream is under 1.0 m, else 0.0 m"
+                  if g is gates[0] else "the same",
+                  [(measure("WaterDepth", "", True, 1.0), {"floodgate": "1.5"})], {"floodgate": "0.0"})
 
 # ---- Side channels off the canal, north along x 150 and 152, with a valve and a fill valve ---------------------
 # Valves are 1 x 2: input at local y 0, output at y 1 (north), so they sit unrotated in a north-south channel.

@@ -253,10 +253,12 @@ namespace BeaverLogic.UI {
       yield return (_text.MeasureName(Measure.DaysUntilTemperate), () => new MeasureCondition(Measure.DaysUntilTemperate, "", Direction.Below, 1));
       yield return (_text.T("Palette.Hours"), () => new HoursCondition(6, 18));
       yield return (_text.T("Leaf.WorkingHours"), () => new WorkingHoursCondition(true));
-      yield return (_text.T("Picker.Water"), null);
-      yield return (_text.MeasureName(Measure.WaterDepth), () => new MeasureCondition(Measure.WaterDepth, "", Direction.Above, 1));
-      yield return (_text.MeasureName(Measure.WaterFlow), () => new MeasureCondition(Measure.WaterFlow, "", Direction.Above, 0.5f));
-      yield return (_text.MeasureName(Measure.WaterContamination), () => new MeasureCondition(Measure.WaterContamination, "", Direction.Below, 10));
+      if (readings.HasWater) {
+        yield return (_text.T("Picker.Water"), null);
+        yield return (_text.MeasureName(Measure.WaterDepth), () => new MeasureCondition(Measure.WaterDepth, "", Direction.Above, 1));
+        yield return (_text.MeasureName(Measure.WaterFlow), () => new MeasureCondition(Measure.WaterFlow, "", Direction.Above, 0.5f));
+        yield return (_text.MeasureName(Measure.WaterContamination), () => new MeasureCondition(Measure.WaterContamination, "", Direction.Below, 10));
+      }
       yield return (_text.T("Picker.Other"), null);
       yield return (_text.T("Leaf.WireOn"), () => new WireCondition(true));
       yield return (_text.MeasureName(Measure.SciencePoints), () => new MeasureCondition(Measure.SciencePoints, "", Direction.Above, 1000));
