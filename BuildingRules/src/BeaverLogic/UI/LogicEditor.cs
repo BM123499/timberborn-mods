@@ -62,6 +62,9 @@ namespace BeaverLogic.UI {
     private VisualElement _picker;
     /// <summary>The header's "Result now" chips.</summary>
     private VisualElement _now;
+    /// <summary>What Copy / Paste did, until the next change.</summary>
+    private Label _message;
+    private string _messageText;
 
     private LogicBuilding _building;
     private RuleSet _edit;
@@ -131,6 +134,14 @@ namespace BeaverLogic.UI {
       _now = Layout.Add(header, Layout.Row(5));
       _now.style.flexGrow = 1;
       _now.style.flexShrink = 1;
+      _message = Layout.Add(header, Skin.Text("", Skin.Small, Skin.Yellow));
+      _message.style.flexShrink = 1;
+      _message.style.whiteSpace = WhiteSpace.Normal;
+      _message.style.maxWidth = 220;
+      var copy = Layout.Add(header, _skin.Button(_text.T("Editor.Copy"), CopyRules));
+      copy.tooltip = _text.T("Editor.CopyHint");
+      var paste = Layout.Add(header, _skin.Button(_text.T("Editor.Paste"), PasteRules));
+      paste.tooltip = _text.T("Editor.PasteHint");
       var cancel = Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), OnUICancelled));
       cancel.style.minWidth = 110;
       cancel.style.minHeight = 32;
@@ -149,13 +160,8 @@ namespace BeaverLogic.UI {
     public void Open(LogicBuilding building) {
       _building = building;
       _edit = RuleText.Copy(building.Rules);
-      // A rule's condition is always a container (same meaning: "All of these" around a lone block).
-      foreach (var entry in _edit.Walk()) {
-        if (entry.Rule.Condition is not Group) {
-          entry.Rule.Condition = entry.Rule.Condition == null
-              ? new Group(GroupKind.All) : new Group(GroupKind.All, entry.Rule.Condition);
-        }
-      }
+      WrapConditions(_edit);
+      _messageText = null;
       if (_edit.IsEmpty) {
         // A first rule to fill in: "When ALL OF (…) → Work". Its default is the building's state now (an empty
         // rule never matches: Done before filling it in changes nothing).
@@ -170,6 +176,44 @@ namespace BeaverLogic.UI {
       ClosePicker();
       Render();
       _panelStack.PushOverlay(this);
+    }
+
+    /// <summary>A rule's condition is always a container (same meaning: "All of these" around a lone block).</summary>
+    private static void WrapConditions(RuleSet rules) {
+      foreach (var entry in rules.Walk()) {
+        if (entry.Rule.Condition is not Group) {
+          entry.Rule.Condition = entry.Rule.Condition == null
+              ? new Group(GroupKind.All) : new Group(GroupKind.All, entry.Rule.Condition);
+        }
+      }
+    }
+
+    /// <summary>The rules being edited, as text on the clipboard: for another building, or to share.</summary>
+    private void CopyRules() {
+      GUIUtility.systemCopyBuffer = RuleText.Share(_edit, _text.T("Editor.CopyComment", _building.DisplayName));
+      _messageText = _text.T("Editor.Copied");
+      Render();
+    }
+
+    /// <summary>
+    /// Rules from the clipboard replace the ones being edited (Cancel still drops them). Actions on settings this
+    /// building doesn't have are left out; conditions stay (shown as not for this building, like a removed good).
+    /// </summary>
+    private void PasteRules() {
+      if (!RuleText.TryReadShared(GUIUtility.systemCopyBuffer, out var pasted)) {
+        _messageText = _text.T("Editor.PasteBad");
+        Render();
+        return;
+      }
+      var dropped = _building.DropUnsupported(pasted);
+      WrapConditions(pasted);
+      if (pasted.IsEmpty) {
+        pasted.Rules.Add(new Rule(new Group(GroupKind.All)));
+      }
+      _edit = pasted;
+      ClosePicker();
+      _messageText = dropped > 0 ? _text.T("Editor.PastedDropped", dropped) : _text.T("Editor.Pasted");
+      Render();
     }
 
     public VisualElement GetPanel() => _root;
@@ -210,6 +254,9 @@ namespace BeaverLogic.UI {
         return;
       }
       _evaluation = EvaluateInPlace();
+      // A Copy / Paste message shows once: the next change clears it.
+      _message.text = _messageText ?? "";
+      _messageText = null;
       _enabledButton.Text = _text.T(_enabled ? "Editor.On" : "Editor.Off");
       _enabledButton.Selected = _enabled;
       RenderProgram();

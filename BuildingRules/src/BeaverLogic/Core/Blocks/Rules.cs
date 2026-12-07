@@ -365,6 +365,35 @@ namespace BeaverLogic.Core.Blocks {
     /// <summary>A deep copy (latches included).</summary>
     public static RuleSet Copy(RuleSet set) => Read(Write(set));
 
+    /// <summary>Starts a comment line in shared text (<see cref="Share"/>): skipped by <see cref="TryReadShared"/>.</summary>
+    public const char Comment = '#';
+
+    /// <summary>The rules to copy to the clipboard: comment lines (the building's name…), then <see cref="Write"/>'s text.</summary>
+    public static string Share(RuleSet set, params string[] comments) {
+      var sb = new StringBuilder();
+      foreach (var comment in comments) {
+        sb.Append(Comment).Append(' ').Append(comment.Replace('\r', ' ').Replace('\n', ' ')).Append('\n');
+      }
+      return sb.Append(Write(set)).ToString();
+    }
+
+    /// <summary>
+    /// Reads rules pasted from the clipboard, forgiving what chats and editors do to text: Windows line ends, spaces
+    /// around lines, blank lines and comment lines are dropped. False when it isn't rules.
+    /// </summary>
+    public static bool TryReadShared(string text, out RuleSet set) {
+      set = null;
+      if (string.IsNullOrWhiteSpace(text)) {
+        return false;
+      }
+      var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
+          .Select(l => l.Trim())
+          .Where(l => l.Length > 0 && l[0] != Comment);
+      var clean = string.Join("\n", lines);
+      // A lone first-save program has no setting to put it in: not shared text.
+      return clean.StartsWith(Version, StringComparison.Ordinal) && TryRead(clean, out set);
+    }
+
     private static void WriteActions(StringBuilder sb, List<RuleAction> actions) {
       for (var i = 0; i < actions.Count; i++) {
         if (i > 0) {

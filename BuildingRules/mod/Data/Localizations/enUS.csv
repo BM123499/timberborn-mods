@@ -97,6 +97,15 @@ BeaverLogic.Editor.On,Logic on,
 BeaverLogic.Editor.Off,Logic off,
 BeaverLogic.Editor.Cancel,Cancel,
 BeaverLogic.Editor.Done,Done,
+BeaverLogic.Editor.Copy,Copy,Editor header button
+BeaverLogic.Editor.CopyHint,"Copies these rules as text: paste them in another building, or share them",Tooltip
+BeaverLogic.Editor.CopyComment,Beaver Logic rules from {0},"First line of copied rules, {0} = the building's name"
+BeaverLogic.Editor.Copied,Copied to the clipboard,
+BeaverLogic.Editor.Paste,Paste,Editor header button
+BeaverLogic.Editor.PasteHint,Replaces these rules with the ones on the clipboard (Cancel drops them),Tooltip
+BeaverLogic.Editor.PasteBad,The clipboard has no Beaver Logic rules,
+BeaverLogic.Editor.Pasted,Pasted,
+BeaverLogic.Editor.PastedDropped,"Pasted; {0} actions this building can't do were left out",
 BeaverLogic.Editor.DevOnly,Changed only in dev mode,"Tooltip on an action players can't change (an unstable core's detonation or radius, as in the game)"
 BeaverLogic.Editor.Hint,"Click a + slot to add a block or an action. For each setting, the first true rule that sets it wins, and a true rule's inner rules win over its own actions; the inner rules of a false rule don't count. When no rule sets it, its default does. Shift-click − / + for bigger steps, or click a number to type it (Enter keeps it).",
 BeaverLogic.Chip.On,ON NOW,

@@ -207,6 +207,23 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void SharedTextSurvivesChatsAndEditors() {
+      var set = Lumberjack();
+      set.Rules[0].Children[0].Children.Add(new Rule(null, new RuleAction(Settings.Priority, "High")));
+      var text = RuleText.Share(set, "Beaver Logic: Lumberjack\nflag", "second");
+      Assert.StartsWith("# Beaver Logic: Lumberjack flag\n# second\nv3\n", text);
+      // Pasted back through a chat: Windows line ends, indents, blank lines, a comment in the middle.
+      var mangled = "\r\n  " + text.Replace("\n", "\r\n  ").Replace("\r\n  R>|", "\r\n\r\n# note\r\n  R>|") + "  \r\n";
+      Assert.True(RuleText.TryReadShared(mangled, out var read));
+      Assert.Equal(RuleText.Write(set), RuleText.Write(read));
+      Assert.False(RuleText.TryReadShared("", out _));
+      Assert.False(RuleText.TryReadShared("hello", out _));
+      Assert.False(RuleText.TryReadShared("# only a comment", out _));
+      Assert.False(RuleText.TryReadShared("v1|W|I[]", out _));  // a lone first-save program
+      Assert.False(RuleText.TryReadShared("v3\nR|works=work|A(nope", out _));
+    }
+
+    [Fact]
     public void GarbageIsRefused() {
       Assert.False(RuleText.TryRead("v3\nR>|works=work|", out _));
       Assert.False(RuleText.TryRead("v3\nR|works=work|\nR>>|works=work|", out _));

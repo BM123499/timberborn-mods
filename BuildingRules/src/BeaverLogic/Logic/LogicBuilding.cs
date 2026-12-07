@@ -311,6 +311,15 @@ namespace BeaverLogic.Logic {
       return rules;
     }
 
+    /// <summary>Drops the actions on settings this building doesn't have (rules pasted from another one); how many.</summary>
+    public int DropUnsupported(RuleSet rules) {
+      var dropped = 0;
+      foreach (var entry in rules.Walk()) {
+        dropped += entry.Rule.Actions.RemoveAll(a => !_available.Contains(a.Setting));
+      }
+      return dropped + rules.Otherwise.RemoveAll(a => !_available.Contains(a.Setting));
+    }
+
     /// <summary>Replaces the rules (from the editor): every setting runs again. Keeps the logic on or off.</summary>
     public void SetRules(RuleSet rules) {
       Rules = Supported(rules);
@@ -466,6 +475,6 @@ namespace BeaverLogic.Logic {
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
+    public string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
   }
 }
