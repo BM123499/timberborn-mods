@@ -151,6 +151,21 @@ namespace BeaverLogic.UI {
           e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = radius;
     }
 
+    /// <summary>A thinner vertical scroll bar than the game's, <paramref name="width"/> px.</summary>
+    public static void ThinScroller(ScrollView scroll, float width) {
+      var scroller = scroll.verticalScroller;
+      scroller.style.width = scroller.style.minWidth = scroller.style.maxWidth = width;
+      // The bar's track and handle fill it (the game's sheet sizes them for its own width).
+      foreach (var part in new[] { scroller.slider, scroller.slider.Q("unity-tracker"), scroller.slider.Q("unity-dragger") }) {
+        if (part != null) {
+          part.style.width = Length.Percent(100);
+          part.style.minWidth = 0;
+          part.style.left = 0;
+          part.style.marginLeft = part.style.marginRight = 0;
+        }
+      }
+    }
+
     public static void Padding(VisualElement e, float vertical, float horizontal) {
       e.style.paddingTop = e.style.paddingBottom = vertical;
       e.style.paddingLeft = e.style.paddingRight = horizontal;

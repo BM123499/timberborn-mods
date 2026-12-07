@@ -33,6 +33,10 @@ namespace BeaverLogic.UI {
     private const float RuleGap = 4f;
     /// <summary>A rule's light or checkmark, px square.</summary>
     private const float RuleLight = 16f;
+    /// <summary>The scroll bars' width (the game's are about twice that).</summary>
+    private const float ScrollerWidth = 10f;
+    /// <summary>Choices side by side in the picker window (5: presets and counts often come in fives).</summary>
+    private const int PickerColumns = 5;
     /// <summary>A rule's "Then" edge and tag while it sets nothing now (bright amber while it does).</summary>
     private static readonly Color ThenIdle = new(0.5f, 0.36f, 0.22f);
 
@@ -138,6 +142,7 @@ namespace BeaverLogic.UI {
       _program.AddToClassList("game-scroll-view");
       _program.style.flexGrow = 1;
       _program.style.minHeight = 0;
+      Skin.ThinScroller(_program, ScrollerWidth);
       window.Add(_program);
     }
 
@@ -1306,8 +1311,8 @@ namespace BeaverLogic.UI {
       });
 
       var box = Layout.Column();
-      // 4 columns of 176 + 6 margin, the frame's padding, and the scroll bar.
-      box.style.width = 4 * 182 + 2 * 26 + 24;
+      // PickerColumns columns of 176 + 6 margin, the frame's padding, and the scroll bar.
+      box.style.width = PickerColumns * 182 + 2 * 26 + 24;
       box.style.maxHeight = 620;
       _skin.Dialog(box);
       Skin.Padding(box, 22, 26);
@@ -1327,11 +1332,15 @@ namespace BeaverLogic.UI {
       close.style.position = Position.Absolute;
       close.style.top = 12;
       close.style.right = 14;
-      box.Add(close);
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
       scroll.style.marginTop = 14;
+      // The scroll bar starts under the ✕ (it covered the button's lower half and took its clicks).
+      scroll.verticalScroller.style.marginTop = 22;
+      Skin.ThinScroller(scroll, ScrollerWidth);
       box.Add(scroll);
+      // Added last: drawn over the list and first to get the clicks.
+      box.Add(close);
       var grid = new VisualElement();
       grid.style.flexDirection = FlexDirection.Row;
       grid.style.flexWrap = Wrap.Wrap;
