@@ -56,7 +56,7 @@ namespace BeaverLogic.Logic {
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
     private readonly Workplace _workplace;
-    private readonly System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> _waterCells;
+    private readonly WaterSpots _water;
     private readonly System.Func<string, string> _stateOf;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
@@ -65,8 +65,7 @@ namespace BeaverLogic.Logic {
     public BuildingReadings(ReadingServices services, BlockObject blockObject, DistrictBuilding districtBuilding,
                             Manufactory manufactory, Automatable automatable, MechanicalNode mechanicalNode,
                             Workplace workplace,
-                            System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> waterCells,
-                            System.Func<string, string> stateOf) {
+                            WaterSpots water, System.Func<string, string> stateOf) {
       _s = services;
       _blockObject = blockObject;
       _districtBuilding = districtBuilding;
@@ -74,14 +73,16 @@ namespace BeaverLogic.Logic {
       _automatable = automatable;
       _mechanicalNode = mechanicalNode;
       _workplace = workplace;
-      _waterCells = waterCells;
+      _water = water;
       _stateOf = stateOf;
     }
 
     public bool HasDistrict => _districtBuilding;
     public bool HasRecipes => _manufactory && _manufactory.ProductionRecipes.Length > 0;
     /// <summary>Only buildings that touch water read it (<see cref="WaterSpots"/>).</summary>
-    public bool HasWater => _waterCells != null;
+    public bool HasIntakeWater => _water?.Intake != null;
+    public bool HasOutletWater => _water?.Outlet != null;
+    public WaterNaming WaterNaming => _water?.Naming ?? WaterNaming.Single;
     public bool HasPower => _mechanicalNode;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
     public bool HasWorkers => _workplace;
@@ -112,6 +113,9 @@ namespace BeaverLogic.Logic {
         case Measure.WaterDepth:
         case Measure.WaterFlow:
         case Measure.WaterContamination:
+        case Measure.OutletDepth:
+        case Measure.OutletFlow:
+        case Measure.OutletContamination:
           return Water(measure);
         case Measure.DaysUntilHazard:
           return _s.Weather.IsHazardousWeather ? 0f
@@ -226,32 +230,50 @@ namespace BeaverLogic.Logic {
       return total;
     }
 
-    /// <summary>The water at the building's spot: of its cells, the one with the deepest water (upstream).</summary>
+    /// <summary>
+    /// The water at one of the building's spots (<see cref="WaterSpots"/>): of its cells, the one with the deepest
+    /// water. A floodgate's upstream is its deeper side, downstream the other.
+    /// </summary>
     private float? Water(Measure measure) {
-      if (_waterCells == null) {
+      var outlet = WaterMeasures.IsOutlet(measure);
+      var spot = _water == null ? null : outlet ? _water.Outlet : _water.Intake;
+      if (spot == null) {
         return null;
       }
+      var at = Deepest(spot());
+      if (_water.DeeperIsIntake) {
+        var other = Deepest((outlet ? _water.Intake : _water.Outlet)());
+        // Upstream: the other side when deeper; downstream: when shallower (a tie keeps each its own side).
+        if (outlet ? other.Depth < at.Depth : other.Depth > at.Depth) {
+          at = other;
+        }
+      }
+      if (!at.Cell.HasValue) {
+        return 0f;
+      }
+      return WaterMeasures.Base(measure) switch {
+        Measure.WaterDepth => at.Depth,
+        Measure.WaterFlow => _s.WaterMap.WaterFlowDirection(at.Cell.Value).magnitude,
+        _ => _s.WaterMap.ColumnContamination(at.Cell.Value) * 100f,
+      };
+    }
+
+    /// <summary>Of <paramref name="cells"/>, the one with the deepest water (null cell, depth 0: all dry).</summary>
+    private (Vector3Int? Cell, float Depth) Deepest(System.Collections.Generic.IEnumerable<Vector3Int> cells) {
       Vector3Int? best = null;
-      var bestDepth = -1f;
-      foreach (var c in _waterCells()) {
+      var bestDepth = 0f;
+      foreach (var c in cells) {
         if (!_s.WaterMap.TryGetColumnFloor(c, out var floor)) {
           continue;  // no water column here: dry
         }
         var cell = new Vector3Int(c.x, c.y, floor);
         var depth = _s.WaterMap.WaterDepth(cell);
-        if (depth > bestDepth) {
+        if (!best.HasValue || depth > bestDepth) {
           bestDepth = depth;
           best = cell;
         }
       }
-      if (!best.HasValue) {
-        return 0f;
-      }
-      return measure switch {
-        Measure.WaterDepth => bestDepth,
-        Measure.WaterFlow => _s.WaterMap.WaterFlowDirection(best.Value).magnitude,
-        _ => _s.WaterMap.ColumnContamination(best.Value) * 100f,
-      };
+      return (best, bestDepth);
     }
 
     public bool? InputsAvailable {

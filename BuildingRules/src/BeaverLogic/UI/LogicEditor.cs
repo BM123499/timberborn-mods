@@ -289,11 +289,22 @@ namespace BeaverLogic.UI {
       yield return (_text.MeasureName(Measure.DaysUntilTemperate), () => new MeasureCondition(Measure.DaysUntilTemperate, "", Direction.Below, 1));
       yield return (_text.T("Palette.Hours"), () => new HoursCondition(6, 18));
       yield return (_text.T("Leaf.WorkingHours"), () => new WorkingHoursCondition(true));
-      if (readings.HasWater) {
+      if (readings.HasIntakeWater || readings.HasOutletWater) {
         yield return (_text.T("Picker.Water"), null);
-        yield return (_text.MeasureName(Measure.WaterDepth), () => new MeasureCondition(Measure.WaterDepth, "", Direction.Above, 1));
-        yield return (_text.MeasureName(Measure.WaterFlow), () => new MeasureCondition(Measure.WaterFlow, "", Direction.Above, 0.5f));
-        yield return (_text.MeasureName(Measure.WaterContamination), () => new MeasureCondition(Measure.WaterContamination, "", Direction.Below, 10));
+        // The intake's (upstream, only spot) first, then the outlet's (downstream).
+        var water = new[] { (Measure.WaterDepth, Direction.Above, 1f), (Measure.WaterFlow, Direction.Above, 0.5f),
+                            (Measure.WaterContamination, Direction.Below, 10f) };
+        foreach (var outlet in new[] { false, true }) {
+          if (outlet ? !readings.HasOutletWater : !readings.HasIntakeWater) {
+            continue;
+          }
+          foreach (var (kind, direction, threshold) in water) {
+            var measure = outlet ? WaterMeasures.Outlet(kind) : kind;
+            var d = direction;
+            var t = threshold;
+            yield return (_text.MeasureName(measure, readings.WaterNaming), () => new MeasureCondition(measure, "", d, t));
+          }
+        }
       }
       yield return (_text.T("Picker.Other"), null);
       yield return (_text.T("Leaf.WireOn"), () => new WireCondition(true));
@@ -878,7 +889,7 @@ namespace BeaverLogic.UI {
     private void Fields(VisualElement tile, Condition condition) {
       switch (condition) {
         case MeasureCondition m:
-          Layout.Add(tile, Skin.Text(_text.MeasureName(m.Measure), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, Skin.Text(_text.MeasureName(m.Measure, _building.Readings.WaterNaming), Skin.Normal, Skin.Bold));
           if (BlockText.HasGood(m.Measure)) {
             Layout.Add(tile, GoodChip(m));
           }
@@ -1003,7 +1014,7 @@ namespace BeaverLogic.UI {
       return m.Direction == Direction.Below ? Mathf.Max(0f, m.Threshold - step) : m.Threshold + step;
     }
 
-    private static float Step(Measure measure) => measure switch {
+    private static float Step(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictStock => 10f,
       Measure.OutputStock or Measure.InputStock => 1f,
       Measure.DistrictFillRate or Measure.WaterContamination => 5f,
@@ -1017,7 +1028,7 @@ namespace BeaverLogic.UI {
       _ => 0.5f,
     };
 
-    private static float Max(Measure measure) => measure switch {
+    private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge => 100f,
       Measure.Workers => 20f,
       Measure.WaterDepth => 30f,

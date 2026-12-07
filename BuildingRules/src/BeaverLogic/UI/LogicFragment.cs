@@ -144,7 +144,7 @@ namespace BeaverLogic.UI {
           text = result.Rule < 0
               ? _text.T("Panel.SettingByDefault", name, state)
               : _text.T("Panel.SettingByRule", name, state,
-                  _text.T("Panel.Why", result.Number, _text.Describe(result.Reason, _building.StateLabel)));
+                  _text.T("Panel.Why", result.Number, _text.Describe(result.Reason, _building.StateLabel, _building.Readings.WaterNaming)));
         } else {
           text = name;
         }
@@ -156,7 +156,7 @@ namespace BeaverLogic.UI {
         bool? value = last != null && i < last.Active.Count && rule.Condition != null ? last.Active[i] : null;
         var actions = string.Join(", ", rule.Actions.Select(a => a.Setting == Settings.Works
             ? _building.StateLabel(a.Setting, a.State) : _text.SettingName(a.Setting)));
-        var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel);
+        var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
         lines.Add((entry.Depth, _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
       }
       var key = string.Join("\n", lines.Select(l => $"{l.Depth}|{l.Text}|{l.Value}"));

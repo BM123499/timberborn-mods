@@ -27,9 +27,21 @@ BeaverLogic.Measure.DistrictStock,District has,"Condition: the district's stock 
 BeaverLogic.Measure.DistrictFillRate,District storage of,"Condition: how full the district's storage of a good is"
 BeaverLogic.Measure.OutputStock,This building holds,Condition: this building's stock of its products
 BeaverLogic.Measure.InputStock,This building's input,Condition: this building's stock of an ingredient
-BeaverLogic.Measure.WaterDepth,Water depth here,Condition
-BeaverLogic.Measure.WaterFlow,Water flow here,Condition
-BeaverLogic.Measure.WaterContamination,Contamination here,Condition
+BeaverLogic.Measure.WaterDepth,Water depth,"Condition, a building with one water spot (a water wheel)"
+BeaverLogic.Measure.WaterFlow,Water flow,"Condition, a building with one water spot"
+BeaverLogic.Measure.WaterContamination,Water contamination,"Condition, a building with one water spot"
+BeaverLogic.Measure.Intake.WaterDepth,Intake water depth,"Condition: at a pump's, shower's or valve's intake"
+BeaverLogic.Measure.Intake.WaterFlow,Intake water flow,Condition
+BeaverLogic.Measure.Intake.WaterContamination,Intake contamination,Condition
+BeaverLogic.Measure.Outlet.WaterDepth,Outlet water depth,"Condition: at a mechanical pump's or valve's outlet, or a discharge"
+BeaverLogic.Measure.Outlet.WaterFlow,Outlet water flow,Condition
+BeaverLogic.Measure.Outlet.WaterContamination,Outlet contamination,Condition
+BeaverLogic.Measure.Upstream.WaterDepth,Upstream water depth,"Condition: a floodgate's deeper side"
+BeaverLogic.Measure.Upstream.WaterFlow,Upstream water flow,Condition
+BeaverLogic.Measure.Upstream.WaterContamination,Upstream contamination,Condition
+BeaverLogic.Measure.Downstream.WaterDepth,Downstream water depth,"Condition: a floodgate's other side"
+BeaverLogic.Measure.Downstream.WaterFlow,Downstream water flow,Condition
+BeaverLogic.Measure.Downstream.WaterContamination,Downstream contamination,Condition
 BeaverLogic.Measure.DaysUntilHazard,Days until drought or badtide,Condition
 BeaverLogic.Measure.DaysUntilTemperate,Days until temperate weather,Condition
 BeaverLogic.Unit.DistrictFillRate,%,
@@ -162,7 +174,7 @@ BeaverLogic.Picker.BuildingState,Pick a state,
 BeaverLogic.Picker.District,District,Conditions picker section
 BeaverLogic.Picker.Power,Power,Conditions picker section
 BeaverLogic.Picker.Time,Weather and time,Conditions picker section
-BeaverLogic.Picker.Water,Water here,Conditions picker section
+BeaverLogic.Picker.Water,Water,Conditions picker section
 BeaverLogic.Picker.Other,Other,Conditions picker section
 BeaverLogic.Reading.Yes,now: yes,
 BeaverLogic.Reading.No,now: no,

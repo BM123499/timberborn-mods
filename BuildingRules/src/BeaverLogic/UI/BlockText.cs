@@ -41,7 +41,22 @@ namespace BeaverLogic.UI {
       return spec != null ? spec.PluralDisplayName.Value : good;
     }
 
-    public string MeasureName(Measure measure) => T("Measure." + measure);
+    /// <summary>
+    /// A measure's name; the water ones by the building's spots: "Water depth" (one spot), "Intake water depth" /
+    /// "Outlet water depth", or "Upstream water depth" / "Downstream water depth" (floodgates).
+    /// </summary>
+    public string MeasureName(Measure measure, WaterNaming water = WaterNaming.Single) {
+      if (!WaterMeasures.IsWater(measure)) {
+        return T("Measure." + measure);
+      }
+      var outlet = WaterMeasures.IsOutlet(measure);
+      var side = water switch {
+        WaterNaming.IntakeOutlet => outlet ? "Outlet." : "Intake.",
+        WaterNaming.UpstreamDownstream => outlet ? "Downstream." : "Upstream.",
+        _ => outlet ? "Outlet." : "",
+      };
+      return T("Measure." + side + WaterMeasures.Base(measure));
+    }
 
     public static bool HasGood(Measure measure) =>
         measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock;
@@ -53,9 +68,9 @@ namespace BeaverLogic.UI {
             or Measure.Workers or Measure.SciencePoints;
 
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
-    public string Unit(Measure measure) => IsCount(measure) ? "" : " " + T("Unit." + measure);
+    public string Unit(Measure measure) => IsCount(measure) ? "" : " " + T("Unit." + WaterMeasures.Base(measure));
 
-    public static string Number(Measure measure, float value) => measure switch {
+    public static string Number(Measure measure, float value) => WaterMeasures.Base(measure) switch {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerSupply
           or Measure.PowerDemand => value.ToString("0", CultureInfo.CurrentCulture),
@@ -82,12 +97,13 @@ namespace BeaverLogic.UI {
     }
 
     /// <summary>One line for a block (groups: their title). <paramref name="stateLabel"/> names a setting's state.</summary>
-    public string Describe(Node node, System.Func<string, string, string> stateLabel = null) {
+    public string Describe(Node node, System.Func<string, string, string> stateLabel = null,
+                           WaterNaming water = WaterNaming.Single) {
       switch (node) {
         case Group g:
           return GroupTitle(g.Kind);
         case MeasureCondition m: {
-          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good)) : MeasureName(m.Measure);
+          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good)) : MeasureName(m.Measure, water);
           var cmp = T(m.Direction == Direction.Below ? "Leaf.Below" : "Leaf.Above", what, Value(m.Measure, m.Threshold));
           return m.Restart.HasValue ? T("Leaf.Again", cmp, Value(m.Measure, m.Restart.Value)) : cmp;
         }

@@ -75,6 +75,46 @@ namespace BeaverLogic.Core.Blocks {
     Workers,
     /// <summary>Science points.</summary>
     SciencePoints,
+    /// <summary>
+    /// The water at the building's second spot: a pump's or a valve's outlet, a floodgate's downstream side, a
+    /// discharge (the three above are its intake, upstream side, or only spot).
+    /// </summary>
+    OutletDepth,
+    OutletFlow,
+    OutletContamination,
+  }
+
+  /// <summary>How a building names its water spots.</summary>
+  public enum WaterNaming {
+    /// <summary>One spot: "Water depth" (a water wheel); a discharge's lone outlet is still "Outlet".</summary>
+    Single,
+    /// <summary>"Intake …" / "Outlet …": pumps, showers, valves.</summary>
+    IntakeOutlet,
+    /// <summary>"Upstream …" / "Downstream …": floodgates.</summary>
+    UpstreamDownstream,
+  }
+
+  public static class WaterMeasures {
+    public static bool IsWater(Measure m) => m is Measure.WaterDepth or Measure.WaterFlow or Measure.WaterContamination
+        or Measure.OutletDepth or Measure.OutletFlow or Measure.OutletContamination;
+
+    public static bool IsOutlet(Measure m) => m is Measure.OutletDepth or Measure.OutletFlow or Measure.OutletContamination;
+
+    /// <summary>The intake measure of the same kind (an outlet's depth: <see cref="Measure.WaterDepth"/>); others unchanged.</summary>
+    public static Measure Base(Measure m) => m switch {
+      Measure.OutletDepth => Measure.WaterDepth,
+      Measure.OutletFlow => Measure.WaterFlow,
+      Measure.OutletContamination => Measure.WaterContamination,
+      _ => m,
+    };
+
+    /// <summary>The outlet measure of the same kind.</summary>
+    public static Measure Outlet(Measure m) => m switch {
+      Measure.WaterDepth => Measure.OutletDepth,
+      Measure.WaterFlow => Measure.OutletFlow,
+      Measure.WaterContamination => Measure.OutletContamination,
+      _ => m,
+    };
   }
 
   public enum Direction {

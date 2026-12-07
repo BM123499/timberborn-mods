@@ -122,6 +122,18 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void OutletMeasures() {
+      var outlet = new MeasureCondition(Measure.OutletContamination, "", Direction.Below, 5);
+      var text = ProgramText.Write(BlockProgram.WorksWhen(outlet));
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+      Assert.True(WaterMeasures.IsWater(Measure.OutletDepth) && WaterMeasures.IsOutlet(Measure.OutletDepth));
+      Assert.False(WaterMeasures.IsOutlet(Measure.WaterDepth));
+      Assert.Equal(Measure.WaterFlow, WaterMeasures.Base(Measure.OutletFlow));
+      Assert.Equal(Measure.OutletFlow, WaterMeasures.Outlet(Measure.WaterFlow));
+      Assert.Equal(Measure.DistrictStock, WaterMeasures.Base(Measure.DistrictStock));
+    }
+
+    [Fact]
     public void EmptyWorksWhen() {
       Assert.Null(ProgramText.Read("v1|W|").Root);
     }

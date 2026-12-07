@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BeaverLogic.Core.Blocks;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
+using Timberborn.Coordinates;
 using Timberborn.PowerGeneration;
 using Timberborn.WaterBuildings;
 using UnityEngine;
@@ -10,31 +12,84 @@ using UnityEngine;
 namespace BeaverLogic.Logic {
 
   /// <summary>
-  /// Where a building reads the water ("Water here"), or null for buildings that don't touch it (a bakery):
-  /// pumps at their intake, water wheels under them, floodgates on their deeper (upstream) side, valves at
-  /// their inlet. Read each time: pipes and placement can change.
+  /// Where a building reads the water: an intake spot (the measures <see cref="Measure.WaterDepth"/> …) and an outlet
+  /// spot (<see cref="Measure.OutletDepth"/> …), either missing. Null for buildings that don't touch water (a bakery).
+  /// Cells are read each time: pipes and placement can change.
   /// </summary>
-  internal static class WaterSpots {
-    private static readonly Vector3Int[] Sides =
-        { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0) };
+  public sealed class WaterSpots {
+    public WaterNaming Naming { get; private set; }
+    /// <summary>The intake (or upstream side, or only spot); null when there is none.</summary>
+    public Func<IEnumerable<Vector3Int>> Intake { get; private set; }
+    /// <summary>The outlet (or downstream side); null when there is none.</summary>
+    public Func<IEnumerable<Vector3Int>> Outlet { get; private set; }
+    /// <summary>Floodgates: the deeper of the two sides is upstream, read each time (water can come from either).</summary>
+    public bool DeeperIsIntake { get; private set; }
 
-    public static Func<IEnumerable<Vector3Int>> For(BaseComponent building, BlockObject blockObject) {
-      if (building.GetComponent<WaterInput>() is { } input && input) {
-        return () => new[] { input.Coordinates };
+    public static WaterSpots For(BaseComponent building, BlockObject blockObject) {
+      var input = building.GetComponent<WaterInput>();
+      var output = building.GetComponent<WaterOutput>();
+      if (input || output) {
+        // Pumps (intake), mechanical pumps (intake and outlet), showers (intake), the discharge (outlet).
+        return new WaterSpots {
+            Naming = input ? WaterNaming.IntakeOutlet : WaterNaming.Single,
+            Intake = input ? () => new[] { input.Coordinates } : null,
+            Outlet = output && OutputCell != null ? () => new[] { (Vector3Int) OutputCell.GetValue(output) } : null,
+        };
       }
       if (building.GetComponent<WaterPoweredGenerator>() is { } wheel && wheel) {
         // Its wheel blocks are in an internal spec: read its footprint at its base instead.
-        return () => Footprint(blockObject);
+        return new WaterSpots { Naming = WaterNaming.Single, Intake = () => Footprint(blockObject) };
       }
       if (building.GetComponent<Floodgate>() is { } floodgate && floodgate) {
-        return () => AroundFootprint(blockObject);
+        // Water passes across the gate along its orientation (the game's valves let it through the same way).
+        return new WaterSpots {
+            Naming = WaterNaming.UpstreamDownstream,
+            Intake = () => Shifted(blockObject, -Forward(blockObject)),
+            Outlet = () => Shifted(blockObject, Forward(blockObject)),
+            DeeperIsIntake = true,
+        };
       }
-      if (building.GetComponent<FillValve>() is { } fill && fill
-          || building.GetComponent<ThrottlingValve>() is { } valve && valve) {
-        return () => new[] { blockObject.Coordinates };
+      if (building.GetComponent<FillValve>() is { } fill && fill) {
+        return new WaterSpots {
+            Naming = WaterNaming.IntakeOutlet,
+            Intake = () => new[] { blockObject.Coordinates },
+            Outlet = () => new[] { fill.OutputCoordinates },
+        };
+      }
+      if (building.GetComponent<ThrottlingValve>() is { } valve && valve) {
+        // The valve's own tile is its intake; it lets water out forward only (the game's direction limiter).
+        return new WaterSpots {
+            Naming = WaterNaming.IntakeOutlet,
+            Intake = () => new[] { blockObject.Coordinates },
+            Outlet = () => new[] { blockObject.Coordinates + Forward(blockObject) },
+        };
       }
       return null;
     }
+
+    /// <summary>
+    /// Where a <see cref="WaterOutput"/> adds its water: private in the game (its spec is internal), set when the
+    /// building initializes. Null (no outlet conditions) if a game update renames it.
+    /// </summary>
+    private static readonly System.Reflection.FieldInfo OutputCell = FindOutputCell();
+
+    private static System.Reflection.FieldInfo FindOutputCell() {
+      var field = typeof(WaterOutput).GetField("_waterCoordinatesTransformed",
+          System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+      if (field == null || field.FieldType != typeof(Vector3Int)) {
+        Debug.LogWarning("[BeaverLogic] WaterOutput's water cell not found: no outlet water conditions on pumps and discharges.");
+        return null;
+      }
+      return field;
+    }
+
+    /// <summary>The way water passes the building (the game's <c>Orientation.ToFlowDirection</c>).</summary>
+    private static Vector3Int Forward(BlockObject blockObject) => blockObject.Orientation switch {
+      Orientation.Cw0 => new Vector3Int(0, 1, 0),
+      Orientation.Cw90 => new Vector3Int(1, 0, 0),
+      Orientation.Cw180 => new Vector3Int(0, -1, 0),
+      _ => new Vector3Int(-1, 0, 0),
+    };
 
     /// <summary>The building's tiles at its base level.</summary>
     private static IEnumerable<Vector3Int> Footprint(BlockObject blockObject) {
@@ -45,22 +100,11 @@ namespace BeaverLogic.Logic {
       return blockObject.PositionedBlocks.GetAllCoordinates().Where(c => c.z == z);
     }
 
-    /// <summary>The tiles next to the building at its base level, outside its footprint.</summary>
-    private static IEnumerable<Vector3Int> AroundFootprint(BlockObject blockObject) {
-      if (!blockObject.Positioned) {
-        yield break;
-      }
-      var z = blockObject.Coordinates.z;
-      var footprint = new HashSet<Vector2Int>(
-          blockObject.PositionedBlocks.GetAllCoordinates().Select(c => new Vector2Int(c.x, c.y)));
-      foreach (var tile in footprint) {
-        foreach (var side in Sides) {
-          var next = new Vector2Int(tile.x + side.x, tile.y + side.y);
-          if (!footprint.Contains(next)) {
-            yield return new Vector3Int(next.x, next.y, z);
-          }
-        }
-      }
+    /// <summary>The tiles next to the footprint on one side, outside it.</summary>
+    private static IEnumerable<Vector3Int> Shifted(BlockObject blockObject, Vector3Int by) {
+      var footprint = Footprint(blockObject).ToList();
+      var tiles = new HashSet<Vector3Int>(footprint);
+      return footprint.Select(c => c + by).Where(c => !tiles.Contains(c)).Distinct();
     }
   }
 }
