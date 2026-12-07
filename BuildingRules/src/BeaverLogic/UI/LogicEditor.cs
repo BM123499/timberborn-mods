@@ -116,6 +116,13 @@ namespace BeaverLogic.UI {
     public void Open(LogicBuilding building) {
       _building = building;
       _edit = RuleText.Copy(building.Rules);
+      // A rule's condition is always a container (same meaning: "All of these" around a lone block).
+      foreach (var entry in _edit.Walk()) {
+        if (entry.Rule.Condition is not Group) {
+          entry.Rule.Condition = entry.Rule.Condition == null
+              ? new Group(GroupKind.All) : new Group(GroupKind.All, entry.Rule.Condition);
+        }
+      }
       if (_edit.IsEmpty) {
         // A first rule to fill in: "When ALL OF (…) → Work". Its default is the building's state now (an empty
         // rule never matches: Done before filling it in changes nothing).
@@ -244,7 +251,7 @@ namespace BeaverLogic.UI {
         Layout.Add(content, RenderRule(entry, entries));
       }
       Layout.Add(content, _skin.Button(_text.T("Rule.Add"), () => {
-        _edit.Rules.Add(new Rule(null));
+        _edit.Rules.Add(new Rule(new Group(GroupKind.All)));
         Render();
       })).style.alignSelf = Align.FlexStart;
       Layout.Add(content, RenderOtherwise());
@@ -322,7 +329,7 @@ namespace BeaverLogic.UI {
         Render();
       }));
 
-      Layout.Add(box, NodeOrSlot(rule.Condition, n => rule.Condition = n));
+      Layout.Add(box, RenderGroup((Group) rule.Condition, root: true));
 
       var then = Layout.Add(box, Layout.Row(8));
       then.style.alignItems = Align.Center;
@@ -344,7 +351,7 @@ namespace BeaverLogic.UI {
         Layout.Add(box, RenderRule(child, entries)).style.marginLeft = 18;
       }
       var inside = Layout.Add(box, _skin.Button(_text.T("Rule.AddInside"), () => {
-        rule.Children.Add(new Rule(null));
+        rule.Children.Add(new Rule(new Group(GroupKind.All)));
         Render();
       }));
       inside.style.alignSelf = Align.FlexStart;
@@ -476,20 +483,19 @@ namespace BeaverLogic.UI {
       return bars;
     }
 
-    private VisualElement NodeOrSlot(Node node, Action<Node> put) =>
-        node == null ? NodeSlot(put, _text.T("Slot.Empty")) : RenderNode(node);
+    /// <summary>"+ condition" (opens the conditions picker) and "+ logic" (adds "All of these" at once).</summary>
+    private VisualElement NodeSlots(Action<Node> put) {
+      var row = Layout.Row(8);
+      Layout.Add(row, Slot(_text.T("Slot.Condition"), () => OpenPicker(_text.T("Picker.Condition"), ConditionChoices(put))));
+      Layout.Add(row, Slot(_text.T("Slot.Logic"), () => {
+        put(new Group(GroupKind.All));
+        Render();
+      }));
+      return row;
+    }
 
-    private VisualElement NodeSlot(Action<Node> put, string text) =>
-        Slot(text, () => OpenPicker(_text.T("Picker.Block"), BlockChoices(put)));
-
-    /// <summary>Every block: the containers, then the conditions this building has.</summary>
-    private IEnumerable<(string, VisualElement, Action)> BlockChoices(Action<Node> put) {
-      yield return (_text.T("Palette.Logic"), null, null);
-      foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
-        var k = kind;
-        yield return (_text.GroupTitle(kind), null, () => put(new Group(k)));
-      }
-      yield return (_text.T("Palette.Conditions"), null, null);
+    /// <summary>The conditions this building has.</summary>
+    private IEnumerable<(string, VisualElement, Action)> ConditionChoices(Action<Node> put) {
       foreach (var (name, factory) in ConditionFactories()) {
         var f = factory;
         yield return (name, null, () => put(f()));
@@ -511,7 +517,8 @@ namespace BeaverLogic.UI {
     private VisualElement RenderNode(Node node) =>
         node is Group g ? RenderGroup(g) : RenderCondition((Condition) node);
 
-    private VisualElement RenderGroup(Group group) {
+    /// <summary>A container; a rule's own one (<paramref name="root"/>) can't be removed, only change kind.</summary>
+    private VisualElement RenderGroup(Group group, bool root = false) {
       var box = new VisualElement();
       box.style.flexDirection = FlexDirection.Row;
       _skin.Group(box, group.Kind);
@@ -550,12 +557,14 @@ namespace BeaverLogic.UI {
       }
       var spacer = Layout.Add(head, new VisualElement());
       spacer.style.flexGrow = 1;
-      Layout.Add(head, _skin.Cross(StepIcon, () => Remove(group)));
+      if (!root) {
+        Layout.Add(head, _skin.Cross(StepIcon, () => Remove(group)));
+      }
 
       foreach (var child in group.Children) {
         Layout.Add(inner, RenderNode(child));
       }
-      Layout.Add(inner, NodeSlot(n => group.Children.Add(n), _text.T("Slot.Add")));
+      Layout.Add(inner, NodeSlots(n => group.Children.Add(n)));
       return box;
     }
 
@@ -805,10 +814,25 @@ namespace BeaverLogic.UI {
       _skin.Dialog(box);
       Skin.Padding(box, 22, 26);
       _picker.Add(box);
-      Layout.Add(box, Skin.Text(title, Skin.Title));
+      // The title on the game's header ribbon, centred on the frame's top edge like the game's panels; ✕ closes.
+      var head = Layout.Add(box, new VisualElement());
+      head.style.flexDirection = FlexDirection.Row;
+      head.style.justifyContent = Justify.Center;
+      head.style.marginTop = -40;
+      var ribbon = Layout.Add(head, new VisualElement());
+      _skin.Ribbon(ribbon);
+      Skin.Padding(ribbon, 8, 60);
+      ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
+      // The game's own close button (its "close-button" class, from the stylesheets Skin attaches).
+      var close = new Button(ClosePicker);
+      close.AddToClassList("close-button");
+      close.style.position = Position.Absolute;
+      close.style.top = 12;
+      close.style.right = 14;
+      box.Add(close);
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
-      scroll.style.marginTop = 10;
+      scroll.style.marginTop = 14;
       box.Add(scroll);
       var grid = new VisualElement();
       grid.style.flexDirection = FlexDirection.Row;

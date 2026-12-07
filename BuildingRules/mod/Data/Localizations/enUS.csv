@@ -69,12 +69,10 @@ BeaverLogic.Field.SeasonIs,Season is,
 BeaverLogic.Field.From,From,
 BeaverLogic.Field.To,to,
 BeaverLogic.Field.Wire,Wired signal is,
-BeaverLogic.Palette.Logic,Logic: holds anything,
-BeaverLogic.Palette.Conditions,Conditions,
 BeaverLogic.Palette.Season,Season is…,
 BeaverLogic.Palette.Hours,Hours of the day,
-BeaverLogic.Slot.Add,+ condition or logic,Slot in a container
-BeaverLogic.Slot.Empty,+ condition,Empty slot of a rule
+BeaverLogic.Slot.Condition,+ condition,"Slot in a container: opens the conditions"
+BeaverLogic.Slot.Logic,+ logic,"Slot in a container: adds an 'All of these' inside"
 BeaverLogic.Picker.Good,Pick a good,
 BeaverLogic.Picker.State,Pick a state,
 BeaverLogic.Picker.ThisBuilding,This building,Picker section: the goods of this building's recipes
@@ -129,5 +127,5 @@ BeaverLogic.Panel.SettingByDefault,{0}: {1} · otherwise,"{0} = setting, {1} = s
 BeaverLogic.Panel.SettingStopped,{0}: changed by hand,"{0} = setting"
 BeaverLogic.Panel.Rule,{0} · {1} → {2},"A rule in the panel: {0} = number, {1} = condition, {2} = what it sets"
 BeaverLogic.Picker.Action,Add an action,Picker title (click on an empty + action)
-BeaverLogic.Picker.Block,Add a block,Picker title (click on an empty slot)
+BeaverLogic.Picker.Condition,Add a condition,Picker title (click on + condition)
 BeaverLogic.Picker.RemoveAction,Remove this action,"Last button of an action's picker, and tooltip of its ✕"

@@ -75,6 +75,15 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void LoneBlockInAllOfIsTheReason() {
+      var hours = new HoursCondition(0, 24);
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(new Group(GroupKind.All, hours, new Group(GroupKind.Any)), new RuleAction(Settings.Gate, "closed")));
+      var result = RuleEvaluator.Evaluate(set, new FakeReadings());
+      Assert.Same(hours, result.Results[Settings.Gate].Reason);
+    }
+
+    [Fact]
     public void TidyAddsAndDropsDefaults() {
       var set = new RuleSet();
       set.Rules.Add(new Rule(null, new RuleAction(Settings.Workers, "2"), new RuleAction(Settings.Works, Settings.Pause)));

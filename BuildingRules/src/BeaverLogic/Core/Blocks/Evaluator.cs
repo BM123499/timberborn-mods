@@ -123,6 +123,10 @@ namespace BeaverLogic.Core.Blocks {
             }
           }
           return group;
+        case GroupKind.All:
+          // "All of" one block (a rule's container around a lone condition): that block.
+          var filled = group.Children.FindAll(c => !IsEmpty(c));
+          return filled.Count == 1 ? Decider(filled[0], result) : group;
         default:
           return group;
       }
