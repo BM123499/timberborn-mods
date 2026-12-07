@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace BeaverLogic.Core.Blocks {
 
@@ -213,20 +214,40 @@ namespace BeaverLogic.Core.Blocks {
   /// <summary>
   /// "This building's recipe is Grilled potatoes": one of its settings (<see cref="Settings"/>) is in a state now,
   /// whoever set it (a rule, the player, the game's automation). False when the building hasn't that setting.
+  /// A number setting (floodgate height, a valve, an angle, a radius) is a range instead: "between From and To"
+  /// (both included); its states are numbers in invariant culture, and one that isn't ("no limit") is outside.
   /// </summary>
   public sealed class SettingCondition : Condition {
     public string Setting;
     public string State;
+    public float? From;
+    public float? To;
 
     public SettingCondition(string setting, string state) {
       Setting = setting ?? "";
       State = state ?? "";
     }
 
+    public static SettingCondition Range(string setting, float from, float to) =>
+        new(setting, "") { From = Math.Min(from, to), To = Math.Max(from, to) };
+
+    public bool IsRange => From.HasValue && To.HasValue;
+
     public override bool Evaluate(IReadings readings, out float? reading) {
       reading = null;
       var now = readings.StateOf(Setting);
-      return now != null && now == State;
+      if (now == null) {
+        return false;
+      }
+      if (!IsRange) {
+        return now == State;
+      }
+      if (!float.TryParse(now, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) {
+        return false;
+      }
+      reading = value;
+      // A hair of slack: ids are rounded to two decimals.
+      return value >= From.Value - 0.001f && value <= To.Value + 0.001f;
     }
   }
 

@@ -14,6 +14,7 @@ namespace BeaverLogic.Core.Blocks {
   ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") "]"
   ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]" | "B[" state "]"
   ///          | "T[" setting ";" state "]"   (both escaped)
+  ///          | "T[" setting ";;" from ";" to "]"   (a number setting between from and to)
   /// </code>
   /// The latch of a measure is saved with it, so a load doesn't flip buildings.
   /// </summary>
@@ -127,7 +128,11 @@ namespace BeaverLogic.Core.Blocks {
           sb.Append("B[").Append(b.State).Append(']');
           return;
         case SettingCondition t:
-          sb.Append("T[").Append(Escape(t.Setting)).Append(';').Append(Escape(t.State)).Append(']');
+          sb.Append("T[").Append(Escape(t.Setting)).Append(';').Append(Escape(t.State));
+          if (t.IsRange) {
+            sb.Append(';').Append(Num(t.From.Value)).Append(';').Append(Num(t.To.Value));
+          }
+          sb.Append(']');
           return;
         default:
           throw new ArgumentException($"Unknown block {node.GetType().Name}");
@@ -217,6 +222,9 @@ namespace BeaverLogic.Core.Blocks {
           }
           return new BuildingStateCondition(state);
         case 'T':
+          if (args.Length == 4) {
+            return SettingCondition.Range(Unescape(args[0]), ParseNum(args[2]), ParseNum(args[3]));
+          }
           Expect(args, 2, tag);
           return new SettingCondition(Unescape(args[0]), Unescape(args[1]));
         default:

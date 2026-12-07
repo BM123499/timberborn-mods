@@ -251,7 +251,15 @@ namespace BeaverLogic.UI {
         yield return (_text.T("Picker.Settings"), null);
         foreach (var setting in settings) {
           var st = setting;
-          yield return (_text.T("Field.SettingIs", SettingName(st)), () => new SettingCondition(st, _building.Current(st)));
+          if (_building.Target(st) is INumberTarget number) {
+            // A range around its value now (its minimum when it has none, as "no limit").
+            yield return (_text.T("Field.SettingBetween", SettingName(st)), () => {
+              var now = number.ValueOf(_building.Current(st)) ?? number.Min;
+              return SettingCondition.Range(st, now, now);
+            });
+          } else {
+            yield return (_text.T("Field.SettingIs", SettingName(st)), () => new SettingCondition(st, _building.Current(st)));
+          }
         }
       }
       if (readings.HasDistrict) {
@@ -531,16 +539,7 @@ namespace BeaverLogic.UI {
         return;
       }
       var current = value.Value;
-      Layout.Add(line, StepperOf(current.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture) + (number.Unit == "°" ? "" : " ") + number.Unit,
-          delta => {
-            action.State = number.IdOf(NumberInput.Tidy(current + delta * number.Step, number.Min, number.Max, 2));
-            Render();
-          },
-          typed => {
-            if (NumberInput.TryParse(typed, false, out var v)) {
-              action.State = number.IdOf(NumberInput.Tidy(v, number.Min, number.Max, 2));
-            }
-          }));
+      Layout.Add(line, SettingStepper(number, () => current, v => action.State = number.IdOf(v)));
       // "Closed" for a valve at 0, beside the number.
       var label = number.Label(action.State);
       if (current <= 0f && number.Other != null) {
@@ -926,6 +925,24 @@ namespace BeaverLogic.UI {
           Layout.Add(tile, Skin.Text(_text.T("Field.ThisBuilding"), Skin.Normal, Skin.Bold));
           Layout.Add(tile, Choice(_text.T("State." + b.State), _text.T("Picker.BuildingState"), () => BuildingStateChoices(b)));
           break;
+        case SettingCondition t when _building.Target(t.Setting) is INumberTarget number
+                                     && (t.IsRange || number.ValueOf(t.State).HasValue):
+          if (!t.IsRange) {
+            // An exact value from before ranges: the range of that one value. ("No limit" stays as it was.)
+            t.From = t.To = number.ValueOf(t.State);
+            t.State = "";
+          }
+          Layout.Add(tile, Skin.Text(_text.T("Field.SettingBetween", SettingName(t.Setting)), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, SettingStepper(number, () => t.From.Value, v => {
+            t.From = v;
+            t.To = Mathf.Max(t.To.Value, v);
+          }));
+          Layout.Add(tile, Skin.Text(_text.T("Field.And"), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, SettingStepper(number, () => t.To.Value, v => {
+            t.To = v;
+            t.From = Mathf.Min(t.From.Value, v);
+          }));
+          break;
         case SettingCondition t:
           Layout.Add(tile, Skin.Text(_text.T("Field.SettingIs", SettingName(t.Setting)), Skin.Normal, Skin.Bold));
           Layout.Add(tile, Choice(_building.StateLabel(t.Setting, t.State), SettingName(t.Setting), () => SettingStateChoices(t)));
@@ -1016,6 +1033,25 @@ namespace BeaverLogic.UI {
       }, typed => {
         if (NumberInput.TryParse(typed, whole, out var value)) {
           set(NumberInput.Tidy(value, max, decimals));
+        }
+      });
+    }
+
+    /// <summary>
+    /// − value + for a number setting, kept to its range; whole numbers when its step and minimum are ("4 m", not
+    /// "4.0 m").
+    /// </summary>
+    private VisualElement SettingStepper(INumberTarget number, Func<float> get, Action<float> set) {
+      var whole = number.Step % 1f == 0f && number.Min % 1f == 0f;
+      var decimals = whole ? 0 : 2;
+      var text = get().ToString(whole ? "0" : "0.0#", System.Globalization.CultureInfo.CurrentCulture)
+                 + (number.Unit == "°" ? "" : " ") + number.Unit;
+      return StepperOf(text, delta => {
+        set(NumberInput.Tidy(get() + delta * number.Step, number.Min, number.Max, decimals));
+        Render();
+      }, typed => {
+        if (NumberInput.TryParse(typed, false, out var v)) {
+          set(NumberInput.Tidy(v, number.Min, number.Max, decimals));
         }
       });
     }

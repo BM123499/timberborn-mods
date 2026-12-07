@@ -100,6 +100,28 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void SettingRange() {
+      var radius = SettingCondition.Range("coreradius", 4, 2);  // put in order
+      Assert.Equal(2f, radius.From);
+      Assert.Equal(4f, radius.To);
+      var text = ProgramText.Write(BlockProgram.WorksWhen(radius));
+      Assert.Equal("v1|W|T[coreradius;;2;4]", text);
+      var read = (SettingCondition) ProgramText.Read(text).Root;
+      Assert.True(read.IsRange);
+      Assert.Equal(text, ProgramText.Write(BlockProgram.WorksWhen(read)));
+
+      var readings = new FakeReadings();
+      Assert.False(radius.Evaluate(readings, out _));  // no such setting here
+      foreach (var (state, inside) in new[] { ("1", false), ("2", true), ("3", true), ("4", true), ("5", false), ("none", false) }) {
+        readings.SettingStates["coreradius"] = state;
+        Assert.Equal(inside, radius.Evaluate(readings, out _));
+      }
+      readings.SettingStates["floodgate"] = "0.65";
+      Assert.True(SettingCondition.Range("floodgate", 0.5f, 0.65f).Evaluate(readings, out var reading));
+      Assert.Equal(0.65f, reading);
+    }
+
+    [Fact]
     public void EmptyWorksWhen() {
       Assert.Null(ProgramText.Read("v1|W|").Root);
     }

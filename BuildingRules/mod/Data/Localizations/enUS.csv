@@ -153,6 +153,9 @@ BeaverLogic.State.NoPower,No power,This building's state: needs power and has no
 BeaverLogic.Leaf.BuildingState,This building: {0},"{0} = its state (""output full"")"
 BeaverLogic.Leaf.Setting,{0} is {1},"A condition on one of this building's settings: {0} = setting, {1} = state (""Recipe is Grilled potatoes"")"
 BeaverLogic.Field.SettingIs,{0} is,"Before the state of a setting condition, {0} = setting (""Recipe is"")"
+BeaverLogic.Leaf.SettingRange,{0} between {1} and {2},"A condition on a number setting: {0} = setting, {1} and {2} = values, both included (""Explosion radius between 2 m and 4 m"")"
+BeaverLogic.Field.SettingBetween,{0} between,"Before the first value of a number setting condition, {0} = setting (""Floodgate height between"")"
+BeaverLogic.Field.And,and,Between the two values of a range
 BeaverLogic.Picker.Settings,Its settings now,"Picker section: conditions on the building's own settings (recipe, priority…)"
 BeaverLogic.Field.ThisBuilding,This building:,
 BeaverLogic.Picker.BuildingState,Pick a state,

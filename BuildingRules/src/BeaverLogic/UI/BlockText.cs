@@ -103,11 +103,20 @@ namespace BeaverLogic.UI {
           return T(x.On ? "Leaf.WireOn" : "Leaf.WireOff");
         case BuildingStateCondition b:
           return T("Leaf.BuildingState", T("State." + b.State));
+        case SettingCondition { IsRange: true } t:
+          return T("Leaf.SettingRange", SettingName(t.Setting), NumberLabel(t.Setting, t.From.Value, stateLabel),
+              NumberLabel(t.Setting, t.To.Value, stateLabel));
         case SettingCondition t:
           return T("Leaf.Setting", SettingName(t.Setting), stateLabel?.Invoke(t.Setting, t.State) ?? t.State);
         default:
           return "?";
       }
+    }
+
+    /// <summary>A number setting's value as its state label ("4 m"); its id is the number in invariant culture.</summary>
+    private static string NumberLabel(string setting, float value, System.Func<string, string, string> stateLabel) {
+      var id = value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+      return stateLabel?.Invoke(setting, id) ?? id;
     }
 
     /// <summary>The live reading of a block, or null.</summary>
