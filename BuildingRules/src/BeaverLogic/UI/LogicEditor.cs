@@ -25,7 +25,10 @@ namespace BeaverLogic.UI {
   /// </summary>
   public class LogicEditor : IPanelController, ILoadableSingleton {
 
-    private const float StepIcon = 20f;
+    private const float StepIcon = 18f;
+
+    /// <summary>Width of a rule's number column (light, number, note).</summary>
+    private const float NumberColumn = 58f;
 
     private readonly PanelStack _panelStack;
     private readonly VisualElementLoader _loader;
@@ -48,6 +51,8 @@ namespace BeaverLogic.UI {
     private Label _hint;
     private GameButton _enabledButton;
     private VisualElement _picker;
+    /// <summary>The header's "Result now" chips.</summary>
+    private VisualElement _now;
 
     private LogicBuilding _building;
     private RuleSet _edit;
@@ -116,8 +121,9 @@ namespace BeaverLogic.UI {
         _enabled = !_enabled;
         Render();
       }));
-      var spacer = Layout.Add(header, new VisualElement());
-      spacer.style.flexGrow = 1;
+      _now = Layout.Add(header, Layout.Row(5));
+      _now.style.flexGrow = 1;
+      _now.style.flexShrink = 1;
       var cancel = Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), OnUICancelled));
       cancel.style.minWidth = 110;
       cancel.style.minHeight = 32;
@@ -305,50 +311,50 @@ namespace BeaverLogic.UI {
     private void RenderProgram() {
       var offset = _program.scrollOffset;
       _program.Clear();
+      RenderNow();
       var content = Layout.Column();
-      Skin.Padding(content, 4, 6);
-      content.userData = 10f;
+      Skin.Padding(content, 2, 4);
+      content.userData = 6f;
       _program.Add(content);
-      Layout.Add(content, ResultStrip());
       var entries = _edit.Walk();
       foreach (var entry in entries.Where(e => e.Depth == 0)) {
         Layout.Add(content, RenderRule(entry, entries));
       }
-      Layout.Add(content, _skin.Button(_text.T("Rule.Add"), () => {
+      Layout.Add(content, Slot(_text.T("Rule.Add"), () => {
         _edit.Rules.Add(new Rule(new Group(GroupKind.All)));
         Render();
-      })).style.alignSelf = Align.FlexStart;
+      }));
       Layout.Add(content, RenderOtherwise());
       _program.schedule.Execute(() => _program.scrollOffset = offset);
     }
 
-    /// <summary>What each setting is now, and which rule (or default) set it.</summary>
-    private VisualElement ResultStrip() {
-      var strip = Layout.Row(8);
-      strip.style.alignItems = Align.Center;
-      _skin.BrownBox(strip);
-      Skin.Padding(strip, 8, 12);
-      Layout.Add(strip, Caption(_text.T("Rule.ResultNow"))).style.marginTop = 0;
+    /// <summary>In the header: what each setting is now, and which rule (or default) set it.</summary>
+    private void RenderNow() {
+      _now.Clear();
       if (!_enabled) {
-        var off = Layout.Add(strip, Skin.Text(_text.T("Chip.Disabled"), Skin.Normal, Skin.Bold));
+        var off = Layout.Add(_now, Skin.Text(_text.T("Chip.Disabled"), Skin.Small, Skin.Bold));
         _skin.Chip(off, null);
-        Skin.Padding(off, 3, 12);
-        return strip;
+        Skin.Padding(off, 2, 10);
+        return;
       }
+      Layout.Add(_now, Skin.Text(_text.T("Rule.ResultNow"), Skin.Small, Skin.Yellow, Skin.Bold));
       if (_evaluation.Results.Count == 0) {
-        Layout.Add(strip, Skin.Text(_text.T("Rule.NothingYet"), Skin.Normal));
+        Layout.Add(_now, Skin.Text(_text.T("Rule.NothingYet"), Skin.Small));
       }
       foreach (var pair in _evaluation.Results.OrderBy(p => Settings.Rank(p.Key))) {
         var why = pair.Value.Rule < 0 ? _text.T("Rule.ByDefault") : _text.T("Rule.ByRule", pair.Value.Number);
-        var chip = Layout.Add(strip, Skin.Text($"{ActionLabel(new RuleAction(pair.Key, pair.Value.State))} · {why}",
-            Skin.Normal, Skin.Bold));
+        var chip = Layout.Add(_now, Skin.Text($"{ActionLabel(new RuleAction(pair.Key, pair.Value.State))} · {why}",
+            Skin.Small, Skin.Bold));
         _skin.Chip(chip, pair.Key != Settings.Works || pair.Value.State == Settings.Work);
-        Skin.Padding(chip, 3, 12);
+        Skin.Padding(chip, 2, 9);
+        chip.style.marginTop = chip.style.marginBottom = 1;
       }
-      return strip;
     }
 
-    /// <summary>A rule: its condition, its actions, then the rules inside it (each drawn the same way).</summary>
+    /// <summary>
+    /// A rule on one row: [light, number] [its condition] [→ actions, ↑ ↓ ✕]; the rules inside it below, indented
+    /// under the condition column.
+    /// </summary>
     private VisualElement RenderRule(RuleEntry entry, List<RuleEntry> entries) {
       var rule = entry.Rule;
       var index = entry.Index;
@@ -359,29 +365,53 @@ namespace BeaverLogic.UI {
       var decides = _enabled && _evaluation.Results.Values.Any(r => r.Rule == index);
 
       var box = Layout.Column();
-      box.userData = 8f;
+      box.userData = 5f;
       if (entry.Depth % 2 == 0) {
         _skin.BrownBox(box);
       } else {
         _skin.Frame(box);
       }
-      Skin.Padding(box, 10, 12);
+      Skin.Padding(box, 5, 8);
       if (decides) {
         Skin.Rimmed(box, Skin.Highlight, 2, 6);
       }
 
-      var head = Layout.Add(box, Layout.Row(10));
-      head.style.flexWrap = Wrap.NoWrap;
-      head.style.alignItems = Align.Center;
-      Layout.Add(head, _skin.Light(rule.Condition == null ? null : value, 14));
-      Layout.Add(head, Skin.Text(_text.T("Rule.When", entry.Number), Skin.Heading, Skin.Bold));
+      var row = Layout.Add(box, Layout.Row(10));
+      row.style.flexWrap = Wrap.NoWrap;
+      row.style.alignItems = Align.FlexStart;
+
+      // The number column: light and number; the note under it.
+      var number = Layout.Add(row, Layout.Column());
+      number.style.width = NumberColumn;
+      number.style.flexShrink = 0;
+      number.style.paddingTop = 2;
+      var top = Layout.Add(number, Layout.Row(4));
+      top.style.flexWrap = Wrap.NoWrap;
+      Layout.Add(top, _skin.Light(Evaluator.IsEmpty(rule.Condition) ? null : value, 12));
+      Layout.Add(top, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
+      string note = null;
       if (decides) {
-        Layout.Add(head, Skin.Text(_text.T("Rule.Decides"), Skin.Small, Skin.Yellow));
+        note = _text.T("Rule.Decides");
       } else if (value && !active && entry.Parent >= 0) {
-        Layout.Add(head, Skin.Text(_text.T("Rule.OuterFalse", entries[entry.Parent].Number), Skin.Small, Skin.Yellow));
+        note = _text.T("Rule.OuterFalse", entries[entry.Parent].Number);
       }
-      var spacer = Layout.Add(head, new VisualElement());
-      spacer.style.flexGrow = 1;
+      if (note != null) {
+        Layout.Add(number, Skin.Text(note, Skin.Small, Skin.Yellow)).style.marginTop = 2;
+      }
+
+      // The body: the condition (with the rule's ↑ ↓ ✕ at its top right), and under it the actions on one row.
+      var body = Layout.Add(row, Layout.Column());
+      body.userData = 5f;
+      body.style.flexGrow = 1;
+      body.style.flexShrink = 1;
+      body.style.minWidth = 0;
+      var head = Layout.Add(body, Layout.Row(4));
+      head.style.flexWrap = Wrap.NoWrap;
+      head.style.alignItems = Align.FlexStart;
+      var condition = Layout.Add(head, RenderGroup((Group) rule.Condition, root: true));
+      condition.style.flexGrow = 1;
+      condition.style.flexShrink = 1;
+      condition.style.minWidth = 0;
       if (position > 0) {
         Layout.Add(head, _skin.Up(StepIcon, () => SwapRules(siblings, position, position - 1)));
       }
@@ -391,58 +421,61 @@ namespace BeaverLogic.UI {
       Layout.Add(head, _skin.Cross(StepIcon, () => {
         siblings.RemoveAt(position);
         Render();
-      }));
+      })).tooltip = _text.T("Rule.Remove");
 
-      Layout.Add(box, RenderGroup((Group) rule.Condition, root: true));
-
-      var then = Layout.Add(box, Layout.Row(8));
-      then.style.alignItems = Align.Center;
-      Layout.Add(then, Skin.Text(_text.T("Rule.Then"), Skin.Normal, Skin.Yellow));
+      // The actions under the condition, drawn like it: an amber edge, a "Then" tag, a line per action,
+      // "+ action".
+      var acts = Layout.Add(body, Layout.Column());
+      acts.userData = 3f;
+      acts.style.borderLeftWidth = 4;
+      acts.style.borderLeftColor = Skin.Amber;
+      acts.style.paddingLeft = 8;
+      acts.style.paddingTop = acts.style.paddingBottom = 1;
+      var thenTag = Layout.Add(acts, Skin.Text(_text.T("Rule.Then"), Skin.Small, Skin.Bold));
+      _skin.Chip(thenTag, null);
+      thenTag.style.unityBackgroundImageTintColor = Skin.Amber;
+      thenTag.style.alignSelf = Align.FlexStart;
+      Skin.Padding(thenTag, 2, 8);
       foreach (var action in rule.Actions.ToList()) {
         var a = action;
         SettingResult r = null;
         // Faded while this rule counts but another one (one inside it, or an earlier one) sets the setting.
         var overruled = _enabled && active && _evaluation.Results.TryGetValue(a.Setting, out r) && r.Rule >= 0 && r.Rule != index;
-        Layout.Add(then, ActionChip(a, () => {
+        Layout.Add(acts, ActionLine(a, () => {
           rule.Actions.Remove(a);
           Render();
         }, overruled ? _text.T("Rule.Overruled", r.Number) : null));
       }
-      Layout.Add(then, Slot(_text.T("Slot.Action"),
-          () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))));
+      Layout.Add(acts, Slot(_text.T("Slot.Action"), () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))));
 
       foreach (var child in entries.Where(e => e.Parent == index)) {
-        Layout.Add(box, RenderRule(child, entries)).style.marginLeft = 18;
+        Layout.Add(box, RenderRule(child, entries)).style.marginLeft = NumberColumn + 10;
       }
-      var inside = Layout.Add(box, _skin.Button(_text.T("Rule.AddInside"), () => {
+      Layout.Add(box, Slot(_text.T("Rule.AddInside"), () => {
         rule.Children.Add(new Rule(new Group(GroupKind.All)));
         Render();
-      }));
-      inside.style.alignSelf = Align.FlexStart;
-      inside.style.marginLeft = 18;
+      })).style.marginLeft = NumberColumn + 10;
       return box;
     }
 
-    /// <summary>The default of every setting the rules name; faded while a rule sets it.</summary>
+    /// <summary>The default of every setting the rules name, on one line; faded while a rule sets it.</summary>
     private VisualElement RenderOtherwise() {
-      var box = Layout.Column();
-      box.userData = 8f;
-      _skin.GreenBox(box);
-      Skin.Padding(box, 10, 12);
-      var head = Layout.Add(box, Layout.Row(10));
-      head.style.alignItems = Align.Center;
-      Layout.Add(head, Skin.Text(_text.T("Rule.Otherwise"), Skin.Heading, Skin.Bold));
-      Layout.Add(head, Skin.Text(_text.T("Rule.OtherwiseHint"), Skin.Small, Skin.Yellow));
-      var chips = Layout.Add(box, Layout.Row(8));
+      var row = Layout.Row(6);
+      row.style.alignItems = Align.Center;
+      _skin.GreenBox(row);
+      Skin.Padding(row, 5, 10);
+      var title = Layout.Add(row, Skin.Text(_text.T("Rule.Otherwise"), Skin.Normal, Skin.Bold));
+      title.tooltip = _text.T("Rule.OtherwiseHint");
+      Layout.Add(row, Skin.Text("→", Skin.Normal, Skin.Bold, Skin.Yellow));
       if (_edit.Otherwise.Count == 0) {
-        Layout.Add(chips, Skin.Text(_text.T("Rule.NoDefaults"), Skin.Small));
+        Layout.Add(row, Skin.Text(_text.T("Rule.NoDefaults"), Skin.Small));
       }
       foreach (var action in _edit.Otherwise) {
         SettingResult r = null;
         var overruled = _enabled && _evaluation.Results.TryGetValue(action.Setting, out r) && r.Rule >= 0;
-        Layout.Add(chips, ActionChip(action, null, overruled ? _text.T("Rule.Overruled", r.Number) : null));
+        Layout.Add(row, ActionLine(action, null, overruled ? _text.T("Rule.Overruled", r.Number) : null));
       }
-      return box;
+      return row;
     }
 
     private void SwapRules(List<Rule> rules, int a, int b) {
@@ -451,25 +484,33 @@ namespace BeaverLogic.UI {
     }
 
     /// <summary>
-    /// An action: click to pick another state (or, when <paramref name="remove"/> is given, to remove it); its ✕
-    /// removes it too.
+    /// An action as a line, like a condition: [icon] Setting [state ▾] ✕. The state button picks another state
+    /// (or removes it); faded with a tooltip while another rule sets the setting.
     /// </summary>
-    private VisualElement ActionChip(RuleAction action, Action remove, string overruledBy) {
-      var row = Layout.Row(2);
-      row.style.flexWrap = Wrap.NoWrap;
-      row.style.alignItems = Align.Center;
-      var chip = Layout.Add(row, _skin.Action(ActionLabel(action), () => OpenPicker(SettingName(action.Setting),
-          StateChoices(action, remove))));
-      chip.SetIcon(ActionIcon(action, 18));
+    private VisualElement ActionLine(RuleAction action, Action remove, string overruledBy) {
+      var line = Layout.Row(6);
+      line.style.flexWrap = Wrap.NoWrap;
+      line.style.alignSelf = Align.FlexStart;
+      line.style.maxWidth = Length.Percent(100);
+      Skin.Padding(line, 1, 4);
+      var icon = ActionIcon(action, 18);
+      if (icon != null) {
+        icon.style.flexShrink = 0;
+        Layout.Add(line, icon);
+      }
+      Layout.Add(line, Skin.Text(SettingName(action.Setting), Skin.Normal, Skin.Bold)).style.flexShrink = 0;
+      var state = Layout.Add(line, _skin.Action(_building.StateLabel(action.Setting, action.State) + "  ▾",
+          () => OpenPicker(SettingName(action.Setting), StateChoices(action, remove))));
+      state.style.flexShrink = 1;
       if (overruledBy != null) {
-        chip.style.opacity = 0.55f;
-        chip.tooltip = overruledBy;
+        line.style.opacity = 0.55f;
+        line.tooltip = overruledBy;
       }
       if (remove != null) {
-        var cross = Layout.Add(row, _skin.Cross(16, remove));
+        var cross = Layout.Add(line, _skin.Cross(16, remove));
         cross.tooltip = _text.T("Picker.RemoveAction");
       }
-      return row;
+      return line;
     }
 
     /// <summary>The states of an action's setting, then "Remove this action".</summary>
@@ -661,7 +702,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>"+ condition" (opens the conditions picker) and "+ logic" (adds "All of these" at once).</summary>
     private VisualElement NodeSlots(Action<Node> put) {
-      var row = Layout.Row(8);
+      var row = Layout.Row(6);
       Layout.Add(row, Slot(_text.T("Slot.Condition"), () => OpenPicker(_text.T("Picker.Condition"), ConditionChoices(put))));
       Layout.Add(row, Slot(_text.T("Slot.Logic"), () => {
         put(new Group(GroupKind.All));
@@ -693,37 +734,33 @@ namespace BeaverLogic.UI {
     private VisualElement RenderNode(Node node) =>
         node is Group g ? RenderGroup(g) : RenderCondition((Condition) node);
 
-    /// <summary>A container; a rule's own one (<paramref name="root"/>) can't be removed, only change kind.</summary>
+    /// <summary>
+    /// A container: a coloured edge down its side (ALL green, ANY blue, NONE red), its kind as a small tag with a
+    /// light and "1 of 2", the blocks inside it, and the "+" slots. A rule's own one (<paramref name="root"/>) can't
+    /// be removed, only change kind.
+    /// </summary>
     private VisualElement RenderGroup(Group group, bool root = false) {
-      var box = new VisualElement();
-      box.style.flexDirection = FlexDirection.Row;
-      _skin.Group(box, group.Kind);
+      var box = Layout.Column();
+      box.userData = 3f;
+      var color = KindColor(group.Kind);
+      box.style.borderLeftWidth = 4;
+      box.style.borderLeftColor = color;
+      box.style.paddingLeft = 8;
+      box.style.paddingTop = box.style.paddingBottom = 1;
       if (_enabled && _reasons.Contains(group)) {
         Skin.Rimmed(box, Skin.Highlight, 2, 4);
+        box.style.borderLeftWidth = 4;
+        box.style.borderLeftColor = color;
       }
 
-      // The container's colour, as a strip down its side (the title says which kind it is).
-      var spine = new VisualElement();
-      spine.style.width = 10;
-      spine.style.flexShrink = 0;
-      spine.style.backgroundColor = new Color(0, 0, 0, 0.28f);
-      box.Add(spine);
-
-      var inner = Layout.Column();
-      inner.style.flexGrow = 1;
-      inner.style.flexShrink = 1;
-      Skin.Padding(inner, 8, 10);
-      inner.userData = 8f;
-      box.Add(inner);
-
-      var head = Layout.Row(8);
+      var head = Layout.Row(6);
       head.style.flexWrap = Wrap.NoWrap;
-      Layout.Add(inner, head);
+      Layout.Add(box, head);
       Layout.Add(head, KindTitle(group));
       if (_evaluation.Values.TryGetValue(group, out var value)) {
         var filled = group.Children.Where(c => !Evaluator.IsEmpty(c)).ToList();
         var trues = filled.Count(c => _evaluation.Values.TryGetValue(c, out var v) && v);
-        Layout.Add(head, _skin.Light(value, 14));
+        Layout.Add(head, _skin.Light(value, 12));
         Layout.Add(head, Skin.Text(_text.T(value ? "Value.True" : "Value.False", trues, filled.Count), Skin.Small));
       } else {
         Layout.Add(head, Skin.Text(_text.T("Group.Empty"), Skin.Small, Skin.Yellow));
@@ -731,24 +768,32 @@ namespace BeaverLogic.UI {
       foreach (var part in head.Children()) {
         part.style.flexShrink = 0;
       }
-      var spacer = Layout.Add(head, new VisualElement());
-      spacer.style.flexGrow = 1;
       if (!root) {
-        Layout.Add(head, _skin.Cross(StepIcon, () => Remove(group)));
+        Layout.Add(head, _skin.Cross(16, () => Remove(group)));
       }
 
       foreach (var child in group.Children) {
-        Layout.Add(inner, RenderNode(child));
+        Layout.Add(box, RenderNode(child));
       }
-      Layout.Add(inner, NodeSlots(n => group.Children.Add(n)));
+      Layout.Add(box, NodeSlots(n => group.Children.Add(n)));
       return box;
     }
+
+    private static Color KindColor(GroupKind kind) => kind switch {
+      GroupKind.All => new Color(0.5f, 0.68f, 0.35f),
+      GroupKind.Any => new Color(0.36f, 0.56f, 0.69f),
+      _ => new Color(0.75f, 0.38f, 0.31f),
+    };
 
     /// <summary>"All of these ▾": the container's title; a click picks another kind.</summary>
     private VisualElement KindTitle(Group group) {
       var title = _skin.Button(_text.GroupTitle(group.Kind) + "  ▾", () => OpenPicker(_text.T("Picker.Kind"), KindChoices(group)));
+      title.Tint = KindColor(group.Kind) * 0.75f;
+      title.HoverTint = KindColor(group.Kind);
       title.Label.RemoveFromClassList(Skin.Normal);
-      title.Label.AddToClassList(Skin.Heading);
+      title.Label.AddToClassList(Skin.Small);
+      title.style.minHeight = 20;
+      Skin.Padding(title, 1, 8);
       title.tooltip = _text.T("Group.Cycle");
       return title;
     }
@@ -762,19 +807,18 @@ namespace BeaverLogic.UI {
 
     private VisualElement RenderCondition(Condition condition) {
       // [light] [handle] [fields, wrapping onto more lines] [✕]: only the fields wrap; nothing shrinks or overlaps.
-      var tile = Layout.Row(8);
+      var tile = Layout.Row(6);
       tile.style.flexWrap = Wrap.NoWrap;
       tile.style.alignSelf = Align.FlexStart;
       tile.style.maxWidth = Length.Percent(100);
-      _skin.GreenBox(tile);
-      Skin.Padding(tile, 6, 10);
+      Skin.Padding(tile, 1, 4);
       if (_enabled && _reasons.Contains(condition)) {
         Skin.Rimmed(tile, Skin.Highlight, 2, 5);
       }
 
-      tile.Add(_skin.Light(_evaluation.Values.TryGetValue(condition, out var value) ? value : null));
+      tile.Add(_skin.Light(_evaluation.Values.TryGetValue(condition, out var value) ? value : null, 12));
 
-      var fields = Layout.Add(tile, Layout.Row(8));
+      var fields = Layout.Add(tile, Layout.Row(5));
       fields.style.flexShrink = 1;
       fields.style.flexGrow = 1;
       Fields(fields, condition);
@@ -785,7 +829,7 @@ namespace BeaverLogic.UI {
       }
       foreach (var field in fields.Children()) {
         field.style.flexShrink = 0;
-        field.style.marginTop = field.style.marginBottom = 2;
+        field.style.marginTop = field.style.marginBottom = 1;
       }
 
       var remove = Layout.Add(tile, _skin.Cross(StepIcon, () => Remove(condition)));
@@ -1148,7 +1192,7 @@ namespace BeaverLogic.UI {
       var slot = new VisualElement();
       slot.style.alignSelf = Align.FlexStart;
       _skin.Frame(slot);
-      Skin.Padding(slot, 4, 12);
+      Skin.Padding(slot, 2, 10);
       slot.Add(Skin.Text(text, Skin.Small, Skin.Yellow, Skin.Bold));
       slot.style.opacity = 0.8f;
       slot.RegisterCallback<PointerEnterEvent>(_ => slot.style.opacity = 1f);

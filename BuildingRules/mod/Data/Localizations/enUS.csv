@@ -111,7 +111,7 @@ BeaverLogic.State.Pause,Pause,The works setting
 BeaverLogic.Action,{0}: {1},"An action, {0} = setting, {1} = state (""Recipe: Grilled potatoes"")"
 BeaverLogic.Slot.Action,+ action,Slot for an action in a rule
 BeaverLogic.Rule.When,{0} · When,"A rule's title, {0} = its number"
-BeaverLogic.Rule.Then,then,Before a rule's actions
+BeaverLogic.Rule.Then,Then,Before a rule's actions
 BeaverLogic.Rule.Decides,sets a setting now,Next to a rule's title
 BeaverLogic.Rule.Add,+ rule,Button
 BeaverLogic.Rule.AddInside,+ rule inside,"Button in a rule: a rule that counts only while this one is true"
@@ -207,3 +207,4 @@ BeaverLogic.Sprite.Empty,Emptying,Status icon name
 BeaverLogic.Sprite.Pause,Paused,Status icon name
 BeaverLogic.Sprite.Death,Death,Status icon name
 BeaverLogic.Sprite.WellbeingHighscore,Wellbeing,Status icon name
+BeaverLogic.Rule.Remove,Remove this rule (and the rules inside it),Tooltip on a rule's ✕
