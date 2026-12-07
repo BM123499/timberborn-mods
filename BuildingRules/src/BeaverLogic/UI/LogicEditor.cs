@@ -13,14 +13,14 @@ using UnityEngine.UIElements;
 namespace BeaverLogic.UI {
 
   /// <summary>
-  /// The block editor window, in the game's dialog frame: a palette of blocks on the left, the building's program
-  /// on the right (one root block; ALL / ANY / NONE containers that nest; atomic conditions). Blocks are placed by
-  /// clicking a palette item then a "+" slot, or by dragging; ✕ removes. It edits a copy: Done (or Enter) applies
-  /// it, Cancel / Escape drops it. Drawn with the game's images and text classes (<see cref="Skin"/>).
+  /// The block editor window, in the game's dialog frame: the building's rules "When &lt;condition&gt; → actions"
+  /// (ALL / ANY / NONE containers that nest, atomic conditions; actions set one of the building's settings; rules
+  /// inside rules), and a default per setting. A click on a "+" slot opens a picker of what fits there; ✕ removes.
+  /// It edits a copy: Done (or Enter) applies it, Cancel / Escape drops it. Drawn with the game's images and text
+  /// classes (<see cref="Skin"/>).
   /// </summary>
   public class LogicEditor : IPanelController, ILoadableSingleton {
 
-    private const float DragThreshold = 6f;
     private const float StepIcon = 20f;
 
     private readonly PanelStack _panelStack;
@@ -31,26 +31,17 @@ namespace BeaverLogic.UI {
     private readonly GoodDescriber _goodDescriber;
 
     private VisualElement _root;
-    private VisualElement _palette;
     private ScrollView _program;
     private Label _hint;
     private GameButton _enabledButton;
-    private VisualElement _modeRow;
     private VisualElement _picker;
-    private GameButton _ghost;
 
     private LogicBuilding _building;
-    private BlockProgram _edit;
+    private RuleSet _edit;
     private bool _enabled;
-    private Evaluation _evaluation;
-    private Func<Node> _armed;
-    private string _armedName;
-
-    private Vector2 _pressPosition;
-    private Func<Node> _pressFactory;
-    private string _pressName;
-    private bool _dragging;
-    private int _pointerId = -1;
+    private RuleEvaluation _evaluation;
+    /// <summary>The blocks that decided a setting now (outlined).</summary>
+    private readonly HashSet<Node> _reasons = new();
 
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber) {
@@ -84,12 +75,8 @@ namespace BeaverLogic.UI {
       }
       _root.Q("Message")?.ToggleDisplayStyle(false);
       _root.Q("InfoButton")?.ToggleDisplayStyle(false);
-      var cancel = _root.Q<Button>("CancelButton");
-      cancel.text = _text.T("Editor.Cancel");
-      cancel.clicked += OnUICancelled;
-      var confirm = _root.Q<Button>("ConfirmButton");
-      confirm.text = _text.T("Editor.Done");
-      confirm.clicked += () => OnUIConfirmed();
+      // The dialog's own Cancel / Confirm row is hidden: ours sit at the top right (Escape / Enter still work).
+      _root.Q<Button>("CancelButton")?.parent?.ToggleDisplayStyle(false);
 
       var window = Layout.Column();
       window.style.flexGrow = 1;
@@ -105,65 +92,40 @@ namespace BeaverLogic.UI {
         _enabled = !_enabled;
         Render();
       }));
-      _modeRow = Layout.Add(header, Layout.Row(4));
-      _modeRow.style.flexWrap = Wrap.NoWrap;
-      // The dialog's own Cancel / Done buttons, moved from its bottom to the top right.
       var spacer = Layout.Add(header, new VisualElement());
       spacer.style.flexGrow = 1;
-      var dialogButtons = cancel.parent;
-      dialogButtons.RemoveFromHierarchy();
-      dialogButtons.style.flexDirection = FlexDirection.Row;
-      dialogButtons.style.flexShrink = 0;
-      dialogButtons.style.marginTop = dialogButtons.style.marginBottom = 0;
-      Layout.Add(header, dialogButtons);
-
-      var body = new VisualElement();
-      body.style.flexDirection = FlexDirection.Row;
-      body.style.flexGrow = 1;
-      body.style.minHeight = 0;
-      window.Add(body);
-
-      var paletteScroll = new ScrollView(ScrollViewMode.Vertical);
-      paletteScroll.AddToClassList("game-scroll-view");
-      paletteScroll.style.width = 250;
-      paletteScroll.style.flexShrink = 0;
-      paletteScroll.style.marginRight = 10;
-      _skin.BrownBox(paletteScroll);
-      body.Add(paletteScroll);
-      _palette = Layout.Column();
-      Skin.Padding(_palette, 10, 10);
-      _palette.userData = 6f;
-      paletteScroll.Add(_palette);
+      var cancel = Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), OnUICancelled));
+      cancel.style.minWidth = 110;
+      cancel.style.minHeight = 32;
+      var done = Layout.Add(header, _skin.Button(_text.T("Editor.Done"), () => OnUIConfirmed(), selected: true));
+      done.style.minWidth = 110;
+      done.style.minHeight = 32;
 
       _program = new ScrollView(ScrollViewMode.Vertical);
       _program.AddToClassList("game-scroll-view");
       _program.style.flexGrow = 1;
-      body.Add(_program);
+      _program.style.minHeight = 0;
+      window.Add(_program);
 
-      _hint = Skin.Text("", Skin.Small, Skin.Yellow);
+      _hint = Skin.Text(_text.T("Editor.Hint"), Skin.Small, Skin.Yellow);
       _hint.style.marginTop = 8;
       window.Add(_hint);
-
-      _ghost = _skin.Button("", null);
-      _ghost.style.position = Position.Absolute;
-      _ghost.pickingMode = PickingMode.Ignore;
-      _ghost.Label.pickingMode = PickingMode.Ignore;
-      _ghost.style.display = DisplayStyle.None;
-      _root.Add(_ghost);
-
-      _root.RegisterCallback<PointerMoveEvent>(OnPointerMove);
-      _root.RegisterCallback<PointerUpEvent>(OnPointerUp);
     }
 
     public void Open(LogicBuilding building) {
       _building = building;
-      _edit = ProgramText.Copy(building.Program);
-      if (_edit.Mode == ProgramMode.WorksWhen && _edit.Root == null) {
-        _edit.Root = new Group(GroupKind.All);
+      _edit = RuleText.Copy(building.Rules);
+      if (_edit.IsEmpty) {
+        // A first rule to fill in: "When ALL OF (…) → Work", otherwise Pause (or no action yet).
+        var rule = new Rule(new Group(GroupKind.All));
+        if (building.CanPause) {
+          rule.Put(new RuleAction(Settings.Works, Settings.Work));
+          _edit.Otherwise.Add(new RuleAction(Settings.Works, Settings.Pause));
+        }
+        _edit.Rules.Add(rule);
       }
-      // A building without a program yet starts on: opening the editor is asking for one.
-      _enabled = building.LogicOn || !building.Program.AllNodes().Any();
-      _armed = null;
+      // A building without logic yet starts on: opening the editor is asking for some.
+      _enabled = building.LogicOn || building.Rules.IsEmpty;
       ClosePicker();
       Render();
       _panelStack.PushOverlay(this);
@@ -177,7 +139,7 @@ namespace BeaverLogic.UI {
       }
       var building = _building;
       Close();
-      building.SetProgram(_edit);
+      building.SetRules(_edit);
       building.SetEnabled(_enabled);
       return true;
     }
@@ -185,10 +147,6 @@ namespace BeaverLogic.UI {
     public void OnUICancelled() {
       if (_picker != null) {
         ClosePicker();
-        return;
-      }
-      if (_armed != null) {
-        Disarm();
         return;
       }
       Close();
@@ -199,7 +157,6 @@ namespace BeaverLogic.UI {
         return;
       }
       _building = null;
-      EndDrag();
       _panelStack.Pop(this);
     }
 
@@ -212,74 +169,28 @@ namespace BeaverLogic.UI {
       _evaluation = EvaluateInPlace();
       _enabledButton.Text = _text.T(_enabled ? "Editor.On" : "Editor.Off");
       _enabledButton.Selected = _enabled;
-      RenderModes();
-      RenderPalette();
       RenderProgram();
-      _hint.text = _armed != null ? _text.T("Editor.HintArmed", _armedName) : _text.T("Editor.Hint");
     }
 
     /// <summary>Lights for the edited copy. Its latches move as if it ran now; the copy is what gets applied.</summary>
-    private Evaluation EvaluateInPlace() => Evaluator.Evaluate(_edit, _building.Readings);
-
-    private void RenderModes() {
-      _modeRow.Clear();
-      if (!(_building.CanPause && _building.CanUseStates)) {
-        return;
+    private RuleEvaluation EvaluateInPlace() {
+      _edit.Tidy(_building.Current);
+      var result = RuleEvaluator.Evaluate(_edit, _building.Readings);
+      _reasons.Clear();
+      foreach (var setting in result.Results.Values) {
+        if (setting.Reason != null) {
+          _reasons.Add(setting.Reason);
+        }
       }
-      foreach (var mode in new[] { ProgramMode.WorksWhen, ProgramMode.States }) {
-        var m = mode;
-        var label = mode == ProgramMode.WorksWhen ? _text.T("Root.WorksWhen") : StatesTitle();
-        Layout.Add(_modeRow, _skin.Button(label, () => SwitchMode(m), _edit.Mode == mode));
-      }
+      return result;
     }
 
-    private string StatesTitle() =>
-        _text.T(_building.StateTarget?.TitleLocKey.Substring(BlockText.Prefix.Length) ?? "Root.Recipe");
+    private string SettingName(string setting) => _text.T("Setting." + setting);
 
-    private void SwitchMode(ProgramMode mode) {
-      if (_edit.Mode == mode) {
-        return;
-      }
-      if (mode == ProgramMode.WorksWhen) {
-        _edit = BlockProgram.WorksWhen(new Group(GroupKind.All));
-      } else {
-        var current = _building.StateTarget.Current ?? _building.StateOptions[0].Id;
-        _edit = BlockProgram.States(current);
-      }
-      Render();
-    }
-
-    private void RenderPalette() {
-      _palette.Clear();
-      Layout.Add(_palette, Caption(_text.T("Palette.Logic")));
-      foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
-        var k = kind;
-        var name = _text.GroupTitle(kind);
-        var item = new VisualElement();
-        _skin.Group(item, kind);
-        Skin.Padding(item, 6, 10);
-        item.Add(Skin.Text(name, Skin.Normal, Skin.Bold));
-        Armed(item, name);
-        item.RegisterCallback<PointerDownEvent>(e => Press(e, () => new Group(k), name));
-        Layout.Add(_palette, item);
-      }
-      Layout.Add(_palette, Caption(_text.T("Palette.Conditions")));
-      foreach (var (name, factory) in ConditionFactories()) {
-        var item = _skin.Button(name, null);
-        item.style.justifyContent = Justify.FlexStart;
-        item.Label.style.whiteSpace = WhiteSpace.Normal;
-        item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
-        Armed(item, name);
-        item.RegisterCallback<PointerDownEvent>(e => Press(e, factory, name));
-        Layout.Add(_palette, item);
-      }
-    }
-
-    /// <summary>Outlines the palette item that is waiting for a slot.</summary>
-    private void Armed(VisualElement item, string name) {
-      if (_armed != null && _armedName == name) {
-        Skin.Rimmed(item, Skin.Highlight, 2, 4);
-      }
+    /// <summary>"Recipe: Grilled potatoes"; "Work" / "Pause" for works.</summary>
+    private string ActionLabel(RuleAction action) {
+      var state = _building.StateLabel(action.Setting, action.State);
+      return action.Setting == Settings.Works ? state : _text.T("Action", SettingName(action.Setting), state);
     }
 
     private IEnumerable<(string, Func<Node>)> ConditionFactories() {
@@ -324,112 +235,197 @@ namespace BeaverLogic.UI {
       _program.Clear();
       var content = Layout.Column();
       Skin.Padding(content, 4, 6);
+      content.userData = 10f;
       _program.Add(content);
-
-      var root = Layout.Column();
-      _skin.BrownBox(root);
-      content.Add(root);
-
-      var title = Layout.Row(12);
-      title.style.flexWrap = Wrap.NoWrap;
-      title.style.minHeight = 40;
-      Skin.Padding(title, 6, 22);
-      _skin.Ribbon(title);
-      root.Add(title);
-
-      var slotArea = Layout.Column();
-      Skin.Padding(slotArea, 12, 12);
-      slotArea.userData = 10f;
-      root.Add(slotArea);
-
-      if (_edit.Mode == ProgramMode.WorksWhen) {
-        Layout.Add(title, Skin.Text(_text.T("Root.WorksWhen"), Skin.Heading, Skin.Dark, Skin.Bold));
-        AddChip(title, _evaluation.Works);
-        Layout.Add(slotArea, NodeOrSlot(_edit.Root, n => _edit.Root = n));
-      } else {
-        Layout.Add(title, Skin.Text(StatesTitle(), Skin.Heading, Skin.Dark, Skin.Bold));
-        Layout.Add(title, Skin.Text(_text.T("Root.FirstMatch"), Skin.Small, Skin.Dark));
-        RenderRows(slotArea);
+      Layout.Add(content, ResultStrip());
+      var entries = _edit.Walk();
+      foreach (var entry in entries.Where(e => e.Depth == 0)) {
+        Layout.Add(content, RenderRule(entry, entries));
       }
+      Layout.Add(content, _skin.Button(_text.T("Rule.Add"), () => {
+        _edit.Rules.Add(new Rule(null));
+        Render();
+      })).style.alignSelf = Align.FlexStart;
+      Layout.Add(content, RenderOtherwise());
       _program.schedule.Execute(() => _program.scrollOffset = offset);
     }
 
-    private void AddChip(VisualElement title, bool works) {
-      var spacer = Layout.Add(title, new VisualElement());
+    /// <summary>What each setting is now, and which rule (or default) set it.</summary>
+    private VisualElement ResultStrip() {
+      var strip = Layout.Row(8);
+      strip.style.alignItems = Align.Center;
+      _skin.BrownBox(strip);
+      Skin.Padding(strip, 8, 12);
+      Layout.Add(strip, Caption(_text.T("Rule.ResultNow"))).style.marginTop = 0;
+      if (!_enabled) {
+        var off = Layout.Add(strip, Skin.Text(_text.T("Chip.Disabled"), Skin.Normal, Skin.Bold));
+        _skin.Chip(off, null);
+        Skin.Padding(off, 3, 12);
+        return strip;
+      }
+      if (_evaluation.Results.Count == 0) {
+        Layout.Add(strip, Skin.Text(_text.T("Rule.NothingYet"), Skin.Normal));
+      }
+      foreach (var pair in _evaluation.Results.OrderBy(p => Settings.Rank(p.Key))) {
+        var why = pair.Value.Rule < 0 ? _text.T("Rule.ByDefault") : _text.T("Rule.ByRule", pair.Value.Number);
+        var chip = Layout.Add(strip, Skin.Text($"{ActionLabel(new RuleAction(pair.Key, pair.Value.State))} · {why}",
+            Skin.Normal, Skin.Bold));
+        _skin.Chip(chip, pair.Key != Settings.Works || pair.Value.State == Settings.Work);
+        Skin.Padding(chip, 3, 12);
+      }
+      return strip;
+    }
+
+    /// <summary>A rule: its condition, its actions, then the rules inside it (each drawn the same way).</summary>
+    private VisualElement RenderRule(RuleEntry entry, List<RuleEntry> entries) {
+      var rule = entry.Rule;
+      var index = entry.Index;
+      var siblings = _edit.ListOf(rule);
+      var position = siblings.IndexOf(rule);
+      var value = index < _evaluation.RuleValues.Count && _evaluation.RuleValues[index];
+      var active = index < _evaluation.Active.Count && _evaluation.Active[index];
+      var decides = _enabled && _evaluation.Results.Values.Any(r => r.Rule == index);
+
+      var box = Layout.Column();
+      box.userData = 8f;
+      if (entry.Depth % 2 == 0) {
+        _skin.BrownBox(box);
+      } else {
+        _skin.Frame(box);
+      }
+      Skin.Padding(box, 10, 12);
+      if (decides) {
+        Skin.Rimmed(box, Skin.Highlight, 2, 6);
+      }
+
+      var head = Layout.Add(box, Layout.Row(10));
+      head.style.flexWrap = Wrap.NoWrap;
+      head.style.alignItems = Align.Center;
+      Layout.Add(head, _skin.Light(rule.Condition == null ? null : value, 14));
+      Layout.Add(head, Skin.Text(_text.T("Rule.When", entry.Number), Skin.Heading, Skin.Bold));
+      if (decides) {
+        Layout.Add(head, Skin.Text(_text.T("Rule.Decides"), Skin.Small, Skin.Yellow));
+      } else if (value && !active && entry.Parent >= 0) {
+        Layout.Add(head, Skin.Text(_text.T("Rule.OuterFalse", entries[entry.Parent].Number), Skin.Small, Skin.Yellow));
+      }
+      var spacer = Layout.Add(head, new VisualElement());
       spacer.style.flexGrow = 1;
-      var chip = Skin.Text(_text.T(!_enabled ? "Chip.Disabled" : works ? "Chip.On" : "Chip.Off"), Skin.Normal, Skin.Bold);
-      _skin.Chip(chip, _enabled ? works : null);
-      Skin.Padding(chip, 4, 14);
-      Layout.Add(title, chip);
-    }
-
-    private void RenderRows(VisualElement area) {
-      var options = _building.StateOptions;
-      for (var i = 0; i < _edit.Rows.Count; i++) {
-        var index = i;
-        var row = _edit.Rows[i];
-        var line = Layout.Row(10);
-        line.style.flexWrap = Wrap.NoWrap;
-        line.style.alignItems = Align.FlexStart;
-        _skin.GreenBox(line);
-        Skin.Padding(line, 8, 10);
-        if (_evaluation.Row == i) {
-          Skin.Rimmed(line, Skin.Highlight, 2, 5);
-        }
-        Layout.Add(area, line);
-        Layout.Add(line, StateChip(options, row.State, id => row.State = id));
-        Layout.Add(line, Skin.Text(_text.T("Root.When"), Skin.Normal, Skin.Yellow)).style.marginTop = 4;
-        var slot = Layout.Add(line, Layout.Column());
-        slot.style.flexGrow = 1;
-        slot.style.flexShrink = 1;
-        slot.Add(NodeOrSlot(row.Condition, n => row.Condition = n));
-        var tools = Layout.Add(line, Layout.Row(4));
-        tools.style.flexWrap = Wrap.NoWrap;
-        tools.style.flexShrink = 0;
-        if (i > 0) {
-          Layout.Add(tools, _skin.Up(StepIcon, () => SwapRows(index, index - 1)));
-        }
-        if (i < _edit.Rows.Count - 1) {
-          Layout.Add(tools, _skin.Down(StepIcon, () => SwapRows(index, index + 1)));
-        }
-        Layout.Add(tools, _skin.Cross(StepIcon, () => {
-          _edit.Rows.RemoveAt(index);
-          Render();
-        }));
+      if (position > 0) {
+        Layout.Add(head, _skin.Up(StepIcon, () => SwapRules(siblings, position, position - 1)));
       }
-      Layout.Add(area, _skin.Button(_text.T("Root.AddRow"), () => {
-        _edit.Rows.Add(new StateRow(options.Count > 0 ? options[0].Id : "", null));
+      if (position < siblings.Count - 1) {
+        Layout.Add(head, _skin.Down(StepIcon, () => SwapRules(siblings, position, position + 1)));
+      }
+      Layout.Add(head, _skin.Cross(StepIcon, () => {
+        siblings.RemoveAt(position);
         Render();
-      })).style.alignSelf = Align.FlexStart;
+      }));
 
-      var otherwise = Layout.Row(10);
-      otherwise.style.flexWrap = Wrap.NoWrap;
-      _skin.GreenBox(otherwise);
-      Skin.Padding(otherwise, 8, 10);
-      if (_evaluation.Row < 0) {
-        Skin.Rimmed(otherwise, Skin.Highlight, 2, 5);
+      Layout.Add(box, NodeOrSlot(rule.Condition, n => rule.Condition = n));
+
+      var then = Layout.Add(box, Layout.Row(8));
+      then.style.alignItems = Align.Center;
+      Layout.Add(then, Skin.Text(_text.T("Rule.Then"), Skin.Normal, Skin.Yellow));
+      foreach (var action in rule.Actions.ToList()) {
+        var a = action;
+        SettingResult r = null;
+        // Faded while this rule counts but another one (one inside it, or an earlier one) sets the setting.
+        var overruled = _enabled && active && _evaluation.Results.TryGetValue(a.Setting, out r) && r.Rule >= 0 && r.Rule != index;
+        Layout.Add(then, ActionChip(a, () => {
+          rule.Actions.Remove(a);
+          Render();
+        }, overruled ? _text.T("Rule.Overruled", r.Number) : null));
       }
-      Layout.Add(area, otherwise);
-      Layout.Add(otherwise, StateChip(options, _edit.Otherwise, id => _edit.Otherwise = id));
-      Layout.Add(otherwise, Skin.Text(_text.T("Root.Otherwise"), Skin.Normal, Skin.Yellow));
+      Layout.Add(then, Slot(_text.T("Slot.Action"),
+          () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))));
+
+      foreach (var child in entries.Where(e => e.Parent == index)) {
+        Layout.Add(box, RenderRule(child, entries)).style.marginLeft = 18;
+      }
+      var inside = Layout.Add(box, _skin.Button(_text.T("Rule.AddInside"), () => {
+        rule.Children.Add(new Rule(null));
+        Render();
+      }));
+      inside.style.alignSelf = Align.FlexStart;
+      inside.style.marginLeft = 18;
+      return box;
     }
 
-    private void SwapRows(int a, int b) {
-      (_edit.Rows[a], _edit.Rows[b]) = (_edit.Rows[b], _edit.Rows[a]);
+    /// <summary>The default of every setting the rules name; faded while a rule sets it.</summary>
+    private VisualElement RenderOtherwise() {
+      var box = Layout.Column();
+      box.userData = 8f;
+      _skin.GreenBox(box);
+      Skin.Padding(box, 10, 12);
+      var head = Layout.Add(box, Layout.Row(10));
+      head.style.alignItems = Align.Center;
+      Layout.Add(head, Skin.Text(_text.T("Rule.Otherwise"), Skin.Heading, Skin.Bold));
+      Layout.Add(head, Skin.Text(_text.T("Rule.OtherwiseHint"), Skin.Small, Skin.Yellow));
+      var chips = Layout.Add(box, Layout.Row(8));
+      if (_edit.Otherwise.Count == 0) {
+        Layout.Add(chips, Skin.Text(_text.T("Rule.NoDefaults"), Skin.Small));
+      }
+      foreach (var action in _edit.Otherwise) {
+        SettingResult r = null;
+        var overruled = _enabled && _evaluation.Results.TryGetValue(action.Setting, out r) && r.Rule >= 0;
+        Layout.Add(chips, ActionChip(action, null, overruled ? _text.T("Rule.Overruled", r.Number) : null));
+      }
+      return box;
+    }
+
+    private void SwapRules(List<Rule> rules, int a, int b) {
+      (rules[a], rules[b]) = (rules[b], rules[a]);
       Render();
     }
 
-    private VisualElement StateChip(IReadOnlyList<StateOption> options, string id, Action<string> set) {
-      var label = options.FirstOrDefault(o => o.Id == id).Label ?? id;
-      var chip = _skin.Button(label, () => OpenPicker(_text.T("Picker.State"),
-          options.Select(o => (o.Label, (Sprite) null, (Action) (() => set(o.Id))))));
-      chip.style.minWidth = 120;
-      chip.style.minHeight = 30;
-      return chip;
+    /// <summary>An action: click to pick its state; ✕ removes it (when <paramref name="remove"/> is given).</summary>
+    private VisualElement ActionChip(RuleAction action, Action remove, string overruledBy) {
+      var row = Layout.Row(2);
+      row.style.flexWrap = Wrap.NoWrap;
+      row.style.alignItems = Align.Center;
+      var options = _building.Options(action.Setting);
+      var chip = Layout.Add(row, _skin.Action(ActionLabel(action), () => OpenPicker(SettingName(action.Setting),
+          options.Select(o => (o.Label, (Sprite) null, (Action) (() => action.State = o.Id))))));
+      if (overruledBy != null) {
+        chip.style.opacity = 0.55f;
+        chip.tooltip = overruledBy;
+      }
+      if (remove != null) {
+        Layout.Add(row, _skin.Cross(16, remove));
+      }
+      return row;
     }
 
     private VisualElement NodeOrSlot(Node node, Action<Node> put) =>
-        node == null ? Slot(put, _text.T("Slot.Empty")) : RenderNode(node);
+        node == null ? NodeSlot(put, _text.T("Slot.Empty")) : RenderNode(node);
+
+    private VisualElement NodeSlot(Action<Node> put, string text) =>
+        Slot(text, () => OpenPicker(_text.T("Picker.Block"), BlockChoices(put)));
+
+    /// <summary>Every block: the containers, then the conditions this building has.</summary>
+    private IEnumerable<(string, Sprite, Action)> BlockChoices(Action<Node> put) {
+      yield return (_text.T("Palette.Logic"), null, null);
+      foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
+        var k = kind;
+        yield return (_text.GroupTitle(kind), null, () => put(new Group(k)));
+      }
+      yield return (_text.T("Palette.Conditions"), null, null);
+      foreach (var (name, factory) in ConditionFactories()) {
+        var f = factory;
+        yield return (name, null, () => put(f()));
+      }
+    }
+
+    /// <summary>Every action this building has, a caption per setting, for a click on an empty "+ action".</summary>
+    private IEnumerable<(string, Sprite, Action)> ActionChoices(Action<RuleAction> put) {
+      foreach (var setting in _building.Available) {
+        yield return (SettingName(setting), null, null);
+        foreach (var option in _building.Options(setting)) {
+          var action = new RuleAction(setting, option.Id);
+          yield return (ActionLabel(action), null, () => put(action));
+        }
+      }
+    }
 
     private VisualElement RenderNode(Node node) =>
         node is Group g ? RenderGroup(g) : RenderCondition((Condition) node);
@@ -438,7 +434,7 @@ namespace BeaverLogic.UI {
       var box = new VisualElement();
       box.style.flexDirection = FlexDirection.Row;
       _skin.Group(box, group.Kind);
-      if (_enabled && _evaluation.Reason == group) {
+      if (_enabled && _reasons.Contains(group)) {
         Skin.Rimmed(box, Skin.Highlight, 2, 4);
       }
 
@@ -464,7 +460,6 @@ namespace BeaverLogic.UI {
       var head = Layout.Row(8);
       head.style.flexWrap = Wrap.NoWrap;
       Layout.Add(inner, head);
-      head.Add(Handle(group));
       Layout.Add(head, Skin.Text(_text.GroupTitle(group.Kind), Skin.Heading, Skin.Bold));
       Layout.Add(head, KindSwitch(group));
       if (_evaluation.Values.TryGetValue(group, out var value)) {
@@ -482,7 +477,7 @@ namespace BeaverLogic.UI {
       foreach (var child in group.Children) {
         Layout.Add(inner, RenderNode(child));
       }
-      Layout.Add(inner, Slot(n => group.Children.Add(n), _text.T("Slot.Add"), group));
+      Layout.Add(inner, NodeSlot(n => group.Children.Add(n), _text.T("Slot.Add")));
       return box;
     }
 
@@ -514,12 +509,11 @@ namespace BeaverLogic.UI {
       tile.style.maxWidth = Length.Percent(100);
       _skin.GreenBox(tile);
       Skin.Padding(tile, 6, 10);
-      if (_enabled && _evaluation.Reason == condition) {
+      if (_enabled && _reasons.Contains(condition)) {
         Skin.Rimmed(tile, Skin.Highlight, 2, 5);
       }
 
       tile.Add(_skin.Light(_evaluation.Values.TryGetValue(condition, out var value) ? value : null));
-      Layout.Add(tile, Handle(condition)).style.flexShrink = 0;
 
       var fields = Layout.Add(tile, Layout.Row(8));
       fields.style.flexShrink = 1;
@@ -771,156 +765,33 @@ namespace BeaverLogic.UI {
       _picker = null;
     }
 
-    // ---------------------------------------------------------------- placing and moving blocks
+    // ---------------------------------------------------------------- adding and removing
 
-    /// <summary>A "+" target. <paramref name="into"/>: the group it adds to (to refuse a group into itself).</summary>
-    private VisualElement Slot(Action<Node> put, string text, Group into = null) {
-      var armed = _armed != null;
+    /// <summary>A "+" slot: a click opens <paramref name="pick"/> (a picker that puts the choice there).</summary>
+    private VisualElement Slot(string text, Action pick) {
       var slot = new VisualElement();
       slot.style.alignSelf = Align.FlexStart;
       _skin.Frame(slot);
       Skin.Padding(slot, 4, 12);
       slot.Add(Skin.Text(text, Skin.Small, Skin.Yellow, Skin.Bold));
-      slot.style.opacity = armed ? 1f : 0.7f;
-      if (armed) {
-        Skin.Rimmed(slot, Skin.Highlight, 2, 4);
-      }
-      slot.userData = new SlotTarget(put, into);
-      slot.RegisterCallback<ClickEvent>(_ => {
-        if (_armed != null) {
-          Place(_armed, (SlotTarget) slot.userData);
-        }
-      });
+      slot.style.opacity = 0.8f;
+      slot.RegisterCallback<PointerEnterEvent>(_ => slot.style.opacity = 1f);
+      slot.RegisterCallback<PointerLeaveEvent>(_ => slot.style.opacity = 0.8f);
+      slot.RegisterCallback<ClickEvent>(_ => pick());
       return slot;
     }
 
-    private sealed class SlotTarget {
-      public readonly Action<Node> Put;
-      public readonly Group Into;
-
-      public SlotTarget(Action<Node> put, Group into) {
-        Put = put;
-        Into = into;
-      }
-    }
-
-    /// <summary>The drag handle of a placed block: drag it to a slot, or click it then click a slot.</summary>
-    private VisualElement Handle(Node node) {
-      var handle = Skin.Text("⠿", Skin.Heading, Skin.Yellow);
-      handle.tooltip = _text.T("Editor.Move");
-      handle.RegisterCallback<PointerDownEvent>(e => Press(e, () => node, _text.Describe(node)));
-      return handle;
-    }
-
-    private void Press(PointerDownEvent e, Func<Node> factory, string name) {
-      if (e.button != 0) {
-        return;
-      }
-      _pressPosition = e.position;
-      _pressFactory = factory;
-      _pressName = name;
-      _dragging = false;
-      _pointerId = e.pointerId;
-      _root.CapturePointer(e.pointerId);
-      e.StopPropagation();
-    }
-
-    private void OnPointerMove(PointerMoveEvent e) {
-      if (_pressFactory == null || e.pointerId != _pointerId) {
-        return;
-      }
-      var position = (Vector2) e.position;
-      if (!_dragging && (position - _pressPosition).magnitude > DragThreshold) {
-        _dragging = true;
-        _ghost.Text = _pressName;
-        _ghost.style.display = DisplayStyle.Flex;
-        _ghost.BringToFront();
-      }
-      if (_dragging) {
-        var local = _root.WorldToLocal(position);
-        _ghost.style.left = local.x + 12;
-        _ghost.style.top = local.y + 8;
-      }
-    }
-
-    private void OnPointerUp(PointerUpEvent e) {
-      if (_pressFactory == null || e.pointerId != _pointerId) {
-        return;
-      }
-      var factory = _pressFactory;
-      var name = _pressName;
-      var dragged = _dragging;
-      EndDrag();
-      if (!dragged) {
-        if (_armed != null && _armedName == name) {
-          Disarm();
-        } else {
-          _armed = factory;
-          _armedName = name;
-          Render();
-        }
-        return;
-      }
-      var target = _root.panel?.Pick(e.position);
-      while (target != null && target.userData is not SlotTarget) {
-        target = target.parent;
-      }
-      if (target?.userData is SlotTarget slot) {
-        Place(factory, slot);
-      }
-    }
-
-    private void EndDrag() {
-      if (_pointerId >= 0 && _root.HasPointerCapture(_pointerId)) {
-        _root.ReleasePointer(_pointerId);
-      }
-      _pointerId = -1;
-      _pressFactory = null;
-      _dragging = false;
-      _ghost.style.display = DisplayStyle.None;
-    }
-
-    private void Disarm() {
-      _armed = null;
-      _armedName = null;
-      Render();
-    }
-
-    /// <summary>Puts a new block (from the palette) or moves a placed one into the slot.</summary>
-    private void Place(Func<Node> factory, SlotTarget slot) {
-      var node = factory();
-      if (slot.Into != null && BlockProgram.Walk(node).Contains(slot.Into)) {
-        return;  // a container into itself or into one of its own children
-      }
-      Detach(node);
-      slot.Put(node);
-      _armed = null;
-      _armedName = null;
-      Render();
-    }
-
     private void Remove(Node node) {
-      Detach(node);
-      if (_edit.Mode == ProgramMode.WorksWhen && _edit.Root == null) {
-        _edit.Root = new Group(GroupKind.All);
-      }
-      Render();
-    }
-
-    /// <summary>Takes a placed block out of wherever it is (nothing for a new one).</summary>
-    private void Detach(Node node) {
-      if (_edit.Root == node) {
-        _edit.Root = null;
-        return;
-      }
-      foreach (var row in _edit.Rows) {
-        if (row.Condition == node) {
-          row.Condition = null;
+      foreach (var entry in _edit.Walk()) {
+        if (entry.Rule.Condition == node) {
+          entry.Rule.Condition = null;
+          Render();
           return;
         }
       }
       foreach (var group in _edit.AllNodes().OfType<Group>()) {
         if (group.Children.Remove(node)) {
+          Render();
           return;
         }
       }

@@ -39,6 +39,17 @@ namespace BeaverLogic.UI {
     /// <summary>The game's yellow, for the block that decided and the row that matched.</summary>
     public static readonly Color Highlight = new(0.96f, 0.78f, 0.31f);
 
+    /// <summary>Darkens the game's tan wood and parchment so white text reads on them.</summary>
+    public static readonly Color DarkWood = new(0.42f, 0.36f, 0.3f);
+
+    /// <summary>The same, lighter, under the pointer.</summary>
+    public static readonly Color DarkWoodHover = new(0.55f, 0.48f, 0.4f);
+
+    /// <summary>Actions (what a rule does): the game's button, amber.</summary>
+    public static readonly Color Amber = new(1f, 0.6f, 0.22f);
+
+    public static readonly Color AmberHover = new(1f, 0.74f, 0.4f);
+
     /// <summary>The game's tan rim colour.</summary>
     public static readonly Color Rim = new(0.78f, 0.66f, 0.42f);
 
@@ -86,6 +97,7 @@ namespace BeaverLogic.UI {
       e.style.unitySliceBottom = bottom;
       e.style.unitySliceScale = scale;
       e.style.backgroundColor = Color.clear;
+      e.style.unityBackgroundImageTintColor = Color.white;
     }
 
     // ------------------------------------------------------------------ boxes
@@ -105,8 +117,11 @@ namespace BeaverLogic.UI {
     /// <summary>The game's dialog frame (the picker).</summary>
     public void Dialog(VisualElement e) => Nine(e, "UI/Images/Core/border_nontransparent", 60);
 
-    /// <summary>The parchment ribbon the game uses for headers.</summary>
-    public void Ribbon(VisualElement e) => Nine(e, "UI/Images/Core/header", 60, 30, 60, 30);
+    /// <summary>The ribbon the game uses for headers, darkened for white text.</summary>
+    public void Ribbon(VisualElement e) {
+      Nine(e, "UI/Images/Core/header", 60, 30, 60, 30);
+      e.style.unityBackgroundImageTintColor = DarkWood;
+    }
 
     /// <summary>A container's textured background: ALL green, ANY blue, NONE red stripes.</summary>
     public void Group(VisualElement e, GroupKind kind) {
@@ -157,9 +172,15 @@ namespace BeaverLogic.UI {
 
     // ------------------------------------------------------------------ buttons
 
-    /// <summary>The game's tan button (dark text); <paramref name="selected"/> draws its green "active" look.</summary>
+    /// <summary>The game's button, darkened, with white text; <paramref name="selected"/> draws its green "active" look.</summary>
     public GameButton Button(string text, Action onClick, bool selected = false) =>
         new(this, text, onClick, selected);
+
+    /// <summary>An action chip ("Recipe: Grilled potatoes"): the game's button in amber, white text.</summary>
+    public GameButton Action(string text, Action onClick) {
+      var button = new GameButton(this, text, onClick, false) { Tint = Amber, HoverTint = AmberHover };
+      return button;
+    }
 
     /// <summary>An image button with its hover image (+, −, ✕, arrows), <paramref name="size"/> px square.</summary>
     public VisualElement Icon(string name, float size, Action<EventBase> onClick, bool bare = false) {
@@ -211,6 +232,8 @@ namespace BeaverLogic.UI {
     private readonly Skin _skin;
     private readonly Label _label;
     private bool _selected;
+    private Color _tint = Skin.DarkWood;
+    private Color _hoverTint = Skin.DarkWoodHover;
 
     public GameButton(Skin skin, string text, Action onClick, bool selected) {
       _skin = skin;
@@ -239,6 +262,23 @@ namespace BeaverLogic.UI {
 
     public Label Label => _label;
 
+    /// <summary>The colour the button's image is tinted (not selected).</summary>
+    public Color Tint {
+      get => _tint;
+      set {
+        _tint = value;
+        Paint(false);
+      }
+    }
+
+    public Color HoverTint {
+      get => _hoverTint;
+      set {
+        _hoverTint = value;
+        Paint(false);
+      }
+    }
+
     public bool Selected {
       get => _selected;
       set {
@@ -257,9 +297,11 @@ namespace BeaverLogic.UI {
     }
 
     private void Paint(bool hover) {
-      var image = _selected ? Path + "-active" : hover && enabledSelf ? Path + "-hover" : Path;
+      var image = _selected ? Path + "-active" : Path;
       _skin.Nine(this, image, 14);
-      _label.EnableInClassList(Skin.Dark, !_selected);
+      if (!_selected) {
+        style.unityBackgroundImageTintColor = hover && enabledSelf ? _hoverTint : _tint;
+      }
       style.opacity = enabledSelf ? 1f : 0.5f;
     }
 

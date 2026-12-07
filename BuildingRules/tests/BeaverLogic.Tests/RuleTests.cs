@@ -1,0 +1,200 @@
+using System.Linq;
+using BeaverLogic.Core.Blocks;
+using Xunit;
+
+namespace BeaverLogic.Tests {
+  public class RuleTests {
+
+    /// <summary>The grill on the design canvas (option A).</summary>
+    private static RuleSet Grill() {
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(new Group(GroupKind.None, new InputsCondition()),
+          new RuleAction(Settings.Works, Settings.Pause), new RuleAction(Settings.Haulers, "on")));
+      set.Rules.Add(new Rule(new MeasureCondition(Measure.DistrictStock, "GrilledPotato", Direction.Below, 50),
+          new RuleAction(Settings.Recipe, "GrilledPotato"), new RuleAction(Settings.Priority, "VeryHigh")));
+      set.Rules.Add(new Rule(new MeasureCondition(Measure.DistrictStock, "GrilledChestnut", Direction.Below, 50),
+          new RuleAction(Settings.Recipe, "GrilledChestnut")));
+      set.Otherwise.Add(new RuleAction(Settings.Works, Settings.Work));
+      set.Otherwise.Add(new RuleAction(Settings.Recipe, "GrilledPotato"));
+      set.Otherwise.Add(new RuleAction(Settings.Priority, "Normal"));
+      set.Otherwise.Add(new RuleAction(Settings.Haulers, "off"));
+      return set;
+    }
+
+    private static FakeReadings Stock(float potatoes, float chestnuts, bool inputs = true) =>
+        new FakeReadings { InputsAvailable = inputs }
+            .Set(Measure.DistrictStock, "GrilledPotato", potatoes)
+            .Set(Measure.DistrictStock, "GrilledChestnut", chestnuts);
+
+    [Fact]
+    public void FirstTrueRuleThatNamesASettingSetsIt() {
+      var result = RuleEvaluator.Evaluate(Grill(), Stock(32, 10));
+      Assert.Equal(new[] { false, true, true }, result.RuleValues);
+      Assert.Equal("GrilledPotato", result.Results[Settings.Recipe].State);
+      Assert.Equal(1, result.Results[Settings.Recipe].Rule);  // rule 3 is true too, but comes later
+      Assert.Equal("VeryHigh", result.Results[Settings.Priority].State);
+      Assert.Equal(Settings.Work, result.Results[Settings.Works].State);
+      Assert.Equal(-1, result.Results[Settings.Works].Rule);
+      Assert.IsType<MeasureCondition>(result.Results[Settings.Recipe].Reason);
+    }
+
+    [Fact]
+    public void SettingsNoRuleSetsTakeTheirDefault() {
+      var result = RuleEvaluator.Evaluate(Grill(), Stock(80, 30));
+      Assert.Equal("GrilledChestnut", result.Results[Settings.Recipe].State);
+      Assert.Equal(2, result.Results[Settings.Recipe].Rule);
+      Assert.Equal("Normal", result.Results[Settings.Priority].State);  // rule 3 doesn't name priority
+      Assert.Equal(-1, result.Results[Settings.Priority].Rule);
+    }
+
+    [Fact]
+    public void OneRuleSetsSeveralSettings() {
+      var result = RuleEvaluator.Evaluate(Grill(), Stock(80, 80, inputs: false));
+      Assert.Equal(Settings.Pause, result.Results[Settings.Works].State);
+      Assert.Equal("on", result.Results[Settings.Haulers].State);
+      Assert.Equal(0, result.Results[Settings.Haulers].Rule);
+    }
+
+    [Fact]
+    public void EmptyConditionNeverMatches() {
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(null, new RuleAction(Settings.Gate, "closed")));
+      set.Otherwise.Add(new RuleAction(Settings.Gate, "open"));
+      var result = RuleEvaluator.Evaluate(set, new FakeReadings());
+      Assert.Equal("open", result.Results[Settings.Gate].State);
+    }
+
+    [Fact]
+    public void TidyAddsAndDropsDefaults() {
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(null, new RuleAction(Settings.Workers, "2"), new RuleAction(Settings.Works, Settings.Pause)));
+      set.Otherwise.Add(new RuleAction(Settings.Gate, "open"));
+      set.Tidy(s => s == Settings.Workers ? "1" : Settings.Work);
+      Assert.Equal(new[] { Settings.Works, Settings.Workers }, set.Otherwise.Select(a => a.Setting));
+      Assert.Equal("1", set.Default(Settings.Workers).State);
+    }
+
+    [Fact]
+    public void PutReplacesTheSameSetting() {
+      var rule = new Rule(null, new RuleAction(Settings.Recipe, "a"));
+      rule.Put(new RuleAction(Settings.Recipe, "b"));
+      rule.Put(new RuleAction(Settings.Works, Settings.Pause));
+      Assert.Equal(new[] { Settings.Works, Settings.Recipe }, rule.Actions.Select(a => a.Setting));
+      Assert.Equal("b", rule.Find(Settings.Recipe).State);
+    }
+
+    [Fact]
+    public void TextRoundTrip() {
+      var set = Grill();
+      set.Rules.Add(new Rule(null, new RuleAction(Settings.Floodgate, "a|b,c=d")));
+      var text = RuleText.Write(set);
+      var read = RuleText.Read(text);
+      Assert.Equal(text, RuleText.Write(read));
+      Assert.Equal(4, read.Rules.Count);
+      Assert.Null(read.Rules[3].Condition);
+      Assert.Equal("a|b,c=d", read.Rules[3].Actions[0].State);
+      Assert.Equal(4, read.Otherwise.Count);
+    }
+
+    [Fact]
+    public void FirstSavesBecomeRules() {
+      var works = RuleText.Read("v1|W|A(I[])", _ => Settings.Works);
+      var rule = Assert.Single(works.Rules);
+      Assert.Equal(Settings.Work, rule.Find(Settings.Works).State);
+      Assert.Equal(Settings.Pause, works.Default(Settings.Works).State);
+
+      var recipe = RuleText.Read("v1|S|b|a=S[2]|c=", _ => Settings.Recipe);
+      Assert.Equal(new[] { "a", "c" }, recipe.Rules.Select(r => r.Find(Settings.Recipe).State));
+      Assert.Equal("b", recipe.Default(Settings.Recipe).State);
+      // Same meaning: drought → a, else b.
+      Assert.Equal("a", RuleEvaluator.Evaluate(recipe, new FakeReadings { Season = Season.Drought }).Results[Settings.Recipe].State);
+      Assert.Equal("b", RuleEvaluator.Evaluate(recipe, new FakeReadings()).Results[Settings.Recipe].State);
+    }
+
+    /// <summary>The rules tools/make_logic_lab.py writes into the test map.</summary>
+    [Theory]
+    [InlineData("v3\nR|works=pause,haulers=on|N(I[])\nR|recipe=GrilledPotato,priority=VeryHigh|M[DistrictStock;GrilledPotato;B;50;;1]\nR|recipe=GrilledChestnut|M[DistrictStock;GrilledChestnut;B;50;;1]\nO|works=work,recipe=GrilledPotato,priority=Normal,haulers=off")]
+    [InlineData("v3\nR|works=work|A(X[1],N(S[6]))\nR|haulers=on|N(I[])\nO|works=pause,haulers=off")]
+    [InlineData("v3\nR|works=work|H[6;18]\nR|priority=VeryHigh|M[DistrictStock;Plank;A;80;;1]\nO|works=pause,priority=Low")]
+    [InlineData("v3\nR|emptying=empty|M[DistrictFillRate;Plank;A;90;70;1]\nO|emptying=keep")]
+    [InlineData("v3\nR|works=work,workers=1|M[DistrictStock;Log;B;200;160;1]\nR>|workers=2|M[DistrictStock;Log;B;100;;1]\nO|works=pause,workers=1")]
+    [InlineData("v3\nR|works=work|A(K[1],N(S[4]))\nO|works=pause")]
+    [InlineData("v3\nR|gate=closed|Y(H[21;5],S[4])\nO|gate=open")]
+    [InlineData("v3\nR|floodgate=1.0|S[2]\nO|floodgate=0.0")]
+    [InlineData("v3\nR|floodgate=1.0|M[DaysUntilHazard;;B;3;;1]\nO|floodgate=0.0")]
+    public void MapExamplesRead(string text) {
+      var set = RuleText.Read(text);
+      Assert.NotEmpty(set.Rules);
+      Assert.Equal(text, RuleText.Write(set));
+      Assert.Equal(set.UsedSettings(), set.Otherwise.Select(a => a.Setting).OrderBy(Settings.Rank).ToList());
+    }
+
+    /// <summary>Logs below 200 → work, 1 worker; inside it, logs below 100 → 2 workers. Otherwise pause.</summary>
+    private static RuleSet Lumberjack() {
+      var set = new RuleSet();
+      var outer = new Rule(new MeasureCondition(Measure.DistrictStock, "Log", Direction.Below, 200),
+          new RuleAction(Settings.Works, Settings.Work), new RuleAction(Settings.Workers, "1"));
+      outer.Children.Add(new Rule(new MeasureCondition(Measure.DistrictStock, "Log", Direction.Below, 100),
+          new RuleAction(Settings.Workers, "2")));
+      set.Rules.Add(outer);
+      set.Rules.Add(new Rule(new SeasonCondition(Season.Drought), new RuleAction(Settings.Workers, "3")));
+      set.Otherwise.Add(new RuleAction(Settings.Works, Settings.Pause));
+      set.Otherwise.Add(new RuleAction(Settings.Workers, "1"));
+      return set;
+    }
+
+    [Fact]
+    public void InnerRuleWinsOverItsRule() {
+      var result = RuleEvaluator.Evaluate(Lumberjack(), new FakeReadings { Season = Season.Drought }.Set(Measure.DistrictStock, "Log", 50));
+      Assert.Equal("2", result.Results[Settings.Workers].State);
+      Assert.Equal(1, result.Results[Settings.Workers].Rule);
+      Assert.Equal("1.1", result.Results[Settings.Workers].Number);
+      Assert.Equal(Settings.Work, result.Results[Settings.Works].State);
+      Assert.Equal("1", result.Results[Settings.Works].Number);
+    }
+
+    [Fact]
+    public void FalseRulesInnerRulesDontCount() {
+      // Logs 50 make the inner rule true, but its rule is checked with a different good: it is false.
+      var set = Lumberjack();
+      ((MeasureCondition) set.Rules[0].Condition).Good = "Plank";
+      var result = RuleEvaluator.Evaluate(set, new FakeReadings { Season = Season.Drought }.Set(Measure.DistrictStock, "Log", 50));
+      Assert.Equal(new[] { false, true, true }, result.RuleValues);
+      Assert.Equal(new[] { false, false, true }, result.Active);
+      Assert.Equal("3", result.Results[Settings.Workers].State);
+      Assert.Equal("2", result.Results[Settings.Workers].Number);
+      Assert.Equal(Settings.Pause, result.Results[Settings.Works].State);
+    }
+
+    [Fact]
+    public void RuleKeepsItsActionsWhenItsInnerRulesAreFalse() {
+      var result = RuleEvaluator.Evaluate(Lumberjack(), new FakeReadings().Set(Measure.DistrictStock, "Log", 150));
+      Assert.Equal("1", result.Results[Settings.Workers].State);
+      Assert.Equal(0, result.Results[Settings.Workers].Rule);
+    }
+
+    [Fact]
+    public void NestedRulesRoundTrip() {
+      var set = Lumberjack();
+      set.Rules[0].Children[0].Children.Add(new Rule(null, new RuleAction(Settings.Priority, "High")));
+      set.Rules[1].Children.Add(new Rule(new InputsCondition()));
+      var text = RuleText.Write(set);
+      Assert.Contains("\nR>>|priority=High|", text);
+      var read = RuleText.Read(text);
+      Assert.Equal(text, RuleText.Write(read));
+      Assert.Equal(new[] { "1", "1.1", "1.1.1", "2", "2.1" }, read.Walk().Select(e => e.Number));
+      Assert.Contains(Settings.Priority, read.UsedSettings());
+      Assert.Same(read.Rules[1].Children, read.ListOf(read.Rules[1].Children[0]));
+    }
+
+    [Fact]
+    public void GarbageIsRefused() {
+      Assert.False(RuleText.TryRead("v3\nR>|works=work|", out _));
+      Assert.False(RuleText.TryRead("v3\nR|works=work|\nR>>|works=work|", out _));
+      Assert.False(RuleText.TryRead("v3\nRx|works=work|", out _));
+      Assert.False(RuleText.TryRead("v3\nR|works", out _));
+      Assert.False(RuleText.TryRead("v3\nX|works=work", out _));
+      Assert.False(RuleText.TryRead("hello", out _));
+    }
+  }
+}

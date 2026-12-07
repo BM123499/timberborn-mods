@@ -1,4 +1,9 @@
 using System.Collections.Generic;
+using BeaverLogic.Core.Blocks;
+using Timberborn.Emptying;
+using Timberborn.Hauling;
+using Timberborn.PrioritySystem;
+using Timberborn.WorkSystem;
 using System.Globalization;
 using System.Linq;
 using Timberborn.AutomationBuildings;
@@ -22,6 +27,8 @@ namespace BeaverLogic.Logic {
 
   /// <summary>A building with several states the program can set: a gate, a floodgate, a workshop's recipe.</summary>
   public interface IStateTarget {
+    /// <summary>The setting it drives (<see cref="BeaverLogic.Core.Blocks.Settings"/>).</summary>
+    string Setting { get; }
     /// <summary>The root block's title: "Floodgate height is…".</summary>
     string TitleLocKey { get; }
     IReadOnlyList<StateOption> Options { get; }
@@ -44,6 +51,7 @@ namespace BeaverLogic.Logic {
       };
     }
 
+    public string Setting => Settings.Gate;
     public string TitleLocKey => "BeaverLogic.Root.Gate";
     public IReadOnlyList<StateOption> Options => _options;
     public string Current => _gate.OpenMode ? Open : _gate.ClosedMode ? Closed : null;
@@ -71,6 +79,7 @@ namespace BeaverLogic.Logic {
           .ToArray();
     }
 
+    public string Setting => Settings.Floodgate;
     public string TitleLocKey => "BeaverLogic.Root.Floodgate";
     public IReadOnlyList<StateOption> Options => _options;
     public string Current => Id(Mathf.Round(_floodgate.Height / Step) * Step);
@@ -96,6 +105,7 @@ namespace BeaverLogic.Logic {
           .ToArray();
     }
 
+    public string Setting => Settings.Recipe;
     public string TitleLocKey => "BeaverLogic.Root.Recipe";
     public IReadOnlyList<StateOption> Options => _options;
     public string Current => _manufactory.CurrentRecipe?.Id;
@@ -104,6 +114,112 @@ namespace BeaverLogic.Logic {
       var recipe = _manufactory.ProductionRecipes.FirstOrDefault(r => r.Id == id);
       if (recipe != null) {
         _manufactory.SetRecipe(recipe);
+      }
+    }
+  }
+
+  /// <summary>How many beavers work there (1 to the building's maximum).</summary>
+  internal sealed class WorkersTarget : IStateTarget {
+    private readonly Workplace _workplace;
+    private readonly StateOption[] _options;
+
+    public WorkersTarget(Workplace workplace, ILoc loc) {
+      _workplace = workplace;
+      _options = Enumerable.Range(1, workplace.MaxWorkers)
+          .Select(n => new StateOption(n.ToString(CultureInfo.InvariantCulture), loc.T("BeaverLogic.State.Workers", n)))
+          .ToArray();
+    }
+
+    public string Setting => Settings.Workers;
+    public string TitleLocKey => "BeaverLogic.Root.Workers";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _workplace.DesiredWorkers.ToString(CultureInfo.InvariantCulture);
+
+    public void Set(string id) {
+      if (!int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var wanted)) {
+        return;
+      }
+      wanted = Mathf.Clamp(wanted, 1, _workplace.MaxWorkers);
+      while (_workplace.DesiredWorkers < wanted) {
+        _workplace.IncreaseDesiredWorkers();
+      }
+      while (_workplace.DesiredWorkers > wanted) {
+        _workplace.DecreaseDesiredWorkers();
+      }
+    }
+  }
+
+  /// <summary>The workplace priority (very low to very high).</summary>
+  internal sealed class PriorityTarget : IStateTarget {
+    private static readonly Priority[] Priorities =
+        { Priority.VeryLow, Priority.Low, Priority.Normal, Priority.High, Priority.VeryHigh };
+    private readonly WorkplacePriority _priority;
+    private readonly StateOption[] _options;
+
+    public PriorityTarget(WorkplacePriority priority, ILoc loc) {
+      _priority = priority;
+      _options = Priorities.Select(p => new StateOption(p.ToString(), loc.T("BeaverLogic.Priority." + p))).ToArray();
+    }
+
+    public string Setting => Settings.Priority;
+    public string TitleLocKey => "BeaverLogic.Root.Priority";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _priority.Priority.ToString();
+
+    public void Set(string id) {
+      if (System.Enum.TryParse<Priority>(id, out var priority)) {
+        _priority.SetPriority(priority);
+      }
+    }
+  }
+
+  /// <summary>"Prioritized by haulers".</summary>
+  internal sealed class HaulersTarget : IStateTarget {
+    public const string On = "on";
+    public const string Off = "off";
+    private readonly HaulPrioritizable _haul;
+    private readonly StateOption[] _options;
+
+    public HaulersTarget(HaulPrioritizable haul, ILoc loc) {
+      _haul = haul;
+      _options = new[] {
+          new StateOption(On, loc.T("BeaverLogic.State.HaulersOn")),
+          new StateOption(Off, loc.T("BeaverLogic.State.HaulersOff")),
+      };
+    }
+
+    public string Setting => Settings.Haulers;
+    public string TitleLocKey => "BeaverLogic.Root.Haulers";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _haul.Prioritized ? On : Off;
+    public void Set(string id) => _haul.Prioritized = id == On;
+  }
+
+  /// <summary>A storage marked for emptying, or not.</summary>
+  internal sealed class EmptyingTarget : IStateTarget {
+    public const string Empty = "empty";
+    public const string Keep = "keep";
+    private readonly Emptiable _emptiable;
+    private readonly StateOption[] _options;
+
+    public EmptyingTarget(Emptiable emptiable, ILoc loc) {
+      _emptiable = emptiable;
+      _options = new[] {
+          new StateOption(Empty, loc.T("BeaverLogic.State.Empty")),
+          new StateOption(Keep, loc.T("BeaverLogic.State.Keep")),
+      };
+    }
+
+    public string Setting => Settings.Emptying;
+    public string TitleLocKey => "BeaverLogic.Root.Emptying";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _emptiable.IsMarkedForEmptying ? Empty : Keep;
+
+    public void Set(string id) {
+      if (id == Empty) {
+        _emptiable.MarkForEmptyingWithStatus();
+      } else if (id == Keep) {
+        _emptiable.UnmarkForEmptying();
       }
     }
   }

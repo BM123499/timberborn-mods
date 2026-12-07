@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BeaverLogic.Core.Blocks;
 using Timberborn.Automation;
 using Timberborn.AutomationBuildings;
@@ -12,31 +13,44 @@ using Timberborn.Emptying;
 using Timberborn.EntityNaming;
 using Timberborn.EntitySystem;
 using Timberborn.GameDistricts;
+using Timberborn.Hauling;
 using Timberborn.Localization;
 using Timberborn.Persistence;
 using Timberborn.StatusSystem;
 using Timberborn.WaterBuildings;
 using Timberborn.Workshops;
+using Timberborn.WorkSystem;
 using Timberborn.WorldPersistence;
 using UnityEngine;
 
 namespace BeaverLogic.Logic {
 
   /// <summary>
-  /// A building's program. On/off: blocks the building (a blocker of its own, next to the player's pause and the
-  /// game's automation, so any of them stops it). Several states: sets the gate, floodgate height or recipe; when
-  /// the player changes it by hand the program turns itself off, so we never fight the player.
+  /// A building's logic: rules ("When … → actions") and a default per setting (<see cref="RuleSet"/>). "Works" blocks
+  /// the building (a blocker of its own, next to the player's pause and the game's automation, so any of them
+  /// stops it); the other settings (recipe, gate, floodgate height, workers, priority, haulers, emptying) are set to
+  /// the state the rules pick. When the player changes a setting by hand, the logic stops setting it, so we never
+  /// fight the player; the other settings keep running.
   /// </summary>
   public class LogicBuilding : BaseComponent, IAwakableComponent, IInitializableEntity, IFinishedStateListener,
                                IDeletableEntity, IPersistentEntity, IDuplicable<LogicBuilding> {
-
-    /// <summary>The "paused" state of a workshop's recipe program.</summary>
-    public const string PausedState = "paused";
 
     private static readonly ComponentKey Key = new("BeaverLogic.Program");
     private static readonly PropertyKey<string> ProgramKey = new("Program");
     private static readonly PropertyKey<bool> EnabledKey = new("Enabled");
     private static readonly PropertyKey<string> LastSetKey = new("LastSet");
+    private static readonly PropertyKey<string> SettingsKey = new("Settings");
+
+    /// <summary>The "paused" state of the first saves' recipe programs (now a "works" action).</summary>
+    private const string OldPausedState = "paused";
+
+    /// <summary>What the logic last did to a setting (to notice the player changing it by hand).</summary>
+    public sealed class SettingRun {
+      /// <summary>The state the logic last set; null = none yet.</summary>
+      public string LastSet;
+      /// <summary>The player changed it by hand: not set until an edit or "turn on".</summary>
+      public bool Stopped;
+    }
 
     private readonly ILoc _loc;
     private readonly ReadingServices _services;
@@ -49,22 +63,26 @@ namespace BeaverLogic.Logic {
     private AutoEmptiableBlockerToggle _emptiableToggle;
     private StatusToggle _pausedStatus;
     private bool _blocking;
-    private string _lastSet;
+    private readonly Dictionary<string, IStateTarget> _targets = new();
+    private readonly List<string> _available = new();
+    private StateOption[] _worksOptions = Array.Empty<StateOption>();
+    private readonly Dictionary<string, SettingRun> _runs = new();
 
-    public BlockProgram Program { get; private set; } = BlockProgram.WorksWhen(null);
+    public RuleSet Rules { get; private set; } = new();
     public bool LogicOn { get; private set; }
     public BuildingReadings Readings { get; private set; }
-    public IStateTarget StateTarget { get; private set; }
 
-    /// <summary>The last evaluation (null before the first, or while off).</summary>
-    public Evaluation Last { get; private set; }
-
-    /// <summary>Set when the program turned itself off because the player changed the state by hand.</summary>
-    public bool StoppedByPlayer { get; private set; }
+    /// <summary>The last evaluation: null before the first, or while off.</summary>
+    public RuleEvaluation Last { get; private set; }
 
     public bool IsFinished => _blockObject && _blockObject.IsFinished;
 
-    /// <summary>Raised after an edit, an enable/disable or a load (not after each evaluation).</summary>
+    /// <summary>The settings this building has, in <see cref="Settings.Order"/>.</summary>
+    public IReadOnlyList<string> Available => _available;
+
+    public bool HasSettings => _available.Count > 0;
+
+    /// <summary>Raised after an edit, an enable/disable, a setting stopping or a load (not after each evaluation).</summary>
     public event EventHandler ProgramChanged;
 
     public LogicBuilding(ILoc loc, ReadingServices services, LogicService logicService) {
@@ -86,21 +104,43 @@ namespace BeaverLogic.Logic {
       _pausedStatus = StatusToggle.CreatePriorityStatusWithFloatingIcon("PausedByAutomation", _loc.T("BeaverLogic.Status.Paused"));
 
       var manufactory = GetComponent<Manufactory>();
-      var gate = GetComponent<Gate>();
-      var floodgate = GetComponent<Floodgate>();
-      if (gate) {
-        StateTarget = new GateTarget(gate, _loc);
-      } else if (floodgate) {
-        StateTarget = new FloodgateTarget(floodgate, _loc);
-      } else if (manufactory && manufactory.ProductionRecipes.Length > 1) {
-        StateTarget = new RecipeTarget(manufactory, _loc);
+      if (manufactory && manufactory.ProductionRecipes.Length > 1) {
+        Add(new RecipeTarget(manufactory, _loc));
       }
+      if (GetComponent<Gate>() is { } gate && gate) {
+        Add(new GateTarget(gate, _loc));
+      }
+      if (GetComponent<Floodgate>() is { } floodgate && floodgate) {
+        Add(new FloodgateTarget(floodgate, _loc));
+      }
+      if (GetComponent<Workplace>() is { } workplace && workplace && workplace.MaxWorkers > 1) {
+        Add(new WorkersTarget(workplace, _loc));
+      }
+      if (GetComponent<WorkplacePriority>() is { } priority && priority) {
+        Add(new PriorityTarget(priority, _loc));
+      }
+      if (GetComponent<HaulPrioritizable>() is { } haul && haul) {
+        Add(new HaulersTarget(haul, _loc));
+      }
+      // Storage only: a building that empties itself while paused (AutoEmptiable) would fight the control.
+      if (GetComponent<Emptiable>() is { } storage && storage && !GetComponent<AutoEmptiable>()) {
+        Add(new EmptyingTarget(storage, _loc));
+      }
+      if (CanPause) {
+        _available.Add(Settings.Works);
+        _worksOptions = new[] {
+            new StateOption(Settings.Work, _loc.T("BeaverLogic.State.Work")),
+            new StateOption(Settings.Pause, _loc.T("BeaverLogic.State.Pause")),
+        };
+      }
+      _available.AddRange(_targets.Keys);
+      _available.Sort((a, b) => Settings.Rank(a).CompareTo(Settings.Rank(b)));
+
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
           GetComponent<Automatable>(), hasWater: true);
-      if (!CanPause && StateTarget != null) {
-        Program = BlockProgram.States(StateTarget.Options.Count > 0 ? StateTarget.Options[0].Id : "");
-      }
     }
+
+    private void Add(IStateTarget target) => _targets[target.Setting] = target;
 
     public void InitializeEntity() {
       var statusSubject = GetComponent<StatusSubject>();
@@ -109,24 +149,33 @@ namespace BeaverLogic.Logic {
       }
     }
 
-    /// <summary>Whether it can be switched off (a "works when…" program, or a "paused" state).</summary>
+    /// <summary>Whether it can be switched off (the "works" setting).</summary>
     public bool CanPause => _pausableBuilding && _blockableObject && _hasFinishedPausable;
 
-    public bool CanUseStates => StateTarget != null;
+    /// <summary>The target of a several-state setting; null for "works".</summary>
+    public IStateTarget Target(string setting) => setting != null && _targets.TryGetValue(setting, out var t) ? t : null;
 
-    /// <summary>The states a several-state program can pick, "paused" first when the building can pause.</summary>
-    public IReadOnlyList<StateOption> StateOptions {
-      get {
-        var options = new List<StateOption>();
-        if (CanPause) {
-          options.Add(new StateOption(PausedState, _loc.T("BeaverLogic.State.Paused")));
-        }
-        if (StateTarget != null) {
-          options.AddRange(StateTarget.Options);
-        }
-        return options;
+    /// <summary>The setting's short name key ("BeaverLogic.Setting.Recipe").</summary>
+    public string NameLocKey(string setting) => "BeaverLogic.Setting." + setting;
+
+    public IReadOnlyList<StateOption> Options(string setting) =>
+        setting == Settings.Works ? _worksOptions : Target(setting)?.Options ?? Array.Empty<StateOption>();
+
+    public string StateLabel(string setting, string state) =>
+        Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
+
+    /// <summary>The state a setting is in now (for new defaults and actions).</summary>
+    public string Current(string setting) {
+      if (setting == Settings.Works) {
+        return Settings.Work;
       }
+      var target = Target(setting);
+      return target?.Current ?? (target != null && target.Options.Count > 0 ? target.Options[0].Id : "");
     }
+
+    public SettingRun Run(string setting) => _runs.TryGetValue(setting, out var run) ? run : null;
+
+    public bool AnyStopped => _runs.Values.Any(r => r.Stopped);
 
     public void OnEnterFinishedState() {
       _logicService.Register(this);
@@ -141,12 +190,19 @@ namespace BeaverLogic.Logic {
       _logicService.Unregister(this);
     }
 
-    /// <summary>Replaces the program (from the editor). Keeps it on or off.</summary>
-    public void SetProgram(BlockProgram program) {
-      Program = program;
-      _lastSet = null;
-      StoppedByPlayer = false;
-      Last = null;
+    /// <summary>Keeps what this building can do: actions on settings it has, a default for each.</summary>
+    private RuleSet Supported(RuleSet rules) {
+      foreach (var entry in rules.Walk()) {
+        entry.Rule.Actions.RemoveAll(a => !_available.Contains(a.Setting));
+      }
+      rules.Tidy(Current);
+      return rules;
+    }
+
+    /// <summary>Replaces the rules (from the editor): every setting runs again. Keeps the logic on or off.</summary>
+    public void SetRules(RuleSet rules) {
+      Rules = Supported(rules);
+      _runs.Clear();
       Evaluate();
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -156,52 +212,57 @@ namespace BeaverLogic.Logic {
         return;
       }
       LogicOn = enabled;
-      _lastSet = null;
-      StoppedByPlayer = false;
-      Last = null;
+      _runs.Clear();
       Evaluate();
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Runs the program and applies it. Called by <see cref="LogicService"/> about once a second.</summary>
+    /// <summary>Runs the rules and applies them. Called by <see cref="LogicService"/> about once a second.</summary>
     public void Evaluate() {
-      if (!LogicOn || !IsFinished) {
+      if (!LogicOn || !IsFinished || Rules.IsEmpty) {
         Last = null;
         SetBlocked(false);
         return;
       }
-      Last = Evaluator.Evaluate(Program, Readings);
-      if (Program.Mode == ProgramMode.WorksWhen) {
-        SetBlocked(CanPause && !Last.Works);
-        return;
+      Last = RuleEvaluator.Evaluate(Rules, Readings);
+      var blocked = false;
+      var stopped = false;
+      foreach (var pair in Last.Results) {
+        if (pair.Key == Settings.Works) {
+          blocked = CanPause && pair.Value.State == Settings.Pause;
+        } else {
+          stopped |= Apply(pair.Key, pair.Value.State);
+        }
       }
-      var state = Last.State;
-      if (state == PausedState) {
-        SetBlocked(CanPause);
-        return;
+      SetBlocked(blocked);
+      if (stopped) {
+        ProgramChanged?.Invoke(this, EventArgs.Empty);
       }
-      SetBlocked(false);
-      if (StateTarget == null || string.IsNullOrEmpty(state)) {
-        return;
-      }
-      var current = StateTarget.Current;
-      if (_lastSet != null && current != _lastSet) {
-        StopByPlayer();
-        return;
-      }
-      if (current != state) {
-        StateTarget.Set(state);
-      }
-      _lastSet = StateTarget.Current ?? state;
     }
 
-    private void StopByPlayer() {
-      LogicOn = false;
-      StoppedByPlayer = true;
-      _lastSet = null;
-      Last = null;
-      SetBlocked(false);
-      ProgramChanged?.Invoke(this, EventArgs.Empty);
+    /// <summary>Sets a setting; returns true when it just stopped (the player changed it by hand).</summary>
+    private bool Apply(string setting, string state) {
+      var target = Target(setting);
+      if (target == null || string.IsNullOrEmpty(state)) {
+        return false;
+      }
+      if (!_runs.TryGetValue(setting, out var run)) {
+        _runs[setting] = run = new SettingRun();
+      }
+      if (run.Stopped) {
+        return false;
+      }
+      var current = target.Current;
+      if (run.LastSet != null && current != run.LastSet) {
+        run.Stopped = true;
+        run.LastSet = null;
+        return true;
+      }
+      if (current != state) {
+        target.Set(state);
+      }
+      run.LastSet = target.Current ?? state;
+      return false;
     }
 
     private void SetBlocked(bool blocked) {
@@ -227,11 +288,11 @@ namespace BeaverLogic.Logic {
 
     public void Save(IEntitySaver entitySaver) {
       var saver = entitySaver.GetComponent(Key);
-      saver.Set(ProgramKey, ProgramText.Write(Program));
+      saver.Set(ProgramKey, RuleText.Write(Rules));
       saver.Set(EnabledKey, LogicOn);
-      if (_lastSet != null) {
-        saver.Set(LastSetKey, _lastSet);
-      }
+      var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
+          .Select(p => $"{Uri.EscapeDataString(p.Key)}|{(p.Value.LastSet == null ? "" : "=" + Uri.EscapeDataString(p.Value.LastSet))}|{(p.Value.Stopped ? 1 : 0)}");
+      saver.Set(SettingsKey, string.Join("\n", runs));
     }
 
     public void Load(IEntityLoader entityLoader) {
@@ -240,31 +301,53 @@ namespace BeaverLogic.Logic {
       }
       if (loader.Has(ProgramKey)) {
         var text = loader.Get(ProgramKey);
-        if (ProgramText.TryRead(text, out var program) && Supports(program.Mode)) {
-          Program = program;
-        } else {
-          Debug.LogWarning($"[BeaverLogic] {DisplayName} has a program this version can't read; it is kept off: {text}");
+        if (!RuleText.TryRead(text, out var rules, FirstSaveSetting)) {
+          Debug.LogWarning($"[BeaverLogic] {DisplayName} has logic this version can't read; it is kept off: {text}");
           return;
         }
+        Rules = Supported(rules);
       }
       LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
-      _lastSet = loader.Has(LastSetKey) ? loader.Get(LastSetKey) : null;
+      _runs.Clear();
+      if (loader.Has(SettingsKey)) {
+        foreach (var line in loader.Get(SettingsKey).Split('\n')) {
+          var parts = line.Split('|');
+          if (parts.Length == 3) {
+            _runs[Uri.UnescapeDataString(parts[0])] = new SettingRun {
+                LastSet = parts[1].Length == 0 ? null : Uri.UnescapeDataString(parts[1].Substring(1)),
+                Stopped = parts[2] == "1",
+            };
+          }
+        }
+      } else if (loader.Has(LastSetKey) && Rules.UsedSettings().FirstOrDefault(s => s != Settings.Works) is { } setting) {
+        var lastSet = loader.Get(LastSetKey);
+        _runs[setting] = new SettingRun { LastSet = lastSet == OldPausedState ? null : lastSet };
+      }
+    }
+
+    /// <summary>
+    /// The first saves had one program: "works when…", or the building's one several-state setting, whose
+    /// "paused" rows are dropped ("works" does that now).
+    /// </summary>
+    private string FirstSaveSetting(BlockProgram program) {
+      if (program.Mode == ProgramMode.WorksWhen) {
+        return CanPause ? Settings.Works : null;
+      }
+      program.Rows.RemoveAll(r => r.State == OldPausedState);
+      var setting = _targets.Keys.FirstOrDefault(s => s is Settings.Recipe or Settings.Gate or Settings.Floodgate);
+      if (setting != null && program.Otherwise == OldPausedState) {
+        program.Otherwise = Current(setting);
+      }
+      return setting;
     }
 
     public void DuplicateFrom(LogicBuilding source) {
-      if (!Supports(source.Program.Mode)) {
-        return;
-      }
-      Program = ProgramText.Copy(source.Program);
+      Rules = Supported(RuleText.Copy(source.Rules));
       LogicOn = source.LogicOn;
-      _lastSet = null;
-      StoppedByPlayer = false;
-      Last = null;
+      _runs.Clear();
       Evaluate();
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
-
-    public bool Supports(ProgramMode mode) => mode == ProgramMode.WorksWhen ? CanPause : CanUseStates;
 
     private string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
   }

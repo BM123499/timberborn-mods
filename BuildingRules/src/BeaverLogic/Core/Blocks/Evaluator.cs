@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace BeaverLogic.Core.Blocks {
 
   /// <summary>The result of one evaluation, with what each block said (for the lights in the editor).</summary>
-  public sealed class Evaluation {
+  public class Evaluation {
     public readonly Dictionary<Node, bool> Values = new();
     public readonly Dictionary<Condition, float?> Readings = new();
 
@@ -46,7 +46,7 @@ namespace BeaverLogic.Core.Blocks {
       return result;
     }
 
-    private static bool Eval(Node node, IReadings readings, Evaluation result) {
+    internal static bool Eval(Node node, IReadings readings, Evaluation result) {
       bool value;
       if (node is Group group) {
         var trues = 0;
@@ -95,7 +95,7 @@ namespace BeaverLogic.Core.Blocks {
     }
 
     /// <summary>Why <paramref name="node"/> is true: the deepest block that makes it so.</summary>
-    private static Node Decider(Node node, Evaluation result) {
+    internal static Node Decider(Node node, Evaluation result) {
       if (node is not Group group) {
         return node;
       }

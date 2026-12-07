@@ -23,6 +23,8 @@ namespace BeaverLogic.UI {
 
     public string T(string key, object a, object b) => _loc.T(Prefix + key, a, b);
 
+    public string T(string key, object a, object b, object c) => _loc.T(Prefix + key, a, b, c);
+
     public string GroupTitle(GroupKind kind) => T("Group." + kind);
 
     public string GoodName(string good) {

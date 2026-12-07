@@ -87,7 +87,7 @@ namespace BeaverLogic.Core.Blocks {
       return ReadNodeOrEmpty(sb.ToString());
     }
 
-    private static void WriteNode(StringBuilder sb, Node node) {
+    internal static void WriteNode(StringBuilder sb, Node node) {
       switch (node) {
         case null:
           return;
@@ -127,7 +127,7 @@ namespace BeaverLogic.Core.Blocks {
       }
     }
 
-    private static Node ReadNodeOrEmpty(string text) {
+    internal static Node ReadNodeOrEmpty(string text) {
       if (text.Length == 0) {
         return null;
       }

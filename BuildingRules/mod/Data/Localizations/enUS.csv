@@ -3,15 +3,16 @@ BeaverLogic.Status.Paused,Paused by its logic,Status icon text on a building pau
 BeaverLogic.State.Open,Open,Gate state
 BeaverLogic.State.Closed,Closed,Gate state
 BeaverLogic.State.Height,{0} m,"Floodgate height state, {0} = height"
-BeaverLogic.State.Paused,Paused,A workshop's recipe program: the paused state
-BeaverLogic.Root.WorksWhen,Works when…,Root block of an on/off building
-BeaverLogic.Root.Gate,Gate is…,Root block of a gate
-BeaverLogic.Root.Floodgate,Floodgate height is…,Root block of a floodgate
-BeaverLogic.Root.Recipe,Recipe is…,Root block of a workshop with several recipes
-BeaverLogic.Root.FirstMatch,"the first row that matches wins, from the top",Under the several-state root's title
-BeaverLogic.Root.When,when,Between a state and its condition
-BeaverLogic.Root.Otherwise,otherwise,The last row of a several-state program
-BeaverLogic.Root.AddRow,+ another state,Button
+BeaverLogic.State.Workers,{0} workers,"Workers state, {0} = number"
+BeaverLogic.State.HaulersOn,Prioritized,Haulers state
+BeaverLogic.State.HaulersOff,Not prioritized,Haulers state
+BeaverLogic.State.Empty,Emptying,Storage state
+BeaverLogic.State.Keep,Keeping goods,Storage state
+BeaverLogic.Priority.VeryLow,Very low,Work priority
+BeaverLogic.Priority.Low,Low,Work priority
+BeaverLogic.Priority.Normal,Normal,Work priority
+BeaverLogic.Priority.High,High,Work priority
+BeaverLogic.Priority.VeryHigh,Very high,Work priority
 BeaverLogic.Group.All,All of these,Logic container
 BeaverLogic.Group.Any,Any of these,Logic container
 BeaverLogic.Group.None,None of these,Logic container
@@ -73,8 +74,8 @@ BeaverLogic.Palette.Logic,Logic: holds anything,
 BeaverLogic.Palette.Conditions,Conditions,
 BeaverLogic.Palette.Season,Season is…,
 BeaverLogic.Palette.Hours,Hours of the day,
-BeaverLogic.Slot.Add,+ condition or logic,Drop target in a container
-BeaverLogic.Slot.Empty,+ drop a block here,Empty slot
+BeaverLogic.Slot.Add,+ condition or logic,Slot in a container
+BeaverLogic.Slot.Empty,+ condition,Empty slot of a rule
 BeaverLogic.Picker.Good,Pick a good,
 BeaverLogic.Picker.State,Pick a state,
 BeaverLogic.Picker.ThisBuilding,This building,Picker section: the goods of this building's recipes
@@ -84,21 +85,49 @@ BeaverLogic.Editor.On,Logic on,
 BeaverLogic.Editor.Off,Logic off,
 BeaverLogic.Editor.Cancel,Cancel,
 BeaverLogic.Editor.Done,Done,
-BeaverLogic.Editor.Move,"Drag to move (or click, then click a + slot)",Tooltip on a block's handle
-BeaverLogic.Editor.Hint,"Drag a block from the left into a + slot, or click it and then click a slot. ALL OF / ANY OF / NONE OF on a container picks its kind. Shift-click − / + for bigger steps.",
-BeaverLogic.Editor.HintArmed,"Click a highlighted + slot to place “{0}”. Click it again or press Escape to cancel.",
+BeaverLogic.Editor.Hint,"Click a + slot to add a block or an action. For each setting, the first true rule that sets it wins, and a true rule's inner rules win over its own actions; the inner rules of a false rule don't count. When no rule sets it, its default does. Shift-click − / + for bigger steps.",
 BeaverLogic.Chip.On,ON NOW,
 BeaverLogic.Chip.Off,OFF NOW,
 BeaverLogic.Chip.Disabled,LOGIC OFF,
+BeaverLogic.Chip.Running,LOGIC ON,
 BeaverLogic.Panel.Title,Beaver Logic,Building panel section title
 BeaverLogic.Panel.Edit,Edit logic,
 BeaverLogic.Panel.TurnOn,Turn on,
 BeaverLogic.Panel.TurnOff,Turn off,
-BeaverLogic.Panel.Because,Because: {0},
-BeaverLogic.Panel.Otherwise,No row matches: the “otherwise” state.,
-BeaverLogic.Panel.Row,{0} when:,
-BeaverLogic.Panel.OtherwiseRow,{0} otherwise,
 BeaverLogic.Panel.More,… {0} more,
 BeaverLogic.Panel.Off,The logic is off.,
 BeaverLogic.Panel.Empty,No logic yet: click Edit logic.,
-BeaverLogic.Panel.StoppedByPlayer,"Turned off: you changed this building by hand. Turn it on again to let the logic decide.",
+BeaverLogic.Panel.StoppedByPlayer,"A setting you changed by hand is no longer controlled. Turn the logic off and on, or edit it, to let it decide again.",
+BeaverLogic.Setting.works,Works,A setting a rule can set
+BeaverLogic.Setting.recipe,Recipe,
+BeaverLogic.Setting.gate,Gate,
+BeaverLogic.Setting.floodgate,Floodgate,
+BeaverLogic.Setting.workers,Workers,
+BeaverLogic.Setting.priority,Work priority,
+BeaverLogic.Setting.haulers,Haulers,"""Prioritized by haulers"""
+BeaverLogic.Setting.emptying,Storage,A storage marked for emptying or not
+BeaverLogic.State.Work,Work,The works setting
+BeaverLogic.State.Pause,Pause,The works setting
+BeaverLogic.Action,{0}: {1},"An action, {0} = setting, {1} = state (""Recipe: Grilled potatoes"")"
+BeaverLogic.Slot.Action,+ action,Slot for an action in a rule
+BeaverLogic.Rule.When,{0} · When,"A rule's title, {0} = its number"
+BeaverLogic.Rule.Then,then,Before a rule's actions
+BeaverLogic.Rule.Decides,sets a setting now,Next to a rule's title
+BeaverLogic.Rule.Add,+ rule,Button
+BeaverLogic.Rule.AddInside,+ rule inside,"Button in a rule: a rule that counts only while this one is true"
+BeaverLogic.Rule.OuterFalse,"true, but rule {0} is false","Next to a rule inside a rule, {0} = the outer rule's number"
+BeaverLogic.Rule.Otherwise,Otherwise,The defaults box
+BeaverLogic.Rule.OtherwiseHint,"each setting the rules use, when no rule sets it",
+BeaverLogic.Rule.NoDefaults,Add an action to a rule: its setting gets a default here.,
+BeaverLogic.Rule.Overruled,Rule {0} sets this now,Tooltip on a faded action
+BeaverLogic.Rule.ResultNow,Result now,Caption of the strip that shows each setting's state
+BeaverLogic.Rule.NothingYet,No actions yet,
+BeaverLogic.Rule.ByRule,rule {0},"Why a setting is in its state, {0} = rule number"
+BeaverLogic.Rule.ByDefault,otherwise,Why a setting is in its state
+BeaverLogic.Panel.SettingByRule,{0}: {1} · {2},"{0} = setting, {1} = state, {2} = Panel.Why"
+BeaverLogic.Panel.Why,"rule {0}, {1}","{0} = rule number, {1} = the block that decided"
+BeaverLogic.Panel.SettingByDefault,{0}: {1} · otherwise,"{0} = setting, {1} = state"
+BeaverLogic.Panel.SettingStopped,{0}: changed by hand,"{0} = setting"
+BeaverLogic.Panel.Rule,{0} · {1} → {2},"A rule in the panel: {0} = number, {1} = condition, {2} = what it sets"
+BeaverLogic.Picker.Action,Add an action,Picker title (click on an empty + action)
+BeaverLogic.Picker.Block,Add a block,Picker title (click on an empty slot)

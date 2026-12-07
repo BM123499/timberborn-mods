@@ -3,10 +3,12 @@ using BeaverLogic.UI;
 using Bindito.Core;
 using Timberborn.AutomationBuildings;
 using Timberborn.Buildings;
+using Timberborn.Emptying;
 using Timberborn.EntityPanelSystem;
 using Timberborn.TemplateInstantiation;
 using Timberborn.WaterBuildings;
 using Timberborn.Workshops;
+using Timberborn.WorkSystem;
 
 namespace BeaverLogic {
   [Context("Game")]
@@ -31,6 +33,8 @@ namespace BeaverLogic {
       builder.AddDecorator<Manufactory, LogicBuilding>();
       builder.AddDecorator<Gate, LogicBuilding>();
       builder.AddDecorator<Floodgate, LogicBuilding>();
+      builder.AddDecorator<Workplace, LogicBuilding>();
+      builder.AddDecorator<Emptiable, LogicBuilding>();
       return builder.Build();
     }
 
