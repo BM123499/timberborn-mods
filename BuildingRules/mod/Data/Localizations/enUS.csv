@@ -146,6 +146,9 @@ BeaverLogic.State.MissingInputs,missing inputs,"This building's state: lacks ing
 BeaverLogic.State.OutputFull,output full,This building's state: no room for its products
 BeaverLogic.State.NoPower,no power,This building's state: needs power and has none
 BeaverLogic.Leaf.BuildingState,This building: {0},"{0} = its state (""output full"")"
+BeaverLogic.Leaf.Setting,{0} is {1},"A condition on one of this building's settings: {0} = setting, {1} = state (""Recipe is Grilled potatoes"")"
+BeaverLogic.Field.SettingIs,{0} is,"Before the state of a setting condition, {0} = setting (""Recipe is"")"
+BeaverLogic.Picker.Settings,Its settings now,"Picker section: conditions on the building's own settings (recipe, priority…)"
 BeaverLogic.Field.ThisBuilding,This building:,
 BeaverLogic.Picker.BuildingState,Pick a state,
 BeaverLogic.Picker.District,District,Conditions picker section

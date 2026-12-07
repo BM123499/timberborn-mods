@@ -57,6 +57,7 @@ namespace BeaverLogic.Logic {
     private readonly MechanicalNode _mechanicalNode;
     private readonly Workplace _workplace;
     private readonly System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> _waterCells;
+    private readonly System.Func<string, string> _stateOf;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
     private const string BeaverWorkerType = "Beaver";
@@ -64,7 +65,8 @@ namespace BeaverLogic.Logic {
     public BuildingReadings(ReadingServices services, BlockObject blockObject, DistrictBuilding districtBuilding,
                             Manufactory manufactory, Automatable automatable, MechanicalNode mechanicalNode,
                             Workplace workplace,
-                            System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> waterCells) {
+                            System.Func<System.Collections.Generic.IEnumerable<Vector3Int>> waterCells,
+                            System.Func<string, string> stateOf) {
       _s = services;
       _blockObject = blockObject;
       _districtBuilding = districtBuilding;
@@ -73,6 +75,7 @@ namespace BeaverLogic.Logic {
       _mechanicalNode = mechanicalNode;
       _workplace = workplace;
       _waterCells = waterCells;
+      _stateOf = stateOf;
     }
 
     public bool HasDistrict => _districtBuilding;
@@ -82,6 +85,8 @@ namespace BeaverLogic.Logic {
     public bool HasPower => _mechanicalNode;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
     public bool HasWorkers => _workplace;
+
+    public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
     public float? Read(Measure measure, string good) {
       switch (measure) {

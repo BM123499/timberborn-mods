@@ -239,6 +239,15 @@ namespace BeaverLogic.UI {
       if (readings.HasWorkers) {
         yield return (_text.MeasureName(Measure.Workers), () => new MeasureCondition(Measure.Workers, "", Direction.Below, 1));
       }
+      // "This building's recipe is …": every setting it has but the warning (ours alone).
+      var settings = _building.Available.Where(s => s != Settings.Notice).ToList();
+      if (settings.Count > 0) {
+        yield return (_text.T("Picker.Settings"), null);
+        foreach (var setting in settings) {
+          var st = setting;
+          yield return (_text.T("Field.SettingIs", SettingName(st)), () => new SettingCondition(st, _building.Current(st)));
+        }
+      }
       if (readings.HasDistrict) {
         yield return (_text.T("Picker.District"), null);
         yield return (_text.MeasureName(Measure.DistrictStock), () => new MeasureCondition(Measure.DistrictStock, good, Direction.Below, 200, 150));
@@ -745,7 +754,7 @@ namespace BeaverLogic.UI {
       fields.style.flexGrow = 1;
       Fields(fields, condition);
       _evaluation.Readings.TryGetValue(condition, out var reading);
-      var readingText = _text.Reading(condition, reading, _building.Readings);
+      var readingText = _text.Reading(condition, reading, _building.Readings, _building.StateLabel);
       if (readingText != null) {
         Layout.Add(fields, Skin.Text(readingText, Skin.Small, Skin.Yellow));
       }
@@ -818,6 +827,11 @@ namespace BeaverLogic.UI {
           Layout.Add(tile, _skin.Button(_text.T("State." + b.State), () => OpenPicker(_text.T("Picker.BuildingState"),
               BuildingStateChoices(b))));
           break;
+        case SettingCondition t:
+          Layout.Add(tile, Skin.Text(_text.T("Field.SettingIs", SettingName(t.Setting)), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, _skin.Button(_building.StateLabel(t.Setting, t.State),
+              () => OpenPicker(SettingName(t.Setting), SettingStateChoices(t))));
+          break;
         case WireCondition x:
           Layout.Add(tile, Skin.Text(_text.T("Field.Wire"), Skin.Normal, Skin.Bold));
           Layout.Add(tile, _skin.Button(_text.T(x.On ? "Wire.On" : "Wire.Off"), () => {
@@ -825,6 +839,14 @@ namespace BeaverLogic.UI {
             Render();
           }));
           break;
+      }
+    }
+
+    /// <summary>The states a setting can be in, for a "this building's … is …" block.</summary>
+    private IEnumerable<(string, VisualElement, Action)> SettingStateChoices(SettingCondition t) {
+      foreach (var option in _building.Options(t.Setting)) {
+        var id = option.Id;
+        yield return (option.Label, null, () => t.State = id);
       }
     }
 

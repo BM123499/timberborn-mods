@@ -12,6 +12,10 @@ namespace BeaverLogic.Tests {
 
     public bool? Is(BuildingState state) => States.TryGetValue(state, out var v) ? v : null;
 
+    public readonly Dictionary<string, string> SettingStates = new();
+
+    public string StateOf(string setting) => SettingStates.TryGetValue(setting, out var v) ? v : null;
+
     public float? Read(Measure measure, string good) =>
         Values.TryGetValue((measure, good ?? ""), out var v) ? v : null;
 

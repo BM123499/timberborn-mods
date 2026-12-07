@@ -75,8 +75,8 @@ namespace BeaverLogic.UI {
       return $"{hours:00}:{minutes:00}";
     }
 
-    /// <summary>One line for a block (groups: their title).</summary>
-    public string Describe(Node node) {
+    /// <summary>One line for a block (groups: their title). <paramref name="stateLabel"/> names a setting's state.</summary>
+    public string Describe(Node node, System.Func<string, string, string> stateLabel = null) {
       switch (node) {
         case Group g:
           return GroupTitle(g.Kind);
@@ -97,13 +97,16 @@ namespace BeaverLogic.UI {
           return T(x.On ? "Leaf.WireOn" : "Leaf.WireOff");
         case BuildingStateCondition b:
           return T("Leaf.BuildingState", T("State." + b.State));
+        case SettingCondition t:
+          return T("Leaf.Setting", T("Setting." + t.Setting), stateLabel?.Invoke(t.Setting, t.State) ?? t.State);
         default:
           return "?";
       }
     }
 
     /// <summary>The live reading of a block, or null.</summary>
-    public string Reading(Condition condition, float? reading, IReadings readings) {
+    public string Reading(Condition condition, float? reading, IReadings readings,
+                          System.Func<string, string, string> stateLabel = null) {
       switch (condition) {
         case MeasureCondition m:
           return reading.HasValue ? T("Reading.Now", Value(m.Measure, reading.Value)) : T("Reading.None");
@@ -120,6 +123,10 @@ namespace BeaverLogic.UI {
             false => T("Reading.No"),
             _ => T("Reading.None"),
           };
+        case SettingCondition t: {
+          var now = readings.StateOf(t.Setting);
+          return now == null ? T("Reading.None") : T("Reading.Now", stateLabel?.Invoke(t.Setting, now) ?? now);
+        }
         case InputsCondition:
           return readings.InputsAvailable switch {
             true => T("Reading.InputsYes"),

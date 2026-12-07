@@ -168,7 +168,8 @@ namespace BeaverLogic.Logic {
       _available.Sort((a, b) => Settings.Rank(a).CompareTo(Settings.Rank(b)));
 
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
-          GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject));
+          GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),
+          StateNow);
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;
@@ -203,6 +204,17 @@ namespace BeaverLogic.Logic {
       }
       var target = Target(setting);
       return target?.Current ?? (target != null && target.Options.Count > 0 ? target.Options[0].Id : "");
+    }
+
+    /// <summary>
+    /// The state a setting is in now, for "this building's … is …" conditions: whoever set it. "works" is paused
+    /// while anything pauses the building (the player, a wire, this program); the warning is not readable.
+    /// </summary>
+    private string StateNow(string setting) {
+      if (setting == Settings.Works) {
+        return CanPause ? (_blockableObject.IsUnblocked ? Settings.Work : Settings.Pause) : null;
+      }
+      return setting == Settings.Notice ? null : Target(setting)?.Current;
     }
 
     public SettingRun Run(string setting) => _runs.TryGetValue(setting, out var run) ? run : null;

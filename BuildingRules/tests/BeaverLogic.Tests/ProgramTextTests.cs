@@ -78,6 +78,28 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void SettingConditionRoundTrip() {
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.All,
+          new SettingCondition("recipe", "Grill.Potato;odd]id"),
+          new SettingCondition("priority", "High")));
+      var text = ProgramText.Write(program);
+      Assert.Equal("v1|W|A(T[recipe;Grill.Potato%3Bodd%5Did],T[priority;High])", text);
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+      Assert.False(ProgramText.TryRead("v1|W|T[recipe]", out _));
+    }
+
+    [Fact]
+    public void SettingStates() {
+      var readings = new FakeReadings();
+      var recipe = new SettingCondition("recipe", "GrilledPotato");
+      Assert.False(recipe.Evaluate(readings, out _));  // no such setting here
+      readings.SettingStates["recipe"] = "GrilledChestnut";
+      Assert.False(recipe.Evaluate(readings, out _));
+      readings.SettingStates["recipe"] = "GrilledPotato";
+      Assert.True(recipe.Evaluate(readings, out _));
+    }
+
+    [Fact]
     public void EmptyWorksWhen() {
       Assert.Null(ProgramText.Read("v1|W|").Root);
     }

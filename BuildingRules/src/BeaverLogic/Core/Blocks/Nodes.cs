@@ -210,6 +210,26 @@ namespace BeaverLogic.Core.Blocks {
     }
   }
 
+  /// <summary>
+  /// "This building's recipe is Grilled potatoes": one of its settings (<see cref="Settings"/>) is in a state now,
+  /// whoever set it (a rule, the player, the game's automation). False when the building hasn't that setting.
+  /// </summary>
+  public sealed class SettingCondition : Condition {
+    public string Setting;
+    public string State;
+
+    public SettingCondition(string setting, string state) {
+      Setting = setting ?? "";
+      State = state ?? "";
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      var now = readings.StateOf(Setting);
+      return now != null && now == State;
+    }
+  }
+
   public enum WireState {
     Disconnected,
     Off,

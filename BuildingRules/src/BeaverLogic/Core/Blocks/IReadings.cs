@@ -20,5 +20,8 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>Null when it doesn't apply to this building (no recipe, no power...).</summary>
     bool? Is(BuildingState state);
+
+    /// <summary>The state one of the building's settings is in now (an option id), or null when it hasn't it.</summary>
+    string StateOf(string setting);
   }
 }
