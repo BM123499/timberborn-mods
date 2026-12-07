@@ -73,7 +73,7 @@ namespace BeaverLogic.UI {
       Wood.Padding(edit, 7, 10);
       _toggle = Wood.Add(buttons, Wood.Button("", () => {
         if (_building) {
-          _building.SetEnabled(!_building.Enabled);
+          _building.SetEnabled(!_building.LogicOn);
           _shownTree = null;
         }
       }, Wood.Panel, Wood.Cream, 14));
@@ -99,13 +99,17 @@ namespace BeaverLogic.UI {
         return;
       }
       _root.ToggleDisplayStyle(true);
+      if (_building.LogicOn && _building.Last == null) {
+        // Not run yet (loaded while the game is paused): run it now rather than show "…" until the next tick.
+        _building.Evaluate();
+      }
       var program = _building.Program;
       var last = _building.Last;
       var hasBlocks = program.AllNodes().Any() || program.Rows.Count > 0;
 
-      _toggle.text = _text.T(_building.Enabled ? "Panel.TurnOff" : "Panel.TurnOn");
+      _toggle.text = _text.T(_building.LogicOn ? "Panel.TurnOff" : "Panel.TurnOn");
       _toggle.SetEnabled(hasBlocks);
-      if (!_building.Enabled) {
+      if (!_building.LogicOn) {
         SetChip(_text.T("Chip.Disabled"), Wood.Panel);
         _reason.text = _text.T(_building.StoppedByPlayer ? "Panel.StoppedByPlayer" : hasBlocks ? "Panel.Off" : "Panel.Empty");
       } else if (last == null) {

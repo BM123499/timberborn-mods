@@ -15,7 +15,7 @@ BeaverLogic.Root.AddRow,+ another state,Button
 BeaverLogic.Group.All,All of these,Logic container
 BeaverLogic.Group.Any,Any of these,Logic container
 BeaverLogic.Group.None,None of these,Logic container
-BeaverLogic.Group.Cycle,Click to switch between ALL / ANY / NONE,Tooltip
+BeaverLogic.Group.Cycle,"ALL OF: every block inside must be true. ANY OF: at least one. NONE OF: not a single one.",Tooltip on the kind switch of a container
 BeaverLogic.Spine.All,ALL OF,Container's side label
 BeaverLogic.Spine.Any,ANY OF,Container's side label
 BeaverLogic.Spine.None,NONE OF,Container's side label
@@ -77,13 +77,15 @@ BeaverLogic.Slot.Add,+ condition or logic,Drop target in a container
 BeaverLogic.Slot.Empty,+ drop a block here,Empty slot
 BeaverLogic.Picker.Good,Pick a good,
 BeaverLogic.Picker.State,Pick a state,
+BeaverLogic.Picker.ThisBuilding,This building,Picker section: the goods of this building's recipes
+BeaverLogic.Picker.AllGoods,All goods,Picker section
 BeaverLogic.Editor.Title,Beaver Logic,Editor window title
 BeaverLogic.Editor.On,Logic on,
 BeaverLogic.Editor.Off,Logic off,
 BeaverLogic.Editor.Cancel,Cancel,
 BeaverLogic.Editor.Done,Done,
 BeaverLogic.Editor.Move,"Drag to move (or click, then click a + slot)",Tooltip on a block's handle
-BeaverLogic.Editor.Hint,"Drag a block from the left into a + slot, or click it and then click a slot. ⟳ on a container switches ALL / ANY / NONE. Shift-click − / + for bigger steps.",
+BeaverLogic.Editor.Hint,"Drag a block from the left into a + slot, or click it and then click a slot. ALL OF / ANY OF / NONE OF on a container picks its kind. Shift-click − / + for bigger steps.",
 BeaverLogic.Editor.HintArmed,"Click a highlighted + slot to place “{0}”. Click it again or press Escape to cancel.",
 BeaverLogic.Chip.On,ON NOW,
 BeaverLogic.Chip.Off,OFF NOW,

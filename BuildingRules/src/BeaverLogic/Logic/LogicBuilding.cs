@@ -52,7 +52,7 @@ namespace BeaverLogic.Logic {
     private string _lastSet;
 
     public BlockProgram Program { get; private set; } = BlockProgram.WorksWhen(null);
-    public bool Enabled { get; private set; }
+    public bool LogicOn { get; private set; }
     public BuildingReadings Readings { get; private set; }
     public IStateTarget StateTarget { get; private set; }
 
@@ -152,10 +152,10 @@ namespace BeaverLogic.Logic {
     }
 
     public void SetEnabled(bool enabled) {
-      if (Enabled == enabled) {
+      if (LogicOn == enabled) {
         return;
       }
-      Enabled = enabled;
+      LogicOn = enabled;
       _lastSet = null;
       StoppedByPlayer = false;
       Last = null;
@@ -165,7 +165,7 @@ namespace BeaverLogic.Logic {
 
     /// <summary>Runs the program and applies it. Called by <see cref="LogicService"/> about once a second.</summary>
     public void Evaluate() {
-      if (!Enabled || !IsFinished) {
+      if (!LogicOn || !IsFinished) {
         Last = null;
         SetBlocked(false);
         return;
@@ -196,7 +196,7 @@ namespace BeaverLogic.Logic {
     }
 
     private void StopByPlayer() {
-      Enabled = false;
+      LogicOn = false;
       StoppedByPlayer = true;
       _lastSet = null;
       Last = null;
@@ -228,7 +228,7 @@ namespace BeaverLogic.Logic {
     public void Save(IEntitySaver entitySaver) {
       var saver = entitySaver.GetComponent(Key);
       saver.Set(ProgramKey, ProgramText.Write(Program));
-      saver.Set(EnabledKey, Enabled);
+      saver.Set(EnabledKey, LogicOn);
       if (_lastSet != null) {
         saver.Set(LastSetKey, _lastSet);
       }
@@ -243,11 +243,11 @@ namespace BeaverLogic.Logic {
         if (ProgramText.TryRead(text, out var program) && Supports(program.Mode)) {
           Program = program;
         } else {
-          Debug.LogWarning($"[BeaverLogic] {Name} has a program this version can't read; it is kept off: {text}");
+          Debug.LogWarning($"[BeaverLogic] {DisplayName} has a program this version can't read; it is kept off: {text}");
           return;
         }
       }
-      Enabled = loader.Has(EnabledKey) && loader.Get(EnabledKey);
+      LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
       _lastSet = loader.Has(LastSetKey) ? loader.Get(LastSetKey) : null;
     }
 
@@ -256,7 +256,7 @@ namespace BeaverLogic.Logic {
         return;
       }
       Program = ProgramText.Copy(source.Program);
-      Enabled = source.Enabled;
+      LogicOn = source.LogicOn;
       _lastSet = null;
       StoppedByPlayer = false;
       Last = null;
@@ -266,6 +266,6 @@ namespace BeaverLogic.Logic {
 
     public bool Supports(ProgramMode mode) => mode == ProgramMode.WorksWhen ? CanPause : CanUseStates;
 
-    private string Name => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
+    private string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
   }
 }

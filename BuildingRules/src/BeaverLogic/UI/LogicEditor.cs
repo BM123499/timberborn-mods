@@ -135,7 +135,7 @@ namespace BeaverLogic.UI {
         _edit.Root = new Group(GroupKind.All);
       }
       // A building without a program yet starts on: opening the editor is asking for one.
-      _enabled = building.Enabled || !building.Program.AllNodes().Any();
+      _enabled = building.LogicOn || !building.Program.AllNodes().Any();
       _armed = null;
       ClosePicker();
       Render();
@@ -424,11 +424,8 @@ namespace BeaverLogic.UI {
       var head = Wood.Row(8);
       Wood.Add(inner, head);
       head.Add(Handle(group));
-      var title = Wood.Add(head, Wood.Button(_text.GroupTitle(group.Kind) + "  ⟳", () => {
-        group.Kind = (GroupKind) (((int) group.Kind + 1) % 3);
-        Render();
-      }, new Color(0, 0, 0, 0.2f), Wood.Cream, 14));
-      title.tooltip = _text.T("Group.Cycle");
+      Wood.Add(head, Wood.Text(_text.GroupTitle(group.Kind), Wood.Cream, 15, true));
+      Wood.Add(head, KindSwitch(group));
       if (_evaluation.Values.TryGetValue(group, out var value)) {
         var trues = group.Children.Count(c => _evaluation.Values.TryGetValue(c, out var v) && v);
         Wood.Add(head, Wood.Text(_text.T(value ? "Value.True" : "Value.False", trues, group.Children.Count),
@@ -446,23 +443,62 @@ namespace BeaverLogic.UI {
     }
 
     private VisualElement RenderCondition(Condition condition) {
+      // [light] [handle] [fields, wrapping onto more lines] [✕]: only the fields wrap; nothing shrinks or overlaps.
       var tile = Wood.Row(8);
+      tile.style.flexWrap = Wrap.NoWrap;
       tile.style.alignSelf = Align.FlexStart;
+      tile.style.maxWidth = Length.Percent(100);
       tile.style.backgroundColor = Wood.Cream;
       var reason = _enabled && _evaluation.Reason == condition;
       Wood.Border(tile, reason ? 3 : 2, reason ? Wood.Reason : Wood.Edge, 8);
       Wood.Padding(tile, 6, 10);
 
       tile.Add(Wood.Dot(_evaluation.Values.TryGetValue(condition, out var value) ? value : null));
-      Wood.Add(tile, Handle(condition));
-      Fields(tile, condition);
+      Wood.Add(tile, Handle(condition)).style.flexShrink = 0;
+
+      var fields = Wood.Add(tile, Wood.Row(8));
+      fields.style.flexShrink = 1;
+      fields.style.flexGrow = 1;
+      Fields(fields, condition);
       _evaluation.Readings.TryGetValue(condition, out var reading);
       var readingText = _text.Reading(condition, reading, _building.Readings);
       if (readingText != null) {
-        Wood.Add(tile, Wood.Text(readingText, Wood.MutedInk, 12));
+        Wood.Add(fields, Wood.Text(readingText, Wood.MutedInk, 12));
       }
-      Wood.Add(tile, SmallButton("✕", () => Remove(condition), Wood.Tag, Wood.Ink));
+      foreach (var field in fields.Children()) {
+        field.style.flexShrink = 0;
+        field.style.marginTop = field.style.marginBottom = 2;
+      }
+
+      var remove = Wood.Add(tile, SmallButton("✕", () => Remove(condition), Wood.Tag, Wood.Ink));
+      remove.style.flexShrink = 0;
+      remove.style.alignSelf = Align.FlexStart;
       return tile;
+    }
+
+    /// <summary>ALL OF · ANY OF · NONE OF: the container's kind, one click to pick another.</summary>
+    private VisualElement KindSwitch(Group group) {
+      var row = Wood.Row(0);
+      row.style.flexWrap = Wrap.NoWrap;
+      row.tooltip = _text.T("Group.Cycle");
+      foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
+        var k = kind;
+        var selected = group.Kind == kind;
+        var button = Wood.Button(_text.T("Spine." + kind), () => {
+          group.Kind = k;
+          Render();
+        }, selected ? Wood.Of(kind) : new Color(0, 0, 0, 0.2f), selected ? Wood.Cream : Wood.Muted, 11);
+        Wood.Padding(button, 2, 7);
+        Wood.Border(button, 1, Wood.Edge, 0);
+        button.style.borderLeftWidth = kind == GroupKind.All ? 1 : 0;
+        if (selected) {
+          Wood.Border(button, 2, Wood.Cream, 0);
+        }
+        button.style.borderTopLeftRadius = button.style.borderBottomLeftRadius = kind == GroupKind.All ? 5 : 0;
+        button.style.borderTopRightRadius = button.style.borderBottomRightRadius = kind == GroupKind.None ? 5 : 0;
+        row.Add(button);
+      }
+      return row;
     }
 
     private void Fields(VisualElement tile, Condition condition) {
@@ -614,26 +650,69 @@ namespace BeaverLogic.UI {
     }
 
     private VisualElement GoodChip(MeasureCondition m) {
-      var chip = TagButton(_text.GoodName(m.Good), () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
-      if (!string.IsNullOrEmpty(m.Good) && _goods.HasGood(m.Good)) {
-        var icon = new Image { sprite = _goodDescriber.GetIcon(m.Good) };
-        icon.style.width = icon.style.height = 18;
-        icon.style.marginRight = 4;
-        chip.Insert(0, icon);
-        chip.style.flexDirection = FlexDirection.Row;
-        chip.style.alignItems = Align.Center;
-      }
+      var chip = TagButton("", () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
+      var icon = !string.IsNullOrEmpty(m.Good) && _goods.HasGood(m.Good) ? _goodDescriber.GetIcon(m.Good) : null;
+      IconAndText(chip, icon, 18, _text.GoodName(m.Good), Wood.Ink, 13);
       return chip;
     }
 
+    /// <summary>
+    /// Fills a text-less button with [icon] label. (A button's own text is drawn over its whole box, so an icon
+    /// inserted next to it overlaps.)
+    /// </summary>
+    private static void IconAndText(Button button, Sprite icon, float size, string text, Color color, int fontSize) {
+      button.text = "";
+      button.style.flexDirection = FlexDirection.Row;
+      button.style.alignItems = Align.Center;
+      if (icon != null) {
+        var image = new Image { sprite = icon };
+        image.style.width = image.style.height = size;
+        image.style.flexShrink = 0;
+        image.style.marginRight = 5;
+        button.Add(image);
+      }
+      var label = Wood.Text(text, color, fontSize, true);
+      label.style.whiteSpace = WhiteSpace.NoWrap;
+      button.Add(label);
+    }
+
+    /// <summary>
+    /// The goods to pick from: this building's own goods first (its recipes' ingredients and products, the ones
+    /// that matter for its input and output conditions), then every other good. A null action is a caption.
+    /// </summary>
     private IEnumerable<(string, Sprite, Action)> GoodChoices(MeasureCondition m) {
+      var own = new List<string>();
+      var manufactory = _building.GetComponent<Timberborn.Workshops.Manufactory>();
+      if (manufactory) {
+        foreach (var recipe in manufactory.ProductionRecipes) {
+          var goods = m.Measure == Measure.InputStock ? recipe.Ingredients
+              : m.Measure == Measure.OutputStock ? recipe.Products
+              : recipe.Ingredients.Concat(recipe.Products);
+          foreach (var good in goods) {
+            if (_goods.HasGood(good.Id) && !own.Contains(good.Id)) {
+              own.Add(good.Id);
+            }
+          }
+        }
+      }
+      if (m.Measure == Measure.OutputStock || own.Count > 0) {
+        yield return (_text.T("Picker.ThisBuilding"), null, null);
+      }
       if (m.Measure == Measure.OutputStock) {
         yield return (_text.T("Good.Products"), null, () => m.Good = "");
       }
-      var goods = _goods.Goods
+      foreach (var id in own) {
+        var good = id;
+        yield return (_goods.GetGood(id).PluralDisplayName.Value, _goodDescriber.GetIcon(id), () => m.Good = good);
+      }
+      if (own.Count > 0 || m.Measure == Measure.OutputStock) {
+        yield return (_text.T("Picker.AllGoods"), null, null);
+      }
+      var all = _goods.Goods
+          .Where(id => !own.Contains(id))
           .Select(id => _goods.GetGood(id))
           .OrderBy(g => g.GoodGroupId).ThenBy(g => g.GoodOrder);
-      foreach (var good in goods) {
+      foreach (var good in all) {
         var id = good.Id;
         yield return (good.PluralDisplayName.Value, _goodDescriber.GetIcon(id), () => m.Good = id);
       }
@@ -656,8 +735,9 @@ namespace BeaverLogic.UI {
       });
 
       var box = Wood.Column();
-      box.style.width = 560;
-      box.style.maxHeight = 560;
+      // 4 columns of 168 + 6 margin, the box's padding and border, and the scroll bar.
+      box.style.width = 4 * 174 + 2 * 14 + 2 * 3 + 20;
+      box.style.maxHeight = 600;
       box.style.backgroundColor = Wood.Header;
       Wood.Border(box, 3, Wood.Edge, 10);
       Wood.Padding(box, 12, 14);
@@ -671,23 +751,24 @@ namespace BeaverLogic.UI {
       grid.style.flexWrap = Wrap.Wrap;
       scroll.Add(grid);
       foreach (var (label, icon, pick) in choices) {
+        if (pick == null) {
+          var caption = Caption(label);
+          caption.style.width = Length.Percent(100);
+          caption.style.marginBottom = 6;
+          grid.Add(caption);
+          continue;
+        }
         var p = pick;
-        var item = Wood.Button(label, () => {
+        var item = Wood.Button("", () => {
           p();
           ClosePicker();
           Render();
         }, Wood.Panel, Wood.Cream, 13);
         item.style.width = 168;
         item.style.marginRight = item.style.marginBottom = 6;
-        item.style.flexDirection = FlexDirection.Row;
-        item.style.alignItems = Align.Center;
-        item.style.unityTextAlign = TextAnchor.MiddleLeft;
-        if (icon != null) {
-          var image = new Image { sprite = icon };
-          image.style.width = image.style.height = 24;
-          image.style.marginRight = 6;
-          item.Insert(0, image);
-        }
+        IconAndText(item, icon, 24, label, Wood.Cream, 13);
+        item.Q<Label>().style.whiteSpace = WhiteSpace.Normal;
+        item.Q<Label>().style.flexShrink = 1;
         grid.Add(item);
       }
       _root.Add(_picker);
