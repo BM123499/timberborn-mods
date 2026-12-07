@@ -18,6 +18,7 @@ namespace BeaverLogic.UI {
     private const int MaxTreeLines = 8;
 
     private readonly VisualElementLoader _visualElementLoader;
+    private readonly Skin _skin;
     private readonly BlockText _text;
     private readonly LogicEditor _editor;
 
@@ -25,14 +26,16 @@ namespace BeaverLogic.UI {
     private VisualElement _content;
     private Label _title;
     private Label _chip;
+    private bool? _chipState;
     private Label _reason;
     private VisualElement _tree;
-    private Button _toggle;
+    private GameButton _toggle;
     private LogicBuilding _building;
     private string _shownTree;
 
-    public LogicFragment(VisualElementLoader visualElementLoader, BlockText text, LogicEditor editor) {
+    public LogicFragment(VisualElementLoader visualElementLoader, Skin skin, BlockText text, LogicEditor editor) {
       _visualElementLoader = visualElementLoader;
+      _skin = skin;
       _text = text;
       _editor = editor;
     }
@@ -43,41 +46,39 @@ namespace BeaverLogic.UI {
       foreach (var child in _root.Children().ToList()) {
         child.ToggleDisplayStyle(false);
       }
-      _content = Wood.Column();
+      _content = Layout.Column();
       _content.userData = 6f;
       _root.Add(_content);
 
-      var head = Wood.Add(_content, Wood.Row(8));
+      var head = Layout.Add(_content, Layout.Row(8));
       head.style.flexWrap = Wrap.NoWrap;
-      _title = Wood.Add(head, Wood.Text(_text.T("Panel.Title"), Wood.Cream, 15, true));
-      _chip = Wood.Add(head, Wood.Text("", Wood.Cream, 12, true));
-      Wood.Padding(_chip, 2, 10);
-      Wood.Border(_chip, 2, Wood.Edge, 10);
+      _title = Layout.Add(head, Skin.Text(_text.T("Panel.Title"), Skin.Heading, Skin.Bold));
+      _chip = Layout.Add(head, Skin.Text("", Skin.Small, Skin.Bold));
+      Skin.Padding(_chip, 2, 10);
 
-      _reason = Wood.Add(_content, Wood.Text("", Wood.Muted, 13));
+      _reason = Layout.Add(_content, Skin.Text("", "entity-panel__text", Skin.Normal));
 
-      _tree = Wood.Add(_content, Wood.Column());
-      _tree.style.backgroundColor = new Color(0, 0, 0, 0.25f);
-      Wood.Padding(_tree, 6, 8);
-      Wood.Radius(_tree, 6);
+      _tree = Layout.Add(_content, Layout.Column());
+      _skin.BrownBox(_tree);
+      Skin.Padding(_tree, 6, 8);
       _tree.userData = 2f;
 
-      var buttons = Wood.Add(_content, Wood.Row(8));
+      var buttons = Layout.Add(_content, Layout.Row(8));
       buttons.style.flexWrap = Wrap.NoWrap;
-      var edit = Wood.Add(buttons, Wood.Button(_text.T("Panel.Edit"), () => {
+      var edit = Layout.Add(buttons, _skin.Button(_text.T("Panel.Edit"), () => {
         if (_building) {
           _editor.Open(_building);
         }
-      }, Wood.Gold, Wood.Ink, 14));
+      }));
       edit.style.flexGrow = 1;
-      Wood.Padding(edit, 7, 10);
-      _toggle = Wood.Add(buttons, Wood.Button("", () => {
+      edit.style.minHeight = 30;
+      _toggle = Layout.Add(buttons, _skin.Button("", () => {
         if (_building) {
           _building.SetEnabled(!_building.LogicOn);
           _shownTree = null;
         }
-      }, Wood.Panel, Wood.Cream, 14));
-      Wood.Padding(_toggle, 7, 12);
+      }));
+      _toggle.style.minHeight = 30;
 
       _root.ToggleDisplayStyle(false);
       return _root;
@@ -107,29 +108,32 @@ namespace BeaverLogic.UI {
       var last = _building.Last;
       var hasBlocks = program.AllNodes().Any() || program.Rows.Count > 0;
 
-      _toggle.text = _text.T(_building.LogicOn ? "Panel.TurnOff" : "Panel.TurnOn");
+      _toggle.Text = _text.T(_building.LogicOn ? "Panel.TurnOff" : "Panel.TurnOn");
       _toggle.SetEnabled(hasBlocks);
       if (!_building.LogicOn) {
-        SetChip(_text.T("Chip.Disabled"), Wood.Panel);
+        SetChip(_text.T("Chip.Disabled"), null);
         _reason.text = _text.T(_building.StoppedByPlayer ? "Panel.StoppedByPlayer" : hasBlocks ? "Panel.Off" : "Panel.Empty");
       } else if (last == null) {
-        SetChip("…", Wood.Panel);
+        SetChip("…", null);
         _reason.text = "";
       } else if (program.Mode == ProgramMode.WorksWhen) {
-        SetChip(_text.T(last.Works ? "Chip.On" : "Chip.Off"), last.Works ? Wood.On : Wood.Off);
+        SetChip(_text.T(last.Works ? "Chip.On" : "Chip.Off"), last.Works);
         _reason.text = last.Works ? "" : _text.T("Panel.Because", _text.Describe(last.Reason));
       } else {
         var label = _building.StateOptions.FirstOrDefault(o => o.Id == last.State).Label ?? last.State;
-        SetChip(label, last.State == LogicBuilding.PausedState ? Wood.Off : Wood.On);
+        SetChip(label, last.State != LogicBuilding.PausedState);
         _reason.text = last.Row < 0 ? _text.T("Panel.Otherwise") : _text.T("Panel.Because", _text.Describe(last.Reason));
       }
       _reason.ToggleDisplayStyle(_reason.text.Length > 0);
       RenderTree(program, last);
     }
 
-    private void SetChip(string text, Color color) {
+    private void SetChip(string text, bool? on) {
       _chip.text = text;
-      _chip.style.backgroundColor = color;
+      if (_chipState != on || _chip.style.backgroundImage.keyword == StyleKeyword.Undefined) {
+        _chipState = on;
+        _skin.Chip(_chip, on);
+      }
     }
 
     /// <summary>A few indented lines with lights; rebuilt only when what it shows changed.</summary>
@@ -155,18 +159,16 @@ namespace BeaverLogic.UI {
       _tree.Clear();
       _tree.ToggleDisplayStyle(lines.Count > 0);
       foreach (var (depth, text, value) in lines.Take(MaxTreeLines)) {
-        var line = Wood.Add(_tree, Wood.Row(6));
+        var line = Layout.Add(_tree, Layout.Row(6));
         line.style.flexWrap = Wrap.NoWrap;
         line.style.paddingLeft = depth * 14;
         if (value.HasValue) {
-          var dot = Wood.Dot(value);
-          dot.style.width = dot.style.height = 9;
-          line.Add(dot);
+          line.Add(_skin.Light(value, 11));
         }
-        Wood.Add(line, Wood.Text(text, Wood.Cream, 12));
+        Layout.Add(line, Skin.Text(text, Skin.Small));
       }
       if (lines.Count > MaxTreeLines) {
-        Wood.Add(_tree, Wood.Text(_text.T("Panel.More", lines.Count - MaxTreeLines), Wood.Muted, 12));
+        Layout.Add(_tree, Skin.Text(_text.T("Panel.More", lines.Count - MaxTreeLines), Skin.Small, Skin.Yellow));
       }
     }
 
