@@ -60,10 +60,10 @@ BeaverLogic.Reading.Now,now {0},Live reading on a block
 BeaverLogic.Reading.None,can't read here,
 BeaverLogic.Reading.InputsYes,"now: enough",
 BeaverLogic.Reading.InputsNo,"now: missing",
-BeaverLogic.Field.Below,below,
-BeaverLogic.Field.Above,above,
-BeaverLogic.Field.AgainUnder,"again at or under",Restart value of a below condition (click to remove)
-BeaverLogic.Field.AgainOver,"again at or over",Restart value of an above condition (click to remove)
+BeaverLogic.Field.Below,Below,
+BeaverLogic.Field.Above,Above,
+BeaverLogic.Field.AgainUnder,Again at or under,Restart value of a below condition (click to remove)
+BeaverLogic.Field.AgainOver,Again at or over,Restart value of an above condition (click to remove)
 BeaverLogic.Field.AddAgain,+ restart value,Adds a restart value so it doesn't switch on and off around one value
 BeaverLogic.Field.SeasonIs,Season is,
 BeaverLogic.Field.From,From,
@@ -142,9 +142,9 @@ BeaverLogic.Measure.SciencePoints,Science points,Condition
 BeaverLogic.Unit.PowerSupply,hp,
 BeaverLogic.Unit.PowerDemand,hp,
 BeaverLogic.Unit.BatteryCharge,%,
-BeaverLogic.State.MissingInputs,missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
-BeaverLogic.State.OutputFull,output full,This building's state: no room for its products
-BeaverLogic.State.NoPower,no power,This building's state: needs power and has none
+BeaverLogic.State.MissingInputs,Missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
+BeaverLogic.State.OutputFull,Output full,This building's state: no room for its products
+BeaverLogic.State.NoPower,No power,This building's state: needs power and has none
 BeaverLogic.Leaf.BuildingState,This building: {0},"{0} = its state (""output full"")"
 BeaverLogic.Leaf.Setting,{0} is {1},"A condition on one of this building's settings: {0} = setting, {1} = state (""Recipe is Grilled potatoes"")"
 BeaverLogic.Field.SettingIs,{0} is,"Before the state of a setting condition, {0} = setting (""Recipe is"")"

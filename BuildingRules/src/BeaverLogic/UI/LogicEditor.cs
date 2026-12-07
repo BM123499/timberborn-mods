@@ -76,6 +76,13 @@ namespace BeaverLogic.UI {
       // The game's dialog box: its frame, and its Cancel / Confirm buttons.
       _root = _loader.LoadVisualElement("Core/DialogBox");
       _skin.AddStyles(_root);
+      // The root is the game's dark backdrop: fill the screen (it shrank to the frame's width), frame centred.
+      _root.style.position = Position.Absolute;
+      _root.style.left = _root.style.right = _root.style.top = _root.style.bottom = 0;
+      _root.style.width = StyleKeyword.Auto;
+      _root.style.height = StyleKeyword.Auto;
+      _root.style.alignItems = Align.Center;
+      _root.style.justifyContent = Justify.Center;
       var frame = _root.Q(className: "sliced-border");
       frame.style.width = 1140;
       frame.style.height = 740;
