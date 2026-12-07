@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+
+namespace BeaverLogic.Core.Blocks {
+
+  /// <summary>A block of a building's program: a logic container (<see cref="Group"/>) or an atomic condition.</summary>
+  public abstract class Node {
+  }
+
+  public enum GroupKind {
+    /// <summary>True when every child is true (or it has none).</summary>
+    All,
+    /// <summary>True when at least one child is true (false when it has none).</summary>
+    Any,
+    /// <summary>True when no child is true (or it has none).</summary>
+    None,
+  }
+
+  /// <summary>ALL OF / ANY OF / NONE OF: holds conditions and other groups, to any depth.</summary>
+  public sealed class Group : Node {
+    public GroupKind Kind;
+    public readonly List<Node> Children = new();
+
+    public Group(GroupKind kind, params Node[] children) {
+      Kind = kind;
+      Children.AddRange(children);
+    }
+  }
+
+  /// <summary>An atomic block: reads one thing about the building or the world and says true or false.</summary>
+  public abstract class Condition : Node {
+    /// <summary>Evaluates against <paramref name="readings"/>; <paramref name="reading"/> is the value shown on the
+    /// block (null when there is nothing to show or it can't be read here, then the result is false).</summary>
+    public abstract bool Evaluate(IReadings readings, out float? reading);
+  }
+
+  /// <summary>Numbers a building or the world can report.</summary>
+  public enum Measure {
+    /// <summary>Available stock of a good in the building's district.</summary>
+    DistrictStock,
+    /// <summary>How full the district's storage for a good is, 0..100 %.</summary>
+    DistrictFillRate,
+    /// <summary>Stock of a good in this building (no good: the current recipe's products together).</summary>
+    OutputStock,
+    /// <summary>Stock of an ingredient in this building.</summary>
+    InputStock,
+    /// <summary>Water depth at the building, m.</summary>
+    WaterDepth,
+    /// <summary>Water flow at the building, m/s (cubes/s in the game).</summary>
+    WaterFlow,
+    /// <summary>Water contamination at the building, 0..100 %.</summary>
+    WaterContamination,
+    /// <summary>Days until the next hazardous season starts (0 during one).</summary>
+    DaysUntilHazard,
+    /// <summary>Days until the next temperate season starts (0 during one).</summary>
+    DaysUntilTemperate,
+  }
+
+  public enum Direction {
+    Below,
+    Above,
+  }
+
+  /// <summary>
+  /// "District Planks below 300, again under 200": compares a measure with a threshold. With a
+  /// <see cref="Restart"/> value it latches: once it turned false it turns true again only past the restart
+  /// value (below: at or under it; above: at or over it), so buildings don't flip on and off around one value.
+  /// </summary>
+  public sealed class MeasureCondition : Condition {
+    public Measure Measure;
+    /// <summary>Good id for the stock measures; empty for the others (and for "all products" output).</summary>
+    public string Good = "";
+    public Direction Direction;
+    public float Threshold;
+    /// <summary>Null: no latch. Below: under <see cref="Threshold"/>; above: over it.</summary>
+    public float? Restart;
+    /// <summary>The latch: the result last time (only used with <see cref="Restart"/>). Saved with the program.</summary>
+    public bool Latched = true;
+
+    public MeasureCondition(Measure measure, string good, Direction direction, float threshold, float? restart = null) {
+      Measure = measure;
+      Good = good ?? "";
+      Direction = direction;
+      Threshold = threshold;
+      Restart = restart;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = readings.Read(Measure, Good);
+      if (reading == null) {
+        return false;
+      }
+      var v = reading.Value;
+      if (Restart == null) {
+        return Direction == Direction.Below ? v < Threshold : v > Threshold;
+      }
+      var restart = Restart.Value;
+      if (Direction == Direction.Below) {
+        Latched = Latched ? v < Threshold : v <= restart;
+      } else {
+        Latched = Latched ? v > Threshold : v >= restart;
+      }
+      return Latched;
+    }
+  }
+
+  /// <summary>True when one production cycle's ingredients are here or in the district's available stock.</summary>
+  public sealed class InputsCondition : Condition {
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      return readings.InputsAvailable == true;
+    }
+  }
+
+  [Flags]
+  public enum Season {
+    None = 0,
+    Temperate = 1,
+    Drought = 2,
+    Badtide = 4,
+  }
+
+  /// <summary>True during any of the chosen seasons.</summary>
+  public sealed class SeasonCondition : Condition {
+    public Season Seasons;
+
+    public SeasonCondition(Season seasons) {
+      Seasons = seasons;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      return (readings.Season & Seasons) != 0;
+    }
+  }
+
+  /// <summary>True from <see cref="From"/> to <see cref="To"/> hours (wrapping past midnight when To &lt; From).</summary>
+  public sealed class HoursCondition : Condition {
+    public float From;
+    public float To;
+
+    public HoursCondition(float from, float to) {
+      From = from;
+      To = to;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      var h = readings.HoursToday;
+      reading = h;
+      return From <= To ? h >= From && h < To : h >= From || h < To;
+    }
+  }
+
+  /// <summary>True during the beavers' working hours (or outside them).</summary>
+  public sealed class WorkingHoursCondition : Condition {
+    public bool Working;
+
+    public WorkingHoursCondition(bool working) {
+      Working = working;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = readings.HoursToday;
+      var working = readings.HoursToday < readings.WorkEndHours;
+      return working == Working;
+    }
+  }
+
+  public enum WireState {
+    Disconnected,
+    Off,
+    On,
+  }
+
+  /// <summary>Reads the game's automation input of this building: a sensor or relay wired to it.</summary>
+  public sealed class WireCondition : Condition {
+    public bool On;
+
+    public WireCondition(bool on) {
+      On = on;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      var state = readings.Wire;
+      return On ? state == WireState.On : state == WireState.Off;
+    }
+  }
+}

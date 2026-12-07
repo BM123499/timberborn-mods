@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>BeaverLogic</AssemblyName>
+    <Version>0.1.0</Version>
+    <RootNamespace>BeaverLogic</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <!-- Game assemblies: compile-time only, never copied. -->
+  <ItemGroup>
+    <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.UIElementsModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\System.Collections.Immutable.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Unity.InputSystem.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- Pure code (Core/) has no Unity deps and is shared with the test project. -->
+
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(Deploy)' != 'false'">
+    <PropertyGroup>
+      <ModOut>$(ModsDir)\$(ModName)</ModOut>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\mod\manifest.json" DestinationFolder="$(ModOut)" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModOut)\Scripts" />
+    <!-- Game data (localizations), at the same relative paths as the game's. -->
+    <ItemGroup>
+      <ModData Include="$(MSBuildProjectDirectory)\..\..\mod\Data\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModData)" DestinationFiles="@(ModData->'$(ModOut)\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Message Importance="high" Text="Deployed $(ModName) -> $(ModOut)" />
+  </Target>
+</Project>

@@ -1,0 +1,98 @@
+using BeaverLogic.Core.Blocks;
+using Xunit;
+
+namespace BeaverLogic.Tests {
+  public class ProgramTextTests {
+
+    private static BlockProgram CanvasProgram() => BlockProgram.WorksWhen(new Group(GroupKind.All,
+        new InputsCondition(),
+        new MeasureCondition(Measure.OutputStock, "", Direction.Below, 50),
+        new Group(GroupKind.None, new SeasonCondition(Season.Badtide | Season.Drought)),
+        new Group(GroupKind.Any,
+            new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Below, 300, 200) { Latched = false },
+            new Group(GroupKind.All, new WireCondition(true), new Group(GroupKind.None)),
+            new HoursCondition(6.5f, 18),
+            new WorkingHoursCondition(false))));
+
+    [Fact]
+    public void WorksWhenRoundTrip() {
+      var text = ProgramText.Write(CanvasProgram());
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+      Assert.StartsWith("v1|W|A(I[],M[OutputStock;;B;50;;1],N(S[6]),Y(M[DistrictStock;Plank;B;300;200;0],", text);
+    }
+
+    [Fact]
+    public void LatchSurvives() {
+      var read = ProgramText.Read(ProgramText.Write(CanvasProgram()));
+      var planks = read.AllNodes().OfType<MeasureCondition>().Single(m => m.Good == "Plank");
+      Assert.False(planks.Latched);
+      Assert.Equal(200f, planks.Restart);
+    }
+
+    [Fact]
+    public void StatesRoundTripWithOddStateIds() {
+      var program = BlockProgram.States("a|b=c",
+          new StateRow("1.5", new SeasonCondition(Season.Drought)),
+          new StateRow("Recipe;Gear,(x)", null),
+          new StateRow("", new Group(GroupKind.Any)));
+      var read = ProgramText.Read(ProgramText.Write(program));
+      Assert.Equal(ProgramMode.States, read.Mode);
+      Assert.Equal("a|b=c", read.Otherwise);
+      Assert.Equal(new[] { "1.5", "Recipe;Gear,(x)", "" }, read.Rows.Select(r => r.State));
+      Assert.Null(read.Rows[1].Condition);
+      Assert.Empty(((Group) read.Rows[2].Condition).Children);
+    }
+
+    [Fact]
+    public void OddGoodIds() {
+      var program = BlockProgram.WorksWhen(new MeasureCondition(Measure.DistrictStock, "Mod.Good;[1]", Direction.Above, 1.25f));
+      var read = (MeasureCondition) ProgramText.Read(ProgramText.Write(program)).Root;
+      Assert.Equal("Mod.Good;[1]", read.Good);
+      Assert.Equal(Direction.Above, read.Direction);
+      Assert.Equal(1.25f, read.Threshold);
+      Assert.Null(read.Restart);
+    }
+
+    [Fact]
+    public void EmptyWorksWhen() {
+      Assert.Null(ProgramText.Read("v1|W|").Root);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("v2|W|")]
+    [InlineData("v1|Q|")]
+    [InlineData("v1|W|A(I[]")]
+    [InlineData("v1|W|A(I[],)")]
+    [InlineData("v1|W|M[Nope;;B;1;;1]")]
+    [InlineData("v1|W|M[DistrictStock;;B;x;;1]")]
+    [InlineData("v1|W|I[]I[]")]
+    [InlineData("v1|S|o|nope")]
+    public void BadTextIsRejected(string text) {
+      Assert.False(ProgramText.TryRead(text, out _));
+    }
+
+    [Fact]
+    public void CopyIsDeep() {
+      var program = CanvasProgram();
+      var copy = ProgramText.Copy(program);
+      ((Group) copy.Root).Children.Clear();
+      Assert.Equal(4, ((Group) program.Root).Children.Count);
+    }
+
+    [Fact]
+    public void Validation() {
+      var program = BlockProgram.States("x",
+          new StateRow("a", null),
+          new StateRow("b", new Group(GroupKind.All,
+              new MeasureCondition(Measure.DistrictStock, "Gone", Direction.Below, 1),
+              new MeasureCondition(Measure.WaterDepth, "", Direction.Below, 1),
+              new Group(GroupKind.Any))));
+      var issues = Core.Blocks.Validation.Check(program, good => good != "Gone", c => c is not MeasureCondition { Measure: Measure.WaterDepth });
+      Assert.Equal(new[] { IssueKind.EmptyRow, IssueKind.UnknownGood, IssueKind.NotForThisBuilding, IssueKind.EmptyGroup },
+          issues.Select(i => i.Kind));
+      Assert.Equal(0, issues[0].Row);
+    }
+  }
+}

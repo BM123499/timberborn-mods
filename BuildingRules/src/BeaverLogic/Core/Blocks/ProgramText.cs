@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace BeaverLogic.Core.Blocks {
+
+  /// <summary>
+  /// A program as compact text, for the save and for copy-settings. Grammar (strings percent-encoded):
+  /// <code>
+  /// program := "v1|W|" node?                         works when
+  ///          | "v1|S|" otherwise ("|" state "=" node?)*   states
+  /// node    := ("A" | "Y" | "N") "(" node ("," node)* ")"   all / any / none (or "()" when empty)
+  ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") "]"
+  ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]"
+  /// </code>
+  /// The latch of a measure is saved with it, so a load doesn't flip buildings.
+  /// </summary>
+  public static class ProgramText {
+
+    public const string Version = "v1";
+
+    public static string Write(BlockProgram program) {
+      var sb = new StringBuilder(Version);
+      if (program.Mode == ProgramMode.WorksWhen) {
+        sb.Append("|W|");
+        WriteNode(sb, program.Root);
+      } else {
+        sb.Append("|S|").Append(Escape(program.Otherwise));
+        foreach (var row in program.Rows) {
+          sb.Append('|').Append(Escape(row.State)).Append('=');
+          WriteNode(sb, row.Condition);
+        }
+      }
+      return sb.ToString();
+    }
+
+    /// <summary>Parses <see cref="Write"/>'s text; throws <see cref="FormatException"/> when it is not one.</summary>
+    public static BlockProgram Read(string text) {
+      if (text == null) {
+        throw new FormatException("No program text");
+      }
+      var parts = text.Split('|');
+      if (parts.Length < 3 || parts[0] != Version) {
+        throw new FormatException($"Not a {Version} program: {text}");
+      }
+      if (parts[1] == "W") {
+        if (parts.Length != 3) {
+          throw new FormatException("A works-when program has one root");
+        }
+        return BlockProgram.WorksWhen(ReadNodeOrEmpty(parts[2]));
+      }
+      if (parts[1] != "S") {
+        throw new FormatException($"Unknown program mode {parts[1]}");
+      }
+      var program = BlockProgram.States(Unescape(parts[2]));
+      for (var i = 3; i < parts.Length; i++) {
+        var eq = parts[i].IndexOf('=');
+        if (eq < 0) {
+          throw new FormatException($"State row without '=': {parts[i]}");
+        }
+        program.Rows.Add(new StateRow(Unescape(parts[i].Substring(0, eq)), ReadNodeOrEmpty(parts[i].Substring(eq + 1))));
+      }
+      return program;
+    }
+
+    public static bool TryRead(string text, out BlockProgram program) {
+      try {
+        program = Read(text);
+        return true;
+      } catch (FormatException) {
+        program = null;
+        return false;
+      }
+    }
+
+    /// <summary>A deep copy (latches included).</summary>
+    public static BlockProgram Copy(BlockProgram program) => Read(Write(program));
+
+    /// <summary>A deep copy of one block (latches included).</summary>
+    public static Node CopyNode(Node node) {
+      if (node == null) {
+        return null;
+      }
+      var sb = new StringBuilder();
+      WriteNode(sb, node);
+      return ReadNodeOrEmpty(sb.ToString());
+    }
+
+    private static void WriteNode(StringBuilder sb, Node node) {
+      switch (node) {
+        case null:
+          return;
+        case Group group:
+          sb.Append(group.Kind switch { GroupKind.All => 'A', GroupKind.Any => 'Y', _ => 'N' }).Append('(');
+          for (var i = 0; i < group.Children.Count; i++) {
+            if (i > 0) {
+              sb.Append(',');
+            }
+            WriteNode(sb, group.Children[i]);
+          }
+          sb.Append(')');
+          return;
+        case MeasureCondition m:
+          sb.Append("M[").Append(m.Measure).Append(';').Append(Escape(m.Good)).Append(';')
+              .Append(m.Direction == Direction.Below ? 'B' : 'A').Append(';').Append(Num(m.Threshold)).Append(';')
+              .Append(m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0')
+              .Append(']');
+          return;
+        case InputsCondition:
+          sb.Append("I[]");
+          return;
+        case SeasonCondition s:
+          sb.Append("S[").Append((int) s.Seasons).Append(']');
+          return;
+        case HoursCondition h:
+          sb.Append("H[").Append(Num(h.From)).Append(';').Append(Num(h.To)).Append(']');
+          return;
+        case WorkingHoursCondition w:
+          sb.Append("K[").Append(w.Working ? '1' : '0').Append(']');
+          return;
+        case WireCondition x:
+          sb.Append("X[").Append(x.On ? '1' : '0').Append(']');
+          return;
+        default:
+          throw new ArgumentException($"Unknown block {node.GetType().Name}");
+      }
+    }
+
+    private static Node ReadNodeOrEmpty(string text) {
+      if (text.Length == 0) {
+        return null;
+      }
+      var pos = 0;
+      var node = ReadNode(text, ref pos);
+      if (pos != text.Length) {
+        throw new FormatException($"Unexpected text after a block at {pos}: {text}");
+      }
+      return node;
+    }
+
+    private static Node ReadNode(string text, ref int pos) {
+      if (pos + 1 >= text.Length) {
+        throw new FormatException($"Block cut short: {text}");
+      }
+      var tag = text[pos];
+      var open = text[pos + 1];
+      pos += 2;
+      if (open == '(') {
+        var kind = tag switch {
+          'A' => GroupKind.All,
+          'Y' => GroupKind.Any,
+          'N' => GroupKind.None,
+          _ => throw new FormatException($"Unknown group {tag}"),
+        };
+        var group = new Group(kind);
+        if (pos < text.Length && text[pos] == ')') {
+          pos++;
+          return group;
+        }
+        while (true) {
+          group.Children.Add(ReadNode(text, ref pos));
+          if (pos >= text.Length) {
+            throw new FormatException($"Group not closed: {text}");
+          }
+          var c = text[pos++];
+          if (c == ')') {
+            return group;
+          }
+          if (c != ',') {
+            throw new FormatException($"Expected ',' or ')' at {pos - 1}: {text}");
+          }
+        }
+      }
+      if (open != '[') {
+        throw new FormatException($"Expected '(' or '[' at {pos - 1}: {text}");
+      }
+      var end = text.IndexOf(']', pos);
+      if (end < 0) {
+        throw new FormatException($"Block not closed: {text}");
+      }
+      var args = text.Substring(pos, end - pos).Split(';');
+      pos = end + 1;
+      switch (tag) {
+        case 'M':
+          Expect(args, 6, tag);
+          if (!Enum.TryParse<Measure>(args[0], out var measure)) {
+            throw new FormatException($"Unknown measure {args[0]}");
+          }
+          return new MeasureCondition(measure, Unescape(args[1]), args[2] == "A" ? Direction.Above : Direction.Below,
+              ParseNum(args[3]), args[4].Length == 0 ? null : ParseNum(args[4])) { Latched = args[5] != "0" };
+        case 'I':
+          return new InputsCondition();
+        case 'S':
+          Expect(args, 1, tag);
+          return new SeasonCondition((Season) int.Parse(args[0], CultureInfo.InvariantCulture));
+        case 'H':
+          Expect(args, 2, tag);
+          return new HoursCondition(ParseNum(args[0]), ParseNum(args[1]));
+        case 'K':
+          Expect(args, 1, tag);
+          return new WorkingHoursCondition(args[0] == "1");
+        case 'X':
+          Expect(args, 1, tag);
+          return new WireCondition(args[0] == "1");
+        default:
+          throw new FormatException($"Unknown block {tag}");
+      }
+    }
+
+    private static void Expect(string[] args, int count, char tag) {
+      if (args.Length != count) {
+        throw new FormatException($"Block {tag} needs {count} values, has {args.Length}");
+      }
+    }
+
+    private static string Num(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    private static float ParseNum(string text) {
+      if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) {
+        throw new FormatException($"Not a number: {text}");
+      }
+      return value;
+    }
+
+    private static string Escape(string text) => Uri.EscapeDataString(text ?? "");
+
+    private static string Unescape(string text) => Uri.UnescapeDataString(text);
+  }
+}

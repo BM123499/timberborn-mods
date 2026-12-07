@@ -1,0 +1,51 @@
+using BeaverLogic.Logic;
+using BeaverLogic.UI;
+using Bindito.Core;
+using Timberborn.AutomationBuildings;
+using Timberborn.Buildings;
+using Timberborn.EntityPanelSystem;
+using Timberborn.TemplateInstantiation;
+using Timberborn.WaterBuildings;
+using Timberborn.Workshops;
+
+namespace BeaverLogic {
+  [Context("Game")]
+  public class BeaverLogicConfigurator : Configurator {
+
+    protected override void Configure() {
+      Bind<ReadingServices>().AsSingleton();
+      Bind<LogicService>().AsSingleton();
+      Bind<LogicBuilding>().AsTransient();
+      Bind<BlockText>().AsSingleton();
+      Bind<LogicEditor>().AsSingleton();
+      Bind<LogicFragment>().AsSingleton();
+      MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
+      MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();
+    }
+
+    private static TemplateModule ProvideTemplateModule() {
+      var builder = new TemplateModule.Builder();
+      // One LogicBuilding per building: the game adds a decorator only once however many subjects match.
+      builder.AddDecorator<IFinishedPausable, LogicBuilding>();
+      builder.AddDecorator<Manufactory, LogicBuilding>();
+      builder.AddDecorator<Gate, LogicBuilding>();
+      builder.AddDecorator<Floodgate, LogicBuilding>();
+      return builder.Build();
+    }
+
+    private class EntityPanelModuleProvider : IProvider<EntityPanelModule> {
+      private readonly LogicFragment _fragment;
+
+      public EntityPanelModuleProvider(LogicFragment fragment) {
+        _fragment = fragment;
+      }
+
+      public EntityPanelModule Get() {
+        var builder = new EntityPanelModule.Builder();
+        // Next to the game's automation section (bottom, order 100).
+        builder.AddBottomFragment(_fragment, 101);
+        return builder.Build();
+      }
+    }
+  }
+}

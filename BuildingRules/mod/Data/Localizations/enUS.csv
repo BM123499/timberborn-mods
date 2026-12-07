@@ -1,0 +1,102 @@
+ID,Text,Comment
+BeaverLogic.Status.Paused,Paused by its logic,Status icon text on a building paused by its Beaver Logic program
+BeaverLogic.State.Open,Open,Gate state
+BeaverLogic.State.Closed,Closed,Gate state
+BeaverLogic.State.Height,{0} m,"Floodgate height state, {0} = height"
+BeaverLogic.State.Paused,Paused,A workshop's recipe program: the paused state
+BeaverLogic.Root.WorksWhen,Works when…,Root block of an on/off building
+BeaverLogic.Root.Gate,Gate is…,Root block of a gate
+BeaverLogic.Root.Floodgate,Floodgate height is…,Root block of a floodgate
+BeaverLogic.Root.Recipe,Recipe is…,Root block of a workshop with several recipes
+BeaverLogic.Root.FirstMatch,"the first row that matches wins, from the top",Under the several-state root's title
+BeaverLogic.Root.When,when,Between a state and its condition
+BeaverLogic.Root.Otherwise,otherwise,The last row of a several-state program
+BeaverLogic.Root.AddRow,+ another state,Button
+BeaverLogic.Group.All,All of these,Logic container
+BeaverLogic.Group.Any,Any of these,Logic container
+BeaverLogic.Group.None,None of these,Logic container
+BeaverLogic.Group.Cycle,Click to switch between ALL / ANY / NONE,Tooltip
+BeaverLogic.Spine.All,ALL OF,Container's side label
+BeaverLogic.Spine.Any,ANY OF,Container's side label
+BeaverLogic.Spine.None,NONE OF,Container's side label
+BeaverLogic.Value.True,"true ({0} of {1})","Container result, {0} children true of {1}"
+BeaverLogic.Value.False,"false ({0} of {1})","Container result, {0} children true of {1}"
+BeaverLogic.Measure.DistrictStock,District has,"Condition: the district's stock of a good"
+BeaverLogic.Measure.DistrictFillRate,District storage of,"Condition: how full the district's storage of a good is"
+BeaverLogic.Measure.OutputStock,This building holds,Condition: this building's stock of its products
+BeaverLogic.Measure.InputStock,This building's input,Condition: this building's stock of an ingredient
+BeaverLogic.Measure.WaterDepth,Water depth here,Condition
+BeaverLogic.Measure.WaterFlow,Water flow here,Condition
+BeaverLogic.Measure.WaterContamination,Contamination here,Condition
+BeaverLogic.Measure.DaysUntilHazard,Days until drought or badtide,Condition
+BeaverLogic.Measure.DaysUntilTemperate,Days until temperate weather,Condition
+BeaverLogic.Unit.DistrictFillRate,%,
+BeaverLogic.Unit.WaterDepth,m,
+BeaverLogic.Unit.WaterFlow,m/s,
+BeaverLogic.Unit.WaterContamination,%,
+BeaverLogic.Unit.DaysUntilHazard,d,
+BeaverLogic.Unit.DaysUntilTemperate,d,
+BeaverLogic.Good.Products,its products,"Output condition with no good chosen: the current recipe's products"
+BeaverLogic.Leaf.MeasureGood,{0} {1},"{0} = measure, {1} = good"
+BeaverLogic.Leaf.Below,{0} below {1},"{0} = what, {1} = value"
+BeaverLogic.Leaf.Above,{0} above {1},"{0} = what, {1} = value"
+BeaverLogic.Leaf.Again,"{0}, again at {1}","{0} = comparison, {1} = the restart value"
+BeaverLogic.Leaf.Inputs,Inputs available,Condition: one cycle's ingredients here or in the district
+BeaverLogic.Leaf.Season,Season is {0},
+BeaverLogic.Leaf.Hours,Between {0} and {1},
+BeaverLogic.Leaf.WorkingHours,During working hours,
+BeaverLogic.Leaf.NonWorkingHours,Outside working hours,
+BeaverLogic.Leaf.WireOn,Wired signal is On,Condition: the game's automation input of this building
+BeaverLogic.Leaf.WireOff,Wired signal is Off,
+BeaverLogic.Season.Temperate,Temperate,
+BeaverLogic.Season.Drought,Drought,
+BeaverLogic.Season.Badtide,Badtide,
+BeaverLogic.Season.None,none,
+BeaverLogic.Or,or,Between seasons
+BeaverLogic.Wire.On,On,
+BeaverLogic.Wire.Off,Off,
+BeaverLogic.Wire.Disconnected,not wired,
+BeaverLogic.Reading.Now,now {0},Live reading on a block
+BeaverLogic.Reading.None,can't read here,
+BeaverLogic.Reading.InputsYes,"now: enough",
+BeaverLogic.Reading.InputsNo,"now: missing",
+BeaverLogic.Field.Below,below,
+BeaverLogic.Field.Above,above,
+BeaverLogic.Field.AgainUnder,"again at or under",Restart value of a below condition (click to remove)
+BeaverLogic.Field.AgainOver,"again at or over",Restart value of an above condition (click to remove)
+BeaverLogic.Field.AddAgain,+ restart value,Adds a restart value so it doesn't switch on and off around one value
+BeaverLogic.Field.SeasonIs,Season is,
+BeaverLogic.Field.From,From,
+BeaverLogic.Field.To,to,
+BeaverLogic.Field.Wire,Wired signal is,
+BeaverLogic.Palette.Logic,Logic: holds anything,
+BeaverLogic.Palette.Conditions,Conditions,
+BeaverLogic.Palette.Season,Season is…,
+BeaverLogic.Palette.Hours,Hours of the day,
+BeaverLogic.Slot.Add,+ condition or logic,Drop target in a container
+BeaverLogic.Slot.Empty,+ drop a block here,Empty slot
+BeaverLogic.Picker.Good,Pick a good,
+BeaverLogic.Picker.State,Pick a state,
+BeaverLogic.Editor.Title,Beaver Logic,Editor window title
+BeaverLogic.Editor.On,Logic on,
+BeaverLogic.Editor.Off,Logic off,
+BeaverLogic.Editor.Cancel,Cancel,
+BeaverLogic.Editor.Done,Done,
+BeaverLogic.Editor.Move,"Drag to move (or click, then click a + slot)",Tooltip on a block's handle
+BeaverLogic.Editor.Hint,"Drag a block from the left into a + slot, or click it and then click a slot. ⟳ on a container switches ALL / ANY / NONE. Shift-click − / + for bigger steps.",
+BeaverLogic.Editor.HintArmed,"Click a highlighted + slot to place “{0}”. Click it again or press Escape to cancel.",
+BeaverLogic.Chip.On,ON NOW,
+BeaverLogic.Chip.Off,OFF NOW,
+BeaverLogic.Chip.Disabled,LOGIC OFF,
+BeaverLogic.Panel.Title,Beaver Logic,Building panel section title
+BeaverLogic.Panel.Edit,Edit logic,
+BeaverLogic.Panel.TurnOn,Turn on,
+BeaverLogic.Panel.TurnOff,Turn off,
+BeaverLogic.Panel.Because,Because: {0},
+BeaverLogic.Panel.Otherwise,No row matches: the “otherwise” state.,
+BeaverLogic.Panel.Row,{0} when:,
+BeaverLogic.Panel.OtherwiseRow,{0} otherwise,
+BeaverLogic.Panel.More,… {0} more,
+BeaverLogic.Panel.Off,The logic is off.,
+BeaverLogic.Panel.Empty,No logic yet: click Edit logic.,
+BeaverLogic.Panel.StoppedByPlayer,"Turned off: you changed this building by hand. Turn it on again to let the logic decide.",

@@ -1,0 +1,117 @@
+using System.Globalization;
+using BeaverLogic.Core.Blocks;
+using Timberborn.Goods;
+using Timberborn.Localization;
+
+namespace BeaverLogic.UI {
+
+  /// <summary>Blocks in words, for the panel and the editor: "District Planks below 300, again at 200".</summary>
+  public class BlockText {
+    public const string Prefix = "BeaverLogic.";
+
+    private readonly ILoc _loc;
+    private readonly IGoodService _goods;
+
+    public BlockText(ILoc loc, IGoodService goods) {
+      _loc = loc;
+      _goods = goods;
+    }
+
+    public string T(string key) => _loc.T(Prefix + key);
+
+    public string T(string key, object a) => _loc.T(Prefix + key, a);
+
+    public string T(string key, object a, object b) => _loc.T(Prefix + key, a, b);
+
+    public string GroupTitle(GroupKind kind) => T("Group." + kind);
+
+    public string GoodName(string good) {
+      if (string.IsNullOrEmpty(good)) {
+        return T("Good.Products");
+      }
+      var spec = _goods.GetGoodOrNull(good);
+      return spec != null ? spec.PluralDisplayName.Value : good;
+    }
+
+    public string MeasureName(Measure measure) => T("Measure." + measure);
+
+    public static bool HasGood(Measure measure) =>
+        measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock;
+
+    /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
+    public string Unit(Measure measure) =>
+        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock ? "" : " " + T("Unit." + measure);
+
+    public static string Number(Measure measure, float value) => measure switch {
+      Measure.DistrictStock or Measure.OutputStock or Measure.InputStock => value.ToString("0", CultureInfo.CurrentCulture),
+      Measure.DistrictFillRate or Measure.WaterContamination => value.ToString("0", CultureInfo.CurrentCulture),
+      _ => value.ToString("0.0", CultureInfo.CurrentCulture),
+    };
+
+    public string Value(Measure measure, float value) => Number(measure, value) + Unit(measure);
+
+    public string Seasons(Season seasons) {
+      var parts = new System.Collections.Generic.List<string>();
+      foreach (var s in new[] { Season.Temperate, Season.Drought, Season.Badtide }) {
+        if ((seasons & s) != 0) {
+          parts.Add(T("Season." + s));
+        }
+      }
+      return parts.Count == 0 ? T("Season.None") : string.Join(" " + T("Or") + " ", parts);
+    }
+
+    public static string Hours(float h) {
+      var hours = (int) h;
+      var minutes = (int) ((h - hours) * 60f + 0.5f);
+      return $"{hours:00}:{minutes:00}";
+    }
+
+    /// <summary>One line for a block (groups: their title).</summary>
+    public string Describe(Node node) {
+      switch (node) {
+        case Group g:
+          return GroupTitle(g.Kind);
+        case MeasureCondition m: {
+          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good)) : MeasureName(m.Measure);
+          var cmp = T(m.Direction == Direction.Below ? "Leaf.Below" : "Leaf.Above", what, Value(m.Measure, m.Threshold));
+          return m.Restart.HasValue ? T("Leaf.Again", cmp, Value(m.Measure, m.Restart.Value)) : cmp;
+        }
+        case InputsCondition:
+          return T("Leaf.Inputs");
+        case SeasonCondition s:
+          return T("Leaf.Season", Seasons(s.Seasons));
+        case HoursCondition h:
+          return T("Leaf.Hours", Hours(h.From), Hours(h.To));
+        case WorkingHoursCondition w:
+          return T(w.Working ? "Leaf.WorkingHours" : "Leaf.NonWorkingHours");
+        case WireCondition x:
+          return T(x.On ? "Leaf.WireOn" : "Leaf.WireOff");
+        default:
+          return "?";
+      }
+    }
+
+    /// <summary>The live reading of a block, or null.</summary>
+    public string Reading(Condition condition, float? reading, IReadings readings) {
+      switch (condition) {
+        case MeasureCondition m:
+          return reading.HasValue ? T("Reading.Now", Value(m.Measure, reading.Value)) : T("Reading.None");
+        case HoursCondition:
+        case WorkingHoursCondition:
+          return reading.HasValue ? T("Reading.Now", Hours(reading.Value)) : null;
+        case SeasonCondition:
+          return T("Reading.Now", Seasons(readings.Season));
+        case WireCondition:
+          return T("Reading.Now", T("Wire." + readings.Wire));
+        case InputsCondition:
+          return readings.InputsAvailable switch {
+            true => T("Reading.InputsYes"),
+            false => T("Reading.InputsNo"),
+            _ => T("Reading.None"),
+          };
+        default:
+          return null;
+      }
+    }
+  }
+}

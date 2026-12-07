@@ -1,0 +1,21 @@
+namespace BeaverLogic.Core.Blocks {
+
+  /// <summary>What a program can read about its building and the world. The game implements it; tests fake it.</summary>
+  public interface IReadings {
+    /// <summary>The value, or null when it can't be read for this building (no such good, no water here...).</summary>
+    float? Read(Measure measure, string good);
+
+    /// <summary>Null when the building has no recipe with ingredients.</summary>
+    bool? InputsAvailable { get; }
+
+    Season Season { get; }
+
+    /// <summary>0..24.</summary>
+    float HoursToday { get; }
+
+    /// <summary>When the working hours end (they start at 0).</summary>
+    float WorkEndHours { get; }
+
+    WireState Wire { get; }
+  }
+}
