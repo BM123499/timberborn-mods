@@ -181,6 +181,9 @@ BeaverLogic.Reading.No,now: no,
 BeaverLogic.Setting.clutch,Clutch,
 BeaverLogic.Setting.fillvalve,Fill valve,
 BeaverLogic.Setting.valve,Valve,A throttling valve's outflow limit
+BeaverLogic.Setting.pumpfluid,Fluid,A mechanical pump's fluid filter
+BeaverLogic.Setting.pumpflow,Flow rate,A mechanical pump's flow rate
+BeaverLogic.Setting.pumpdepth,Pipe depth,A pump's depth limit
 BeaverLogic.Setting.lever,Lever,
 BeaverLogic.Setting.planting,Plant first,A farmhouse's or forester's planting priority
 BeaverLogic.Setting.gathering,Gather first,A gatherer flag's priority
@@ -195,7 +198,11 @@ BeaverLogic.State.LeverOff,Off,Lever
 BeaverLogic.State.NoLimit,No limit,Fill valve or valve
 BeaverLogic.State.FillTo,Fill to {0} m,"Fill valve, {0} = depth"
 BeaverLogic.State.ValveClosed,Closed,Valve with a limit of 0
-BeaverLogic.State.FlowLimit,{0} m³/s,"Valve outflow limit, {0} = limit"
+BeaverLogic.State.FlowLimit,{0} m³/s,"Valve outflow limit or pump flow rate, {0} = rate"
+BeaverLogic.State.FluidBoth,Water and badwater,Pump fluid
+BeaverLogic.State.FluidWater,Water only,Pump fluid
+BeaverLogic.State.FluidBadwater,Badwater only,Pump fluid
+BeaverLogic.State.DepthLimit,Down to {0} m,"Pump pipe depth limit, {0} = metres"
 BeaverLogic.State.NoPriority,Nothing first,Planting or gathering priority: none
 BeaverLogic.State.NoticeNone,None,Warning
 BeaverLogic.State.NoticeIcon,Icon,"Warning: a status and a floating icon"

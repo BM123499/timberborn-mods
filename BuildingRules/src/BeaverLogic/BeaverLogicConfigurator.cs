@@ -46,6 +46,8 @@ namespace BeaverLogic {
       builder.AddDecorator<Lever, LogicBuilding>();
       builder.AddDecorator<FillValve, LogicBuilding>();
       builder.AddDecorator<ThrottlingValve, LogicBuilding>();
+      // Showers: their pipe depth (pumps get it through their other decorators).
+      builder.AddDecorator<WaterInputPipeCoordinates, LogicBuilding>();
       builder.AddDecorator<PlantablePrioritizer, LogicBuilding>();
       builder.AddDecorator<GatherablePrioritizer, LogicBuilding>();
       builder.AddDecorator<DistrictDistributionSetting, LogicBuilding>();

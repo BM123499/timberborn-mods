@@ -21,6 +21,10 @@ namespace BeaverLogic.Core.Blocks {
     public const string Clutch = "clutch";
     public const string FillValve = "fillvalve";
     public const string Valve = "valve";
+    /// <summary>A pump's fluid (both / water / badwater), flow rate and pipe depth limit.</summary>
+    public const string PumpFluid = "pumpfluid";
+    public const string PumpFlow = "pumpflow";
+    public const string PumpDepth = "pumpdepth";
     public const string Lever = "lever";
     public const string Planting = "planting";
     public const string Gathering = "gathering";
@@ -48,7 +52,7 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, Gate, Floodgate, FillValve, Valve, Clutch, Lever, Planting, Gathering, StoredGood, Firework, FireworkMode,
+        Works, Recipe, Gate, Floodgate, FillValve, Valve, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Planting, Gathering, StoredGood, Firework, FireworkMode,
         FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, WorkerType, Workers, Priority,
         Haulers, Emptying, Notice,
     };

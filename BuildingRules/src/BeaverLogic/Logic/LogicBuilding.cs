@@ -173,6 +173,14 @@ namespace BeaverLogic.Logic {
       if (GetComponent<ThrottlingValve>() is { } valve && valve) {
         Add(new ValveTarget(valve, _loc));
       }
+      // Mechanical pumps: fluid and flow rate; every pump with a pipe (mechanical or worked): its depth limit.
+      if (GetComponent<WaterMover>() is { } mover && mover) {
+        Add(new PumpFluidTarget(mover, _loc));
+        Add(new PumpFlowTarget(mover, _loc));
+      }
+      if (GetComponent<WaterInputPipeCoordinates>() is { } pipe && pipe && GetComponent<WaterInputPipeSpec>() is { } pipeSpec) {
+        Add(new PumpDepthTarget(pipe, pipeSpec, _loc));
+      }
       if (GetComponent<PlantablePrioritizer>() is { } planting && planting
           && GetComponent<PlanterBuilding>() is { } planter && planter) {
         Add(new PlantingTarget(planting, planter, _loc));
