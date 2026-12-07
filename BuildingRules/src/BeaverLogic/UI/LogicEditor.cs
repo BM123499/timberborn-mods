@@ -224,7 +224,7 @@ namespace BeaverLogic.UI {
       return result;
     }
 
-    private string SettingName(string setting) => _text.T("Setting." + setting);
+    private string SettingName(string setting) => _text.SettingName(setting);
 
     /// <summary>"Recipe: Grilled potatoes"; "Work" / "Pause" for works.</summary>
     private string ActionLabel(RuleAction action) {
@@ -253,7 +253,8 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.Workers), () => new MeasureCondition(Measure.Workers, "", Direction.Below, 1));
       }
       // "This building's recipe is …": every setting it has but the warning (ours alone).
-      var settings = _building.Available.Where(s => s != Settings.Notice).ToList();
+      // Not the district's import / export (a setting per good: too many to list).
+      var settings = _building.Available.Where(s => s != Settings.Notice && Settings.GoodOf(s) == null).ToList();
       if (settings.Count > 0) {
         yield return (_text.T("Picker.Settings"), null);
         foreach (var setting in settings) {
@@ -502,8 +503,8 @@ namespace BeaverLogic.UI {
       if (_building.Target(action.Setting) is INumberTarget number) {
         NumberAction(line, action, number);
       } else {
-        var state = Layout.Add(line, _skin.Action(_building.StateLabel(action.Setting, action.State) + "  ▾",
-            () => OpenPicker(SettingName(action.Setting), StateChoices(action, remove))));
+        var state = Layout.Add(line, Choice(_building.StateLabel(action.Setting, action.State), SettingName(action.Setting),
+            () => StateChoices(action, remove), amber: true));
         state.style.flexShrink = 1;
       }
       if (overruledBy != null) {
@@ -527,7 +528,7 @@ namespace BeaverLogic.UI {
         Layout.Add(line, _skin.Button(number.Label(number.Other), () => {
           action.State = value.HasValue
               ? number.Other
-              : number.IdOf(number.ValueOf(_building.Current(action.Setting)) ?? Mathf.Min(1f, number.Max));
+              : number.IdOf(number.ValueOf(_building.Current(action.Setting)) ?? Mathf.Clamp(1f, number.Min, number.Max));
           Render();
         }, selected: !value.HasValue));
       }
@@ -535,14 +536,14 @@ namespace BeaverLogic.UI {
         return;
       }
       var current = value.Value;
-      Layout.Add(line, StepperOf(current.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture) + " " + number.Unit,
+      Layout.Add(line, StepperOf(current.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture) + (number.Unit == "°" ? "" : " ") + number.Unit,
           delta => {
-            action.State = number.IdOf(NumberInput.Tidy(current + delta * number.Step, number.Max, 2));
+            action.State = number.IdOf(NumberInput.Tidy(current + delta * number.Step, number.Min, number.Max, 2));
             Render();
           },
           typed => {
             if (NumberInput.TryParse(typed, false, out var v)) {
-              action.State = number.IdOf(NumberInput.Tidy(v, number.Max, 2));
+              action.State = number.IdOf(NumberInput.Tidy(v, number.Min, number.Max, 2));
             }
           }));
       // "Closed" for a valve at 0, beside the number.
@@ -666,6 +667,12 @@ namespace BeaverLogic.UI {
         }
         return sign;
       }
+      if (Settings.GoodOf(action.Setting) is { } settingGood) {
+        return GoodIcon(settingGood, size);
+      }
+      if (action.Setting == Settings.StoredGood) {
+        return GoodIcon(action.State, size);
+      }
       if (action.Setting is Settings.Planting or Settings.Gathering) {
         var good = _building.Target(action.Setting) switch {
           PlantingTarget p => p.GoodOf(action.State),
@@ -760,7 +767,19 @@ namespace BeaverLogic.UI {
 
     /// <summary>Every action this building has, a caption per setting, for a click on an empty "+ action".</summary>
     private IEnumerable<(string, VisualElement, Action)> ActionChoices(Action<RuleAction> put) {
+      string group = null;
       foreach (var setting in _building.Available) {
+        // A setting per good (the district's import / export): one caption, then a button per good.
+        if (Settings.GoodOf(setting) is { } good) {
+          var kind = Settings.Base(setting);
+          if (kind != group) {
+            group = kind;
+            yield return (_text.T("Setting." + kind + ".Group"), null, null);
+          }
+          var perGood = new RuleAction(setting, _building.Current(setting));
+          yield return (_text.GoodName(good), GoodIcon(good, 24), () => put(perGood));
+          continue;
+        }
         yield return (SettingName(setting), null, null);
         foreach (var option in _building.Options(setting)) {
           // The caption names the setting: the button shows only the state.
@@ -826,7 +845,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>"All of these ▾": the container's title; a click picks another kind.</summary>
     private VisualElement KindTitle(Group group) {
-      var title = _skin.Button(_text.GroupTitle(group.Kind) + "  ▾", () => OpenPicker(_text.T("Picker.Kind"), KindChoices(group)));
+      var title = Choice(_text.GroupTitle(group.Kind), _text.T("Picker.Kind"), () => KindChoices(group));
       title.Tint = KindColor(group.Kind) * 0.75f;
       title.HoverTint = KindColor(group.Kind);
       title.Label.RemoveFromClassList(Skin.Normal);
@@ -883,18 +902,14 @@ namespace BeaverLogic.UI {
           if (BlockText.HasGood(m.Measure)) {
             Layout.Add(tile, GoodChip(m));
           }
-          Layout.Add(tile, _skin.Button(_text.T(m.Direction == Direction.Below ? "Field.Below" : "Field.Above"), () => {
-            m.Direction = m.Direction == Direction.Below ? Direction.Above : Direction.Below;
-            if (m.Restart.HasValue) {
-              m.Restart = DefaultRestart(m);
-            }
-            Render();
-          }));
+          Layout.Add(tile, Choice(_text.T(m.Direction == Direction.Below ? "Field.Below" : "Field.Above"), null,
+              () => DirectionChoices(m)));
           Layout.Add(tile, Stepper(m.Measure, () => m.Threshold, v => m.Threshold = v));
           if (m.Restart.HasValue) {
-            Layout.Add(tile, _skin.Button(_text.T(m.Direction == Direction.Below ? "Field.AgainUnder" : "Field.AgainOver"), () => {
-              m.Restart = null;
-              Render();
+            var again = _text.T(m.Direction == Direction.Below ? "Field.AgainUnder" : "Field.AgainOver");
+            Layout.Add(tile, Choice(again, null, () => new (string, VisualElement, Action)[] {
+              (again, null, () => { }),
+              (_text.T("Field.NoAgain"), null, () => m.Restart = null),
             }));
             Layout.Add(tile, Stepper(m.Measure, () => m.Restart.Value, v => m.Restart = v));
           } else {
@@ -925,28 +940,43 @@ namespace BeaverLogic.UI {
           Layout.Add(tile, HourStepper(() => h.To, v => h.To = v));
           break;
         case WorkingHoursCondition w:
-          Layout.Add(tile, _skin.Button(_text.T(w.Working ? "Leaf.WorkingHours" : "Leaf.NonWorkingHours"), () => {
-            w.Working = !w.Working;
-            Render();
-          }));
+          Layout.Add(tile, Choice(_text.T(w.Working ? "Leaf.WorkingHours" : "Leaf.NonWorkingHours"), null,
+              () => new (string, VisualElement, Action)[] {
+                (_text.T("Leaf.WorkingHours"), null, () => w.Working = true),
+                (_text.T("Leaf.NonWorkingHours"), null, () => w.Working = false),
+              }));
           break;
         case BuildingStateCondition b:
           Layout.Add(tile, Skin.Text(_text.T("Field.ThisBuilding"), Skin.Normal, Skin.Bold));
-          Layout.Add(tile, _skin.Button(_text.T("State." + b.State), () => OpenPicker(_text.T("Picker.BuildingState"),
-              BuildingStateChoices(b))));
+          Layout.Add(tile, Choice(_text.T("State." + b.State), _text.T("Picker.BuildingState"), () => BuildingStateChoices(b)));
           break;
         case SettingCondition t:
           Layout.Add(tile, Skin.Text(_text.T("Field.SettingIs", SettingName(t.Setting)), Skin.Normal, Skin.Bold));
-          Layout.Add(tile, _skin.Button(_building.StateLabel(t.Setting, t.State),
-              () => OpenPicker(SettingName(t.Setting), SettingStateChoices(t))));
+          Layout.Add(tile, Choice(_building.StateLabel(t.Setting, t.State), SettingName(t.Setting), () => SettingStateChoices(t)));
           break;
         case WireCondition x:
           Layout.Add(tile, Skin.Text(_text.T("Field.Wire"), Skin.Normal, Skin.Bold));
-          Layout.Add(tile, _skin.Button(_text.T(x.On ? "Wire.On" : "Wire.Off"), () => {
-            x.On = !x.On;
-            Render();
+          Layout.Add(tile, Choice(_text.T(x.On ? "Wire.On" : "Wire.Off"), null, () => new (string, VisualElement, Action)[] {
+            (_text.T("Wire.On"), null, () => x.On = true),
+            (_text.T("Wire.Off"), null, () => x.On = false),
           }));
           break;
+      }
+    }
+
+    /// <summary>Below / Above; a restart value moves to the new side.</summary>
+    private IEnumerable<(string, VisualElement, Action)> DirectionChoices(MeasureCondition m) {
+      foreach (var direction in new[] { Direction.Below, Direction.Above }) {
+        var d = direction;
+        yield return (_text.T(d == Direction.Below ? "Field.Below" : "Field.Above"), null, () => {
+          if (m.Direction == d) {
+            return;
+          }
+          m.Direction = d;
+          if (m.Restart.HasValue) {
+            m.Restart = DefaultRestart(m);
+          }
+        });
       }
     }
 
@@ -1084,6 +1114,16 @@ namespace BeaverLogic.UI {
       }
     }
 
+    /// <summary>A good's icon, or null when there's no such good.</summary>
+    private VisualElement GoodIcon(string good, float size) {
+      if (string.IsNullOrEmpty(good) || !_goods.HasGood(good)) {
+        return null;
+      }
+      var image = new Image { sprite = _goodDescriber.GetIcon(good) };
+      image.style.width = image.style.height = size;
+      return image;
+    }
+
     private VisualElement GoodChip(MeasureCondition m) {
       var chip = _skin.Button(_text.GoodName(m.Good), () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
       if (!string.IsNullOrEmpty(m.Good) && _goods.HasGood(m.Good)) {
@@ -1143,6 +1183,100 @@ namespace BeaverLogic.UI {
       var image = new Image { sprite = sprite };
       image.style.width = image.style.height = 24;
       return image;
+    }
+
+    /// <summary>At most this many choices open as a dropdown; more (or choices under headings) open the picker window.</summary>
+    private const int DropdownMax = 5;
+
+    /// <summary>
+    /// A button showing a value with "▾": a click opens its choices, as a dropdown under it when there are a few, else
+    /// in the picker window titled <paramref name="title"/>.
+    /// </summary>
+    private GameButton Choice(string text, string title, Func<IEnumerable<(string, VisualElement, Action)>> choices,
+                              bool amber = false) {
+      GameButton button = null;
+      void Open() => OpenChoices(button, title ?? text, choices());
+      button = amber ? _skin.Action(text + "  ▾", Open) : _skin.Button(text + "  ▾", Open);
+      return button;
+    }
+
+    private void OpenChoices(VisualElement anchor, string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices) {
+      var list = choices.ToList();
+      var headed = list.Any(c => c.Pick == null && c.Label.Length > 0);
+      if (headed || list.Count(c => c.Pick != null) > DropdownMax) {
+        OpenPicker(title, list);
+      } else {
+        OpenDropdown(anchor, list);
+      }
+    }
+
+    /// <summary>
+    /// A list of choices just under <paramref name="anchor"/> (above it when there is no room below); a click outside
+    /// or Escape closes it. A choice with no action is a separator.
+    /// </summary>
+    private void OpenDropdown(VisualElement anchor, List<(string Label, VisualElement Icon, Action Pick)> choices) {
+      ClosePicker();
+      var layer = new VisualElement();
+      _picker = layer;
+      layer.style.position = Position.Absolute;
+      layer.style.left = layer.style.right = layer.style.top = layer.style.bottom = 0;
+      layer.RegisterCallback<PointerDownEvent>(e => {
+        if (e.target == layer) {
+          ClosePicker();
+        }
+      });
+
+      var list = new VisualElement();
+      list.style.position = Position.Absolute;
+      list.style.visibility = Visibility.Hidden;
+      _skin.BrownBox(list);
+      Skin.Rimmed(list, Skin.Rim, 1, 4);
+      Skin.Padding(list, 4, 4);
+      layer.Add(list);
+      foreach (var (label, icon, pick) in choices) {
+        if (pick == null) {
+          var line = new VisualElement();
+          line.style.height = 1;
+          line.style.marginTop = line.style.marginBottom = 3;
+          line.style.backgroundColor = new Color(Skin.Rim.r, Skin.Rim.g, Skin.Rim.b, 0.5f);
+          list.Add(line);
+          continue;
+        }
+        var p = pick;
+        var item = _skin.Button(label, () => {
+          p();
+          ClosePicker();
+          Render();
+        });
+        item.style.justifyContent = Justify.FlexStart;
+        item.style.marginBottom = 2;
+        item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
+        if (icon != null) {
+          item.SetIcon(icon);
+        }
+        list.Add(item);
+      }
+
+      // Placed once both are laid out: under the anchor, at least as wide, kept inside the window.
+      void Place(GeometryChangedEvent _) {
+        var bounds = anchor.worldBound;
+        var at = layer.WorldToLocal(bounds.position);
+        var size = list.layout.size;
+        var room = layer.layout.size;
+        if (float.IsNaN(size.x) || float.IsNaN(room.x)) {
+          return;
+        }
+        var top = at.y + bounds.height + 2;
+        if (top + size.y > room.y && at.y - size.y - 2 >= 0) {
+          top = at.y - size.y - 2;
+        }
+        list.style.left = Mathf.Clamp(at.x, 0, Mathf.Max(0, room.x - size.x));
+        list.style.top = Mathf.Max(0, top);
+        list.style.minWidth = bounds.width;
+        list.style.visibility = Visibility.Visible;
+      }
+      list.RegisterCallback<GeometryChangedEvent>(Place);
+      _root.Add(layer);
     }
 
     private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices) {

@@ -64,8 +64,9 @@ BeaverLogic.Reading.InputsYes,"now: enough",
 BeaverLogic.Reading.InputsNo,"now: missing",
 BeaverLogic.Field.Below,Below,
 BeaverLogic.Field.Above,Above,
-BeaverLogic.Field.AgainUnder,Again at or under,Restart value of a below condition (click to remove)
-BeaverLogic.Field.AgainOver,Again at or over,Restart value of an above condition (click to remove)
+BeaverLogic.Field.AgainUnder,Again at or under,Restart value of a below condition (a dropdown: keep or remove it)
+BeaverLogic.Field.AgainOver,Again at or over,Restart value of an above condition (a dropdown: keep or remove it)
+BeaverLogic.Field.NoAgain,No restart value,Removes the restart value (dropdown choice)
 BeaverLogic.Field.AddAgain,+ restart value,Adds a restart value so it doesn't switch on and off around one value
 BeaverLogic.Field.SeasonIs,Season is,
 BeaverLogic.Field.From,From,
@@ -208,3 +209,27 @@ BeaverLogic.Sprite.Pause,Paused,Status icon name
 BeaverLogic.Sprite.Death,Death,Status icon name
 BeaverLogic.Sprite.WellbeingHighscore,Wellbeing,Status icon name
 BeaverLogic.Rule.Remove,Remove this rule (and the rules inside it),Tooltip on a rule's ✕
+BeaverLogic.Setting.import,Import {0},"A district's import of a good, {0} = good"
+BeaverLogic.Setting.import.Group,Import (district),Caption of the import actions in the action picker
+BeaverLogic.Setting.export,Export {0},"A district's export of a good, {0} = good"
+BeaverLogic.Setting.export.Group,Export (district),Caption of the export actions in the action picker
+BeaverLogic.Setting.storedgood,Stored good,The good a single-good storage accepts
+BeaverLogic.Setting.firework,Firework,A firework launcher's firework
+BeaverLogic.Setting.fireworkmode,Firing,"A firework launcher: once per signal, or continuously"
+BeaverLogic.Setting.fireworkheading,Heading,A firework launcher's heading
+BeaverLogic.Setting.fireworkpitch,Pitch,A firework launcher's pitch
+BeaverLogic.Setting.fireworkdistance,Flight distance,A firework launcher's flight distance
+BeaverLogic.Setting.detonate,Detonation,Dynamite or an unstable core
+BeaverLogic.Setting.coreradius,Explosion radius,An unstable core's explosion radius
+BeaverLogic.State.ImportOff,Off,District import
+BeaverLogic.State.ImportAuto,Auto,District import
+BeaverLogic.State.ImportForced,Forced,District import
+BeaverLogic.State.NoExport,No export,District export
+BeaverLogic.State.ExportOver,Over {0} %,"District export: it exports what is over this fill rate, {0} = percent"
+BeaverLogic.State.NothingStored,Nothing,Stored good: none
+BeaverLogic.State.FireOnce,Once per signal,Firework launcher
+BeaverLogic.State.FireContinuous,Continuously,Firework launcher
+BeaverLogic.State.Degrees,{0}°,"An angle, {0} = degrees"
+BeaverLogic.State.Meters,{0} m,"A distance, {0} = metres"
+BeaverLogic.State.Wait,Wait,Dynamite or an unstable core: not detonated
+BeaverLogic.State.Detonate,Detonate,Dynamite or an unstable core

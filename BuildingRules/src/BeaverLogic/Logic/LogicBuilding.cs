@@ -8,7 +8,12 @@ using Timberborn.BaseComponentSystem;
 using Timberborn.BlockingSystem;
 using Timberborn.BlockSystem;
 using Timberborn.Buildings;
+using Timberborn.DistributionSystem;
 using Timberborn.DuplicationSystem;
+using Timberborn.Explosions;
+using Timberborn.FireworkSystem;
+using Timberborn.InventorySystem;
+using Timberborn.Stockpiles;
 using Timberborn.Emptying;
 using Timberborn.EntityNaming;
 using Timberborn.EntitySystem;
@@ -62,6 +67,7 @@ namespace BeaverLogic.Logic {
     private readonly IGoodService _goods;
     private readonly ReadingServices _services;
     private readonly LogicService _logicService;
+    private readonly FireworkSpecService _fireworks;
 
     private BlockObject _blockObject;
     private BlockableObject _blockableObject;
@@ -93,7 +99,9 @@ namespace BeaverLogic.Logic {
     /// <summary>Raised after an edit, an enable/disable, a setting stopping or a load (not after each evaluation).</summary>
     public event EventHandler ProgramChanged;
 
-    public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService) {
+    public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService,
+                         FireworkSpecService fireworks) {
+      _fireworks = fireworks;
       _loc = loc;
       _goods = goods;
       _services = services;
@@ -160,6 +168,35 @@ namespace BeaverLogic.Logic {
           && GetComponent<GathererFlag>() is { } flag && flag) {
         Add(new GatheringTarget(gathering, flag, _loc, _goods));
       }
+      // The district centre: import and export, a setting per good.
+      if (GetComponent<DistrictDistributionSetting>() is { } district && district) {
+        foreach (var good in _goods.Goods) {
+          Add(new ImportTarget(district, good, _loc));
+          Add(new ExportTarget(district, good, _loc));
+        }
+      }
+      if (GetComponent<SingleGoodAllower>() is { } allower && allower && GetComponent<Stockpile>() is { } stockpile && stockpile) {
+        Add(new StoredGoodTarget(allower, stockpile, _loc, _goods));
+      }
+      if (GetComponent<FireworkLauncher>() is { } launcher && launcher) {
+        Add(new FireworkTarget(launcher, _fireworks));
+        Add(new FireworkModeTarget(launcher, _loc));
+        Add(new WholeNumberTarget(Settings.FireworkHeading, FireworkLimits.MinHeading, FireworkLimits.MaxHeading, 5, "°",
+            "BeaverLogic.State.Degrees", () => launcher.Heading, launcher.SetHeading, _loc, -90, 0, 90, 180));
+        Add(new WholeNumberTarget(Settings.FireworkPitch, FireworkLimits.MinPitch, FireworkLimits.MaxPitch, 1, "°",
+            "BeaverLogic.State.Degrees", () => launcher.Pitch, launcher.SetPitch, _loc, -30, -15, 0, 15, 30));
+        Add(new WholeNumberTarget(Settings.FireworkDistance, FireworkLimits.MinFlightDistance, FireworkLimits.MaxFlightDistance, 1,
+            "m", "BeaverLogic.State.Meters", () => launcher.FlightDistance, launcher.SetFlightDistance, _loc, 10, 20, 30, 40));
+      }
+      if (GetComponent<Dynamite>() is { } dynamite && dynamite) {
+        Add(new DynamiteTarget(dynamite, _loc));
+      }
+      if (GetComponent<UnstableCore>() is { } core && core) {
+        Add(new CoreDetonateTarget(core, _loc));
+        Add(new WholeNumberTarget(Settings.CoreRadius, core.MinExplosionRadius, core.MaxExplosionRadius, 1, "m",
+            "BeaverLogic.State.Meters", () => core.ExplosionRadius, core.SetRadius, _loc,
+            core.MinExplosionRadius, core.MaxExplosionRadius));
+      }
       _notice = new NoticeTarget(_loc);
       Add(_notice);
       if (CanPause) {
@@ -170,7 +207,7 @@ namespace BeaverLogic.Logic {
         };
       }
       _available.AddRange(_targets.Keys);
-      _available.Sort((a, b) => Settings.Rank(a).CompareTo(Settings.Rank(b)));
+      _available.Sort(Settings.Compare);
 
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
           GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),

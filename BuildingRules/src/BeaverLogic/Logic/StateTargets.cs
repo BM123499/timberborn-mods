@@ -44,6 +44,8 @@ namespace BeaverLogic.Logic {
   /// pickers). Ids are the value in invariant culture; <see cref="Other"/> is a state that isn't a number ("no limit").
   /// </summary>
   public interface INumberTarget {
+    /// <summary>The lowest value (0 for most; a firework's heading goes down to -180).</summary>
+    float Min { get; }
     float Max { get; }
     /// <summary>One − / + step.</summary>
     float Step { get; }
@@ -123,6 +125,7 @@ namespace BeaverLogic.Logic {
       }
     }
 
+    public float Min => 0f;
     public float Max => _floodgate.MaxHeight;
     /// <summary>The game's own step in the floodgate panel.</summary>
     public float Step => 0.05f;

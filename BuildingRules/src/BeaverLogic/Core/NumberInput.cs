@@ -29,7 +29,7 @@ namespace BeaverLogic.Core {
           digits.Append('.');
         } else if (ch == '-' && digits.Length == 0) {
           digits.Append('-');
-        } else if (char.IsWhiteSpace(ch) || char.IsLetter(ch) || ch is '%' or '³' or '/') {
+        } else if (char.IsWhiteSpace(ch) || char.IsLetter(ch) || ch is '%' or '³' or '/' or '°') {
           continue;
         } else {
           return false;
@@ -68,8 +68,11 @@ namespace BeaverLogic.Core {
     }
 
     /// <summary>Clamps to [0, max] and rounds to the shown precision (0 or 2 decimals).</summary>
-    public static float Tidy(float value, float max, int decimals) {
-      value = Math.Max(0f, Math.Min(max, value));
+    public static float Tidy(float value, float max, int decimals) => Tidy(value, 0f, max, decimals);
+
+    /// <summary>Clamps to [min, max] and rounds to the shown precision (0 or 2 decimals).</summary>
+    public static float Tidy(float value, float min, float max, int decimals) {
+      value = Math.Max(min, Math.Min(max, value));
       // Through decimal: 0.35f is 0.3499999 as a double and would round down.
       return (float) Math.Round((decimal) value, decimals, MidpointRounding.AwayFromZero);
     }

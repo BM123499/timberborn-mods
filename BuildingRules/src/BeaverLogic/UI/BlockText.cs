@@ -27,6 +27,12 @@ namespace BeaverLogic.UI {
 
     public string GroupTitle(GroupKind kind) => T("Group." + kind);
 
+    /// <summary>"Recipe"; for a setting of one good, with the good: "Import Water".</summary>
+    public string SettingName(string setting) {
+      var good = Settings.GoodOf(setting);
+      return good == null ? T("Setting." + setting) : T("Setting." + Settings.Base(setting), GoodName(good));
+    }
+
     public string GoodName(string good) {
       if (string.IsNullOrEmpty(good)) {
         return T("Good.Products");
@@ -98,7 +104,7 @@ namespace BeaverLogic.UI {
         case BuildingStateCondition b:
           return T("Leaf.BuildingState", T("State." + b.State));
         case SettingCondition t:
-          return T("Leaf.Setting", T("Setting." + t.Setting), stateLabel?.Invoke(t.Setting, t.State) ?? t.State);
+          return T("Leaf.Setting", SettingName(t.Setting), stateLabel?.Invoke(t.Setting, t.State) ?? t.State);
         default:
           return "?";
       }

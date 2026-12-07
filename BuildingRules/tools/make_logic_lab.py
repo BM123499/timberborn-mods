@@ -17,6 +17,8 @@ Everything is placed finished, on flat ground (top z = G), Folktails:
     with a throttling valve and a fill valve; a water wheel in the canal and a water pump on its north bank
     (water read at the wheel and at the pump's intake).
   - A forester (planting priority), a clutch (alone), the lever driven by its own logic.
+  - A small warehouse whose stored good changes, a firework launcher wired to the lever (firework, firing, aim),
+    the district centre's import / export, and away from everything two dynamites and an unstable core.
 Example rules are already set on most buildings (Beaver Logic's save text, `logic()` below; listed in the output).
 Blueprint facts (from resources.assets): entrances are local (ex, -1) = the tile south of the building at
 orientation 0, so every building sits at y = road + 1.
@@ -243,6 +245,24 @@ stock("SmallWarehouse.Folktails", 90, 1, 1, [("Log", 3)], "Chestnut", 30)
 stock("SmallWarehouse.Folktails", 91, 1, 1, [("Log", 3)], "Spadderdock", 30)
 stock("MediumWarehouse.Folktails", 93, 3, 2, [("Log", 15)], "GrilledPotato", 0)
 stock("MediumWarehouse.Folktails", 106, 3, 2, [("Log", 15)], "GrilledChestnut", 0)
+logic(stock("SmallWarehouse.Folktails", 97, 1, 1, [("Log", 3)], "Chestnut", 10),
+      "stored good: chestnuts 6:00-18:00, spadderdock otherwise (haulers empty out the other good)",
+      [(hours(6, 18), {"storedgood": "Chestnut"})], {"storedgood": "Spadderdock"})
+# Firework launcher: 1 x 1, entrance south (on the road); wired to the lever like grill 2, so it fires while it's On.
+launcher = building("FireworkLauncher.Folktails", 99, ROAD + 1, 1, 1, [("Gear", 1), ("TreatedPlank", 2)], {
+    "FireworkLauncher": {"FireworkId": "Firework.CometBlue", "Heading": 0, "Pitch": 0, "FlightDistance": 20,
+                         "IsContinuous": False, "PreviousState": False},
+    "Inventory:FireworkLauncher": {"Storage": {"Goods": [{"Good": "Fireworks", "Amount": 20}]}},
+    "Automatable": {"Input": lever_id},
+}, name="Firework launcher, wired to the lever (20 fireworks)")
+logic(launcher,
+      "1) night (20:00-6:00) -> gold palms, fired continuously, 40 m; 2) badtide -> red kamuro; heading east (90) "
+      "6:00-12:00, else west (-90); otherwise blue comets, once per signal, pitch 15, 20 m",
+      [(hours(20, 6), {"firework": "Firework.PalmGold", "fireworkmode": "continuous", "fireworkdistance": "40"}),
+       (season(BADTIDE), {"firework": "Firework.KamuroRed"}),
+       (hours(6, 12), {"fireworkheading": "90"})],
+      {"firework": "Firework.CometBlue", "fireworkmode": "once", "fireworkheading": "-90", "fireworkpitch": "15",
+       "fireworkdistance": "20"})
 
 # ---- Side road: wood, gate, bushes -----------------------------------------------------------------------------
 labels.append(f"Side road y {ROAD2}, x 104-135, joined to the main road along x 104")
@@ -400,6 +420,25 @@ logic(entity("FillValve.Folktails", 152, CANAL + 3, FLOOR, cost(("Plank", 5), ("
       [(measure("DaysUntilHazard", "", True, 3), {"fillvalve": "1.50"})],
       {"fillvalve": "0.50"})
 
+# ---- Explosives, away from everything: two dynamites and an unstable core ---------------------------------------
+labels.append("Explosives (nothing near them):")
+for x, kind, description, rules in (
+        (62, "Dynamite", "detonates 12:00-12:30 (the first noon after loading: watch it go)",
+         [(hours(12, 12.5), {"detonate": "detonate"})]),
+        (65, "DoubleDynamite", "detonates in badtide only", [(season(BADTIDE), {"detonate": "detonate"})])):
+    logic(building(f"{kind}.Folktails", x, 145, 1, 1, [("Explosives", 1)], name=f"{kind} at ({x}, 145)"),
+          description, rules, {"detonate": "wait"})
+take(60, 106, 2, 2, "unstable core")
+labels.append("  Unstable core (map object): x 60-61, y 106-107")
+logic(entity("UnstableCore", 60, 106, G, {
+          "UnstableCore": {"ExplosionRadius": 5},
+          "TimeActivatedComponent": {"IsEnabled": False, "CyclesUntilCountdownActivation": 5,
+                                     "DaysUntilActivation": 10.0, "DaysPassed": 0.0}}),
+      "explosion radius 2 in temperate weather, 5 otherwise; detonates when drought or badtide is under 1 day away",
+      [(measure("DaysUntilHazard", "", True, 1), {"detonate": "detonate"}),
+       (season(TEMPERATE), {"coreradius": "2"})],
+      {"detonate": "wait", "coreradius": "5"})
+
 # ---- Keep the district centre and beavers ---------------------------------------------------------------------
 for e in world["Entities"]:
     t, c = e["Template"], e["Components"]
@@ -407,6 +446,12 @@ for e in world["Entities"]:
         assert c["BlockObject"]["Coordinates"]["X"] == 101 and c["BlockObject"]["Coordinates"]["Y"] == 130
         c["BlockObject"]["Coordinates"]["Z"] = G
         entities.append(e)
+        labels.append("District centre: x 101-103, y 130-132")
+        logic(e, "import: water forced in drought or badtide (else auto), logs off then; export logs over 50 % while "
+                 "district logs > 300 (again under 200), else no export",
+              [(season(DROUGHT | BADTIDE), {"import/Water": "forced", "import/Log": "off"}),
+               (measure("DistrictStock", "Log", False, 300, 200), {"export/Log": "50"})],
+              {"import/Water": "auto", "import/Log": "auto", "export/Log": "none"})
     elif t in ("BeaverAdult", "BeaverChild"):
         c["Character"]["Position"]["Y"] = float(G)
         entities.append(e)

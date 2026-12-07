@@ -135,7 +135,7 @@ namespace BeaverLogic.UI {
     private void RenderTree(RuleSet rules, RuleEvaluation last) {
       var lines = new List<(int Depth, string Text, bool? Value, bool Bold)>();
       foreach (var setting in rules.UsedSettings()) {
-        var name = _text.T("Setting." + setting);
+        var name = _text.SettingName(setting);
         string text;
         if (_building.Run(setting)?.Stopped == true) {
           text = _text.T("Panel.SettingStopped", name);
@@ -155,7 +155,7 @@ namespace BeaverLogic.UI {
         var i = entry.Index;
         bool? value = last != null && i < last.Active.Count && rule.Condition != null ? last.Active[i] : null;
         var actions = string.Join(", ", rule.Actions.Select(a => a.Setting == Settings.Works
-            ? _building.StateLabel(a.Setting, a.State) : _text.T("Setting." + a.Setting)));
+            ? _building.StateLabel(a.Setting, a.State) : _text.SettingName(a.Setting)));
         var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel);
         lines.Add((entry.Depth, _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
       }

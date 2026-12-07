@@ -198,6 +198,7 @@ namespace BeaverLogic.Logic {
       }
     }
 
+    public float Min => 0f;
     public float Max => Mathf.Max(0, _valve.MaxTargetHeight - _valve.MinTargetHeight);
     /// <summary>The game's own step in the fill valve panel.</summary>
     public float Step => 0.05f;
@@ -250,6 +251,7 @@ namespace BeaverLogic.Logic {
       }
     }
 
+    public float Min => 0f;
     public float Max => _valve.MaxOutflowLimit;
     /// <summary>The game's step (0.01) is too fine for − / +: at least 0.1 (any value can be typed).</summary>
     public float Step => Mathf.Max(_valve.OutflowLimitStep, 0.1f);

@@ -145,7 +145,7 @@ namespace BeaverLogic.Tests {
       var set = RuleText.Read(text);
       Assert.NotEmpty(set.Rules);
       Assert.Equal(text, RuleText.Write(set));
-      Assert.Equal(set.UsedSettings(), set.Otherwise.Select(a => a.Setting).OrderBy(Settings.Rank).ToList());
+      Assert.Equal(set.UsedSettings(), set.Otherwise.Select(a => a.Setting).OrderBy(Settings.Rank).ThenBy(x => x, System.StringComparer.Ordinal).ToList());
     }
 
     /// <summary>Logs below 200 → work, 1 worker; inside it, logs below 100 → 2 workers. Otherwise pause.</summary>
@@ -214,6 +214,27 @@ namespace BeaverLogic.Tests {
       Assert.False(RuleText.TryRead("v3\nR|works", out _));
       Assert.False(RuleText.TryRead("v3\nX|works=work", out _));
       Assert.False(RuleText.TryRead("hello", out _));
+    }
+      [Fact]
+    public void SettingsPerGood() {
+      var water = Settings.ForGood(Settings.Import, "Water");
+      Assert.Equal("import/Water", water);
+      Assert.Equal(Settings.Import, Settings.Base(water));
+      Assert.Equal("Water", Settings.GoodOf(water));
+      Assert.Null(Settings.GoodOf(Settings.Recipe));
+      // Ordered by kind, then by good; after the building's own settings.
+      var list = new System.Collections.Generic.List<string> { "export/Log", "import/Water", Settings.Works, "import/Log" };
+      list.Sort(Settings.Compare);
+      Assert.Equal(new[] { Settings.Works, "import/Log", "import/Water", "export/Log" }, list);
+
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(new SeasonCondition(Season.Drought), new RuleAction(water, "forced"), new RuleAction("export/Water", "none")));
+      set.Tidy(_ => "auto");
+      var text = RuleText.Write(set);
+      var read = RuleText.Read(text);
+      Assert.Equal(text, RuleText.Write(read));
+      Assert.Equal("forced", read.Rules[0].Find(water).State);
+      Assert.Equal(new[] { water, "export/Water" }, read.UsedSettings());
     }
   }
 }

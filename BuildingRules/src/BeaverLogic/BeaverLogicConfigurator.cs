@@ -1,6 +1,10 @@
 using BeaverLogic.Logic;
 using BeaverLogic.UI;
 using Bindito.Core;
+using Timberborn.DistributionSystem;
+using Timberborn.Explosions;
+using Timberborn.FireworkSystem;
+using Timberborn.InventorySystem;
 using Timberborn.AutomationBuildings;
 using Timberborn.Buildings;
 using Timberborn.Emptying;
@@ -44,6 +48,11 @@ namespace BeaverLogic {
       builder.AddDecorator<ThrottlingValve, LogicBuilding>();
       builder.AddDecorator<PlantablePrioritizer, LogicBuilding>();
       builder.AddDecorator<GatherablePrioritizer, LogicBuilding>();
+      builder.AddDecorator<DistrictDistributionSetting, LogicBuilding>();
+      builder.AddDecorator<SingleGoodAllower, LogicBuilding>();
+      builder.AddDecorator<FireworkLauncher, LogicBuilding>();
+      builder.AddDecorator<Dynamite, LogicBuilding>();
+      builder.AddDecorator<UnstableCore, LogicBuilding>();
       return builder.Build();
     }
 

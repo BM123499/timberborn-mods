@@ -26,19 +26,59 @@ namespace BeaverLogic.Core.Blocks {
     public const string Gathering = "gathering";
     /// <summary>A warning on the building: none, an icon, or an icon and an alert.</summary>
     public const string Notice = "notice";
+    /// <summary>A district's import of a good (off / auto / forced): "import/Water", one setting per good.</summary>
+    public const string Import = "import";
+    /// <summary>A district's export of a good: the fill rate over which it exports, or none; "export/Water".</summary>
+    public const string Export = "export";
+    /// <summary>The good a single-good storage accepts (a tank, a pile, a warehouse).</summary>
+    public const string StoredGood = "storedgood";
+    /// <summary>A firework launcher's firework, how it fires (once per signal / continuously) and its aim.</summary>
+    public const string Firework = "firework";
+    public const string FireworkMode = "fireworkmode";
+    public const string FireworkHeading = "fireworkheading";
+    public const string FireworkPitch = "fireworkpitch";
+    public const string FireworkDistance = "fireworkdistance";
+    /// <summary>Dynamite or an unstable core: wait, or detonate.</summary>
+    public const string Detonate = "detonate";
+    /// <summary>An unstable core's explosion radius.</summary>
+    public const string CoreRadius = "coreradius";
 
     public const string Work = "work";
     public const string Pause = "pause";
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, Gate, Floodgate, FillValve, Valve, Clutch, Lever, Planting, Gathering, WorkerType, Workers, Priority, Haulers,
-        Emptying, Notice,
+        Works, Recipe, Gate, Floodgate, FillValve, Valve, Clutch, Lever, Planting, Gathering, StoredGood, Firework, FireworkMode,
+        FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, WorkerType, Workers, Priority,
+        Haulers, Emptying, Notice,
     };
 
+    /// <summary>Between a setting and its good: "import/Water".</summary>
+    public const char GoodSeparator = '/';
+
+    public static string ForGood(string setting, string good) => setting + GoodSeparator + good;
+
+    /// <summary>The setting without its good: "import" for "import/Water".</summary>
+    public static string Base(string setting) {
+      var index = setting.IndexOf(GoodSeparator);
+      return index < 0 ? setting : setting.Substring(0, index);
+    }
+
+    /// <summary>The good of a setting that has one ("Water" for "import/Water"), else null.</summary>
+    public static string GoodOf(string setting) {
+      var index = setting.IndexOf(GoodSeparator);
+      return index < 0 ? null : setting.Substring(index + 1);
+    }
+
     public static int Rank(string setting) {
-      var index = Array.IndexOf(Order, setting);
+      var index = Array.IndexOf(Order, Base(setting));
       return index < 0 ? Order.Length : index;
+    }
+
+    /// <summary>In <see cref="Order"/>; the settings of one kind by their good.</summary>
+    public static int Compare(string a, string b) {
+      var rank = Rank(a).CompareTo(Rank(b));
+      return rank != 0 ? rank : string.CompareOrdinal(a, b);
     }
   }
 
@@ -76,7 +116,7 @@ namespace BeaverLogic.Core.Blocks {
         existing.State = action.State;
       } else {
         Actions.Add(action);
-        Actions.Sort((a, b) => Settings.Rank(a.Setting).CompareTo(Settings.Rank(b.Setting)));
+        Actions.Sort((a, b) => Settings.Compare(a.Setting, b.Setting));
       }
     }
   }
@@ -111,7 +151,7 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The settings the rules set, in <see cref="Settings.Order"/>.</summary>
     public List<string> UsedSettings() => Walk().SelectMany(e => e.Rule.Actions).Select(a => a.Setting).Distinct()
-        .OrderBy(Settings.Rank).ToList();
+        .OrderBy(Settings.Rank).ThenBy(x => x, StringComparer.Ordinal).ToList();
 
     public RuleAction Default(string setting) => Otherwise.Find(a => a.Setting == setting);
 
@@ -127,7 +167,7 @@ namespace BeaverLogic.Core.Blocks {
           Otherwise.Add(new RuleAction(setting, current(setting)));
         }
       }
-      Otherwise.Sort((a, b) => Settings.Rank(a.Setting).CompareTo(Settings.Rank(b.Setting)));
+      Otherwise.Sort((a, b) => Settings.Compare(a.Setting, b.Setting));
     }
 
     public IEnumerable<Node> AllNodes() => Walk().SelectMany(e => BlockProgram.Walk(e.Rule.Condition));
