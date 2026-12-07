@@ -29,7 +29,7 @@ namespace BeaverLogic.Core.Blocks {
     public static Evaluation Evaluate(BlockProgram program, IReadings readings) {
       var result = new Evaluation();
       if (program.Mode == ProgramMode.WorksWhen) {
-        result.Works = program.Root == null || Eval(program.Root, readings, result);
+        result.Works = IsEmpty(program.Root) || Eval(program.Root, readings, result);
         result.Reason = result.Works ? null : Explain(program.Root, result);
         return result;
       }
@@ -46,17 +46,33 @@ namespace BeaverLogic.Core.Blocks {
       return result;
     }
 
+    /// <summary>
+    /// Nothing filled in: null, or a container holding only empty containers. An empty container has no value
+    /// (no light): its container skips it, and a rule whose condition is empty never matches.
+    /// </summary>
+    public static bool IsEmpty(Node node) => node == null || node is Group g && g.Children.TrueForAll(IsEmpty);
+
+    /// <summary>The value of a block (false for an empty one, which gets no light).</summary>
     internal static bool Eval(Node node, IReadings readings, Evaluation result) {
       bool value;
       if (node is Group group) {
         var trues = 0;
+        var filled = 0;
         foreach (var child in group.Children) {
+          if (IsEmpty(child)) {
+            Eval(child, readings, result);
+            continue;
+          }
+          filled++;
           if (Eval(child, readings, result)) {
             trues++;
           }
         }
+        if (filled == 0) {
+          return false;
+        }
         value = group.Kind switch {
-          GroupKind.All => trues == group.Children.Count,
+          GroupKind.All => trues == filled,
           GroupKind.Any => trues > 0,
           _ => trues == 0,
         };
@@ -77,14 +93,14 @@ namespace BeaverLogic.Core.Blocks {
       switch (group.Kind) {
         case GroupKind.All:
           foreach (var child in group.Children) {
-            if (!result.Values[child]) {
+            if (result.Values.TryGetValue(child, out var value) && !value) {
               return Explain(child, result);
             }
           }
           return group;
         case GroupKind.None:
           foreach (var child in group.Children) {
-            if (result.Values[child]) {
+            if (result.Values.TryGetValue(child, out var value) && value) {
               return Decider(child, result);
             }
           }
@@ -102,7 +118,7 @@ namespace BeaverLogic.Core.Blocks {
       switch (group.Kind) {
         case GroupKind.Any:
           foreach (var child in group.Children) {
-            if (result.Values[child]) {
+            if (result.Values.TryGetValue(child, out var value) && value) {
               return Decider(child, result);
             }
           }

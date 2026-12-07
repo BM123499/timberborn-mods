@@ -7,6 +7,7 @@ using Timberborn.CoreUI;
 using Timberborn.Goods;
 using Timberborn.GoodsUI;
 using Timberborn.SingletonSystem;
+using Timberborn.Workshops;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -116,11 +117,11 @@ namespace BeaverLogic.UI {
       _building = building;
       _edit = RuleText.Copy(building.Rules);
       if (_edit.IsEmpty) {
-        // A first rule to fill in: "When ALL OF (…) → Work", otherwise Pause (or no action yet).
+        // A first rule to fill in: "When ALL OF (…) → Work". Its default is the building's state now (an empty
+        // rule never matches: Done before filling it in changes nothing).
         var rule = new Rule(new Group(GroupKind.All));
         if (building.CanPause) {
           rule.Put(new RuleAction(Settings.Works, Settings.Work));
-          _edit.Otherwise.Add(new RuleAction(Settings.Works, Settings.Pause));
         }
         _edit.Rules.Add(rule);
       }
@@ -378,22 +379,101 @@ namespace BeaverLogic.UI {
       Render();
     }
 
-    /// <summary>An action: click to pick its state; ✕ removes it (when <paramref name="remove"/> is given).</summary>
+    /// <summary>
+    /// An action: click to pick another state (or, when <paramref name="remove"/> is given, to remove it); its ✕
+    /// removes it too.
+    /// </summary>
     private VisualElement ActionChip(RuleAction action, Action remove, string overruledBy) {
       var row = Layout.Row(2);
       row.style.flexWrap = Wrap.NoWrap;
       row.style.alignItems = Align.Center;
-      var options = _building.Options(action.Setting);
       var chip = Layout.Add(row, _skin.Action(ActionLabel(action), () => OpenPicker(SettingName(action.Setting),
-          options.Select(o => (o.Label, (Sprite) null, (Action) (() => action.State = o.Id))))));
+          StateChoices(action, remove))));
+      chip.SetIcon(ActionIcon(action, 18));
       if (overruledBy != null) {
         chip.style.opacity = 0.55f;
         chip.tooltip = overruledBy;
       }
       if (remove != null) {
-        Layout.Add(row, _skin.Cross(16, remove));
+        var cross = Layout.Add(row, _skin.Cross(16, remove));
+        cross.tooltip = _text.T("Picker.RemoveAction");
       }
       return row;
+    }
+
+    /// <summary>The states of an action's setting, then "Remove this action".</summary>
+    private IEnumerable<(string, VisualElement, Action)> StateChoices(RuleAction action, Action remove) {
+      foreach (var option in _building.Options(action.Setting)) {
+        var id = option.Id;
+        yield return (option.Label, ActionIcon(new RuleAction(action.Setting, id), 24), () => action.State = id);
+      }
+      if (remove != null) {
+        yield return ("", null, null);
+        var cross = new VisualElement();
+        _skin.Nine(cross, "UI/Images/Buttons/cross-bare", 0);
+        cross.style.width = cross.style.height = 18;
+        yield return (_text.T("Picker.RemoveAction"), cross, remove);
+      }
+    }
+
+    /// <summary>
+    /// The game's picture for an action: the recipe's icon, the work / pause / gate / workers / hauling / emptying
+    /// icons (faded for "not prioritized" and "keep"), bars for a priority; null for floodgate heights.
+    /// </summary>
+    private VisualElement ActionIcon(RuleAction action, float size) {
+      if (action.Setting == Settings.Recipe) {
+        var manufactory = _building.GetComponent<Manufactory>();
+        var sprite = manufactory ? manufactory.ProductionRecipes.FirstOrDefault(r => r.Id == action.State)?.UIIcon?.Value : null;
+        if (sprite == null) {
+          return null;
+        }
+        var recipe = new Image { sprite = sprite };
+        recipe.style.width = recipe.style.height = size;
+        return recipe;
+      }
+      if (action.Setting == Settings.Priority) {
+        return PriorityBars(Array.IndexOf(PriorityTarget.Ids, action.State) + 1, size);
+      }
+      var (path, faded) = action.Setting switch {
+        Settings.Works => ("pause-button-paused-bare", false),
+        Settings.Gate => (action.State == GateTarget.Open ? "ico-gate-open" : "ico-gate-closed", false),
+        Settings.Workers => ("ico-workers", false),
+        Settings.Haulers => ("prioritize-hauling", action.State != HaulersTarget.On),
+        Settings.Emptying => ("empty-icon", action.State != EmptyingTarget.Empty),
+        _ => (null, false),
+      };
+      var texture = path == null ? null : _skin.Image("UI/Images/Game/" + path);
+      if (texture == null) {
+        return null;
+      }
+      var image = new Image { image = texture };
+      image.style.width = image.style.height = size;
+      if (path == "pause-button-paused-bare") {
+        // The game's pause toggle shows "‖ ▷": its left half (the bars) for Pause, its right half (play) for Work.
+        image.uv = new Rect(action.State == Settings.Work ? 0.5f : 0f, 0f, 0.5f, 1f);
+        image.style.width = size / 2f;
+      }
+      if (faded) {
+        image.tintColor = new Color(1f, 1f, 1f, 0.3f);
+      }
+      return image;
+    }
+
+    /// <summary>Five rising bars, <paramref name="level"/> of them lit: a work priority.</summary>
+    private static VisualElement PriorityBars(int level, float size) {
+      var bars = new VisualElement();
+      bars.style.flexDirection = FlexDirection.Row;
+      bars.style.alignItems = Align.FlexEnd;
+      bars.style.width = bars.style.height = size;
+      bars.style.justifyContent = Justify.SpaceBetween;
+      for (var i = 1; i <= 5; i++) {
+        var bar = new VisualElement();
+        bar.style.width = size / 6.5f;
+        bar.style.height = size * (0.2f + 0.16f * i);
+        bar.style.backgroundColor = i <= level ? Skin.Highlight : new Color(0, 0, 0, 0.45f);
+        bars.Add(bar);
+      }
+      return bars;
     }
 
     private VisualElement NodeOrSlot(Node node, Action<Node> put) =>
@@ -403,7 +483,7 @@ namespace BeaverLogic.UI {
         Slot(text, () => OpenPicker(_text.T("Picker.Block"), BlockChoices(put)));
 
     /// <summary>Every block: the containers, then the conditions this building has.</summary>
-    private IEnumerable<(string, Sprite, Action)> BlockChoices(Action<Node> put) {
+    private IEnumerable<(string, VisualElement, Action)> BlockChoices(Action<Node> put) {
       yield return (_text.T("Palette.Logic"), null, null);
       foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
         var k = kind;
@@ -417,12 +497,13 @@ namespace BeaverLogic.UI {
     }
 
     /// <summary>Every action this building has, a caption per setting, for a click on an empty "+ action".</summary>
-    private IEnumerable<(string, Sprite, Action)> ActionChoices(Action<RuleAction> put) {
+    private IEnumerable<(string, VisualElement, Action)> ActionChoices(Action<RuleAction> put) {
       foreach (var setting in _building.Available) {
         yield return (SettingName(setting), null, null);
         foreach (var option in _building.Options(setting)) {
+          // The caption names the setting: the button shows only the state.
           var action = new RuleAction(setting, option.Id);
-          yield return (ActionLabel(action), null, () => put(action));
+          yield return (option.Label, ActionIcon(action, 24), () => put(action));
         }
       }
     }
@@ -438,16 +519,11 @@ namespace BeaverLogic.UI {
         Skin.Rimmed(box, Skin.Highlight, 2, 4);
       }
 
+      // The container's colour, as a strip down its side (the title says which kind it is).
       var spine = new VisualElement();
-      spine.style.width = 26;
+      spine.style.width = 10;
       spine.style.flexShrink = 0;
-      spine.style.alignItems = Align.Center;
-      spine.style.justifyContent = Justify.Center;
       spine.style.backgroundColor = new Color(0, 0, 0, 0.28f);
-      var spineText = Skin.Text(_text.T("Spine." + group.Kind), Skin.Small, Skin.Yellow, Skin.Bold);
-      spineText.style.rotate = new Rotate(new Angle(-90, AngleUnit.Degree));
-      spineText.style.whiteSpace = WhiteSpace.NoWrap;
-      spine.Add(spineText);
       box.Add(spine);
 
       var inner = Layout.Column();
@@ -460,12 +536,14 @@ namespace BeaverLogic.UI {
       var head = Layout.Row(8);
       head.style.flexWrap = Wrap.NoWrap;
       Layout.Add(inner, head);
-      Layout.Add(head, Skin.Text(_text.GroupTitle(group.Kind), Skin.Heading, Skin.Bold));
-      Layout.Add(head, KindSwitch(group));
+      Layout.Add(head, KindTitle(group));
       if (_evaluation.Values.TryGetValue(group, out var value)) {
-        var trues = group.Children.Count(c => _evaluation.Values.TryGetValue(c, out var v) && v);
+        var filled = group.Children.Where(c => !Evaluator.IsEmpty(c)).ToList();
+        var trues = filled.Count(c => _evaluation.Values.TryGetValue(c, out var v) && v);
         Layout.Add(head, _skin.Light(value, 14));
-        Layout.Add(head, Skin.Text(_text.T(value ? "Value.True" : "Value.False", trues, group.Children.Count), Skin.Small));
+        Layout.Add(head, Skin.Text(_text.T(value ? "Value.True" : "Value.False", trues, filled.Count), Skin.Small));
+      } else {
+        Layout.Add(head, Skin.Text(_text.T("Group.Empty"), Skin.Small, Skin.Yellow));
       }
       foreach (var part in head.Children()) {
         part.style.flexShrink = 0;
@@ -481,24 +559,20 @@ namespace BeaverLogic.UI {
       return box;
     }
 
-    /// <summary>ALL OF · ANY OF · NONE OF: the container's kind, one click to pick another.</summary>
-    private VisualElement KindSwitch(Group group) {
-      var row = Layout.Row(2);
-      row.style.flexWrap = Wrap.NoWrap;
-      row.tooltip = _text.T("Group.Cycle");
+    /// <summary>"All of these ▾": the container's title; a click picks another kind.</summary>
+    private VisualElement KindTitle(Group group) {
+      var title = _skin.Button(_text.GroupTitle(group.Kind) + "  ▾", () => OpenPicker(_text.T("Picker.Kind"), KindChoices(group)));
+      title.Label.RemoveFromClassList(Skin.Normal);
+      title.Label.AddToClassList(Skin.Heading);
+      title.tooltip = _text.T("Group.Cycle");
+      return title;
+    }
+
+    private IEnumerable<(string, VisualElement, Action)> KindChoices(Group group) {
       foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
         var k = kind;
-        var button = _skin.Button(_text.T("Spine." + kind), () => {
-          group.Kind = k;
-          Render();
-        }, group.Kind == kind);
-        button.Label.RemoveFromClassList(Skin.Normal);
-        button.Label.AddToClassList(Skin.Small);
-        button.style.minHeight = 20;
-        Skin.Padding(button, 1, 6);
-        Layout.Add(row, button);
+        yield return (_text.GroupTitle(kind), null, () => group.Kind = k);
       }
-      return row;
     }
 
     private VisualElement RenderCondition(Condition condition) {
@@ -661,7 +735,7 @@ namespace BeaverLogic.UI {
     /// The goods to pick from: this building's own goods first (its recipes' ingredients and products, the ones
     /// that matter for its input and output conditions), then every other good. A null action is a caption.
     /// </summary>
-    private IEnumerable<(string, Sprite, Action)> GoodChoices(MeasureCondition m) {
+    private IEnumerable<(string, VisualElement, Action)> GoodChoices(MeasureCondition m) {
       var own = new List<string>();
       var manufactory = _building.GetComponent<Timberborn.Workshops.Manufactory>();
       if (manufactory) {
@@ -684,7 +758,7 @@ namespace BeaverLogic.UI {
       }
       foreach (var id in own) {
         var good = id;
-        yield return (_goods.GetGood(id).PluralDisplayName.Value, _goodDescriber.GetIcon(id), () => m.Good = good);
+        yield return (_goods.GetGood(id).PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = good);
       }
       if (own.Count > 0 || m.Measure == Measure.OutputStock) {
         yield return (_text.T("Picker.AllGoods"), null, null);
@@ -695,13 +769,22 @@ namespace BeaverLogic.UI {
           .OrderBy(g => g.GoodGroupId).ThenBy(g => g.GoodOrder);
       foreach (var good in all) {
         var id = good.Id;
-        yield return (good.PluralDisplayName.Value, _goodDescriber.GetIcon(id), () => m.Good = id);
+        yield return (good.PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = id);
       }
     }
 
     // ---------------------------------------------------------------- picker
 
-    private void OpenPicker(string title, IEnumerable<(string Label, Sprite Icon, Action Pick)> choices) {
+    private static VisualElement Icon(Sprite sprite) {
+      if (sprite == null) {
+        return null;
+      }
+      var image = new Image { sprite = sprite };
+      image.style.width = image.style.height = 24;
+      return image;
+    }
+
+    private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices) {
       ClosePicker();
       _picker = new VisualElement();
       _picker.style.position = Position.Absolute;
@@ -753,7 +836,7 @@ namespace BeaverLogic.UI {
         item.Label.style.flexShrink = 1;
         item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
         if (icon != null) {
-          item.SetIcon(icon, 24);
+          item.SetIcon(icon);
         }
         grid.Add(item);
       }

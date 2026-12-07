@@ -15,12 +15,24 @@ namespace BeaverLogic.Tests {
     }
 
     [Theory]
-    [InlineData(GroupKind.All, true)]
-    [InlineData(GroupKind.Any, false)]
-    [InlineData(GroupKind.None, true)]
-    public void EmptyGroups(GroupKind kind, bool expected) {
-      var result = Evaluator.Evaluate(BlockProgram.WorksWhen(new Group(kind)), new FakeReadings());
-      Assert.Equal(expected, result.Works);
+    [InlineData(GroupKind.All)]
+    [InlineData(GroupKind.Any)]
+    [InlineData(GroupKind.None)]
+    public void EmptyGroupsAreSkipped(GroupKind kind) {
+      // Alone: nothing filled in, like no program (it works) and no light.
+      var empty = new Group(kind, new Group(GroupKind.Any));
+      var alone = Evaluator.Evaluate(BlockProgram.WorksWhen(empty), new FakeReadings());
+      Assert.True(alone.Works);
+      Assert.False(alone.Values.ContainsKey(empty));
+      // Inside a container: left out of the count.
+      var planks = DistrictPlanksBelow(300);
+      var readings = new FakeReadings().Set(Measure.DistrictStock, "Plank", 100);
+      foreach (var outer in new[] { GroupKind.All, GroupKind.Any }) {
+        var program = BlockProgram.WorksWhen(new Group(outer, planks, new Group(kind)));
+        Assert.True(Evaluator.Evaluate(program, readings).Works);
+      }
+      var none = BlockProgram.WorksWhen(new Group(GroupKind.None, planks, new Group(kind)));
+      Assert.False(Evaluator.Evaluate(none, readings).Works);
     }
 
     [Fact]

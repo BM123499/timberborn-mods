@@ -65,6 +65,16 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void EmptyContainerNeverMatches() {
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(new Group(GroupKind.None), new RuleAction(Settings.Gate, "closed")));
+      set.Otherwise.Add(new RuleAction(Settings.Gate, "open"));
+      var result = RuleEvaluator.Evaluate(set, new FakeReadings());
+      Assert.Equal(new[] { false }, result.RuleValues);
+      Assert.Equal("open", result.Results[Settings.Gate].State);
+    }
+
+    [Fact]
     public void TidyAddsAndDropsDefaults() {
       var set = new RuleSet();
       set.Rules.Add(new Rule(null, new RuleAction(Settings.Workers, "2"), new RuleAction(Settings.Works, Settings.Pause)));

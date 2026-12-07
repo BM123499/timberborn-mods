@@ -153,6 +153,9 @@ namespace BeaverLogic.Logic {
   internal sealed class PriorityTarget : IStateTarget {
     private static readonly Priority[] Priorities =
         { Priority.VeryLow, Priority.Low, Priority.Normal, Priority.High, Priority.VeryHigh };
+
+    /// <summary>The state ids, lowest first.</summary>
+    public static readonly string[] Ids = Priorities.Select(p => p.ToString()).ToArray();
     private readonly WorkplacePriority _priority;
     private readonly StateOption[] _options;
 

@@ -291,9 +291,18 @@ namespace BeaverLogic.UI {
     public void SetIcon(Sprite sprite, float size) {
       var image = new Image { sprite = sprite };
       image.style.width = image.style.height = size;
-      image.style.flexShrink = 0;
-      image.style.marginRight = 5;
-      Insert(0, image);
+      SetIcon(image);
+    }
+
+    /// <summary>An element before the text (nothing when null).</summary>
+    public void SetIcon(VisualElement icon) {
+      if (icon == null) {
+        return;
+      }
+      icon.style.flexShrink = 0;
+      icon.style.marginRight = 5;
+      icon.pickingMode = PickingMode.Ignore;
+      Insert(0, icon);
     }
 
     private void Paint(bool hover) {

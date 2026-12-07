@@ -16,10 +16,9 @@ BeaverLogic.Priority.VeryHigh,Very high,Work priority
 BeaverLogic.Group.All,All of these,Logic container
 BeaverLogic.Group.Any,Any of these,Logic container
 BeaverLogic.Group.None,None of these,Logic container
-BeaverLogic.Group.Cycle,"ALL OF: every block inside must be true. ANY OF: at least one. NONE OF: not a single one.",Tooltip on the kind switch of a container
-BeaverLogic.Spine.All,ALL OF,Container's side label
-BeaverLogic.Spine.Any,ANY OF,Container's side label
-BeaverLogic.Spine.None,NONE OF,Container's side label
+BeaverLogic.Group.Cycle,"All of these: every block inside must be true. Any of these: at least one. None of these: not a single one. Click to pick another.",Tooltip on a container's title (a click picks another kind)
+BeaverLogic.Group.Empty,"empty: it doesn't count until it holds a condition",Next to an empty container's title
+BeaverLogic.Picker.Kind,Pick a kind,Picker title (click on a container's title)
 BeaverLogic.Value.True,"true ({0} of {1})","Container result, {0} children true of {1}"
 BeaverLogic.Value.False,"false ({0} of {1})","Container result, {0} children true of {1}"
 BeaverLogic.Measure.DistrictStock,District has,"Condition: the district's stock of a good"
@@ -131,3 +130,4 @@ BeaverLogic.Panel.SettingStopped,{0}: changed by hand,"{0} = setting"
 BeaverLogic.Panel.Rule,{0} · {1} → {2},"A rule in the panel: {0} = number, {1} = condition, {2} = what it sets"
 BeaverLogic.Picker.Action,Add an action,Picker title (click on an empty + action)
 BeaverLogic.Picker.Block,Add a block,Picker title (click on an empty slot)
+BeaverLogic.Picker.RemoveAction,Remove this action,"Last button of an action's picker, and tooltip of its ✕"
