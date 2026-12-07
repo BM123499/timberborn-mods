@@ -274,6 +274,10 @@ namespace BeaverLogic.Logic {
     public string GoodOf(string id) =>
         _planter.AllowedPlantables.FirstOrDefault(p => p.TemplateName == id)?.GetSpec<IPlantableGoodIdProvider>()?.GetGoodId();
 
+    /// <summary>The plant's own picture (the planting tool's), for a plant without a good.</summary>
+    public UnityEngine.Sprite IconOf(string id) =>
+        _planter.AllowedPlantables.FirstOrDefault(p => p.TemplateName == id)?.GetSpec<LabeledEntitySpec>()?.Icon?.Asset;
+
     public string Current => _prioritizer.PrioritizedPlantableSpec?.TemplateName ?? Nothing;
 
     public void Set(string id) {

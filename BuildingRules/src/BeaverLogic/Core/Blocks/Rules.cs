@@ -12,6 +12,8 @@ namespace BeaverLogic.Core.Blocks {
     public const string Gate = "gate";
     public const string Floodgate = "floodgate";
     public const string Workers = "workers";
+    /// <summary>Who works there: beavers or bots.</summary>
+    public const string WorkerType = "workertype";
     public const string Priority = "priority";
     public const string Haulers = "haulers";
     /// <summary>A storage's mode (accept / empty / obtain / supply); "emptying" from when it was only that.</summary>
@@ -30,7 +32,7 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, Gate, Floodgate, FillValve, Valve, Clutch, Lever, Planting, Gathering, Workers, Priority, Haulers,
+        Works, Recipe, Gate, Floodgate, FillValve, Valve, Clutch, Lever, Planting, Gathering, WorkerType, Workers, Priority, Haulers,
         Emptying, Notice,
     };
 

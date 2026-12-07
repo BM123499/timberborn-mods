@@ -4,6 +4,8 @@ BeaverLogic.State.Open,Open,Gate state
 BeaverLogic.State.Closed,Closed,Gate state
 BeaverLogic.State.Height,{0} m,"Floodgate height state, {0} = height"
 BeaverLogic.State.Workers,{0} workers,"Workers state, {0} = number"
+BeaverLogic.State.Beavers,Beavers,Worker type state
+BeaverLogic.State.Bots,Bots,Worker type state
 BeaverLogic.State.HaulersOn,Prioritized,Haulers state
 BeaverLogic.State.HaulersOff,Not prioritized,Haulers state
 BeaverLogic.State.Empty,Emptying,Storage state
@@ -100,6 +102,7 @@ BeaverLogic.Setting.recipe,Recipe,
 BeaverLogic.Setting.gate,Gate,
 BeaverLogic.Setting.floodgate,Floodgate,
 BeaverLogic.Setting.workers,Workers,
+BeaverLogic.Setting.workertype,Worker type,Beavers or bots
 BeaverLogic.Setting.priority,Work priority,
 BeaverLogic.Setting.haulers,Haulers,"""Prioritized by haulers"""
 BeaverLogic.Setting.emptying,Storage,"A storage's mode (accept, empty, obtain, supply), or marked for emptying or not"

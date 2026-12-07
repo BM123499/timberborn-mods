@@ -557,7 +557,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>
     /// The game's picture for an action: the recipe's icon, the work / pause / gate / workers / hauling / emptying
-    /// icons (faded for "not prioritized" and "keep"), bars for a priority; null for floodgate heights.
+    /// icons, beaver / bot, the plant (faded icons for "not prioritized", "keep" and "no priority"), bars for a priority; null for floodgate heights.
     /// </summary>
     private VisualElement ActionIcon(RuleAction action, float size) {
       if (action.Setting == Settings.Recipe) {
@@ -592,18 +592,36 @@ namespace BeaverLogic.UI {
           GatheringTarget g => g.GoodOf(action.State),
           _ => null,
         };
-        if (string.IsNullOrEmpty(good) || !_goods.HasGood(good)) {
+        var plantSprite = !string.IsNullOrEmpty(good) && _goods.HasGood(good)
+            ? _goodDescriber.GetIcon(good)
+            : (_building.Target(action.Setting) as PlantingTarget)?.IconOf(action.State);
+        if (plantSprite != null) {
+          var plant = new Image { sprite = plantSprite };
+          plant.style.width = plant.style.height = size;
+          return plant;
+        }
+        // "No priority": the game's planting / gathering icon, faded.
+        var none = _skin.Image("UI/Images/Game/" + (action.Setting == Settings.Planting ? "ico-planting" : "ico-harvesting"));
+        if (none == null) {
           return null;
         }
-        var plant = new Image { sprite = _goodDescriber.GetIcon(good) };
-        plant.style.width = plant.style.height = size;
-        return plant;
+        var noneImage = new Image { image = none, tintColor = new Color(1f, 1f, 1f, 0.3f) };
+        noneImage.style.width = noneImage.style.height = size;
+        return noneImage;
       }
       var (path, faded) = action.Setting switch {
         Settings.Works => ("pause-button-paused-bare", false),
         Settings.Gate => (action.State == GateTarget.Open ? "ico-gate-open" : "ico-gate-closed", false),
         Settings.Workers => ("ico-workers", false),
+        Settings.WorkerType => (action.State == WorkerTypeTarget.Bot ? "ico-bot" : "ico-beavers", false),
         Settings.Haulers => ("prioritize-hauling", action.State != HaulersTarget.On),
+        // The storage's own mode icons; a building that can only be marked for emptying: the empty icon, faded for "keep".
+        Settings.Emptying when _building.Target(Settings.Emptying) is EmptyingTarget { HasModes: true } => (action.State switch {
+            EmptyingTarget.Empty => "empty-icon",
+            EmptyingTarget.Obtain => "obtain-icon",
+            EmptyingTarget.Supply => "supply-icon",
+            _ => "accept-icon",
+        }, false),
         Settings.Emptying => ("empty-icon", action.State != EmptyingTarget.Empty),
         _ => (null, false),
       };

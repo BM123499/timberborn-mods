@@ -150,6 +150,36 @@ namespace BeaverLogic.Logic {
     }
   }
 
+  /// <summary>
+  /// Who works there: beavers or bots. The game sends every worker away when it changes, and refuses a type that
+  /// isn't unlocked for the building yet (the setting then stays, and the rule tries again).
+  /// </summary>
+  internal sealed class WorkerTypeTarget : IStateTarget {
+    public const string Beaver = "Beaver";
+    public const string Bot = "Bot";
+    private readonly WorkplaceWorkerType _workerType;
+    private readonly StateOption[] _options;
+
+    public WorkerTypeTarget(WorkplaceWorkerType workerType, ILoc loc) {
+      _workerType = workerType;
+      _options = new[] {
+          new StateOption(Beaver, loc.T("BeaverLogic.State.Beavers")),
+          new StateOption(Bot, loc.T("BeaverLogic.State.Bots")),
+      };
+    }
+
+    public string Setting => Settings.WorkerType;
+    public string TitleLocKey => "BeaverLogic.Root.WorkerType";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _workerType.WorkerType;
+
+    public void Set(string id) {
+      if (id == Beaver || id == Bot) {
+        _workerType.SetWorkerType(id);
+      }
+    }
+  }
+
   /// <summary>The workplace priority (very low to very high).</summary>
   internal sealed class PriorityTarget : IStateTarget {
     private static readonly Priority[] Priorities =
@@ -227,6 +257,9 @@ namespace BeaverLogic.Logic {
               new StateOption(Keep, loc.T("BeaverLogic.State.Keep")),
           };
     }
+
+    /// <summary>A storage with the four modes (accept / empty / obtain / supply), not only "marked for emptying".</summary>
+    public bool HasModes => _modes;
 
     public string Setting => Settings.Emptying;
     public string TitleLocKey => "BeaverLogic.Root.Emptying";

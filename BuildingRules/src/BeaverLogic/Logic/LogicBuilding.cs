@@ -125,6 +125,11 @@ namespace BeaverLogic.Logic {
       if (GetComponent<Workplace>() is { } workplace && workplace && workplace.MaxWorkers > 1) {
         Add(new WorkersTarget(workplace, _loc));
       }
+      // Only where both may work (not where the spec allows a single type, like the bot assembler's).
+      if (GetComponent<WorkplaceWorkerType>() is { } workerType && workerType
+          && GetComponent<WorkplaceSpec>() is { } workplaceSpec && !workplaceSpec.DisallowOtherWorkerTypes) {
+        Add(new WorkerTypeTarget(workerType, _loc));
+      }
       if (GetComponent<WorkplacePriority>() is { } priority && priority) {
         Add(new PriorityTarget(priority, _loc));
       }
