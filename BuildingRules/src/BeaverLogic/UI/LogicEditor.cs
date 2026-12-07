@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BeaverLogic.Core;
 using BeaverLogic.Core.Blocks;
 using BeaverLogic.Logic;
 using Timberborn.CoreUI;
 using Timberborn.Goods;
+using Timberborn.InputSystem;
 using Timberborn.GoodsUI;
 using Timberborn.SingletonSystem;
 using Timberborn.StatusSystem;
@@ -33,6 +35,9 @@ namespace BeaverLogic.UI {
     private readonly GoodDescriber _goodDescriber;
     private readonly StatusSpriteLoader _statusSprites;
     private readonly InputBoxShower _inputBox;
+    private readonly InputBlocker _inputBlocker;
+    /// <summary>A number field has the focus: the game's keys are blocked until it loses it (or the editor redraws).</summary>
+    private bool _typing;
     private readonly Dictionary<string, Sprite> _statusSpriteCache = new();
 
     /// <summary>The longest warning text (the game's input box allows 24 characters; we raise it).</summary>
@@ -53,7 +58,8 @@ namespace BeaverLogic.UI {
 
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
-                       InputBoxShower inputBox) {
+                       InputBoxShower inputBox, InputBlocker inputBlocker) {
+      _inputBlocker = inputBlocker;
       _statusSprites = statusSprites;
       _inputBox = inputBox;
       _panelStack = panelStack;
@@ -171,6 +177,7 @@ namespace BeaverLogic.UI {
     }
 
     private void Close() {
+      StopTyping();
       if (_building == null) {
         return;
       }
@@ -181,6 +188,7 @@ namespace BeaverLogic.UI {
     // ---------------------------------------------------------------- rendering
 
     private void Render() {
+      StopTyping();
       if (_building == null) {
         return;
       }
@@ -863,9 +871,16 @@ namespace BeaverLogic.UI {
     private VisualElement Stepper(Measure measure, Func<float> get, Action<float> set) {
       var step = Step(measure);
       var max = Max(measure);
+      var whole = BlockText.Number(measure, 1.5f).IndexOfAny(new[] { '.', ',' }) < 0;
+      var decimals = whole ? 0 : 2;
       return StepperOf(BlockText.Number(measure, get()) + _text.Unit(measure), delta => {
-        set(Mathf.Clamp(Mathf.Round((get() + delta * step) / step) * step, 0f, max));
+        // From a typed 0.25, − / + go 0.15 / 0.35 (no snapping to the step); Tidy drops float noise.
+        set(NumberInput.Tidy(get() + delta * step, max, decimals));
         Render();
+      }, typed => {
+        if (NumberInput.TryParse(typed, whole, out var value)) {
+          set(NumberInput.Tidy(value, max, decimals));
+        }
       });
     }
 
@@ -873,20 +888,70 @@ namespace BeaverLogic.UI {
         StepperOf(BlockText.Hours(get()), delta => {
           set(Mathf.Repeat(get() + delta * 0.5f, 24f));
           Render();
+        }, typed => {
+          if (NumberInput.TryParseHours(typed, out var hours)) {
+            set(Mathf.Round(hours * 60f) / 60f);
+          }
         });
 
-    /// <summary>[−] value [+], the game's buttons and number field; shift-click moves 10 steps.</summary>
-    private VisualElement StepperOf(string value, Action<int> change) {
+    /// <summary>
+    /// [−] value [+], the game's buttons and number field; shift-click moves 10 steps. The value can be typed:
+    /// Enter or clicking elsewhere keeps it (<paramref name="typed"/>; a value it can't read is dropped).
+    /// </summary>
+    private VisualElement StepperOf(string value, Action<int> change, Action<string> typed) {
       var row = Layout.Row(3);
       row.style.flexWrap = Wrap.NoWrap;
       Layout.Add(row, _skin.Minus(StepIcon, shift => change(shift ? -10 : -1)));
-      var label = Layout.Add(row, Skin.Text(value, Skin.Normal, Skin.Bold));
-      _skin.Input(label);
-      label.style.minWidth = 48;
-      label.style.unityTextAlign = TextAnchor.MiddleCenter;
-      Skin.Padding(label, 2, 6);
+      Layout.Add(row, NumberField(value, typed));
       Layout.Add(row, _skin.Plus(StepIcon, shift => change(shift ? 10 : 1)));
       return row;
+    }
+
+    private TextField NumberField(string value, Action<string> typed) {
+      var field = new TextField { value = value, isDelayed = true, maxLength = 16 };
+      field.AddToClassList(Skin.Normal);
+      field.AddToClassList(Skin.Bold);
+      field.style.marginLeft = field.style.marginRight = field.style.marginTop = field.style.marginBottom = 0;
+      field.style.minWidth = 56;
+      _skin.Input(field);
+      Skin.Padding(field, 2, 6);
+      var input = field.Q(className: TextField.inputUssClassName);
+      if (input != null) {
+        // The game's input background is on the field; the inner box is see-through, with white centred text.
+        input.style.backgroundColor = Color.clear;
+        input.style.borderLeftWidth = input.style.borderRightWidth = 0;
+        input.style.borderTopWidth = input.style.borderBottomWidth = 0;
+        input.style.color = Color.white;
+        input.style.unityTextAlign = TextAnchor.MiddleCenter;
+        input.style.paddingLeft = input.style.paddingRight = 0;
+        input.style.paddingTop = input.style.paddingBottom = 0;
+        input.style.marginLeft = input.style.marginRight = input.style.marginTop = input.style.marginBottom = 0;
+      }
+      field.RegisterCallback<FocusInEvent>(_ => {
+        if (!_typing) {
+          _typing = true;
+          _inputBlocker.Block();
+        }
+        // Select it all: typing replaces the value.
+        field.schedule.Execute(() => field.SelectAll());
+      });
+      field.RegisterCallback<FocusOutEvent>(_ => StopTyping());
+      field.RegisterValueChangedCallback(evt => {
+        if (evt.newValue == value) {
+          return;
+        }
+        typed(evt.newValue);
+        // Redraw after the event: the field that sent it is still being handled.
+        field.schedule.Execute(Render);
+      });
+      return field;
+    }
+
+    private void StopTyping() {
+      if (_typing) {
+        _typing = false;
+        _inputBlocker.Unblock();
+      }
     }
 
     private VisualElement GoodChip(MeasureCondition m) {

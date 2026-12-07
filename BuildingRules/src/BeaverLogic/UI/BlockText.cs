@@ -53,7 +53,8 @@ namespace BeaverLogic.UI {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerSupply
           or Measure.PowerDemand => value.ToString("0", CultureInfo.CurrentCulture),
-      _ => value.ToString("0.0", CultureInfo.CurrentCulture),
+      // Up to two decimals: 0.3 m, 0.25 m, 1.5 m³/s.
+      _ => value.ToString("0.0#", CultureInfo.CurrentCulture),
     };
 
     public string Value(Measure measure, float value) => Number(measure, value) + Unit(measure);

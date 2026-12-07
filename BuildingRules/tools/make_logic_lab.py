@@ -270,9 +270,12 @@ logic(building("Forester.Folktails", 112, ROAD2 + 1, 2, 2, [("Plank", 8), ("Gear
       {"planting": "Oak", "notice": "none"})
 take(116, ROAD2, 1, 1, "gate")
 labels.append(f"  Gate on the side road: (116, {ROAD2}) (closed = the gatherer can't get home)")
-logic(entity("Gate.Folktails", 116, ROAD2, G,
-             {**cost(("Plank", 6), ("Gear", 4), ("ScrapMetal", 4)), "Gate": {"OpeningMode": "Open"},
-              "GateNavMeshBlocker": {"NavMeshBlocked": False}}),
+gate = entity("Gate.Folktails", 116, ROAD2, G,
+              {**cost(("Plank", 6), ("Gear", 4), ("ScrapMetal", 4)), "Gate": {"OpeningMode": "Open"},
+               "GateNavMeshBlocker": {"NavMeshBlocked": False}})
+# Unrotated, a gate lets beavers through along y; the side road runs along x. 1 x 1: turning it moves nothing.
+gate["Components"]["BlockObject"]["Orientation"] = "Cw90"
+logic(gate,
       "closed at night (21:00-5:00) and during badtide, else open",
       [(ANY(hours(21, 5), season(BADTIDE)), {"gate": "closed"})], {"gate": "open"})
 
