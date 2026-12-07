@@ -14,13 +14,25 @@ namespace BeaverLogic.Core.Blocks {
     public const string Workers = "workers";
     public const string Priority = "priority";
     public const string Haulers = "haulers";
+    /// <summary>A storage's mode (accept / empty / obtain / supply); "emptying" from when it was only that.</summary>
     public const string Emptying = "emptying";
+    public const string Clutch = "clutch";
+    public const string FillValve = "fillvalve";
+    public const string Valve = "valve";
+    public const string Lever = "lever";
+    public const string Planting = "planting";
+    public const string Gathering = "gathering";
+    /// <summary>A warning on the building: none, an icon, or an icon and an alert.</summary>
+    public const string Notice = "notice";
 
     public const string Work = "work";
     public const string Pause = "pause";
 
     /// <summary>The order settings are listed in.</summary>
-    public static readonly string[] Order = { Works, Recipe, Gate, Floodgate, Workers, Priority, Haulers, Emptying };
+    public static readonly string[] Order = {
+        Works, Recipe, Gate, Floodgate, FillValve, Valve, Clutch, Lever, Planting, Gathering, Workers, Priority, Haulers,
+        Emptying, Notice,
+    };
 
     public static int Rank(string setting) {
       var index = Array.IndexOf(Order, setting);

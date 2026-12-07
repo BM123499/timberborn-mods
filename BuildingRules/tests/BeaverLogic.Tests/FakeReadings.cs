@@ -8,6 +8,9 @@ namespace BeaverLogic.Tests {
     public float HoursToday { get; set; } = 10;
     public float WorkEndHours { get; set; } = 16;
     public WireState Wire { get; set; } = WireState.Disconnected;
+    public readonly Dictionary<BuildingState, bool> States = new();
+
+    public bool? Is(BuildingState state) => States.TryGetValue(state, out var v) ? v : null;
 
     public float? Read(Measure measure, string good) =>
         Values.TryGetValue((measure, good ?? ""), out var v) ? v : null;

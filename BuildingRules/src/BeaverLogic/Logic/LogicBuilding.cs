@@ -13,7 +13,13 @@ using Timberborn.Emptying;
 using Timberborn.EntityNaming;
 using Timberborn.EntitySystem;
 using Timberborn.GameDistricts;
+using Timberborn.Gathering;
+using Timberborn.Goods;
 using Timberborn.Hauling;
+using Timberborn.MechanicalSystem;
+using Timberborn.Planting;
+using Timberborn.PowerManagement;
+using Timberborn.StockpilePrioritySystem;
 using Timberborn.Localization;
 using Timberborn.Persistence;
 using Timberborn.StatusSystem;
@@ -53,6 +59,7 @@ namespace BeaverLogic.Logic {
     }
 
     private readonly ILoc _loc;
+    private readonly IGoodService _goods;
     private readonly ReadingServices _services;
     private readonly LogicService _logicService;
 
@@ -62,6 +69,7 @@ namespace BeaverLogic.Logic {
     private bool _hasFinishedPausable;
     private AutoEmptiableBlockerToggle _emptiableToggle;
     private StatusToggle _pausedStatus;
+    private NoticeTarget _notice;
     private bool _blocking;
     private readonly Dictionary<string, IStateTarget> _targets = new();
     private readonly List<string> _available = new();
@@ -85,8 +93,9 @@ namespace BeaverLogic.Logic {
     /// <summary>Raised after an edit, an enable/disable, a setting stopping or a load (not after each evaluation).</summary>
     public event EventHandler ProgramChanged;
 
-    public LogicBuilding(ILoc loc, ReadingServices services, LogicService logicService) {
+    public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService) {
       _loc = loc;
+      _goods = goods;
       _services = services;
       _logicService = logicService;
     }
@@ -124,8 +133,30 @@ namespace BeaverLogic.Logic {
       }
       // Storage only: a building that empties itself while paused (AutoEmptiable) would fight the control.
       if (GetComponent<Emptiable>() is { } storage && storage && !GetComponent<AutoEmptiable>()) {
-        Add(new EmptyingTarget(storage, _loc));
+        Add(new EmptyingTarget(storage, GetComponent<StockpilePriority>(), _loc));
       }
+      if (GetComponent<Clutch>() is { } clutch && clutch) {
+        Add(new ClutchTarget(clutch, _loc));
+      }
+      if (GetComponent<Lever>() is { } lever && lever) {
+        Add(new LeverTarget(lever, _loc));
+      }
+      if (GetComponent<FillValve>() is { } fillValve && fillValve) {
+        Add(new FillValveTarget(fillValve, _loc));
+      }
+      if (GetComponent<ThrottlingValve>() is { } valve && valve) {
+        Add(new ValveTarget(valve, _loc));
+      }
+      if (GetComponent<PlantablePrioritizer>() is { } planting && planting
+          && GetComponent<PlanterBuilding>() is { } planter && planter) {
+        Add(new PlantingTarget(planting, planter, _loc));
+      }
+      if (GetComponent<GatherablePrioritizer>() is { } gathering && gathering
+          && GetComponent<GathererFlag>() is { } flag && flag) {
+        Add(new GatheringTarget(gathering, flag, _loc, _goods));
+      }
+      _notice = new NoticeTarget(_loc);
+      Add(_notice);
       if (CanPause) {
         _available.Add(Settings.Works);
         _worksOptions = new[] {
@@ -137,7 +168,7 @@ namespace BeaverLogic.Logic {
       _available.Sort((a, b) => Settings.Rank(a).CompareTo(Settings.Rank(b)));
 
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
-          GetComponent<Automatable>(), hasWater: true);
+          GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), hasWater: true);
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;
@@ -146,6 +177,7 @@ namespace BeaverLogic.Logic {
       var statusSubject = GetComponent<StatusSubject>();
       if (statusSubject) {
         statusSubject.RegisterStatus(_pausedStatus);
+        _notice.Register(statusSubject);
       }
     }
 
@@ -162,7 +194,7 @@ namespace BeaverLogic.Logic {
         setting == Settings.Works ? _worksOptions : Target(setting)?.Options ?? Array.Empty<StateOption>();
 
     public string StateLabel(string setting, string state) =>
-        Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
+        setting == Settings.Notice ? _notice.Label(state) : Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
 
     /// <summary>The state a setting is in now (for new defaults and actions).</summary>
     public string Current(string setting) {
@@ -184,6 +216,7 @@ namespace BeaverLogic.Logic {
     public void OnExitFinishedState() {
       _logicService.Unregister(this);
       SetBlocked(false);
+      _notice.Set(NoticeState.None);
     }
 
     public void DeleteEntity() {
@@ -222,19 +255,24 @@ namespace BeaverLogic.Logic {
       if (!LogicOn || !IsFinished || Rules.IsEmpty) {
         Last = null;
         SetBlocked(false);
+        _notice.Set(NoticeState.None);
         return;
       }
       Last = RuleEvaluator.Evaluate(Rules, Readings);
       var blocked = false;
       var stopped = false;
+      var notice = NoticeState.None;
       foreach (var pair in Last.Results) {
         if (pair.Key == Settings.Works) {
           blocked = CanPause && pair.Value.State == Settings.Pause;
+        } else if (pair.Key == Settings.Notice) {
+          notice = pair.Value.State;  // ours alone: the player can't change it, so it never stops
         } else {
           stopped |= Apply(pair.Key, pair.Value.State);
         }
       }
       SetBlocked(blocked);
+      _notice.Set(notice);
       if (stopped) {
         ProgramChanged?.Invoke(this, EventArgs.Empty);
       }

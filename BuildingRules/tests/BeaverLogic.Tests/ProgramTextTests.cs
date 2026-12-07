@@ -54,6 +54,30 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void NewBlocksRoundTrip() {
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
+          new BuildingStateCondition(BuildingState.OutputFull),
+          new BuildingStateCondition(BuildingState.NoPower),
+          new MeasureCondition(Measure.BatteryCharge, "", Direction.Below, 20, 60),
+          new MeasureCondition(Measure.DistrictHomeless, "", Direction.Above, 0)));
+      var text = ProgramText.Write(program);
+      Assert.Equal("v1|W|Y(B[OutputFull],B[NoPower],M[BatteryCharge;;B;20;60;1],M[DistrictHomeless;;A;0;;1])", text);
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+      Assert.False(ProgramText.TryRead("v1|W|B[Sleepy]", out _));
+    }
+
+    [Fact]
+    public void BuildingStates() {
+      var readings = new FakeReadings();
+      var full = new BuildingStateCondition(BuildingState.OutputFull);
+      Assert.False(full.Evaluate(readings, out _));
+      readings.States[BuildingState.OutputFull] = true;
+      Assert.True(full.Evaluate(readings, out _));
+      readings.States[BuildingState.OutputFull] = false;
+      Assert.False(full.Evaluate(readings, out _));
+    }
+
+    [Fact]
     public void EmptyWorksWhen() {
       Assert.Null(ProgramText.Read("v1|W|").Root);
     }

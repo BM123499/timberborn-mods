@@ -5,6 +5,9 @@ using Timberborn.AutomationBuildings;
 using Timberborn.Buildings;
 using Timberborn.Emptying;
 using Timberborn.EntityPanelSystem;
+using Timberborn.Gathering;
+using Timberborn.Planting;
+using Timberborn.PowerManagement;
 using Timberborn.TemplateInstantiation;
 using Timberborn.WaterBuildings;
 using Timberborn.Workshops;
@@ -35,6 +38,12 @@ namespace BeaverLogic {
       builder.AddDecorator<Floodgate, LogicBuilding>();
       builder.AddDecorator<Workplace, LogicBuilding>();
       builder.AddDecorator<Emptiable, LogicBuilding>();
+      builder.AddDecorator<Clutch, LogicBuilding>();
+      builder.AddDecorator<Lever, LogicBuilding>();
+      builder.AddDecorator<FillValve, LogicBuilding>();
+      builder.AddDecorator<ThrottlingValve, LogicBuilding>();
+      builder.AddDecorator<PlantablePrioritizer, LogicBuilding>();
+      builder.AddDecorator<GatherablePrioritizer, LogicBuilding>();
       return builder.Build();
     }
 

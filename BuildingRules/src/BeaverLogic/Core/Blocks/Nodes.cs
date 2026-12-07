@@ -54,6 +54,26 @@ namespace BeaverLogic.Core.Blocks {
     DaysUntilHazard,
     /// <summary>Days until the next temperate season starts (0 during one).</summary>
     DaysUntilTemperate,
+    /// <summary>Power the building's network makes, hp.</summary>
+    PowerSupply,
+    /// <summary>Power the building's network needs, hp.</summary>
+    PowerDemand,
+    /// <summary>How full the batteries of the building's network are, 0..100 %.</summary>
+    BatteryCharge,
+    /// <summary>Beavers in the district, adults and kits.</summary>
+    DistrictBeavers,
+    /// <summary>Bots in the district.</summary>
+    DistrictBots,
+    /// <summary>Beds in the district's homes, taken or free.</summary>
+    DistrictBeds,
+    /// <summary>Beavers in the district without a bed.</summary>
+    DistrictHomeless,
+    /// <summary>Beavers in the district who could work and have no job.</summary>
+    DistrictUnemployed,
+    /// <summary>Workers assigned to this building.</summary>
+    Workers,
+    /// <summary>Science points.</summary>
+    SciencePoints,
   }
 
   public enum Direction {
@@ -163,6 +183,30 @@ namespace BeaverLogic.Core.Blocks {
       reading = readings.HoursToday;
       var working = readings.HoursToday < readings.WorkEndHours;
       return working == Working;
+    }
+  }
+
+  /// <summary>Something about this building that is true or not.</summary>
+  public enum BuildingState {
+    /// <summary>It lacks ingredients for a production cycle (here, not counting the district).</summary>
+    MissingInputs,
+    /// <summary>There is no room here for the current recipe's products.</summary>
+    OutputFull,
+    /// <summary>It needs power and doesn't have it.</summary>
+    NoPower,
+  }
+
+  /// <summary>"This building: output full". False when it doesn't apply to the building.</summary>
+  public sealed class BuildingStateCondition : Condition {
+    public BuildingState State;
+
+    public BuildingStateCondition(BuildingState state) {
+      State = state;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      return readings.Is(State) == true;
     }
   }
 

@@ -12,7 +12,7 @@ namespace BeaverLogic.Core.Blocks {
   ///          | "v1|S|" otherwise ("|" state "=" node?)*   states
   /// node    := ("A" | "Y" | "N") "(" node ("," node)* ")"   all / any / none (or "()" when empty)
   ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") "]"
-  ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]"
+  ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]" | "B[" state "]"
   /// </code>
   /// The latch of a measure is saved with it, so a load doesn't flip buildings.
   /// </summary>
@@ -122,6 +122,9 @@ namespace BeaverLogic.Core.Blocks {
         case WireCondition x:
           sb.Append("X[").Append(x.On ? '1' : '0').Append(']');
           return;
+        case BuildingStateCondition b:
+          sb.Append("B[").Append(b.State).Append(']');
+          return;
         default:
           throw new ArgumentException($"Unknown block {node.GetType().Name}");
       }
@@ -203,6 +206,12 @@ namespace BeaverLogic.Core.Blocks {
         case 'X':
           Expect(args, 1, tag);
           return new WireCondition(args[0] == "1");
+        case 'B':
+          Expect(args, 1, tag);
+          if (!Enum.TryParse<BuildingState>(args[0], out var state)) {
+            throw new FormatException($"Unknown building state {args[0]}");
+          }
+          return new BuildingStateCondition(state);
         default:
           throw new FormatException($"Unknown block {tag}");
       }

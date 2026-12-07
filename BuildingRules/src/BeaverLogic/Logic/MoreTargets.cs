@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using BeaverLogic.Core.Blocks;
+using Timberborn.AutomationBuildings;
+using Timberborn.EntitySystem;
+using Timberborn.Gathering;
+using Timberborn.Goods;
+using Timberborn.Localization;
+using Timberborn.Planting;
+using Timberborn.PowerManagement;
+using Timberborn.StatusSystem;
+using Timberborn.TemplateSystem;
+using Timberborn.WaterBuildings;
+using UnityEngine;
+
+namespace BeaverLogic.Logic {
+
+  /// <summary>
+  /// A warning on the building: nothing, an icon (status and floating icon), or an icon and an alert, with the
+  /// game's status icon and a text the player may choose (<see cref="NoticeState"/>). The game can't unregister a
+  /// status, so there is one per icon / text / kind shown so far, made when first needed.
+  /// </summary>
+  internal sealed class NoticeTarget : IStateTarget {
+    /// <summary>The game's status icons a warning can use (<c>Sprites/StatusIcons</c>); the first is the default.</summary>
+    public static readonly string[] Sprites = {
+        "GenericError", "NothingToDo", "LackOfResources", "NoStorage", "NotEnoughWater", "BuildingNeedsWater",
+        "OutOfFuel", "Hunger", "Thirst", "Exhaustion", "BadwaterContamination", "UnreachableObject", "Empty", "Pause",
+        "Death", "WellbeingHighscore",
+    };
+
+    private readonly ILoc _loc;
+    private readonly StateOption[] _options;
+    private readonly Dictionary<string, StatusToggle> _toggles = new();
+    private StatusSubject _subject;
+    private StatusToggle _active;
+    private string _current = NoticeState.None;
+
+    public NoticeTarget(ILoc loc) {
+      _loc = loc;
+      _options = new[] {
+          new StateOption(NoticeState.None, loc.T("BeaverLogic.State.NoticeNone")),
+          new StateOption(NoticeState.Icon, loc.T("BeaverLogic.State.NoticeIcon")),
+          new StateOption(NoticeState.Alert, loc.T("BeaverLogic.State.NoticeAlert")),
+      };
+    }
+
+    public void Register(StatusSubject subject) => _subject = subject;
+
+    public string Setting => Settings.Notice;
+    public string TitleLocKey => "BeaverLogic.Setting.notice";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _current;
+
+    /// <summary>"Icon: Logs are low"; the kind alone with the default text.</summary>
+    public string Label(string state) {
+      var notice = NoticeState.Parse(state);
+      var kind = _options.First(o => o.Id == notice.Kind).Label;
+      return notice.Shown && notice.Text.Length > 0 ? _loc.T("BeaverLogic.State.NoticeWithText", kind, notice.Text) : kind;
+    }
+
+    public static string SpriteOf(NoticeState notice) =>
+        Array.IndexOf(Sprites, notice.Sprite) >= 0 ? notice.Sprite : Sprites[0];
+
+    public void Set(string id) {
+      var notice = NoticeState.Parse(id);
+      _current = notice.ToString();
+      var toggle = notice.Shown ? Toggle(notice) : null;
+      if (toggle == _active) {
+        return;
+      }
+      _active?.Deactivate();
+      _active = toggle;
+      _active?.Activate();
+    }
+
+    private StatusToggle Toggle(NoticeState notice) {
+      if (!_subject) {
+        return null;
+      }
+      var sprite = SpriteOf(notice);
+      var key = notice.Kind + "|" + sprite + "|" + notice.Text;
+      if (!_toggles.TryGetValue(key, out var toggle)) {
+        var text = notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.Notice");
+        toggle = notice.Kind == NoticeState.Alert
+            ? StatusToggle.CreatePriorityStatusWithAlertAndFloatingIcon(sprite, text,
+                notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.NoticeAlert"))
+            : StatusToggle.CreateNormalStatusWithFloatingIcon(sprite, text);
+        _subject.RegisterStatus(toggle);
+        _toggles[key] = toggle;
+      }
+      return toggle;
+    }
+  }
+
+  /// <summary>A clutch engaged or not (the game's "automated" mode is neither: the logic sets one).</summary>
+  internal sealed class ClutchTarget : IStateTarget {
+    public const string Engaged = "engaged";
+    public const string Disengaged = "disengaged";
+    private readonly Clutch _clutch;
+    private readonly StateOption[] _options;
+
+    public ClutchTarget(Clutch clutch, ILoc loc) {
+      _clutch = clutch;
+      _options = new[] {
+          new StateOption(Engaged, loc.T("BeaverLogic.State.Engaged")),
+          new StateOption(Disengaged, loc.T("BeaverLogic.State.Disengaged")),
+      };
+    }
+
+    public string Setting => Settings.Clutch;
+    public string TitleLocKey => "BeaverLogic.Setting.clutch";
+    public IReadOnlyList<StateOption> Options => _options;
+
+    public string Current => _clutch.Mode switch {
+      ClutchMode.Engaged => Engaged,
+      ClutchMode.Disengaged => Disengaged,
+      _ => null,
+    };
+
+    public void Set(string id) {
+      if (id == Engaged) {
+        _clutch.SetMode(ClutchMode.Engaged);
+      } else if (id == Disengaged) {
+        _clutch.SetMode(ClutchMode.Disengaged);
+      }
+    }
+  }
+
+  /// <summary>A lever on or off: drives the game's wires.</summary>
+  internal sealed class LeverTarget : IStateTarget {
+    public const string On = "on";
+    public const string Off = "off";
+    private readonly Lever _lever;
+    private readonly StateOption[] _options;
+
+    public LeverTarget(Lever lever, ILoc loc) {
+      _lever = lever;
+      _options = new[] {
+          new StateOption(On, loc.T("BeaverLogic.State.LeverOn")),
+          new StateOption(Off, loc.T("BeaverLogic.State.LeverOff")),
+      };
+    }
+
+    public string Setting => Settings.Lever;
+    public string TitleLocKey => "BeaverLogic.Setting.lever";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _lever.IsOn ? On : Off;
+    public void Set(string id) => _lever.SwitchState(id == On);
+  }
+
+  /// <summary>
+  /// A fill valve's target: no limit, or a depth over the floor of its output (the game's manual setting; a wired
+  /// signal with the game's automation settings still overrides it).
+  /// </summary>
+  internal sealed class FillValveTarget : IStateTarget {
+    public const string NoLimit = "none";
+    public const float Step = 0.25f;
+    private readonly FillValve _valve;
+    private readonly ILoc _loc;
+    private StateOption[] _options = Array.Empty<StateOption>();
+    private int _optionsFor = -1;
+
+    public FillValveTarget(FillValve valve, ILoc loc) {
+      _valve = valve;
+      _loc = loc;
+    }
+
+    public string Setting => Settings.FillValve;
+    public string TitleLocKey => "BeaverLogic.Setting.fillvalve";
+
+    /// <summary>The depths reachable from the output's floor (which the water map gives once the game runs).</summary>
+    public IReadOnlyList<StateOption> Options {
+      get {
+        var range = _valve.MaxTargetHeight - _valve.MinTargetHeight;
+        if (range != _optionsFor) {
+          _optionsFor = range;
+          var steps = Mathf.RoundToInt(Mathf.Max(0, range) / Step);
+          _options = new[] { new StateOption(NoLimit, _loc.T("BeaverLogic.State.NoLimit")) }
+              .Concat(Enumerable.Range(0, steps + 1).Select(i => i * Step)
+                  .Select(d => new StateOption(Id(d), _loc.T("BeaverLogic.State.FillTo", d.ToString("0.00", CultureInfo.CurrentCulture)))))
+              .ToArray();
+        }
+        return _options;
+      }
+    }
+
+    public string Current => _valve.TargetHeightEnabled ? Id(Mathf.Round(_valve.TargetDepth / Step) * Step) : NoLimit;
+
+    public void Set(string id) {
+      if (id == NoLimit) {
+        _valve.SetTargetHeightEnabled(false);
+      } else if (float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var depth)) {
+        // Not ...AndSynchronize: synchronized neighbours have logic of their own.
+        _valve.SetTargetHeightEnabled(true);
+        _valve.SetTargetHeight(_valve.MinTargetHeight + depth);
+      }
+    }
+
+    private static string Id(float depth) => depth.ToString("0.00", CultureInfo.InvariantCulture);
+  }
+
+  /// <summary>A throttling valve's outflow: no limit, or a limit (0 = closed).</summary>
+  internal sealed class ValveTarget : IStateTarget {
+    public const string NoLimit = "none";
+    private readonly ThrottlingValve _valve;
+    private readonly ILoc _loc;
+    private StateOption[] _options;
+
+    public ValveTarget(ThrottlingValve valve, ILoc loc) {
+      _valve = valve;
+      _loc = loc;
+    }
+
+    public string Setting => Settings.Valve;
+    public string TitleLocKey => "BeaverLogic.Setting.valve";
+
+    /// <summary>Built on first use (the valve reads its spec in its own Awake).</summary>
+    public IReadOnlyList<StateOption> Options {
+      get {
+        if (_options == null) {
+          var steps = Mathf.RoundToInt(_valve.MaxOutflowLimit / Step);
+          _options = new[] { new StateOption(NoLimit, _loc.T("BeaverLogic.State.NoLimit")) }
+              .Concat(Enumerable.Range(0, steps + 1).Select(i => i * Step)
+                  .Select(f => new StateOption(Id(f), f <= 0f ? _loc.T("BeaverLogic.State.ValveClosed")
+                      : _loc.T("BeaverLogic.State.FlowLimit", f.ToString("0.00", CultureInfo.CurrentCulture)))))
+              .ToArray();
+        }
+        return _options;
+      }
+    }
+
+    /// <summary>The game's step (0.01) would make 200 options: at least 0.1.</summary>
+    private float Step => Mathf.Max(_valve.OutflowLimitStep, 0.1f);
+
+    public string Current => _valve.OutflowLimitEnabled ? Id(Mathf.Round(_valve.OutflowLimit / Step) * Step) : NoLimit;
+
+    public void Set(string id) {
+      if (id == NoLimit) {
+        _valve.SetOutflowLimitEnabled(false);
+      } else if (float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var limit)) {
+        _valve.SetOutflowLimitEnabled(true);
+        _valve.SetOutflowLimit(Mathf.Min(limit, _valve.MaxOutflowLimit));
+      }
+    }
+
+    private static string Id(float limit) => limit.ToString("0.00", CultureInfo.InvariantCulture);
+  }
+
+  /// <summary>What a farmhouse or forester plants first: nothing in particular, or one plant.</summary>
+  internal sealed class PlantingTarget : IStateTarget {
+    public const string Nothing = "none";
+    private readonly PlantablePrioritizer _prioritizer;
+    private readonly PlanterBuilding _planter;
+    private readonly ILoc _loc;
+    private StateOption[] _options;
+
+    public PlantingTarget(PlantablePrioritizer prioritizer, PlanterBuilding planter, ILoc loc) {
+      _prioritizer = prioritizer;
+      _planter = planter;
+      _loc = loc;
+    }
+
+    public string Setting => Settings.Planting;
+    public string TitleLocKey => "BeaverLogic.Setting.planting";
+
+    public IReadOnlyList<StateOption> Options => _options ??= new[] { new StateOption(Nothing, _loc.T("BeaverLogic.State.NoPriority")) }
+        .Concat(_planter.AllowedPlantables.Select(p => new StateOption(p.TemplateName,
+            _loc.T(p.GetSpec<LabeledEntitySpec>().DisplayNameLocKey))))
+        .ToArray();
+
+    /// <summary>The plant's good (its icon), or null.</summary>
+    public string GoodOf(string id) =>
+        _planter.AllowedPlantables.FirstOrDefault(p => p.TemplateName == id)?.GetSpec<IPlantableGoodIdProvider>()?.GetGoodId();
+
+    public string Current => _prioritizer.PrioritizedPlantableSpec?.TemplateName ?? Nothing;
+
+    public void Set(string id) {
+      var plantable = _planter.AllowedPlantables.FirstOrDefault(p => p.TemplateName == id);
+      if (plantable != null || id == Nothing) {
+        _prioritizer.PrioritizePlantable(plantable);
+      }
+    }
+  }
+
+  /// <summary>What a gatherer flag gathers first: nothing in particular, or one plant.</summary>
+  internal sealed class GatheringTarget : IStateTarget {
+    public const string Nothing = "none";
+    private readonly GatherablePrioritizer _prioritizer;
+    private readonly GathererFlag _flag;
+    private readonly ILoc _loc;
+    private readonly IGoodService _goods;
+    private StateOption[] _options;
+
+    public GatheringTarget(GatherablePrioritizer prioritizer, GathererFlag flag, ILoc loc, IGoodService goods) {
+      _prioritizer = prioritizer;
+      _flag = flag;
+      _loc = loc;
+      _goods = goods;
+    }
+
+    public string Setting => Settings.Gathering;
+    public string TitleLocKey => "BeaverLogic.Setting.gathering";
+
+    /// <summary>Built on first use: the flag knows its plants only once the entity is initialized.</summary>
+    public IReadOnlyList<StateOption> Options {
+      get {
+        if (_options == null && !_flag.AllowedGatherables.IsDefault) {
+          _options = new[] { new StateOption(Nothing, _loc.T("BeaverLogic.State.NoPriority")) }
+              .Concat(_flag.AllowedGatherables.Select(g => new StateOption(Name(g), GoodName(g))))
+              .ToArray();
+        }
+        return _options ?? Array.Empty<StateOption>();
+      }
+    }
+
+    public string GoodOf(string id) => Find(id)?.Yielder.Yield.Id;
+
+    public string Current => _prioritizer.PrioritizedGatherable is { } g ? Name(g) : Nothing;
+
+    public void Set(string id) {
+      var gatherable = Find(id);
+      if (gatherable != null || id == Nothing) {
+        _prioritizer.PrioritizeGatherable(gatherable);
+      }
+    }
+
+    private GatherableSpec Find(string id) =>
+        _flag.AllowedGatherables.IsDefault ? null : _flag.AllowedGatherables.FirstOrDefault(g => Name(g) == id);
+
+    private static string Name(GatherableSpec gatherable) => gatherable.GetSpec<TemplateSpec>().TemplateName;
+
+    private string GoodName(GatherableSpec gatherable) {
+      var good = _goods.GetGoodOrNull(gatherable.Yielder.Yield.Id);
+      return good != null ? good.PluralDisplayName.Value : Name(gatherable);
+    }
+  }
+}

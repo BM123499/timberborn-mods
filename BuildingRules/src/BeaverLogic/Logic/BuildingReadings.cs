@@ -1,6 +1,10 @@
 using BeaverLogic.Core.Blocks;
 using Timberborn.Automation;
 using Timberborn.BlockSystem;
+using Timberborn.DwellingSystem;
+using Timberborn.MechanicalSystem;
+using Timberborn.PopulationWorkStatistics;
+using Timberborn.ScienceSystem;
 using Timberborn.GameCycleSystem;
 using Timberborn.GameDistricts;
 using Timberborn.Goods;
@@ -25,10 +29,12 @@ namespace BeaverLogic.Logic {
     public readonly IDayNightCycle DayNight;
     public readonly WorkingHoursManager WorkingHours;
     public readonly IThreadSafeWaterMap WaterMap;
+    public readonly ScienceService Science;
 
     public ReadingServices(ResourceCountingService resourceCounting, IGoodService goods, WeatherService weather,
                            HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
-                           IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap) {
+                           IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
+                           ScienceService science) {
       ResourceCounting = resourceCounting;
       Goods = goods;
       Weather = weather;
@@ -37,6 +43,7 @@ namespace BeaverLogic.Logic {
       DayNight = dayNight;
       WorkingHours = workingHours;
       WaterMap = waterMap;
+      Science = science;
     }
   }
 
@@ -47,21 +54,32 @@ namespace BeaverLogic.Logic {
     private readonly DistrictBuilding _districtBuilding;
     private readonly Manufactory _manufactory;
     private readonly Automatable _automatable;
+    private readonly MechanicalNode _mechanicalNode;
+    private readonly Workplace _workplace;
     private readonly bool _hasWater;
 
+    /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
+    private const string BeaverWorkerType = "Beaver";
+
     public BuildingReadings(ReadingServices services, BlockObject blockObject, DistrictBuilding districtBuilding,
-                            Manufactory manufactory, Automatable automatable, bool hasWater) {
+                            Manufactory manufactory, Automatable automatable, MechanicalNode mechanicalNode,
+                            Workplace workplace, bool hasWater) {
       _s = services;
       _blockObject = blockObject;
       _districtBuilding = districtBuilding;
       _manufactory = manufactory;
       _automatable = automatable;
+      _mechanicalNode = mechanicalNode;
+      _workplace = workplace;
       _hasWater = hasWater;
     }
 
     public bool HasDistrict => _districtBuilding;
     public bool HasRecipes => _manufactory && _manufactory.ProductionRecipes.Length > 0;
     public bool HasWater => _hasWater;
+    public bool HasPower => _mechanicalNode;
+    public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
+    public bool HasWorkers => _workplace;
 
     public float? Read(Measure measure, string good) {
       switch (measure) {
@@ -94,6 +112,89 @@ namespace BeaverLogic.Logic {
         case Measure.DaysUntilTemperate:
           return !_s.Weather.IsHazardousWeather ? 0f
               : Mathf.Max(0f, _s.Weather.CycleLengthInDays + 1 - _s.GameCycle.PartialCycleDay);
+        case Measure.PowerSupply:
+        case Measure.PowerDemand:
+        case Measure.BatteryCharge:
+          return Power(measure);
+        case Measure.DistrictBeavers:
+        case Measure.DistrictBots:
+        case Measure.DistrictBeds:
+        case Measure.DistrictHomeless:
+        case Measure.DistrictUnemployed:
+          return Population(measure);
+        case Measure.Workers:
+          return _workplace ? _workplace.NumberOfAssignedWorkers : null;
+        case Measure.SciencePoints:
+          return _s.Science.SciencePoints;
+        default:
+          return null;
+      }
+    }
+
+    /// <summary>The building's power network, like the game's power meter (null: not on one).</summary>
+    private float? Power(Measure measure) {
+      var graph = _mechanicalNode ? _mechanicalNode.Graph : null;
+      if (graph == null) {
+        return null;
+      }
+      return measure switch {
+        Measure.PowerSupply => graph.PowerSupply,
+        Measure.PowerDemand => graph.PowerDemand,
+        _ => graph.BatteryCapacity > 0 ? graph.BatteryChargeLevel * 100f : null,
+      };
+    }
+
+    /// <summary>The district's population, counted like the game's population panel.</summary>
+    private float? Population(Measure measure) {
+      var district = _districtBuilding ? _districtBuilding.GetInstantOrConstructionDistrict() : null;
+      if (!district) {
+        return null;
+      }
+      var population = district.DistrictPopulation;
+      switch (measure) {
+        case Measure.DistrictBeavers:
+          return population.NumberOfAdults + population.NumberOfChildren;
+        case Measure.DistrictBots:
+          return population.NumberOfBots;
+        case Measure.DistrictBeds: {
+          var beds = district.GetComponent<DistrictDwellingStatisticsProvider>().GetDwellingStatistics();
+          return beds.OccupiedBeds + beds.FreeBeds;
+        }
+        case Measure.DistrictHomeless: {
+          var beds = district.GetComponent<DistrictDwellingStatisticsProvider>().GetDwellingStatistics();
+          return Mathf.Max(0, population.NumberOfAdults + population.NumberOfChildren - beds.OccupiedBeds);
+        }
+        default: {
+          var workers = district.GetComponent<DistrictWorkRefusingStatisticsProvider>()
+              .GetWorkRefusingStatistics(BeaverWorkerType).NotRefusingWorkers;
+          var employed = district.GetComponent<DistrictEmploymentStatisticsProvider>()
+              .GetEmploymentStatistics(BeaverWorkerType).EmployedWorkers;
+          return Mathf.Max(0, workers - employed);
+        }
+      }
+    }
+
+    public bool? Is(BuildingState state) {
+      switch (state) {
+        case BuildingState.MissingInputs: {
+          var recipe = _manufactory ? _manufactory.CurrentRecipe : null;
+          if (recipe == null || !recipe.ConsumesIngredients || _manufactory.Inventory == null) {
+            return null;
+          }
+          return !_manufactory.HasAllIngredients;
+        }
+        case BuildingState.OutputFull: {
+          var recipe = _manufactory ? _manufactory.CurrentRecipe : null;
+          if (recipe == null || !recipe.ProducesProducts || _manufactory.Inventory == null) {
+            return null;
+          }
+          return !_manufactory.HasUnreservedCapacityForCurrentProducts();
+        }
+        case BuildingState.NoPower:
+          if (!UsesPower) {
+            return null;
+          }
+          return _mechanicalNode.Graph == null || !_mechanicalNode.Graph.Powered;
         default:
           return null;
       }

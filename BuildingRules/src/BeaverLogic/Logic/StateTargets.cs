@@ -3,6 +3,7 @@ using BeaverLogic.Core.Blocks;
 using Timberborn.Emptying;
 using Timberborn.Hauling;
 using Timberborn.PrioritySystem;
+using Timberborn.StockpilePrioritySystem;
 using Timberborn.WorkSystem;
 using System.Globalization;
 using System.Linq;
@@ -198,28 +199,57 @@ namespace BeaverLogic.Logic {
     public void Set(string id) => _haul.Prioritized = id == On;
   }
 
-  /// <summary>A storage marked for emptying, or not.</summary>
+  /// <summary>
+  /// A storage's mode: the game's accept / empty / obtain / supply where it has them (<see cref="StockpilePriority"/>),
+  /// else marked for emptying or not. "keep" is accept, so rules saved when it was only emptying still read.
+  /// </summary>
   internal sealed class EmptyingTarget : IStateTarget {
     public const string Empty = "empty";
     public const string Keep = "keep";
+    public const string Obtain = "obtain";
+    public const string Supply = "supply";
     private readonly Emptiable _emptiable;
+    private readonly StockpilePriority _modes;
     private readonly StateOption[] _options;
 
-    public EmptyingTarget(Emptiable emptiable, ILoc loc) {
+    public EmptyingTarget(Emptiable emptiable, StockpilePriority modes, ILoc loc) {
       _emptiable = emptiable;
-      _options = new[] {
-          new StateOption(Empty, loc.T("BeaverLogic.State.Empty")),
-          new StateOption(Keep, loc.T("BeaverLogic.State.Keep")),
-      };
+      _modes = modes;
+      _options = modes
+          ? new[] {
+              new StateOption(Keep, loc.T("BeaverLogic.State.Accept")),
+              new StateOption(Empty, loc.T("BeaverLogic.State.Empty")),
+              new StateOption(Obtain, loc.T("BeaverLogic.State.Obtain")),
+              new StateOption(Supply, loc.T("BeaverLogic.State.Supply")),
+          }
+          : new[] {
+              new StateOption(Empty, loc.T("BeaverLogic.State.Empty")),
+              new StateOption(Keep, loc.T("BeaverLogic.State.Keep")),
+          };
     }
 
     public string Setting => Settings.Emptying;
     public string TitleLocKey => "BeaverLogic.Root.Emptying";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _emptiable.IsMarkedForEmptying ? Empty : Keep;
+
+    public string Current {
+      get {
+        if (!_modes) {
+          return _emptiable.IsMarkedForEmptying ? Empty : Keep;
+        }
+        return _modes.IsEmptyActive ? Empty : _modes.IsObtainActive ? Obtain : _modes.IsSupplyActive ? Supply : Keep;
+      }
+    }
 
     public void Set(string id) {
-      if (id == Empty) {
+      if (_modes) {
+        switch (id) {
+          case Empty: _modes.Empty(); break;
+          case Obtain: _modes.Obtain(); break;
+          case Supply: _modes.Supply(); break;
+          case Keep: _modes.Accept(); break;
+        }
+      } else if (id == Empty) {
         _emptiable.MarkForEmptyingWithStatus();
       } else if (id == Keep) {
         _emptiable.UnmarkForEmptying();

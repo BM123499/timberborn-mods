@@ -102,7 +102,7 @@ BeaverLogic.Setting.floodgate,Floodgate,
 BeaverLogic.Setting.workers,Workers,
 BeaverLogic.Setting.priority,Work priority,
 BeaverLogic.Setting.haulers,Haulers,"""Prioritized by haulers"""
-BeaverLogic.Setting.emptying,Storage,A storage marked for emptying or not
+BeaverLogic.Setting.emptying,Storage,"A storage's mode (accept, empty, obtain, supply), or marked for emptying or not"
 BeaverLogic.State.Work,Work,The works setting
 BeaverLogic.State.Pause,Pause,The works setting
 BeaverLogic.Action,{0}: {1},"An action, {0} = setting, {1} = state (""Recipe: Grilled potatoes"")"
@@ -129,3 +129,75 @@ BeaverLogic.Panel.Rule,{0} · {1} → {2},"A rule in the panel: {0} = number, {1
 BeaverLogic.Picker.Action,Add an action,Picker title (click on an empty + action)
 BeaverLogic.Picker.Condition,Add a condition,Picker title (click on + condition)
 BeaverLogic.Picker.RemoveAction,Remove this action,"Last button of an action's picker, and tooltip of its ✕"
+BeaverLogic.Measure.PowerSupply,Power made,"Condition: power the building's network makes, hp"
+BeaverLogic.Measure.PowerDemand,Power needed,"Condition: power the building's network needs, hp"
+BeaverLogic.Measure.BatteryCharge,Batteries charged,"Condition: how full the network's batteries are"
+BeaverLogic.Measure.DistrictBeavers,District beavers,Condition: adults and kits in the district
+BeaverLogic.Measure.DistrictBots,District bots,Condition
+BeaverLogic.Measure.DistrictBeds,District beds,Condition: beds in the district's homes
+BeaverLogic.Measure.DistrictHomeless,Homeless beavers,Condition: beavers in the district without a bed
+BeaverLogic.Measure.DistrictUnemployed,Unemployed beavers,Condition: beavers in the district who could work and have no job
+BeaverLogic.Measure.Workers,Workers here,Condition: workers assigned to this building
+BeaverLogic.Measure.SciencePoints,Science points,Condition
+BeaverLogic.Unit.PowerSupply,hp,
+BeaverLogic.Unit.PowerDemand,hp,
+BeaverLogic.Unit.BatteryCharge,%,
+BeaverLogic.State.MissingInputs,missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
+BeaverLogic.State.OutputFull,output full,This building's state: no room for its products
+BeaverLogic.State.NoPower,no power,This building's state: needs power and has none
+BeaverLogic.Leaf.BuildingState,This building: {0},"{0} = its state (""output full"")"
+BeaverLogic.Field.ThisBuilding,This building:,
+BeaverLogic.Picker.BuildingState,Pick a state,
+BeaverLogic.Picker.District,District,Conditions picker section
+BeaverLogic.Picker.Power,Power,Conditions picker section
+BeaverLogic.Picker.Time,Weather and time,Conditions picker section
+BeaverLogic.Picker.Water,Water here,Conditions picker section
+BeaverLogic.Picker.Other,Other,Conditions picker section
+BeaverLogic.Reading.Yes,now: yes,
+BeaverLogic.Reading.No,now: no,
+BeaverLogic.Setting.clutch,Clutch,
+BeaverLogic.Setting.fillvalve,Fill valve,
+BeaverLogic.Setting.valve,Valve,A throttling valve's outflow limit
+BeaverLogic.Setting.lever,Lever,
+BeaverLogic.Setting.planting,Plant first,A farmhouse's or forester's planting priority
+BeaverLogic.Setting.gathering,Gather first,A gatherer flag's priority
+BeaverLogic.Setting.notice,Warning,A warning sign on the building
+BeaverLogic.State.Accept,Accept,"Storage mode, like the game's"
+BeaverLogic.State.Obtain,Obtain,"Storage mode, like the game's"
+BeaverLogic.State.Supply,Supply,"Storage mode, like the game's"
+BeaverLogic.State.Engaged,Engaged,Clutch
+BeaverLogic.State.Disengaged,Disengaged,Clutch
+BeaverLogic.State.LeverOn,On,Lever
+BeaverLogic.State.LeverOff,Off,Lever
+BeaverLogic.State.NoLimit,No limit,Fill valve or valve
+BeaverLogic.State.FillTo,Fill to {0} m,"Fill valve, {0} = depth"
+BeaverLogic.State.ValveClosed,Closed,Valve with a limit of 0
+BeaverLogic.State.FlowLimit,{0} m³/s,"Valve outflow limit, {0} = limit"
+BeaverLogic.State.NoPriority,Nothing first,Planting or gathering priority: none
+BeaverLogic.State.NoticeNone,None,Warning
+BeaverLogic.State.NoticeIcon,Icon,"Warning: a status and a floating icon"
+BeaverLogic.State.NoticeAlert,Icon and alert,"Warning: also in the game's alerts"
+BeaverLogic.Status.Notice,Flagged by its logic,Status text of the warning a rule shows
+BeaverLogic.Status.NoticeAlert,Flagged by its logic,Alert text of the warning a rule shows
+BeaverLogic.State.NoticeWithText,{0}: {1},"A warning with its own text, {0} = kind, {1} = text"
+BeaverLogic.Picker.NoticeIcon,Icon,Warning picker section: the game's status icons
+BeaverLogic.Picker.NoticeText,Text,Warning picker section
+BeaverLogic.Picker.EditText,Change the text…,Opens a text box
+BeaverLogic.Picker.DefaultText,Default text,"Drops the warning's own text (""Flagged by its logic"")"
+BeaverLogic.Picker.NoticeTextMessage,The warning's text:,Message of the text box
+BeaverLogic.Sprite.GenericError,Warning,Status icon name
+BeaverLogic.Sprite.NothingToDo,Nothing to do,Status icon name
+BeaverLogic.Sprite.LackOfResources,Missing goods,Status icon name
+BeaverLogic.Sprite.NoStorage,No storage,Status icon name
+BeaverLogic.Sprite.NotEnoughWater,Not enough water,Status icon name
+BeaverLogic.Sprite.BuildingNeedsWater,Needs water,Status icon name
+BeaverLogic.Sprite.OutOfFuel,Out of fuel,Status icon name
+BeaverLogic.Sprite.Hunger,Hunger,Status icon name
+BeaverLogic.Sprite.Thirst,Thirst,Status icon name
+BeaverLogic.Sprite.Exhaustion,Exhaustion,Status icon name
+BeaverLogic.Sprite.BadwaterContamination,Badwater,Status icon name
+BeaverLogic.Sprite.UnreachableObject,Unreachable,Status icon name
+BeaverLogic.Sprite.Empty,Emptying,Status icon name
+BeaverLogic.Sprite.Pause,Paused,Status icon name
+BeaverLogic.Sprite.Death,Death,Status icon name
+BeaverLogic.Sprite.WellbeingHighscore,Wellbeing,Status icon name

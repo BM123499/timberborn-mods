@@ -40,13 +40,19 @@ namespace BeaverLogic.UI {
     public static bool HasGood(Measure measure) =>
         measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock;
 
+    /// <summary>Counts: whole numbers with no unit.</summary>
+    public static bool IsCount(Measure measure) =>
+        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.DistrictBeavers
+            or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
+            or Measure.Workers or Measure.SciencePoints;
+
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
-    public string Unit(Measure measure) =>
-        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock ? "" : " " + T("Unit." + measure);
+    public string Unit(Measure measure) => IsCount(measure) ? "" : " " + T("Unit." + measure);
 
     public static string Number(Measure measure, float value) => measure switch {
-      Measure.DistrictStock or Measure.OutputStock or Measure.InputStock => value.ToString("0", CultureInfo.CurrentCulture),
-      Measure.DistrictFillRate or Measure.WaterContamination => value.ToString("0", CultureInfo.CurrentCulture),
+      _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
+      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerSupply
+          or Measure.PowerDemand => value.ToString("0", CultureInfo.CurrentCulture),
       _ => value.ToString("0.0", CultureInfo.CurrentCulture),
     };
 
@@ -88,6 +94,8 @@ namespace BeaverLogic.UI {
           return T(w.Working ? "Leaf.WorkingHours" : "Leaf.NonWorkingHours");
         case WireCondition x:
           return T(x.On ? "Leaf.WireOn" : "Leaf.WireOff");
+        case BuildingStateCondition b:
+          return T("Leaf.BuildingState", T("State." + b.State));
         default:
           return "?";
       }
@@ -105,6 +113,12 @@ namespace BeaverLogic.UI {
           return T("Reading.Now", Seasons(readings.Season));
         case WireCondition:
           return T("Reading.Now", T("Wire." + readings.Wire));
+        case BuildingStateCondition b:
+          return readings.Is(b.State) switch {
+            true => T("Reading.Yes"),
+            false => T("Reading.No"),
+            _ => T("Reading.None"),
+          };
         case InputsCondition:
           return readings.InputsAvailable switch {
             true => T("Reading.InputsYes"),

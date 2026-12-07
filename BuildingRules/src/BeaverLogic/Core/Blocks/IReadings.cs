@@ -17,5 +17,8 @@ namespace BeaverLogic.Core.Blocks {
     float WorkEndHours { get; }
 
     WireState Wire { get; }
+
+    /// <summary>Null when it doesn't apply to this building (no recipe, no power...).</summary>
+    bool? Is(BuildingState state);
   }
 }

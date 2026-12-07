@@ -7,6 +7,7 @@ using Timberborn.CoreUI;
 using Timberborn.Goods;
 using Timberborn.GoodsUI;
 using Timberborn.SingletonSystem;
+using Timberborn.StatusSystem;
 using Timberborn.Workshops;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -30,6 +31,12 @@ namespace BeaverLogic.UI {
     private readonly BlockText _text;
     private readonly IGoodService _goods;
     private readonly GoodDescriber _goodDescriber;
+    private readonly StatusSpriteLoader _statusSprites;
+    private readonly InputBoxShower _inputBox;
+    private readonly Dictionary<string, Sprite> _statusSpriteCache = new();
+
+    /// <summary>The longest warning text (the game's input box allows 24 characters; we raise it).</summary>
+    private const int NoticeTextLimit = 60;
 
     private VisualElement _root;
     private ScrollView _program;
@@ -45,7 +52,10 @@ namespace BeaverLogic.UI {
     private readonly HashSet<Node> _reasons = new();
 
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
-                       IGoodService goods, GoodDescriber goodDescriber) {
+                       IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
+                       InputBoxShower inputBox) {
+      _statusSprites = statusSprites;
+      _inputBox = inputBox;
       _panelStack = panelStack;
       _loader = loader;
       _skin = skin;
@@ -201,27 +211,55 @@ namespace BeaverLogic.UI {
       return action.Setting == Settings.Works ? state : _text.T("Action", SettingName(action.Setting), state);
     }
 
+    /// <summary>The conditions this building can use, under captions (a null factory is a caption).</summary>
     private IEnumerable<(string, Func<Node>)> ConditionFactories() {
       var readings = _building.Readings;
       var good = DefaultGood();
+      if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower) {
+        yield return (_text.T("Picker.ThisBuilding"), null);
+      }
       if (readings.HasRecipes) {
         yield return (_text.T("Leaf.Inputs"), () => new InputsCondition());
+        yield return (_text.T("State.MissingInputs"), () => new BuildingStateCondition(BuildingState.MissingInputs));
+        yield return (_text.T("State.OutputFull"), () => new BuildingStateCondition(BuildingState.OutputFull));
         yield return (_text.MeasureName(Measure.OutputStock), () => new MeasureCondition(Measure.OutputStock, "", Direction.Below, 20));
         yield return (_text.MeasureName(Measure.InputStock), () => new MeasureCondition(Measure.InputStock, good, Direction.Above, 0));
       }
+      if (readings.UsesPower) {
+        yield return (_text.T("State.NoPower"), () => new BuildingStateCondition(BuildingState.NoPower));
+      }
+      if (readings.HasWorkers) {
+        yield return (_text.MeasureName(Measure.Workers), () => new MeasureCondition(Measure.Workers, "", Direction.Below, 1));
+      }
       if (readings.HasDistrict) {
+        yield return (_text.T("Picker.District"), null);
         yield return (_text.MeasureName(Measure.DistrictStock), () => new MeasureCondition(Measure.DistrictStock, good, Direction.Below, 200, 150));
         yield return (_text.MeasureName(Measure.DistrictFillRate), () => new MeasureCondition(Measure.DistrictFillRate, good, Direction.Below, 90, 70));
+        yield return (_text.MeasureName(Measure.DistrictBeavers), () => new MeasureCondition(Measure.DistrictBeavers, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictHomeless), () => new MeasureCondition(Measure.DistrictHomeless, "", Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.DistrictUnemployed), () => new MeasureCondition(Measure.DistrictUnemployed, "", Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.DistrictBeds), () => new MeasureCondition(Measure.DistrictBeds, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictBots), () => new MeasureCondition(Measure.DistrictBots, "", Direction.Below, 10));
       }
+      if (readings.HasPower) {
+        yield return (_text.T("Picker.Power"), null);
+        yield return (_text.MeasureName(Measure.BatteryCharge), () => new MeasureCondition(Measure.BatteryCharge, "", Direction.Below, 20, 60));
+        yield return (_text.MeasureName(Measure.PowerSupply), () => new MeasureCondition(Measure.PowerSupply, "", Direction.Below, 100));
+        yield return (_text.MeasureName(Measure.PowerDemand), () => new MeasureCondition(Measure.PowerDemand, "", Direction.Above, 100));
+      }
+      yield return (_text.T("Picker.Time"), null);
       yield return (_text.T("Palette.Season"), () => new SeasonCondition(Season.Temperate));
       yield return (_text.MeasureName(Measure.DaysUntilHazard), () => new MeasureCondition(Measure.DaysUntilHazard, "", Direction.Below, 2));
       yield return (_text.MeasureName(Measure.DaysUntilTemperate), () => new MeasureCondition(Measure.DaysUntilTemperate, "", Direction.Below, 1));
       yield return (_text.T("Palette.Hours"), () => new HoursCondition(6, 18));
       yield return (_text.T("Leaf.WorkingHours"), () => new WorkingHoursCondition(true));
+      yield return (_text.T("Picker.Water"), null);
       yield return (_text.MeasureName(Measure.WaterDepth), () => new MeasureCondition(Measure.WaterDepth, "", Direction.Above, 1));
       yield return (_text.MeasureName(Measure.WaterFlow), () => new MeasureCondition(Measure.WaterFlow, "", Direction.Above, 0.5f));
       yield return (_text.MeasureName(Measure.WaterContamination), () => new MeasureCondition(Measure.WaterContamination, "", Direction.Below, 10));
+      yield return (_text.T("Picker.Other"), null);
       yield return (_text.T("Leaf.WireOn"), () => new WireCondition(true));
+      yield return (_text.MeasureName(Measure.SciencePoints), () => new MeasureCondition(Measure.SciencePoints, "", Direction.Above, 1000));
     }
 
     private string DefaultGood() {
@@ -410,9 +448,9 @@ namespace BeaverLogic.UI {
 
     /// <summary>The states of an action's setting, then "Remove this action".</summary>
     private IEnumerable<(string, VisualElement, Action)> StateChoices(RuleAction action, Action remove) {
-      foreach (var option in _building.Options(action.Setting)) {
-        var id = option.Id;
-        yield return (option.Label, ActionIcon(new RuleAction(action.Setting, id), 24), () => action.State = id);
+      var choices = action.Setting == Settings.Notice ? NoticeChoices(action) : StateOptionChoices(action);
+      foreach (var choice in choices) {
+        yield return choice;
       }
       if (remove != null) {
         yield return ("", null, null);
@@ -420,6 +458,74 @@ namespace BeaverLogic.UI {
         _skin.Nine(cross, "UI/Images/Buttons/cross-bare", 0);
         cross.style.width = cross.style.height = 18;
         yield return (_text.T("Picker.RemoveAction"), cross, remove);
+      }
+    }
+
+    /// <summary>
+    /// A warning: its kind (none, icon, icon and alert), then the game's status icons, then its text (the game's
+    /// input box); each keeps the other two.
+    /// </summary>
+    private IEnumerable<(string, VisualElement, Action)> NoticeChoices(RuleAction action) {
+      var notice = NoticeState.Parse(action.State);
+      foreach (var option in _building.Options(Settings.Notice)) {
+        var kind = option.Id;
+        var state = notice.WithKind(kind).ToString();
+        yield return (option.Label, ActionIcon(new RuleAction(Settings.Notice, state), 24), () => action.State = state);
+      }
+      yield return (_text.T("Picker.NoticeIcon"), null, null);
+      foreach (var name in NoticeTarget.Sprites) {
+        var sprite = StatusSprite(name);
+        if (sprite == null) {
+          continue;
+        }
+        var n = name;
+        var shown = notice.Shown ? notice : notice.WithKind(NoticeState.Icon);
+        yield return (_text.T("Sprite." + name), Icon(sprite), () => action.State = shown.WithSprite(n).ToString());
+      }
+      yield return (_text.T("Picker.NoticeText"), null, null);
+      yield return (_text.T("Picker.EditText"), null, () => EditNoticeText(action));
+      if (notice.Text.Length > 0) {
+        yield return (_text.T("Picker.DefaultText"), null, () => action.State = notice.WithText("").ToString());
+      }
+    }
+
+    /// <summary>The game's text box, over the editor; Enter keeps the text, Escape drops it.</summary>
+    private void EditNoticeText(RuleAction action) {
+      var notice = NoticeState.Parse(action.State);
+      var builder = _inputBox.Create()
+          .SetLocalizedMessage(BlockText.Prefix + "Picker.NoticeTextMessage")
+          .SetDefaultValue(notice.Text.Length > 0 ? notice.Text : _text.T("Status.Notice"))
+          .SetConfirmButton(text => {
+            text = (text ?? "").Trim();
+            var changed = notice.Shown ? notice : notice.WithKind(NoticeState.Icon);
+            action.State = changed.WithText(text == _text.T("Status.Notice") ? "" : text).ToString();
+            Render();
+          });
+      builder.Show();
+      // The game's box stops at 24 characters (it is made for names): allow a sentence.
+      if (typeof(InputBoxShower.Builder).GetField("_input",
+              System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+          ?.GetValue(builder) is TextField field) {
+        field.maxLength = NoticeTextLimit;
+      }
+    }
+
+    private Sprite StatusSprite(string name) {
+      if (!_statusSpriteCache.TryGetValue(name, out var sprite)) {
+        try {
+          sprite = _statusSprites.LoadSprite(name);
+        } catch (Exception) {
+          sprite = null;
+        }
+        _statusSpriteCache[name] = sprite;
+      }
+      return sprite;
+    }
+
+    private IEnumerable<(string, VisualElement, Action)> StateOptionChoices(RuleAction action) {
+      foreach (var option in _building.Options(action.Setting)) {
+        var id = option.Id;
+        yield return (option.Label, ActionIcon(new RuleAction(action.Setting, id), 24), () => action.State = id);
       }
     }
 
@@ -440,6 +546,32 @@ namespace BeaverLogic.UI {
       }
       if (action.Setting == Settings.Priority) {
         return PriorityBars(Array.IndexOf(PriorityTarget.Ids, action.State) + 1, size);
+      }
+      if (action.Setting == Settings.Notice) {
+        var notice = NoticeState.Parse(action.State);
+        var sprite = StatusSprite(NoticeTarget.SpriteOf(notice));
+        if (sprite == null) {
+          return null;
+        }
+        var sign = new Image { sprite = sprite };
+        sign.style.width = sign.style.height = size;
+        if (!notice.Shown) {
+          sign.tintColor = new Color(1f, 1f, 1f, 0.3f);
+        }
+        return sign;
+      }
+      if (action.Setting is Settings.Planting or Settings.Gathering) {
+        var good = _building.Target(action.Setting) switch {
+          PlantingTarget p => p.GoodOf(action.State),
+          GatheringTarget g => g.GoodOf(action.State),
+          _ => null,
+        };
+        if (string.IsNullOrEmpty(good) || !_goods.HasGood(good)) {
+          return null;
+        }
+        var plant = new Image { sprite = _goodDescriber.GetIcon(good) };
+        plant.style.width = plant.style.height = size;
+        return plant;
       }
       var (path, faded) = action.Setting switch {
         Settings.Works => ("pause-button-paused-bare", false),
@@ -498,7 +630,7 @@ namespace BeaverLogic.UI {
     private IEnumerable<(string, VisualElement, Action)> ConditionChoices(Action<Node> put) {
       foreach (var (name, factory) in ConditionFactories()) {
         var f = factory;
-        yield return (name, null, () => put(f()));
+        yield return (name, null, f == null ? null : () => put(f()));
       }
     }
 
@@ -671,6 +803,11 @@ namespace BeaverLogic.UI {
             Render();
           }));
           break;
+        case BuildingStateCondition b:
+          Layout.Add(tile, Skin.Text(_text.T("Field.ThisBuilding"), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, _skin.Button(_text.T("State." + b.State), () => OpenPicker(_text.T("Picker.BuildingState"),
+              BuildingStateChoices(b))));
+          break;
         case WireCondition x:
           Layout.Add(tile, Skin.Text(_text.T("Field.Wire"), Skin.Normal, Skin.Bold));
           Layout.Add(tile, _skin.Button(_text.T(x.On ? "Wire.On" : "Wire.Off"), () => {
@@ -678,6 +815,18 @@ namespace BeaverLogic.UI {
             Render();
           }));
           break;
+      }
+    }
+
+    /// <summary>The states this building has, to switch a "this building" block to another.</summary>
+    private IEnumerable<(string, VisualElement, Action)> BuildingStateChoices(BuildingStateCondition b) {
+      var readings = _building.Readings;
+      foreach (BuildingState state in Enum.GetValues(typeof(BuildingState))) {
+        var applies = state == BuildingState.NoPower ? readings.UsesPower : readings.HasRecipes;
+        if (applies || state == b.State) {
+          var st = state;
+          yield return (_text.T("State." + state), null, () => b.State = st);
+        }
       }
     }
 
@@ -692,11 +841,17 @@ namespace BeaverLogic.UI {
       Measure.DistrictFillRate or Measure.WaterContamination => 5f,
       Measure.WaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,
+      Measure.BatteryCharge => 5f,
+      Measure.PowerSupply or Measure.PowerDemand => 10f,
+      Measure.SciencePoints => 100f,
+      Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
+          or Measure.DistrictUnemployed or Measure.Workers => 1f,
       _ => 0.5f,
     };
 
     private static float Max(Measure measure) => measure switch {
-      Measure.DistrictFillRate or Measure.WaterContamination => 100f,
+      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge => 100f,
+      Measure.Workers => 20f,
       Measure.WaterDepth => 30f,
       Measure.WaterFlow => 10f,
       Measure.DaysUntilHazard or Measure.DaysUntilTemperate => 60f,
