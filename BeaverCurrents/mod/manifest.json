@@ -1,9 +1,9 @@
 {
   "Name": "Beaver Currents",
-  "Version": "0.1.0.0",
+  "Version": "1.0.0.0",
   "Id": "BeaverCurrents",
   "MinimumGameVersion": "1.0.0.0",
-  "Description": "Water flow overlay, and water wheels that take energy from the stream: the water slows through them.",
+  "Description": "Water keeps its momentum: jets cross lakes and bends throw the current to the outer bank. The river bed slows shallow water. Water wheels draw their power from the current and slow the stream they turn in. Overlays show the current and the depth.",
   "RequiredMods": [
     { "Id": "Harmony", "MinimumVersion": "2.4.1" },
     { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }
