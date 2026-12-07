@@ -199,8 +199,9 @@ namespace BeaverLogic.Logic {
     public IReadOnlyList<StateOption> Options(string setting) =>
         setting == Settings.Works ? _worksOptions : Target(setting)?.Options ?? Array.Empty<StateOption>();
 
-    public string StateLabel(string setting, string state) =>
-        setting == Settings.Notice ? _notice.Label(state) : Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
+    public string StateLabel(string setting, string state) => setting == Settings.Notice ? _notice.Label(state)
+        : Target(setting) is INumberTarget number ? number.Label(state)
+        : Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
 
     /// <summary>The state a setting is in now (for new defaults and actions).</summary>
     public string Current(string setting) {

@@ -154,9 +154,10 @@ namespace BeaverLogic.Logic {
   /// A fill valve's target: no limit, or a depth over the floor of its output (the game's manual setting; a wired
   /// signal with the game's automation settings still overrides it).
   /// </summary>
-  internal sealed class FillValveTarget : IStateTarget {
+  internal sealed class FillValveTarget : IStateTarget, INumberTarget {
     public const string NoLimit = "none";
-    public const float Step = 0.25f;
+    /// <summary>Presets for the pickers (any depth can be typed).</summary>
+    public const float PresetStep = 0.25f;
     private readonly FillValve _valve;
     private readonly ILoc _loc;
     private StateOption[] _options = Array.Empty<StateOption>();
@@ -176,33 +177,42 @@ namespace BeaverLogic.Logic {
         var range = _valve.MaxTargetHeight - _valve.MinTargetHeight;
         if (range != _optionsFor) {
           _optionsFor = range;
-          var steps = Mathf.RoundToInt(Mathf.Max(0, range) / Step);
-          _options = new[] { new StateOption(NoLimit, _loc.T("BeaverLogic.State.NoLimit")) }
-              .Concat(Enumerable.Range(0, steps + 1).Select(i => i * Step)
-                  .Select(d => new StateOption(Id(d), _loc.T("BeaverLogic.State.FillTo", d.ToString("0.00", CultureInfo.CurrentCulture)))))
+          var steps = Mathf.RoundToInt(Mathf.Max(0, range) / PresetStep);
+          _options = new[] { new StateOption(NoLimit, Label(NoLimit)) }
+              .Concat(Enumerable.Range(0, steps + 1).Select(i => IdOf(i * PresetStep)).Select(id => new StateOption(id, Label(id))))
               .ToArray();
         }
         return _options;
       }
     }
 
-    public string Current => _valve.TargetHeightEnabled ? Id(Mathf.Round(_valve.TargetDepth / Step) * Step) : NoLimit;
+    public string Current => _valve.TargetHeightEnabled ? IdOf(_valve.TargetDepth) : NoLimit;
 
     public void Set(string id) {
       if (id == NoLimit) {
         _valve.SetTargetHeightEnabled(false);
-      } else if (float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var depth)) {
+      } else if (ValueOf(id) is { } depth) {
         // Not ...AndSynchronize: synchronized neighbours have logic of their own.
         _valve.SetTargetHeightEnabled(true);
-        _valve.SetTargetHeight(_valve.MinTargetHeight + depth);
+        _valve.SetTargetHeight(_valve.MinTargetHeight + Mathf.Clamp(depth, 0f, Max));
       }
     }
 
-    private static string Id(float depth) => depth.ToString("0.00", CultureInfo.InvariantCulture);
+    public float Max => Mathf.Max(0, _valve.MaxTargetHeight - _valve.MinTargetHeight);
+    /// <summary>The game's own step in the fill valve panel.</summary>
+    public float Step => 0.05f;
+    public string Unit => "m";
+    public string Other => NoLimit;
+    public float? ValueOf(string id) => id == NoLimit ? null : NumberIds.Parse(id);
+    public string IdOf(float depth) => NumberIds.Round(depth).ToString("0.00", CultureInfo.InvariantCulture);
+
+    public string Label(string id) => ValueOf(id) is { } d
+        ? _loc.T("BeaverLogic.State.FillTo", d.ToString("0.00", CultureInfo.CurrentCulture))
+        : _loc.T("BeaverLogic.State.NoLimit");
   }
 
-  /// <summary>A throttling valve's outflow: no limit, or a limit (0 = closed).</summary>
-  internal sealed class ValveTarget : IStateTarget {
+  /// <summary>A throttling valve's outflow limit: none, or a limit (0 closes it).</summary>
+  internal sealed class ValveTarget : IStateTarget, INumberTarget {
     public const string NoLimit = "none";
     private readonly ThrottlingValve _valve;
     private readonly ILoc _loc;
@@ -216,36 +226,43 @@ namespace BeaverLogic.Logic {
     public string Setting => Settings.Valve;
     public string TitleLocKey => "BeaverLogic.Setting.valve";
 
-    /// <summary>Built on first use (the valve reads its spec in its own Awake).</summary>
+    /// <summary>Presets for the pickers, built on first use (the valve reads its spec in its own Awake).</summary>
     public IReadOnlyList<StateOption> Options {
       get {
         if (_options == null) {
           var steps = Mathf.RoundToInt(_valve.MaxOutflowLimit / Step);
-          _options = new[] { new StateOption(NoLimit, _loc.T("BeaverLogic.State.NoLimit")) }
-              .Concat(Enumerable.Range(0, steps + 1).Select(i => i * Step)
-                  .Select(f => new StateOption(Id(f), f <= 0f ? _loc.T("BeaverLogic.State.ValveClosed")
-                      : _loc.T("BeaverLogic.State.FlowLimit", f.ToString("0.00", CultureInfo.CurrentCulture)))))
+          _options = new[] { new StateOption(NoLimit, Label(NoLimit)) }
+              .Concat(Enumerable.Range(0, steps + 1).Select(i => IdOf(i * Step)).Select(id => new StateOption(id, Label(id))))
               .ToArray();
         }
         return _options;
       }
     }
 
-    /// <summary>The game's step (0.01) would make 200 options: at least 0.1.</summary>
-    private float Step => Mathf.Max(_valve.OutflowLimitStep, 0.1f);
-
-    public string Current => _valve.OutflowLimitEnabled ? Id(Mathf.Round(_valve.OutflowLimit / Step) * Step) : NoLimit;
+    public string Current => _valve.OutflowLimitEnabled ? IdOf(_valve.OutflowLimit) : NoLimit;
 
     public void Set(string id) {
       if (id == NoLimit) {
         _valve.SetOutflowLimitEnabled(false);
-      } else if (float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var limit)) {
+      } else if (ValueOf(id) is { } limit) {
         _valve.SetOutflowLimitEnabled(true);
-        _valve.SetOutflowLimit(Mathf.Min(limit, _valve.MaxOutflowLimit));
+        _valve.SetOutflowLimit(Mathf.Clamp(limit, 0f, Max));
       }
     }
 
-    private static string Id(float limit) => limit.ToString("0.00", CultureInfo.InvariantCulture);
+    public float Max => _valve.MaxOutflowLimit;
+    /// <summary>The game's step (0.01) is too fine for − / +: at least 0.1 (any value can be typed).</summary>
+    public float Step => Mathf.Max(_valve.OutflowLimitStep, 0.1f);
+    public string Unit => "m³/s";
+    public string Other => NoLimit;
+    public float? ValueOf(string id) => id == NoLimit ? null : NumberIds.Parse(id);
+    public string IdOf(float limit) => NumberIds.Round(limit).ToString("0.00", CultureInfo.InvariantCulture);
+
+    public string Label(string id) => ValueOf(id) switch {
+      null => _loc.T("BeaverLogic.State.NoLimit"),
+      <= 0f => _loc.T("BeaverLogic.State.ValveClosed"),
+      { } f => _loc.T("BeaverLogic.State.FlowLimit", f.ToString("0.00", CultureInfo.CurrentCulture)),
+    };
   }
 
   /// <summary>What a farmhouse or forester plants first: nothing in particular, or one plant.</summary>

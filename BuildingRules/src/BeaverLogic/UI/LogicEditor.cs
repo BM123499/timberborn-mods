@@ -499,9 +499,13 @@ namespace BeaverLogic.UI {
         Layout.Add(line, icon);
       }
       Layout.Add(line, Skin.Text(SettingName(action.Setting), Skin.Normal, Skin.Bold)).style.flexShrink = 0;
-      var state = Layout.Add(line, _skin.Action(_building.StateLabel(action.Setting, action.State) + "  ▾",
-          () => OpenPicker(SettingName(action.Setting), StateChoices(action, remove))));
-      state.style.flexShrink = 1;
+      if (_building.Target(action.Setting) is INumberTarget number) {
+        NumberAction(line, action, number);
+      } else {
+        var state = Layout.Add(line, _skin.Action(_building.StateLabel(action.Setting, action.State) + "  ▾",
+            () => OpenPicker(SettingName(action.Setting), StateChoices(action, remove))));
+        state.style.flexShrink = 1;
+      }
       if (overruledBy != null) {
         line.style.opacity = 0.55f;
         line.tooltip = overruledBy;
@@ -511,6 +515,41 @@ namespace BeaverLogic.UI {
         cross.tooltip = _text.T("Picker.RemoveAction");
       }
       return line;
+    }
+
+    /// <summary>
+    /// A number action (floodgate height, fill depth, outflow limit): [No limit] toggle when the setting has one, and
+    /// − value + (typed or stepped, any value from 0 to the building's maximum) while it is a number.
+    /// </summary>
+    private void NumberAction(VisualElement line, RuleAction action, INumberTarget number) {
+      var value = number.ValueOf(action.State);
+      if (number.Other != null) {
+        Layout.Add(line, _skin.Button(number.Label(number.Other), () => {
+          action.State = value.HasValue
+              ? number.Other
+              : number.IdOf(number.ValueOf(_building.Current(action.Setting)) ?? Mathf.Min(1f, number.Max));
+          Render();
+        }, selected: !value.HasValue));
+      }
+      if (!value.HasValue) {
+        return;
+      }
+      var current = value.Value;
+      Layout.Add(line, StepperOf(current.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture) + " " + number.Unit,
+          delta => {
+            action.State = number.IdOf(NumberInput.Tidy(current + delta * number.Step, number.Max, 2));
+            Render();
+          },
+          typed => {
+            if (NumberInput.TryParse(typed, false, out var v)) {
+              action.State = number.IdOf(NumberInput.Tidy(v, number.Max, 2));
+            }
+          }));
+      // "Closed" for a valve at 0, beside the number.
+      var label = number.Label(action.State);
+      if (current <= 0f && number.Other != null) {
+        Layout.Add(line, Skin.Text(label, Skin.Small, Skin.Yellow));
+      }
     }
 
     /// <summary>The states of an action's setting, then "Remove this action".</summary>

@@ -38,6 +38,34 @@ namespace BeaverLogic.Logic {
     void Set(string id);
   }
 
+  /// <summary>
+  /// A setting that is a number (floodgate height, fill depth, outflow limit): an action takes any value in
+  /// [0, <see cref="Max"/>], typed or stepped, not only one of <see cref="IStateTarget.Options"/> (presets for the
+  /// pickers). Ids are the value in invariant culture; <see cref="Other"/> is a state that isn't a number ("no limit").
+  /// </summary>
+  public interface INumberTarget {
+    float Max { get; }
+    /// <summary>One − / + step.</summary>
+    float Step { get; }
+    /// <summary>"m": after the number in the editor.</summary>
+    string Unit { get; }
+    /// <summary>The state that isn't a number, or null.</summary>
+    string Other { get; }
+    /// <summary>The value of a state; null for <see cref="Other"/> or an id that isn't a number.</summary>
+    float? ValueOf(string id);
+    string IdOf(float value);
+    string Label(string id);
+  }
+
+  /// <summary>Ids and labels of number states.</summary>
+  internal static class NumberIds {
+    /// <summary>Values are kept to two decimals (the game's own steps are 0.05 and 0.01).</summary>
+    public static float Round(float value) => Mathf.Round(value * 100f) / 100f;
+
+    public static float? Parse(string id) =>
+        float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+  }
+
   internal sealed class GateTarget : IStateTarget {
     public const string Open = "open";
     public const string Closed = "closed";
@@ -66,33 +94,47 @@ namespace BeaverLogic.Logic {
     }
   }
 
-  internal sealed class FloodgateTarget : IStateTarget {
-    public const float Step = 0.5f;
+  internal sealed class FloodgateTarget : IStateTarget, INumberTarget {
+    /// <summary>Presets for the pickers (any height can be typed).</summary>
+    public const float PresetStep = 0.5f;
     private readonly Floodgate _floodgate;
+    private readonly ILoc _loc;
     private readonly StateOption[] _options;
 
     public FloodgateTarget(Floodgate floodgate, ILoc loc) {
       _floodgate = floodgate;
-      var steps = Mathf.RoundToInt(floodgate.MaxHeight / Step);
+      _loc = loc;
+      var steps = Mathf.RoundToInt(floodgate.MaxHeight / PresetStep);
       _options = Enumerable.Range(0, steps + 1)
-          .Select(i => i * Step)
-          .Select(h => new StateOption(Id(h), loc.T("BeaverLogic.State.Height", h.ToString("0.0", CultureInfo.CurrentCulture))))
+          .Select(i => IdOf(i * PresetStep))
+          .Select(id => new StateOption(id, Label(id)))
           .ToArray();
     }
 
     public string Setting => Settings.Floodgate;
     public string TitleLocKey => "BeaverLogic.Root.Floodgate";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => Id(Mathf.Round(_floodgate.Height / Step) * Step);
+    public string Current => IdOf(_floodgate.Height);
 
     public void Set(string id) {
-      if (float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var height)) {
+      if (ValueOf(id) is { } height) {
         // Not SetHeightAndSynchronize: synchronized neighbours have programs of their own.
-        _floodgate.SetHeight(height);
+        _floodgate.SetHeight(Mathf.Clamp(height, 0f, Max));
       }
     }
 
-    private static string Id(float height) => height.ToString("0.0", CultureInfo.InvariantCulture);
+    public float Max => _floodgate.MaxHeight;
+    /// <summary>The game's own step in the floodgate panel.</summary>
+    public float Step => 0.05f;
+    public string Unit => "m";
+    public string Other => null;
+    public float? ValueOf(string id) => NumberIds.Parse(id);
+
+    /// <summary>"1.5", "1.55": the old ids ("0.0") stay the same.</summary>
+    public string IdOf(float value) => NumberIds.Round(value).ToString("0.0#", CultureInfo.InvariantCulture);
+
+    public string Label(string id) =>
+        ValueOf(id) is { } h ? _loc.T("BeaverLogic.State.Height", h.ToString("0.0#", CultureInfo.CurrentCulture)) : id;
   }
 
   internal sealed class RecipeTarget : IStateTarget {
