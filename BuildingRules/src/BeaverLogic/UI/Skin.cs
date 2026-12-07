@@ -211,6 +211,16 @@ namespace BeaverLogic.UI {
 
     private static bool Shift(EventBase e) => e is ClickEvent click && click.shiftKey;
 
+    /// <summary>The game's green checkmark (a rule that sets a setting now), <paramref name="size"/> px square.</summary>
+    public VisualElement Checkmark(float size) {
+      var mark = new VisualElement();
+      mark.style.width = mark.style.height = size;
+      mark.style.flexShrink = 0;
+      mark.style.backgroundImage = new StyleBackground(Image("UI/Images/Core/success-popup-icon-checkmark"));
+      mark.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+      return mark;
+    }
+
     /// <summary>A block's light: the game's round lamp, lit when true, dark when false, faded when unknown.</summary>
     public VisualElement Light(bool? value, float size = 16) {
       var light = new VisualElement();
@@ -261,6 +271,13 @@ namespace BeaverLogic.UI {
     }
 
     public Label Label => _label;
+
+    /// <summary>A smaller button (dropdowns and their lists): 22 px tall, tighter sides.</summary>
+    public GameButton Compact() {
+      style.minHeight = 22;
+      Skin.Padding(this, 2, 8);
+      return this;
+    }
 
     /// <summary>The colour the button's image is tinted (not selected).</summary>
     public Color Tint {

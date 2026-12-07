@@ -28,7 +28,13 @@ namespace BeaverLogic.UI {
     private const float StepIcon = 18f;
 
     /// <summary>Width of a rule's number column (light, number, note).</summary>
-    private const float NumberColumn = 58f;
+    private const float NumberColumn = 40f;
+    /// <summary>Between a rule's number column and its condition's edge.</summary>
+    private const float RuleGap = 4f;
+    /// <summary>A rule's light or checkmark, px square.</summary>
+    private const float RuleLight = 16f;
+    /// <summary>A rule's "Then" edge and tag while it sets nothing now (bright amber while it does).</summary>
+    private static readonly Color ThenIdle = new(0.5f, 0.36f, 0.22f);
 
     private readonly PanelStack _panelStack;
     private readonly VisualElementLoader _loader;
@@ -48,7 +54,6 @@ namespace BeaverLogic.UI {
 
     private VisualElement _root;
     private ScrollView _program;
-    private Label _hint;
     private GameButton _enabledButton;
     private VisualElement _picker;
     /// <summary>The header's "Result now" chips.</summary>
@@ -58,8 +63,6 @@ namespace BeaverLogic.UI {
     private RuleSet _edit;
     private bool _enabled;
     private RuleEvaluation _evaluation;
-    /// <summary>The blocks that decided a setting now (outlined).</summary>
-    private readonly HashSet<Node> _reasons = new();
 
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
@@ -136,10 +139,6 @@ namespace BeaverLogic.UI {
       _program.style.flexGrow = 1;
       _program.style.minHeight = 0;
       window.Add(_program);
-
-      _hint = Skin.Text(_text.T("Editor.Hint"), Skin.Small, Skin.Yellow);
-      _hint.style.marginTop = 8;
-      window.Add(_hint);
     }
 
     public void Open(LogicBuilding building) {
@@ -214,14 +213,7 @@ namespace BeaverLogic.UI {
     /// <summary>Lights for the edited copy. Its latches move as if it ran now; the copy is what gets applied.</summary>
     private RuleEvaluation EvaluateInPlace() {
       _edit.Tidy(_building.Current);
-      var result = RuleEvaluator.Evaluate(_edit, _building.Readings);
-      _reasons.Clear();
-      foreach (var setting in result.Results.Values) {
-        if (setting.Reason != null) {
-          _reasons.Add(setting.Reason);
-        }
-      }
-      return result;
+      return RuleEvaluator.Evaluate(_edit, _building.Readings);
     }
 
     private string SettingName(string setting) => _text.SettingName(setting);
@@ -373,31 +365,25 @@ namespace BeaverLogic.UI {
         _skin.Frame(box);
       }
       Skin.Padding(box, 5, 8);
-      if (decides) {
-        Skin.Rimmed(box, Skin.Highlight, 2, 6);
-      }
 
-      var row = Layout.Add(box, Layout.Row(10));
+      var row = Layout.Add(box, Layout.Row(RuleGap));
       row.style.flexWrap = Wrap.NoWrap;
       row.style.alignItems = Align.FlexStart;
 
-      // The number column: light and number; the note under it.
-      var number = Layout.Add(row, Layout.Column());
-      number.style.width = NumberColumn;
+      // The number column: a checkmark when the rule sets a setting now, else its light; then its number.
+      var number = Layout.Add(row, Layout.Row(4));
+      number.style.flexWrap = Wrap.NoWrap;
+      number.style.alignItems = Align.Center;
+      number.style.minWidth = NumberColumn;
       number.style.flexShrink = 0;
       number.style.paddingTop = 2;
-      var top = Layout.Add(number, Layout.Row(4));
-      top.style.flexWrap = Wrap.NoWrap;
-      Layout.Add(top, _skin.Light(Evaluator.IsEmpty(rule.Condition) ? null : value, 12));
-      Layout.Add(top, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
-      string note = null;
+      var mark = decides ? _skin.Checkmark(RuleLight) : _skin.Light(Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight);
+      Layout.Add(number, mark);
+      Layout.Add(number, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
       if (decides) {
-        note = _text.T("Rule.Decides");
+        number.tooltip = _text.T("Rule.Decides");
       } else if (value && !active && entry.Parent >= 0) {
-        note = _text.T("Rule.OuterFalse", entries[entry.Parent].Number);
-      }
-      if (note != null) {
-        Layout.Add(number, Skin.Text(note, Skin.Small, Skin.Yellow)).style.marginTop = 2;
+        number.tooltip = _text.T("Rule.OuterFalse", entries[entry.Parent].Number);
       }
 
       // The body: the condition (with the rule's ↑ ↓ ✕ at its top right), and under it the actions on one row.
@@ -434,7 +420,10 @@ namespace BeaverLogic.UI {
       acts.style.paddingTop = acts.style.paddingBottom = 1;
       var thenTag = Layout.Add(acts, Skin.Text(_text.T("Rule.Then"), Skin.Small, Skin.Bold));
       _skin.Chip(thenTag, null);
-      thenTag.style.unityBackgroundImageTintColor = Skin.Amber;
+      // Bright while the rule sets a setting now, muted otherwise: a colour change, so nothing moves.
+      var thenColor = decides ? Skin.Amber : ThenIdle;
+      acts.style.borderLeftColor = thenColor;
+      thenTag.style.unityBackgroundImageTintColor = thenColor;
       thenTag.style.alignSelf = Align.FlexStart;
       Skin.Padding(thenTag, 2, 8);
       foreach (var action in rule.Actions.ToList()) {
@@ -447,15 +436,17 @@ namespace BeaverLogic.UI {
           Render();
         }, overruled ? _text.T("Rule.Overruled", r.Number) : null));
       }
-      Layout.Add(acts, Slot(_text.T("Slot.Action"), () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))));
-
-      foreach (var child in entries.Where(e => e.Parent == index)) {
-        Layout.Add(box, RenderRule(child, entries)).style.marginLeft = NumberColumn + 10;
-      }
-      Layout.Add(box, Slot(_text.T("Rule.AddInside"), () => {
+      var adds = Layout.Add(acts, Layout.Row(6));
+      Layout.Add(adds, Slot(_text.T("Slot.Action"), () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))));
+      Layout.Add(adds, Slot(_text.T("Rule.AddInside"), () => {
         rule.Children.Add(new Rule(new Group(GroupKind.All)));
         Render();
-      })).style.marginLeft = NumberColumn + 10;
+      }));
+
+      // Nested rules inside the "Then" edge, under its buttons.
+      foreach (var child in entries.Where(e => e.Parent == index)) {
+        Layout.Add(acts, RenderRule(child, entries));
+      }
       return box;
     }
 
@@ -504,7 +495,7 @@ namespace BeaverLogic.UI {
         NumberAction(line, action, number);
       } else {
         var state = Layout.Add(line, Choice(_building.StateLabel(action.Setting, action.State), SettingName(action.Setting),
-            () => StateChoices(action, remove), amber: true));
+            () => StateChoices(action), amber: true));
         state.style.flexShrink = 1;
       }
       if (overruledBy != null) {
@@ -553,20 +544,9 @@ namespace BeaverLogic.UI {
       }
     }
 
-    /// <summary>The states of an action's setting, then "Remove this action".</summary>
-    private IEnumerable<(string, VisualElement, Action)> StateChoices(RuleAction action, Action remove) {
-      var choices = action.Setting == Settings.Notice ? NoticeChoices(action) : StateOptionChoices(action);
-      foreach (var choice in choices) {
-        yield return choice;
-      }
-      if (remove != null) {
-        yield return ("", null, null);
-        var cross = new VisualElement();
-        _skin.Nine(cross, "UI/Images/Buttons/cross-bare", 0);
-        cross.style.width = cross.style.height = 18;
-        yield return (_text.T("Picker.RemoveAction"), cross, remove);
-      }
-    }
+    /// <summary>The states of an action's setting.</summary>
+    private IEnumerable<(string, VisualElement, Action)> StateChoices(RuleAction action) =>
+        action.Setting == Settings.Notice ? NoticeChoices(action) : StateOptionChoices(action);
 
     /// <summary>
     /// A warning: its kind (none, icon, icon and alert), then the game's status icons, then its text (the game's
@@ -805,11 +785,6 @@ namespace BeaverLogic.UI {
       box.style.borderLeftColor = color;
       box.style.paddingLeft = 8;
       box.style.paddingTop = box.style.paddingBottom = 1;
-      if (_enabled && _reasons.Contains(group)) {
-        Skin.Rimmed(box, Skin.Highlight, 2, 4);
-        box.style.borderLeftWidth = 4;
-        box.style.borderLeftColor = color;
-      }
 
       var head = Layout.Row(6);
       head.style.flexWrap = Wrap.NoWrap;
@@ -870,9 +845,6 @@ namespace BeaverLogic.UI {
       tile.style.alignSelf = Align.FlexStart;
       tile.style.maxWidth = Length.Percent(100);
       Skin.Padding(tile, 1, 4);
-      if (_enabled && _reasons.Contains(condition)) {
-        Skin.Rimmed(tile, Skin.Highlight, 2, 5);
-      }
 
       tile.Add(_skin.Light(_evaluation.Values.TryGetValue(condition, out var value) ? value : null, 12));
 
@@ -1196,7 +1168,7 @@ namespace BeaverLogic.UI {
                               bool amber = false) {
       GameButton button = null;
       void Open() => OpenChoices(button, title ?? text, choices());
-      button = amber ? _skin.Action(text + "  ▾", Open) : _skin.Button(text + "  ▾", Open);
+      button = (amber ? _skin.Action(text + " ▾", Open) : _skin.Button(text + " ▾", Open)).Compact();
       return button;
     }
 
@@ -1231,7 +1203,7 @@ namespace BeaverLogic.UI {
       list.style.visibility = Visibility.Hidden;
       _skin.BrownBox(list);
       Skin.Rimmed(list, Skin.Rim, 1, 4);
-      Skin.Padding(list, 4, 4);
+      Skin.Padding(list, 3, 3);
       layer.Add(list);
       foreach (var (label, icon, pick) in choices) {
         if (pick == null) {
@@ -1247,7 +1219,7 @@ namespace BeaverLogic.UI {
           p();
           ClosePicker();
           Render();
-        });
+        }).Compact();
         item.style.justifyContent = Justify.FlexStart;
         item.style.marginBottom = 2;
         item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;

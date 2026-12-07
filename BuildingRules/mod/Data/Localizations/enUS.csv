@@ -115,7 +115,7 @@ BeaverLogic.Rule.When,{0} · When,"A rule's title, {0} = its number"
 BeaverLogic.Rule.Then,Then,Before a rule's actions
 BeaverLogic.Rule.Decides,sets a setting now,Next to a rule's title
 BeaverLogic.Rule.Add,+ rule,Button
-BeaverLogic.Rule.AddInside,+ rule inside,"Button in a rule: a rule that counts only while this one is true"
+BeaverLogic.Rule.AddInside,+ nested rule,"Button in a rule, next to + action: a rule that counts only while this one is true"
 BeaverLogic.Rule.OuterFalse,"true, but rule {0} is false","Next to a rule inside a rule, {0} = the outer rule's number"
 BeaverLogic.Rule.Otherwise,Otherwise,The defaults box
 BeaverLogic.Rule.OtherwiseHint,"each setting the rules use, when no rule sets it",
