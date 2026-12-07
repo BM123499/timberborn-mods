@@ -8,6 +8,7 @@ using Timberborn.BaseComponentSystem;
 using Timberborn.BlockingSystem;
 using Timberborn.BlockSystem;
 using Timberborn.Buildings;
+using Timberborn.Debugging;
 using Timberborn.DistributionSystem;
 using Timberborn.DuplicationSystem;
 using Timberborn.Explosions;
@@ -68,6 +69,7 @@ namespace BeaverLogic.Logic {
     private readonly ReadingServices _services;
     private readonly LogicService _logicService;
     private readonly FireworkSpecService _fireworks;
+    private readonly DevModeManager _devMode;
 
     private BlockObject _blockObject;
     private BlockableObject _blockableObject;
@@ -79,6 +81,7 @@ namespace BeaverLogic.Logic {
     private bool _blocking;
     private readonly Dictionary<string, IStateTarget> _targets = new();
     private readonly List<string> _available = new();
+    private readonly HashSet<string> _devOnly = new();
     private StateOption[] _worksOptions = Array.Empty<StateOption>();
     private readonly Dictionary<string, SettingRun> _runs = new();
 
@@ -96,12 +99,22 @@ namespace BeaverLogic.Logic {
 
     public bool HasSettings => _available.Count > 0;
 
+    /// <summary>
+    /// A setting players can't change outside dev mode (an unstable core's detonation and radius, as in the game's own
+    /// panel): not offered in the editor, and its actions are shown but locked. Rules already holding it still run.
+    /// </summary>
+    public bool Locked(string setting) => _devOnly.Contains(setting) && !_devMode.Enabled;
+
+    /// <summary>The settings the editor offers now: <see cref="Available"/> without the locked ones.</summary>
+    public IEnumerable<string> Offered => _available.Where(s => !Locked(s));
+
     /// <summary>Raised after an edit, an enable/disable, a setting stopping or a load (not after each evaluation).</summary>
     public event EventHandler ProgramChanged;
 
     public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService,
-                         FireworkSpecService fireworks) {
+                         FireworkSpecService fireworks, DevModeManager devMode) {
       _fireworks = fireworks;
+      _devMode = devMode;
       _loc = loc;
       _goods = goods;
       _services = services;
@@ -192,10 +205,13 @@ namespace BeaverLogic.Logic {
         Add(new DynamiteTarget(dynamite, _loc));
       }
       if (GetComponent<UnstableCore>() is { } core && core) {
+        // The game shows these only in dev mode or the map editor (UnstableCoreFragment, UnstableCoreDebugFragment).
         Add(new CoreDetonateTarget(core, _loc));
         Add(new WholeNumberTarget(Settings.CoreRadius, core.MinExplosionRadius, core.MaxExplosionRadius, 1, "m",
             "BeaverLogic.State.Meters", () => core.ExplosionRadius, core.SetRadius, _loc,
             core.MinExplosionRadius, core.MaxExplosionRadius));
+        _devOnly.Add(Settings.Detonate);
+        _devOnly.Add(Settings.CoreRadius);
       }
       _notice = new NoticeTarget(_loc);
       Add(_notice);

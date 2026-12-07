@@ -246,7 +246,7 @@ namespace BeaverLogic.UI {
       }
       // "This building's recipe is …": every setting it has but the warning (ours alone).
       // Not the district's import / export (a setting per good: too many to list).
-      var settings = _building.Available.Where(s => s != Settings.Notice && Settings.GoodOf(s) == null).ToList();
+      var settings = _building.Offered.Where(s => s != Settings.Notice && Settings.GoodOf(s) == null).ToList();
       if (settings.Count > 0) {
         yield return (_text.T("Picker.Settings"), null);
         foreach (var setting in settings) {
@@ -491,7 +491,11 @@ namespace BeaverLogic.UI {
         Layout.Add(line, icon);
       }
       Layout.Add(line, Skin.Text(SettingName(action.Setting), Skin.Normal, Skin.Bold)).style.flexShrink = 0;
-      if (_building.Target(action.Setting) is INumberTarget number) {
+      if (_building.Locked(action.Setting)) {
+        // Dev mode only: shown, not changed (it can still be removed).
+        var state = Layout.Add(line, Skin.Text(_building.StateLabel(action.Setting, action.State), Skin.Normal, Skin.Yellow));
+        state.tooltip = _text.T("Editor.DevOnly");
+      } else if (_building.Target(action.Setting) is INumberTarget number) {
         NumberAction(line, action, number);
       } else {
         var state = Layout.Add(line, Choice(_building.StateLabel(action.Setting, action.State), SettingName(action.Setting),
@@ -748,7 +752,7 @@ namespace BeaverLogic.UI {
     /// <summary>Every action this building has, a caption per setting, for a click on an empty "+ action".</summary>
     private IEnumerable<(string, VisualElement, Action)> ActionChoices(Action<RuleAction> put) {
       string group = null;
-      foreach (var setting in _building.Available) {
+      foreach (var setting in _building.Offered) {
         // A setting per good (the district's import / export): one caption, then a button per good.
         if (Settings.GoodOf(setting) is { } good) {
           var kind = Settings.Base(setting);
