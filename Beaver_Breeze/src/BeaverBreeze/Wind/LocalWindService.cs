@@ -16,8 +16,9 @@ using UnityEngine;
 namespace BeaverBreeze.Wind {
   /// <summary>
   /// Local wind strength at a building: the live air at the rotor (real speeds, weather and fans included), or global strength x the sweep's pattern while the live air flow is
-  /// off or warming up (then fans add their fixed jets). Falls back to the height-only profile until the
-  /// first field is computed. Exposed statically because Harmony patches are static.
+  /// off or warming up. Falls back to the height-only profile until the first field is computed. Exposed statically
+  /// because Harmony patches are static. Fans don't power windmills: near a blowing fan
+  /// (FanService.NearBlowingFan) a windmill reads at most the weather's wind (global strength x the sweep).
   /// Windmills read every tile of their rotor (WindmillRotor): their strength is the rotor's average, and their
   /// power comes tile by tile (PowerFraction, WindmillPower).
   /// </summary>
@@ -265,16 +266,21 @@ namespace BeaverBreeze.Wind {
         == IsWindmill;
 
     private float StrengthAt(BlockObject blockObject, Vector3 point) {
-      var fans = FanService.Instance;
       var air = _airFlowService.SampleAirSpeed(point);
-      if (air.HasValue) {
-        var strength = air.Value / SelfFactor(blockObject, point, true, air.Value) * WindUnits.AverageStrength;
-        return strength;
+      if (!air.HasValue) {
+        return WeatherWindAt(blockObject, point);  // the fans' fixed jets don't reach windmills either
       }
-      var wind = _windService.WindStrength * SweepNormalized(point) / SelfFactor(blockObject, point, false);
-      // A fan's fixed jet gives at least its strength; jets never add to the wind.
-      return fans != null ? Mathf.Max(wind, fans.WindmillStrengthAt(point)) : wind;
+      var strength = air.Value / SelfFactor(blockObject, point, true, air.Value) * WindUnits.AverageStrength;
+      // Fans don't power windmills: near a blowing fan a windmill reads at most the weather's wind there.
+      var fans = FanService.Instance;
+      return fans != null && IsWindmillObject(blockObject) && fans.NearBlowingFan(point)
+          ? Mathf.Min(strength, WeatherWindAt(blockObject, point))
+          : strength;
     }
+
+    /// <summary>The weather's wind alone at a point (global strength x the sweep), no fans.</summary>
+    private float WeatherWindAt(BlockObject blockObject, Vector3 point) =>
+        _windService.WindStrength * SweepNormalized(point) / SelfFactor(blockObject, point, false);
 
     /// <summary>
     /// Below this local speed (a fraction of the weather's free stream) the head direction blends toward the

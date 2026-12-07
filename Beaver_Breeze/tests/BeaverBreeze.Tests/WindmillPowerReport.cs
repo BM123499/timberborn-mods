@@ -10,7 +10,8 @@ namespace BeaverBreeze.Tests {
   /// Balancing report, not a check: real-sized windmills (3x3 rotors; small = its top level at z 4, large = its
   /// top two levels at z 4..5) read tile by tile, power by the linear (vanilla) or capped cube rule.
   ///   1. Rows in the natural wind: how much the windmills behind lose, per rotor resistance.
-  ///   2. A fan blowing into windmills in calm weather: does it ever give back its 200 hp?
+  ///   2. A fan blowing into windmills: what its air alone would give them (in game none: windmills near a blowing
+  ///      fan read at most the weather's wind, FanService.NearBlowingFan), against its 200 hp.
   ///   3. Battery: a large windmill over 200 game days of weather, with and without gusts.
   /// Runs only with BREEZE_REPORT=1; BREEZE_REPORT_JSON=path also writes the data for the page.
   /// </summary>
@@ -22,7 +23,7 @@ namespace BeaverBreeze.Tests {
     public WindmillPowerReport(ITestOutputHelper output) => _out = output;
 
     private const int Nx = 64, Ny = 25, Nz = 10, MidY = 12;
-    private const float FanSpeed = 1.5f, FanPower = 200f;
+    private const float FanSpeed = 2.5f, FanPower = 200f;  // as the fan's blueprint
 
     private sealed class Voxels : IVoxelSource {
       private readonly Func<int, int, int, bool> _solid;

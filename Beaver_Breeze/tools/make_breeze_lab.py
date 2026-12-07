@@ -243,13 +243,23 @@ def place(template, x, y, tiles, cost, z=G, orientation=None, ground=True):
         "Inventory:ConstructionSite": {"Storage": {"Goods": [{"Good": g, "Amount": a} for g, a in cost]}}}})
 
 
-# Fan at the west end of the smog yard blowing +x (Cw270) across the pool and out of the open side. It
-# needs power: turn on "Debug: fans run without power" (or the jet shows nothing).
+def fan_power(x, y, z=G):
+    """A dev power generator (1x1x2, placed finished, connects on every side) on the fan's left side, +y when it
+    blows +x: the fan takes power from its sides, so it runs and can be paused like a real one."""
+    assert (x, y) not in water and (x, y) not in occupied and H[x][y] == z, ("generator site", x, y)
+    occupied.add((x, y))
+    entities.append({"Id": str(uuid.uuid4()), "Template": "DevPowerGenerator",
+                     "Components": {"BlockObject": {"Coordinates": {"X": x, "Y": y, "Z": z}}}})
+
+
+# Fan at the west end of the smog yard blowing +x (Cw270) across the pool and out of the open side.
 place("BreezeFan.Folktails", 90, 135, [(90, 135)], [("Plank", 20), ("Gear", 6)], orientation="Cw270")
-labels.append("Fan (90, 135) in the smog yard blowing +x (needs 'Debug: fans run without power')")
+fan_power(90, 136)
+labels.append("Fan (90, 135) in the smog yard blowing +x, dev power generator at (90, 136)")
 # Fan west of the open badwater pool, blowing +x over it.
 place("BreezeFan.Folktails", 97, 64, [(97, 64)], [("Plank", 20), ("Gear", 6)], orientation="Cw270")
-labels.append("Fan (97, 64) blowing +x over the open badwater pool")
+fan_power(97, 65)
+labels.append("Fan (97, 64) blowing +x over the open badwater pool, dev power generator at (97, 65)")
 # Chimney between the idle smelter (x 60-61) and explosives factory (x 63-64), touching both.
 place("BreezeChimney.Folktails", 62, 141, [(62, 141)], [("Plank", 12), ("MetalBlock", 6)])
 labels.append("Tall chimney (62, 141) touching and venting the idle smelter and explosives factory")
@@ -271,6 +281,10 @@ def fan_on_pillar(x, y, height):
     occupied.add((x, y))
     place("BreezeFan.Folktails", x, y, [(x, y)], [("Plank", 20), ("Gear", 6)], z=G + height, orientation="Cw270",
           ground=False)
+    # Its generator on a pillar of the same height beside it (+y).
+    assert H[x][y + 1] == G and (x, y + 1) not in water and (x, y + 1) not in occupied, ("generator pillar", x, y)
+    H[x][y + 1] = G + height
+    fan_power(x, y + 1, G + height)
 
 
 for k in range(4):  # touching row along the wind: drag losses
@@ -287,7 +301,7 @@ labels.append("Lone large windmill (reference for the rows and the fans): (130, 
 windmill("WindTurbine.Folktails", 130, 18, SMALL_COST)
 labels.append("Lone small windmill (130, 18): on flat land it reads the weather's strength (full power at 100% wind)")
 # Fans at rotor height: large rotor = levels G+3..G+4, so the 2-high fan stands on a 3-high pillar; small
-# rotor = level G+3, fan on a 2-high pillar. Needs power ("Debug: fans run without power").
+# rotor = level G+3, fan on a 2-high pillar. Each is powered by a dev generator on a pillar beside it.
 fan_on_pillar(99, 7, 3)
 for k in range(3):
     windmill("LargeWindTurbine.Folktails", 100 + 3 * k, 6, LARGE_COST)

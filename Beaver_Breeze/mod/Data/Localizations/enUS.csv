@@ -33,9 +33,9 @@ High, open spots catch more.",Beaver Breeze: replaces the game's description (po
 Building.LargeWindTurbine.Description,"More power from the wind on its rotor.
 High, open spots catch more.",Beaver Breeze: replaces the game's description
 Building.BreezeFan.DisplayName,Fan,Beaver Breeze: powered fan that blows a jet of air
-Building.BreezeFan.Description,"Blows air about 10 tiles ahead, even without wind, carrying smog away.
+Building.BreezeFan.Description,"Blows air about 15 tiles ahead, even without wind, carrying smog away.
 Turn its angle in the panel.
-A windmill in the jet gives back less than the fan uses.",
+Windmills near a running fan get no extra power from its air.",
 Building.BreezeChimney.DisplayName,Tall Chimney,Beaver Breeze: vents the smog of industry touching it high up
 Building.BreezeChimney.Description,"Buildings touching it that make smog vent it from its top, high above homes and fields.
 Select it to see which buildings use it.",

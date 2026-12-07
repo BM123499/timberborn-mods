@@ -100,7 +100,7 @@ def fan_blueprint(name, faction, size, scale, jet_length, power, cost, science, 
     transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Left, Up, Right, Bottom",
                   "ReverseRotation": False}]
     extra = {
-        "BreezeFanSpec": {"JetLength": jet_length, "JetSpeed": 1.5, "JetLevels": sz},
+        "BreezeFanSpec": {"JetLength": jet_length, "JetSpeed": 2.5, "JetLevels": sz},
         "BreezeWindTransparentSpec": {},
         "MechanicalBuildingSpec": {},
         "MechanicalNodeSpec": {"PowerOutput": 0, "PowerInput": power, "IsShaft": False},
@@ -114,7 +114,7 @@ def fan_blueprint(name, faction, size, scale, jet_length, power, cost, science, 
 
 
 def fan(faction):
-    return fan_blueprint("Fan", faction, (1, 1, 2), 0.4, 10, 200, [("Plank", 20), ("Gear", 6)], 400, 212)
+    return fan_blueprint("Fan", faction, (1, 1, 2), 0.4, 15, 200, [("Plank", 20), ("Gear", 6)], 400, 212)
 
 
 # ---- Tall Chimney (both): 1x1x6; industry touching it vents from its top. --------------------------------

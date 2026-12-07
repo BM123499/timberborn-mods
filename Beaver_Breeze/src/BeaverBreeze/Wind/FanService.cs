@@ -22,9 +22,9 @@ namespace BeaverBreeze.Wind {
   /// flow every few ticks: the fans as pinned face flows (FanPins), solved by AirFlowService in the same flow as
   /// the wind. The fixed jets (FanField) remain the fallback while the live air flow is off.
   ///
-  /// No balance rule between fans and windmills: windmills make power tile by tile from the cube of the speed
-  /// on their 3x3 rotors (WindmillPower), so a fan's narrow jet gives back less than the fan's 200 hp
-  /// (WindmillPowerReport: at most about 180 hp, a row of large windmills in light wind).
+  /// Fans don't power windmills: a windmill near a blowing fan (NearBlowingFan) reads at most the weather's wind
+  /// (LocalWindService), so the fan can be strong enough to move smog without a free-power loop (unchecked, the
+  /// 2.5x fan gave a row of large windmills up to ~330 hp for its 200 hp: WindmillPowerReport).
   ///
   /// Steam engines are a special kind of fan: while burning fuel they blow a weak exhaust out of their back
   /// (away from the door), as wide as the engine, at its top level and above its roof, at no power cost.
@@ -67,6 +67,7 @@ namespace BeaverBreeze.Wind {
     private readonly List<FacePin> _pins = new();
     private readonly HashSet<BlockObject> _windmills = new();
     private readonly List<FanJet> _jets = new();
+    private readonly List<Vector3> _blowingFans = new();  // top centres of the fans blowing now (tiles)
     private readonly HashSet<int> _rotorCells = new();
     private FanField _field;
     private int _ticks;
@@ -199,6 +200,7 @@ namespace BeaverBreeze.Wind {
 
     private void CollectJets(WindGrid grid) {
       _jets.Clear();
+      _blowingFans.Clear();
       var withoutPower = _settings.Debug(_settings.FansWithoutPower);
       foreach (var fan in _fans.Values) {
         var blockObject = fan.BlockObject;
@@ -220,6 +222,7 @@ namespace BeaverBreeze.Wind {
         var front = blockObject.TransformDirection(Direction2D.Down).ToOffset();
         var direction = fan.Angle != null ? fan.Angle.Direction : new Vector2(front.x, front.y);
         fan.Blowing = efficiency;
+        _blowingFans.Add(BuildingBounds.Of(blockObject).TopCenter);
         _jets.Add(WithTailwind(grid, JetOf(grid, blockObject, front, direction, fan.Spec.JetSpeed * efficiency,
                                            fan.Spec.JetLength, fan.Spec.JetLevels, 0)));
       }
@@ -355,16 +358,27 @@ namespace BeaverBreeze.Wind {
         blockObject != null && _fans.TryGetValue(blockObject, out var fan) ? fan.Blowing : 0f;
 
     /// <summary>
-    /// Fixed-jet fallback (live air flow off): fan wind at a grid-space point as a game wind strength, at most 1
-    /// (0 outside jets).
+    /// How far from a blowing fan (tiles, any direction) windmills get no power from its air: past its jet's reach
+    /// (about 20 tiles in still air at 2.5x the average wind), with room for a jet bent by the wind.
     /// </summary>
-    public float WindmillStrengthAt(Vector3 gridPoint) {
-      var field = _field;
-      if (field == null || !field.Active) {
-        return 0f;
+    public const float WindmillReach = 24f;
+
+    /// <summary>Levels above or below a fan's top within which windmills get no power from its air.</summary>
+    public const float WindmillReachLevels = 5f;
+
+    /// <summary>
+    /// Whether a grid-space point (tiles) is within reach of a fan blowing now: windmills there read at most the
+    /// weather's wind (fans don't power windmills).
+    /// </summary>
+    public bool NearBlowingFan(Vector3 gridPoint) {
+      foreach (var fan in _blowingFans) {
+        float dx = gridPoint.x - fan.x, dy = gridPoint.y - fan.y;
+        if (dx * dx + dy * dy <= WindmillReach * WindmillReach
+            && Mathf.Abs(gridPoint.z - fan.z) <= WindmillReachLevels) {
+          return true;
+        }
       }
-      field.Velocity(field.Grid.CellIndexAt(gridPoint), out var vx, out var vy);
-      return Mathf.Min(1f, Mathf.Sqrt(vx * vx + vy * vy) * WindUnits.AverageStrength);
+      return false;
     }
 
   }
