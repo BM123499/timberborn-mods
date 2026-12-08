@@ -1727,6 +1727,8 @@ namespace BeaverLogic.UI {
     /// The picker window. With <paramref name="accept"/> (the icon maker, whose picks apply at once and keep it open):
     /// an Accept button under the list closes it, in place of the ✕.
     /// </summary>
+    private const int RibbonHeight = 60;
+
     private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
                             string accept = null) {
       ClosePicker();
@@ -1747,7 +1749,7 @@ namespace BeaverLogic.UI {
       // PickerColumns columns of 176 + 6 margin, the frame's padding, and the scroll bar.
       box.style.width = PickerColumns * 182 + 2 * 26 + 24;
       // Short enough that the title ribbon, above the frame, stays inside the editor window.
-      box.style.maxHeight = 540;
+      box.style.maxHeight = 520;
       _skin.Dialog(box);
       Skin.Padding(box, 22, 26);
       _picker.Add(box);
@@ -1755,10 +1757,14 @@ namespace BeaverLogic.UI {
       var head = Layout.Add(box, new VisualElement());
       head.style.flexDirection = FlexDirection.Row;
       head.style.justifyContent = Justify.Center;
-      head.style.marginTop = -40;
+      // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip. Its
+      // middle sits on the frame's top edge (the frame's padding is 22).
+      head.style.marginTop = -22 - RibbonHeight / 2;
       var ribbon = Layout.Add(head, new VisualElement());
       _skin.Ribbon(ribbon);
-      Skin.Padding(ribbon, 8, 60);
+      Skin.Padding(ribbon, 0, 60);
+      ribbon.style.minHeight = RibbonHeight;
+      ribbon.style.justifyContent = Justify.Center;
       ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
       // The game's own close button (its "close-button" class, from the stylesheets Skin attaches), on the frame's
       // top right corner like the game's windows.
@@ -1769,7 +1775,7 @@ namespace BeaverLogic.UI {
       close.style.right = -6;
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
-      scroll.style.marginTop = 14;
+      scroll.style.marginTop = 16;
       Skin.ThinScroller(scroll, ScrollerWidth);
       box.Add(scroll);
       if (accept != null) {

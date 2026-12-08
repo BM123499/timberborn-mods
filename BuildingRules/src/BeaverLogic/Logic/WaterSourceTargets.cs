@@ -63,13 +63,17 @@ namespace BeaverLogic.Logic {
     public string Setting => Settings.WaterStrength;
     public string TitleLocKey => "BeaverLogic.Setting." + Settings.WaterStrength;
 
-    /// <summary>Presets: none, a quarter, half, three quarters and all of the maximum.</summary>
+    /// <summary>
+    /// Presets in the range maps use (the maps' sources are 0.5, 1, 1.2 or 1.5): the game's limit (8 per tile) is far above them,
+    /// so it only bounds typed values.
+    /// </summary>
+    private static readonly float[] Presets = { 0f, 0.5f, 1f, 1.5f, 2f };
+
     public IReadOnlyList<StateOption> Options {
       get {
         if (!Mathf.Approximately(_optionsMax, Max)) {
           _optionsMax = Max;
-          _options = new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }
-              .Select(f => IdOf(f * Max)).Distinct()
+          _options = Presets.Select(p => IdOf(Mathf.Min(p, Max))).Distinct()
               .Select(id => new StateOption(id, Label(id))).ToArray();
         }
         return _options;
