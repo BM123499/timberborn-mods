@@ -25,6 +25,7 @@ namespace BeaverCurrents {
       Bind<WaterFlowOverlay>().AsSingleton();
       Bind<FlowOverlayButton>().AsSingleton();
       Bind<DepthOverlayButton>().AsSingleton();
+      Bind<ContaminationOverlayButton>().AsSingleton();
       Bind<Diagnostics.StateDump>().AsSingleton();
       Bind<WheelDragComponent>().AsTransient();
       Bind<WheelMinTorque>().AsTransient();

@@ -166,4 +166,26 @@ namespace BeaverCurrents.Overlay {
 
     protected override string IconFile => "DepthOverlay.png";
   }
+
+  /// <summary>
+  /// The contamination overlay's toggle: an eye, waves and a drop with specks; key "ToggleWaterContaminationOverlay".
+  /// </summary>
+  internal class ContaminationOverlayButton : OverlayModeButton {
+
+    public ContaminationOverlayButton(WaterFlowOverlay overlay, VisualElementLoader visualElementLoader,
+                                      UILayout uiLayout, ITooltipRegistrar tooltipRegistrar,
+                                      BindableToggleFactory bindableToggleFactory,
+                                      KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus)
+        : base(overlay, visualElementLoader, uiLayout, tooltipRegistrar, bindableToggleFactory,
+               keyBindingTooltipFactory, eventBus) {
+    }
+
+    protected override WaterOverlayMode Mode => WaterOverlayMode.Contamination;
+    protected override string BindingKey => "ToggleWaterContaminationOverlay";
+    protected override string ShowLocKey => "BeaverCurrents.ContaminationOverlay.Show";
+    protected override string HideLocKey => "BeaverCurrents.ContaminationOverlay.Hide";
+    protected override int Order => 5;
+
+    protected override string IconFile => "ContaminationOverlay.png";
+  }
 }

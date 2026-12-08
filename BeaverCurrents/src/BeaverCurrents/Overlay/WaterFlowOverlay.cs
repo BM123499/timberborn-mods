@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 
 namespace BeaverCurrents.Overlay {
   /// <summary>What the water overlay shows.</summary>
-  public enum WaterOverlayMode { Off, Flow, Depth }
+  public enum WaterOverlayMode { Off, Flow, Depth, Contamination }
 
   /// <summary>
   /// The water overlay, a coloured tile on every water surface, in one of two modes:
@@ -22,11 +22,14 @@ namespace BeaverCurrents.Overlay {
   ///   magenta; white arrows show the direction where the water moves.
   /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "Depth: top colour at" setting:
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
-  /// In both, water wheels' footprints get an orange frame, brighter the more they hold the water back.
+  /// - Contamination: by the water's contamination, clean below 1%, then bands of 10% (<see cref="ContaminationScale"/>):
+  ///   pale yellow, ochre, brown, dark plum (badwater); white arrows along the current show where it goes.
+  /// In all, water wheels' footprints get an orange frame, brighter the more they hold the water back.
   /// One mesh, rebuilt while shown as often as the "Refresh" overlay setting says (default 0.3 s); water above the
   /// game's layer cut is left out. While the game is paused nothing moves: it is rebuilt only when the layer cut,
   /// the mode or a drawn setting changes.
-  /// Toggled by <see cref="FlowOverlayButton"/> and <see cref="DepthOverlayButton"/> (one mode at a time). While
+  /// Toggled by <see cref="FlowOverlayButton"/>, <see cref="DepthOverlayButton"/> and
+  /// <see cref="ContaminationOverlayButton"/> (one mode at a time). While
   /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water
   /// stays transparent while any toggle asks for it, so the player's button keeps working).
   /// </summary>
@@ -59,6 +62,10 @@ namespace BeaverCurrents.Overlay {
         new(0.95f, 0.88f, 0.55f), new(0.55f, 0.85f, 0.95f), new(0.15f, 0.50f, 0.90f), new(0.08f, 0.15f, 0.55f),
         new(0.50f, 0.12f, 0.60f),
     };
+    private static readonly Color[] ContaminationRamp = {
+        new(0.98f, 0.93f, 0.55f), new(0.85f, 0.62f, 0.18f), new(0.55f, 0.32f, 0.10f), new(0.30f, 0.10f, 0.22f),
+    };
+    private static readonly Color CleanWater = new(0.55f, 0.85f, 0.95f);
     private static readonly Color32 ArrowColor = new(255, 255, 255, 220);
     private static readonly Color WheelFrame = new(1.00f, 0.50f, 0.05f);
 
@@ -197,6 +204,8 @@ namespace BeaverCurrents.Overlay {
       var fullScale = _settings.OverlayFullScale;
       var depthScale = _settings.DepthFullScale;
       var depthMode = _mode == WaterOverlayMode.Depth;
+      var contaminationMode = _mode == WaterOverlayMode.Contamination;
+      var columns = _waterMap.WaterColumns;
       var opacity = _settings.OverlayOpacity;
       var heightLimits = _flowLimiterService.HeightLimits;
       var tiles = 0;
@@ -220,7 +229,9 @@ namespace BeaverCurrents.Overlay {
             var flow = flows[index3D];
             var strength = flow.magnitude;
             AddTile(x, y, surface + SurfaceLift,
-                    depthMode ? DepthColor(depth, depthScale, opacity) : TileColor(strength, fullScale, opacity));
+                    depthMode ? DepthColor(depth, depthScale, opacity)
+                    : contaminationMode ? ContaminationColor(columns[index3D].Contamination, opacity)
+                    : TileColor(strength, fullScale, opacity));
             var loss = _wheelDragMap.LossAt(index2D);
             if (loss > 0f) {
               AddFrame(x, y, surface + ArrowLift, FrameColor(loss));
@@ -257,6 +268,20 @@ namespace BeaverCurrents.Overlay {
       var t = DepthScale.Position(depth, fullScale) * (DepthRamp.Length - 1);
       var i = Mathf.Min(DepthRamp.Length - 2, (int) t);
       var c = Color.Lerp(DepthRamp[i], DepthRamp[i + 1], t - i);
+      c.a = opacity;
+      return c;
+    }
+
+    /// <summary>Clean water faint blue; contaminated water in 10% bands from pale yellow to dark plum.</summary>
+    private static Color32 ContaminationColor(float contamination, float opacity) {
+      if (ContaminationScale.Band(contamination) < 0) {
+        var clean = CleanWater;
+        clean.a = opacity * StillAlphaShare;
+        return clean;
+      }
+      var t = ContaminationScale.Position(contamination) * (ContaminationRamp.Length - 1);
+      var i = Mathf.Min(ContaminationRamp.Length - 2, (int) t);
+      var c = Color.Lerp(ContaminationRamp[i], ContaminationRamp[i + 1], t - i);
       c.a = opacity;
       return c;
     }

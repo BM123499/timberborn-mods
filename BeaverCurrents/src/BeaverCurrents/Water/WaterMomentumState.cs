@@ -34,6 +34,9 @@ namespace BeaverCurrents.Water {
 
     /// <summary>The game's height limits (floodgates, dams) by 3D cell index, and the 3D stride.</summary>
     public static ReadOnlyArray<float> HeightLimits;
+
+    /// <summary>The game's one-way limits by 3D cell index (0 = free, else the only direction water may enter by).</summary>
+    public static ReadOnlyArray<int> LimitedDirections;
     public static volatile int VerticalStride;
 
     /// <summary>The water step being run (bumped when the buffers swap); entries written in it carry this number.</summary>
@@ -69,6 +72,7 @@ namespace BeaverCurrents.Water {
 
     public void Tick() {
       HeightLimits = _flowLimiterService.HeightLimits;
+      LimitedDirections = _flowLimiterService.LimitedDirections;
       Strength = _settings.WaterMomentum;
     }
 
@@ -123,6 +127,20 @@ namespace BeaverCurrents.Water {
         }
       }
       return false;
+    }
+
+    /// <summary>
+    /// True when the game lets water move along the axis of <paramref name="direction"/> (a 2D index offset) in this
+    /// column: no one-way limit there, or one along that axis (FlowLimitCalculator.CanInflowInDirection).
+    /// </summary>
+    internal static bool AllowsAxis(int cell, int waterBase, int direction) {
+      var limits = LimitedDirections;
+      var i = cell + waterBase * VerticalStride;
+      if (i < 0 || i >= limits.AsSpan.Length) {
+        return true;
+      }
+      var limit = limits[i];
+      return limit == 0 || limit == direction || limit == -direction;
     }
 
     /// <summary>

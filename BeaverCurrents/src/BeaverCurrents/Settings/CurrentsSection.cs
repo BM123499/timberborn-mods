@@ -100,6 +100,7 @@ namespace BeaverCurrents.Settings {
       WaterMomentumPercent = Slider("WaterMomentum", 100, 0, 300, Describe(
           "Momentum (%)",
           "Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank.\n"
+          + "Its turbulence also mixes badwater across the current.\n"
           + "100 = like real water; more exaggerates it.\n"
           + "0 = off (the game's water).\n"
           + "Floodgates, dams, waterfalls and water under bridges keep the game's rules."));
