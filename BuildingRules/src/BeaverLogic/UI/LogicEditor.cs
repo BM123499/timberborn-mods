@@ -685,6 +685,16 @@ namespace BeaverLogic.UI {
         var shown = notice.Shown ? notice : notice.WithKind(NoticeState.Icon);
         yield return (_text.T("Sprite." + name), Icon(sprite), () => action.State = shown.WithSprite(n).ToString());
       }
+      if (notice.Shown) {
+        (string, VisualElement, Action) Shown(string label, bool onTop) =>
+            ((notice.OnTop == onTop ? SelectedMark.ToString() : "") + label, null, () => {
+              action.State = notice.WithOnTop(onTop).ToString();
+              Later(() => OpenPicker(SettingName(Settings.Notice), NoticeChoices(action)));
+            });
+        yield return (_text.T("Picker.NoticeShown"), null, null);
+        yield return Shown(_text.T("Picker.NoticeAlongside"), false);
+        yield return Shown(_text.T("Picker.NoticeOnTop"), true);
+      }
       foreach (var choice in SoundChoices(action)) {
         yield return choice;
       }

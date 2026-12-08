@@ -71,7 +71,8 @@ namespace BeaverLogic.Logic {
       var notice = NoticeState.Parse(state);
       var kind = _options.First(o => o.Id == notice.Kind).Label;
       var label = notice.Shown && notice.Text.Length > 0 ? _loc.T("BeaverLogic.State.NoticeWithText", kind, notice.Text) : kind;
-      return notice.Shown && notice.Sound.Plays ? _loc.T("BeaverLogic.State.NoticeWithSound", label) : label;
+      label = notice.Shown && notice.Sound.Plays ? _loc.T("BeaverLogic.State.NoticeWithSound", label) : label;
+      return notice.Shown && notice.OnTop ? _loc.T("BeaverLogic.State.NoticeOnTop", label) : label;
     }
 
     public static string SpriteOf(NoticeState notice) =>
@@ -120,13 +121,18 @@ namespace BeaverLogic.Logic {
       }
       var sprite = SpriteOf(notice);
       var badge = NoticeBadge.TryParse(notice.Sprite, out var b) ? b : (NoticeBadge?) null;
-      var key = notice.Kind + "|" + (badge?.ToString() ?? sprite) + "|" + notice.Text;
+      var key = notice.Kind + (notice.OnTop ? "!" : "") + "|" + (badge?.ToString() ?? sprite) + "|" + notice.Text;
       if (!_toggles.TryGetValue(key, out var toggle)) {
         var text = notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.Notice");
-        toggle = notice.Kind == NoticeState.Alert
-            ? StatusToggle.CreatePriorityStatusWithAlertAndFloatingIcon(sprite, text,
-                notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.NoticeAlert"))
-            : StatusToggle.CreateNormalStatusWithFloatingIcon(sprite, text);
+        var alert = notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.NoticeAlert");
+        // On top: the game's priority status, which hides every normal status of the building while it is shown;
+        // else a normal one, shown alongside the building's own.
+        toggle = (notice.Kind == NoticeState.Alert, notice.OnTop) switch {
+          (true, true) => StatusToggle.CreatePriorityStatusWithAlertAndFloatingIcon(sprite, text, alert),
+          (true, false) => StatusToggle.CreateNormalStatusWithAlertAndFloatingIcon(sprite, text, alert),
+          (false, true) => StatusToggle.CreatePriorityStatusWithFloatingIcon(sprite, text),
+          _ => StatusToggle.CreateNormalStatusWithFloatingIcon(sprite, text),
+        };
         if (badge is { } made) {
           RegisterWithIcon(toggle, _badges.Sprite(made));
         } else {

@@ -245,9 +245,13 @@ BeaverLogic.State.NoticeIcon,Icon,"Warning: a status and a floating icon"
 BeaverLogic.State.NoticeAlert,Icon and alert,"Warning: also in the game's alerts"
 BeaverLogic.Status.Notice,Flagged by its logic,Status text of the warning a rule shows
 BeaverLogic.Status.NoticeAlert,Flagged by its logic,Alert text of the warning a rule shows
+BeaverLogic.State.NoticeOnTop,"{0}, on top",Warning state shown over the building's own warnings
 BeaverLogic.State.NoticeWithSound,"{0}, with sound",Warning state that plays a sound
 BeaverLogic.State.NoticeWithText,{0}: {1},"A warning with its own text, {0} = kind, {1} = text"
 BeaverLogic.Picker.NoticeIcon,Game icons,Warning picker section: the game's status icons
+BeaverLogic.Picker.NoticeShown,With the building's warnings,Warning picker section: how it shows with the building's own warnings
+BeaverLogic.Picker.NoticeAlongside,Alongside them,Warning shown with the building's own warnings
+BeaverLogic.Picker.NoticeOnTop,On top (hides them),"Warning shown alone: the building's own warnings are hidden while it lasts (the game's priority status, like Paused)"
 BeaverLogic.Picker.NoticeSound,Sound,Warning picker section
 BeaverLogic.Picker.NoSound,No sound,Warning picker: silent
 BeaverLogic.Picker.OwnSounds,Your sounds,"Warning picker section: the player's own sound files, from the game's Sounds folder (as the speaker uses)"

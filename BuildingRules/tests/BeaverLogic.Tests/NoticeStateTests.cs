@@ -13,6 +13,8 @@ namespace BeaverLogic.Tests {
     [InlineData("alert|Hunger~once.all.Environment.Buildings.Speaker.Alarm|Low | food")]
     [InlineData("icon|@circle.red.light.g:Plank~repeat.near.my%20alarm%7C~.wav|")]
     [InlineData("icon|~once.near.Environment.Buildings.Speaker.Buzz|")]
+    [InlineData("alert!")]
+    [InlineData("icon!|Hunger|Eat")]
     public void RoundTrip(string state) {
       Assert.Equal(state, NoticeState.Parse(state).ToString());
     }
@@ -53,6 +55,15 @@ namespace BeaverLogic.Tests {
       Assert.False(NoticeState.Parse("alert|Hunger|Eat").Sound.Plays);
       Assert.Equal("alert|Hunger|Eat", read.WithSound(NoticeSound.None).ToString());
       Assert.False(NoticeState.Parse("icon|Hunger~garbage|").Sound.Plays);
+    }
+
+    [Fact]
+    public void OnTop() {
+      Assert.True(NoticeState.Parse("alert!|Hunger|Eat").OnTop);
+      Assert.Equal(NoticeState.Alert, NoticeState.Parse("alert!|Hunger|Eat").Kind);
+      Assert.False(NoticeState.Parse("alert|Hunger|Eat").OnTop);
+      Assert.False(NoticeState.Parse("none!").OnTop);
+      Assert.Equal("icon!", NoticeState.Parse("alert!").WithKind(NoticeState.Icon).ToString());
     }
   }
 }
