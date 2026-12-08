@@ -180,12 +180,20 @@ BeaverLogic.Measure.DistrictHomeless,Homeless beavers,Condition: beavers in the 
 BeaverLogic.Measure.DistrictUnemployed,Unemployed beavers,Condition: beavers in the district who could work and have no job
 BeaverLogic.Measure.Workers,Workers here,Condition: workers assigned to this building
 BeaverLogic.Measure.SciencePoints,Science points,Condition
+BeaverLogic.Measure.Visitors,Visitors here,Condition: beavers using this attraction now
+BeaverLogic.Measure.SupplyHours,Supply left,"Condition: hours until this attraction runs out of the goods it uses"
+BeaverLogic.Unit.SupplyHours,h,Hours
+BeaverLogic.Measure.DistrictWellbeing,Average wellbeing,Condition: the district's average wellbeing
+BeaverLogic.Measure.DistrictNeed,Need met:,"Condition: the share of beavers with a need met (as in the wellbeing window), followed by the need's name"
+BeaverLogic.Unit.DistrictNeed,%,
+BeaverLogic.Picker.Need,Pick a need,
 BeaverLogic.Unit.PowerSupply,hp,
 BeaverLogic.Unit.PowerDemand,hp,
 BeaverLogic.Unit.BatteryCharge,%,
 BeaverLogic.State.MissingInputs,Missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
 BeaverLogic.State.OutputFull,Output full,This building's state: no room for its products
 BeaverLogic.State.NoPower,No power,This building's state: needs power and has none
+BeaverLogic.State.Full,Full,This attraction's state: every place taken
 BeaverLogic.Leaf.BuildingState,This building: {0},"{0} = its state (""output full"")"
 BeaverLogic.Leaf.Setting,{0} is {1},"A condition on one of this building's settings: {0} = setting, {1} = state (""Recipe is Grilled potatoes"")"
 BeaverLogic.Field.SettingIs,{0} is,"Before the state of a setting condition, {0} = setting (""Recipe is"")"

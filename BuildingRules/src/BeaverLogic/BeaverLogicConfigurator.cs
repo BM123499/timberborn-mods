@@ -1,3 +1,4 @@
+using Timberborn.Attractions;
 using BeaverLogic.Logic;
 using BeaverLogic.UI;
 using Bindito.Core;
@@ -49,6 +50,7 @@ namespace BeaverLogic {
       builder.AddDecorator<ThrottlingValve, LogicBuilding>();
       // Showers: their pipe depth (pumps get it through their other decorators).
       builder.AddDecorator<WaterInputPipeCoordinates, LogicBuilding>();
+      builder.AddDecorator<Attraction, LogicBuilding>();
       builder.AddDecorator<PlantablePrioritizer, LogicBuilding>();
       builder.AddDecorator<GatherablePrioritizer, LogicBuilding>();
       builder.AddDecorator<DistrictDistributionSetting, LogicBuilding>();

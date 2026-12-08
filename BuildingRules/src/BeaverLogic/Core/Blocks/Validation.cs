@@ -47,7 +47,7 @@ namespace BeaverLogic.Core.Blocks {
             issues.Add(new Issue(IssueKind.EmptyGroup, node));
             break;
           case Condition condition:
-            if (condition is MeasureCondition m && m.Good.Length > 0 && !goodExists(m.Good)) {
+            if (condition is MeasureCondition m && m.Measure != Measure.DistrictNeed && m.Good.Length > 0 && !goodExists(m.Good)) {
               issues.Add(new Issue(IssueKind.UnknownGood, node));
             } else if (!applies(condition)) {
               issues.Add(new Issue(IssueKind.NotForThisBuilding, node));

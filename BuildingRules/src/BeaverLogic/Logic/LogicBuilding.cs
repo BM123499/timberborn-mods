@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
+using Timberborn.Attractions;
 using Timberborn.Automation;
+using Timberborn.EnterableSystem;
+using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.AutomationBuildings;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockingSystem;
@@ -128,7 +131,9 @@ namespace BeaverLogic.Logic {
       // GetComponents: GetComponent<T> throws when a building has several (the explosives factory has two).
       var pausables = new List<IFinishedPausable>();
       GetComponents(pausables);
-      _hasFinishedPausable = pausables.Count > 0;
+      // Attractions with no pause of their own (showers, the lido, campfires…): the game closes a blocked
+      // attraction (Attraction.IsUsable), so ours can still pause it.
+      _hasFinishedPausable = pausables.Count > 0 || GetComponent<Attraction>();
       var emptiable = GetComponent<AutoEmptiableBlocker>();
       _emptiableToggle = emptiable ? emptiable.CreateToggle() : null;
       _pausedStatus = StatusToggle.CreatePriorityStatusWithFloatingIcon("PausedByAutomation", _loc.T("BeaverLogic.Status.Paused"));
@@ -235,7 +240,7 @@ namespace BeaverLogic.Logic {
 
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
           GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),
-          StateNow);
+          StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>());
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;

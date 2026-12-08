@@ -1,5 +1,10 @@
 using BeaverLogic.Core.Blocks;
+using Timberborn.Attractions;
 using Timberborn.Automation;
+using Timberborn.EnterableSystem;
+using Timberborn.GoodConsumingBuildingSystem;
+using Timberborn.NeedSystem;
+using Timberborn.Wellbeing;
 using Timberborn.BlockSystem;
 using Timberborn.DwellingSystem;
 using Timberborn.MechanicalSystem;
@@ -33,6 +38,7 @@ namespace BeaverLogic.Logic {
     public readonly ScienceService Science;
     public readonly DistrictCenterRegistry Districts;
     public readonly DistrictFinder DistrictFinder;
+    public readonly WellbeingService Wellbeing;
     /// <summary>The whole settlement's daily samples (the game's statistics window).</summary>
     public readonly GlobalGoodSamplingRegistry GlobalSamples;
 
@@ -40,7 +46,9 @@ namespace BeaverLogic.Logic {
                            HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
                            IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
                            ScienceService science, DistrictCenterRegistry districts,
-                           GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder) {
+                           GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder,
+                           WellbeingService wellbeing) {
+      Wellbeing = wellbeing;
       Districts = districts;
       DistrictFinder = districtFinder;
       GlobalSamples = globalSamples;
@@ -67,6 +75,9 @@ namespace BeaverLogic.Logic {
     private readonly Workplace _workplace;
     private readonly WaterSpots _water;
     private readonly System.Func<string, string> _stateOf;
+    /// <summary>Attractions: their places (null on other buildings, whose Enterable holds workers or residents).</summary>
+    private readonly Enterable _visited;
+    private readonly GoodConsumingBuilding _consuming;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
     private const string BeaverWorkerType = "Beaver";
@@ -74,7 +85,10 @@ namespace BeaverLogic.Logic {
     public BuildingReadings(ReadingServices services, BlockObject blockObject, DistrictBuilding districtBuilding,
                             Manufactory manufactory, Automatable automatable, MechanicalNode mechanicalNode,
                             Workplace workplace,
-                            WaterSpots water, System.Func<string, string> stateOf) {
+                            WaterSpots water, System.Func<string, string> stateOf, Attraction attraction = null,
+                            Enterable enterable = null, GoodConsumingBuilding consuming = null) {
+      _visited = attraction && enterable ? enterable : null;
+      _consuming = consuming ? consuming : null;
       _s = services;
       _blockObject = blockObject;
       _districtBuilding = districtBuilding;
@@ -95,6 +109,9 @@ namespace BeaverLogic.Logic {
     public bool HasPower => _mechanicalNode;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
     public bool HasWorkers => _workplace;
+    public bool HasVisitors => _visited;
+    /// <summary>Uses goods (the Agora, a sauna…): has a supply that runs out.</summary>
+    public bool HasSupply => _consuming;
 
     public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
@@ -153,6 +170,25 @@ namespace BeaverLogic.Logic {
           return Population(measure, scope);
         case Measure.Workers:
           return _workplace ? _workplace.NumberOfAssignedWorkers : null;
+        case Measure.Visitors:
+          return _visited ? _visited.NumberOfEnterersInside : null;
+        case Measure.SupplyHours: {
+          if (!_consuming || _consuming.Inventory == null) {
+            return null;
+          }
+          var hours = _consuming.HoursUntilNoSupply();
+          // No goods it uses (float.MaxValue): it never runs out.
+          return hours > 100000f ? 100000f : hours;
+        }
+        case Measure.DistrictNeed:
+          return NeedMet(good, scope);
+        case Measure.DistrictWellbeing: {
+          if (scope.IsAll) {
+            return _s.Wellbeing.AverageGlobalWellbeing;
+          }
+          var district = DistrictOf(scope);
+          return district ? _s.Wellbeing.GetAverageDistrictWellbeing(district) : null;
+        }
         case Measure.SciencePoints:
           return _s.Science.SciencePoints;
         default:
@@ -218,6 +254,43 @@ namespace BeaverLogic.Logic {
       return total / n;
     }
 
+    /// <summary>
+    /// Of the beavers (bots have no wellbeing), the share with <paramref name="need"/> met, 0..100 %: the game's
+    /// wellbeing window ("12 / 30"); for a need that only ever hurts (IsNeverPositive), those it hurts now.
+    /// </summary>
+    private float? NeedMet(string need, DistrictScope scope) {
+      if (string.IsNullOrEmpty(need)) {
+        return null;
+      }
+      int met = 0, total = 0;
+      if (scope.IsAll) {
+        foreach (var district in _s.Districts.FinishedDistrictCenters) {
+          CountNeed(district, need, ref met, ref total);
+        }
+      } else {
+        var district = DistrictOf(scope);
+        if (!district) {
+          return null;
+        }
+        CountNeed(district, need, ref met, ref total);
+      }
+      return total == 0 ? 0f : met * 100f / total;
+    }
+
+    private static void CountNeed(DistrictCenter district, string need, ref int met, ref int total) {
+      foreach (var beaver in district.DistrictPopulation.Beavers) {
+        var needs = beaver.GetComponent<NeedManager>();
+        if (!needs || !needs.HasNeed(need)) {
+          continue;
+        }
+        total++;
+        var favorable = needs.NeedIsFavorable(need);
+        if (needs.GetNeedSpec(need).IsNeverPositive ? !favorable : favorable) {
+          met++;
+        }
+      }
+    }
+
     /// <summary>The district's population (or all districts'), counted like the game's population panel.</summary>
     private float? Population(Measure measure, DistrictScope scope) {
       if (!scope.IsAll) {
@@ -272,6 +345,8 @@ namespace BeaverLogic.Logic {
           }
           return !_manufactory.HasUnreservedCapacityForCurrentProducts();
         }
+        case BuildingState.Full:
+          return _visited ? _visited.NumberOfEnterersInside >= _visited.Capacity : null;
         case BuildingState.NoPower:
           if (!UsesPower) {
             return null;

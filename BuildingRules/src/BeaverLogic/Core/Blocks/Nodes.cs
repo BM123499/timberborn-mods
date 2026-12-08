@@ -91,6 +91,17 @@ namespace BeaverLogic.Core.Blocks {
     DistrictConsumed,
     /// <summary>Made minus used per day, on average: below 0 when the district uses more than it makes.</summary>
     DistrictNet,
+    /// <summary>Beavers using this attraction now.</summary>
+    Visitors,
+    /// <summary>Hours until this attraction runs out of the goods it uses (the game's "supply for N hours").</summary>
+    SupplyHours,
+    /// <summary>The district's average wellbeing, as the game's wellbeing window shows it.</summary>
+    DistrictWellbeing,
+    /// <summary>
+    /// Of the district's beavers, the share with one need met (its id in <see cref="MeasureCondition.Good"/>),
+    /// 0..100 %, as the game's wellbeing window counts it.
+    /// </summary>
+    DistrictNeed,
   }
 
   /// <summary>The measures about a district: they read the building's district, or all of them together.</summary>
@@ -133,7 +144,8 @@ namespace BeaverLogic.Core.Blocks {
     public static bool IsDistrict(Measure m) =>
         m is Measure.DistrictStock or Measure.DistrictFillRate or Measure.DistrictProduced or Measure.DistrictConsumed
             or Measure.DistrictNet or Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds
-            or Measure.DistrictHomeless or Measure.DistrictUnemployed;
+            or Measure.DistrictHomeless or Measure.DistrictUnemployed or Measure.DistrictWellbeing
+            or Measure.DistrictNeed;
 
     /// <summary>Per-day measures, averaged over some days.</summary>
     public static bool IsDaily(Measure m) =>
@@ -296,6 +308,8 @@ namespace BeaverLogic.Core.Blocks {
     OutputFull,
     /// <summary>It needs power and doesn't have it.</summary>
     NoPower,
+    /// <summary>An attraction with every place taken.</summary>
+    Full,
   }
 
   /// <summary>"This building: output full". False when it doesn't apply to the building.</summary>

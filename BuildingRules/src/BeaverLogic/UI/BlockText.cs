@@ -1,7 +1,11 @@
 using System.Globalization;
 using BeaverLogic.Core.Blocks;
 using BeaverLogic.Logic;
+using System.Collections.Generic;
+using System.Linq;
+using Timberborn.GameFactionSystem;
 using Timberborn.Goods;
+using Timberborn.NeedSpecs;
 using Timberborn.Localization;
 
 namespace BeaverLogic.UI {
@@ -13,11 +17,40 @@ namespace BeaverLogic.UI {
     private readonly ILoc _loc;
     private readonly IGoodService _goods;
     private readonly DistrictFinder _districts;
+    private readonly FactionNeedService _needs;
+    private readonly NeedGroupSpecService _needGroups;
 
-    public BlockText(ILoc loc, IGoodService goods, DistrictFinder districts) {
+    public BlockText(ILoc loc, IGoodService goods, DistrictFinder districts, FactionNeedService needs,
+                     NeedGroupSpecService needGroups) {
+      _needs = needs;
+      _needGroups = needGroups;
       _loc = loc;
       _goods = goods;
       _districts = districts;
+    }
+
+    /// <summary>The beavers' needs that count for wellbeing, in the game's order (the wellbeing window's).</summary>
+    public IEnumerable<NeedSpec> Needs => NeedGroups.SelectMany(g => g.Needs);
+
+    /// <summary>
+    /// The needs under their group's name ("Basic needs", "Fun"…), groups and needs in the wellbeing window's order;
+    /// empty groups left out.
+    /// </summary>
+    public IEnumerable<(string Title, List<NeedSpec> Needs)> NeedGroups {
+      get {
+        var needs = _needs.GetBeaverNeeds().Where(n => n.AffectsWellbeing).GroupBy(n => n.Id).Select(g => g.First()).ToList();
+        foreach (var group in _needGroups.NeedGroups) {
+          var inGroup = needs.Where(n => n.NeedGroupId == group.Id).ToList();
+          if (inGroup.Count > 0) {
+            yield return (group.DisplayName.Value, inGroup);
+          }
+        }
+      }
+    }
+
+    public string NeedName(string need) {
+      var spec = string.IsNullOrEmpty(need) ? null : Needs.FirstOrDefault(n => n.Id == need);
+      return spec != null ? spec.DisplayName.Value : need ?? "";
     }
 
     /// <summary>"this district", "all districts", "Ironwood" (after "in").</summary>
@@ -73,14 +106,14 @@ namespace BeaverLogic.UI {
     public static bool IsCount(Measure measure) =>
         measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.DistrictBeavers
             or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
-            or Measure.Workers or Measure.SciencePoints;
+            or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing;
 
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
     public string Unit(Measure measure) => IsCount(measure) ? "" : " " + T("Unit." + WaterMeasures.Base(measure));
 
     public static string Number(Measure measure, float value) => WaterMeasures.Base(measure) switch {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
-      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerSupply
+      Measure.DistrictFillRate or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerSupply
           or Measure.PowerDemand => value.ToString("0", CultureInfo.CurrentCulture),
       // Averages per day: 12.3.
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => value.ToString("0.#", CultureInfo.CurrentCulture),
@@ -113,7 +146,9 @@ namespace BeaverLogic.UI {
         case Group g:
           return GroupTitle(g.Kind);
         case MeasureCondition m: {
-          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good)) : MeasureName(m.Measure, water);
+          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good))
+              : m.Measure == Measure.DistrictNeed ? T("Leaf.MeasureGood", MeasureName(m.Measure), NeedName(m.Good))
+              : MeasureName(m.Measure, water);
           if (DistrictMeasures.IsDistrict(m.Measure)) {
             what = T("Leaf.Where", what, DistrictName(m.District));
           }

@@ -286,7 +286,7 @@ namespace BeaverLogic.UI {
     private IEnumerable<(string, Func<Node>)> ConditionFactories() {
       var readings = _building.Readings;
       var good = DefaultGood();
-      if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower) {
+      if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply) {
         yield return (_text.T("Picker.ThisBuilding"), null);
       }
       if (readings.HasRecipes) {
@@ -301,6 +301,13 @@ namespace BeaverLogic.UI {
       }
       if (readings.HasWorkers) {
         yield return (_text.MeasureName(Measure.Workers), () => new MeasureCondition(Measure.Workers, "", Direction.Below, 1));
+      }
+      if (readings.HasVisitors) {
+        yield return (_text.MeasureName(Measure.Visitors), () => new MeasureCondition(Measure.Visitors, "", Direction.Above, 0));
+        yield return (_text.T("State.Full"), () => new BuildingStateCondition(BuildingState.Full));
+      }
+      if (readings.HasSupply) {
+        yield return (_text.MeasureName(Measure.SupplyHours), () => new MeasureCondition(Measure.SupplyHours, "", Direction.Below, 12));
       }
       // "This building's recipe is …": every setting it has but the warning (ours alone).
       // Not the district's import / export (a setting per good: too many to list).
@@ -332,6 +339,9 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.DistrictUnemployed), () => new MeasureCondition(Measure.DistrictUnemployed, "", Direction.Above, 0));
         yield return (_text.MeasureName(Measure.DistrictBeds), () => new MeasureCondition(Measure.DistrictBeds, "", Direction.Below, 50));
         yield return (_text.MeasureName(Measure.DistrictBots), () => new MeasureCondition(Measure.DistrictBots, "", Direction.Below, 10));
+        yield return (_text.MeasureName(Measure.DistrictWellbeing), () => new MeasureCondition(Measure.DistrictWellbeing, "", Direction.Below, 10));
+        var need = _text.Needs.FirstOrDefault()?.Id ?? "";
+        yield return (_text.MeasureName(Measure.DistrictNeed), () => new MeasureCondition(Measure.DistrictNeed, need, Direction.Below, 50));
       }
       if (readings.HasPower) {
         yield return (_text.T("Picker.Power"), null);
@@ -1010,6 +1020,9 @@ namespace BeaverLogic.UI {
           if (BlockText.HasGood(m.Measure)) {
             Layout.Add(tile, GoodChip(m));
           }
+          if (m.Measure == Measure.DistrictNeed) {
+            Layout.Add(tile, Choice(_text.NeedName(m.Good), _text.T("Picker.Need"), () => NeedChoices(m)));
+          }
           if (DistrictMeasures.IsDistrict(m.Measure)) {
             Layout.Add(tile, Skin.Text(_text.T("Field.In"), Skin.Normal, Skin.Bold));
             Layout.Add(tile, Choice(_text.DistrictName(m.District), null, () => DistrictChoices(m)));
@@ -1213,14 +1226,15 @@ namespace BeaverLogic.UI {
       Measure.DistrictStock => 10f,
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => 1f,
       Measure.OutputStock or Measure.InputStock => 1f,
-      Measure.DistrictFillRate or Measure.WaterContamination => 5f,
+      Measure.DistrictFillRate or Measure.WaterContamination or Measure.DistrictNeed => 5f,
       Measure.WaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,
       Measure.BatteryCharge => 5f,
       Measure.PowerSupply or Measure.PowerDemand => 10f,
       Measure.SciencePoints => 100f,
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
-          or Measure.DistrictUnemployed or Measure.Workers => 1f,
+          or Measure.DistrictUnemployed or Measure.Workers or Measure.Visitors or Measure.DistrictWellbeing => 1f,
+      Measure.SupplyHours => 1f,
       _ => 0.5f,
     };
 
@@ -1228,8 +1242,11 @@ namespace BeaverLogic.UI {
     private static float Min(Measure measure) => measure == Measure.DistrictNet ? -Max(measure) : 0f;
 
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
-      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge => 100f,
+      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed => 100f,
       Measure.Workers => 20f,
+      Measure.Visitors => 50f,
+      Measure.DistrictWellbeing => 100f,
+      Measure.SupplyHours => 240f,
       Measure.WaterDepth => 30f,
       Measure.WaterFlow => 10f,
       Measure.DaysUntilHazard or Measure.DaysUntilTemperate => 60f,
@@ -1350,6 +1367,17 @@ namespace BeaverLogic.UI {
       var image = new Image { sprite = _goodDescriber.GetIcon(good) };
       image.style.width = image.style.height = size;
       return image;
+    }
+
+    /// <summary>The beavers' needs under their groups, as the wellbeing window lists them.</summary>
+    private IEnumerable<(string, VisualElement, Action)> NeedChoices(MeasureCondition m) {
+      foreach (var (title, needs) in _text.NeedGroups) {
+        yield return (title, null, null);
+        foreach (var need in needs) {
+          var id = need.Id;
+          yield return (need.DisplayName.Value, null, () => m.Good = id);
+        }
+      }
     }
 
     private VisualElement GoodChip(MeasureCondition m) {
