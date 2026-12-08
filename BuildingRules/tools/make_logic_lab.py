@@ -19,6 +19,13 @@ Everything is placed finished, on flat ground (top z = G), Folktails:
   - A forester (planting priority), a clutch (alone), the lever driven by its own logic.
   - A small warehouse whose stored good changes, a firework launcher wired to the lever (firework, firing, aim),
     the district centre's import / export, and away from everything two dynamites and an unstable core.
+  - Farm at the side road's east end: a farmhouse by ripe carrots, ripe and growing wheat ("Ready to collect").
+  - Power yard north of the main road: wind turbine -> shaft -> gravity battery -> shaft -> lumber mill (battery
+    charge, power use, power met); two lodges (beds) and a campfire (visitors, full, wellbeing).
+  - The game's automation: a weather station (drought) -> relay NOT -> wired to the fill valve (wire conditions).
+  - The mechanical pump and two showers first built in game (pump fluid / flow / depth, outlet depth, needs).
+  - A badwater dome (water source regulator) on a badwater source in a sealed 9 x 9 pit at x 60-68, y 60-68.
+  - The canal's water sources change strength by the hour (their logic is shown in dev mode only).
 Example rules are already set on most buildings (Beaver Logic's save text, `logic()` below; listed in the output).
 Blueprint facts (from resources.assets): entrances are local (ex, -1) = the tile south of the building at
 orientation 0, so every building sits at y = road + 1.
@@ -138,9 +145,31 @@ def NONE(*children):
     return "N(" + ",".join(children) + ")"
 
 
-def measure(what, good, below, threshold, restart=None):
-    """District stock etc.: below/above a threshold; with restart, it switches back only past restart."""
-    return f"M[{what};{esc(good)};{'B' if below else 'A'};{num(threshold)};{'' if restart is None else num(restart)};1]"
+def measure(what, good, below, threshold, restart=None, scope=None, days=1):
+    """District stock etc.: below/above a threshold; with restart, it switches back only past restart. scope: None
+    (the building's own district) or "all"; days: daily measures averaged over that many days."""
+    tail = f";{scope or ''};{days}" if scope or days != 1 else ""
+    return (f"M[{what};{esc(good)};{'B' if below else 'A'};{num(threshold)};{'' if restart is None else num(restart)};1"
+            f"{tail}]")
+
+
+def setting(name, state):
+    """This building's setting is in a state now (whoever set it)."""
+    return f"T[{esc(name)};{esc(state)}]"
+
+
+def working(on=True):
+    """During the beavers' working hours (or outside them)."""
+    return f"K[{1 if on else 0}]"
+
+
+CHIME = "Environment.Buildings.Speaker.Chime_01"
+
+
+def notice(kind, sprite="", text="", sound=None, repeat=False, on_top=False):
+    """A warning action's state: kind[!]|sprite~once.all.SoundId|text (Core/Blocks/NoticeState.cs)."""
+    middle = sprite + (f"~{'repeat' if repeat else 'once'}.all.{esc(sound)}" if sound else "")
+    return (kind + ("!" if on_top else "")) + (f"|{middle}|{text}" if middle or text else "")
 
 
 INPUTS = "I[]"
@@ -159,7 +188,7 @@ def wire(on=True):
     return f"X[{1 if on else 0}]"
 
 
-MISSING_INPUTS, OUTPUT_FULL, NO_POWER = "B[MissingInputs]", "B[OutputFull]", "B[NoPower]"
+MISSING_INPUTS, OUTPUT_FULL, NO_POWER, FULL = "B[MissingInputs]", "B[OutputFull]", "B[NoPower]", "B[Full]"
 
 
 def logic(e, description, rules, otherwise):
@@ -191,11 +220,15 @@ labels.append(f"Main road y {ROAD}, x 60-150 (district centre at x 101-103, y 13
 logic(grill(64, "GrilledPotato", "Grill 1"),
       "1) no inputs -> pause + haulers prioritized; 2) output full -> warning icon (no-storage icon, own text); 3) district grilled potatoes < 50 "
       "-> recipe grilled potatoes + priority very high; 4) grilled chestnuts < 50 -> recipe grilled chestnuts; "
+      "5) while its recipe IS grilled chestnuts (whoever set it): 5.1) chestnuts < 10 -> warning; "
       "otherwise work, grilled potatoes, normal priority, haulers off, no warning",
       [(NONE(INPUTS), {"works": "pause", "haulers": "on"}),
        (OUTPUT_FULL, {"notice": "icon|NoStorage|Output full: haul it away"}),
        (measure("DistrictStock", "GrilledPotato", True, 50), {"recipe": "GrilledPotato", "priority": "VeryHigh"}),
-       (measure("DistrictStock", "GrilledChestnut", True, 50), {"recipe": "GrilledChestnut"})],
+       (measure("DistrictStock", "GrilledChestnut", True, 50), {"recipe": "GrilledChestnut"}),
+       (setting("recipe", "GrilledChestnut"), {},
+        [(measure("DistrictStock", "Chestnut", True, 10),
+          {"notice": notice("icon", "NoStorage", "Grilling chestnuts, but fewer than 10 left")})])],
       {"works": "work", "recipe": "GrilledPotato", "priority": "Normal", "haulers": "off", "notice": "none"})
 grill2 = grill(68, "GrilledChestnut", "Grill 2, wired to the lever")
 logic(grill2, "works when the lever is On and it's not drought or badtide; haulers prioritized while inputs are missing",
@@ -226,10 +259,11 @@ factory["WorkshopRandomNeedApplier"] = {"ApplicationTriggerProgress": 0.0}
 logic(building("ExplosivesFactory.Folktails", 74, ROAD + 1, 2, 4, [("Plank", 30), ("Gear", 30), ("MetalBlock", 30)],
                factory, name="Explosives factory (the IFinishedPausable crash case; powered, no power here)"),
       "1) no power -> warning icon and alert, own text (it has none here); 2) works 6:00-18:00 only; 3) work priority very high "
-      "while district planks > 80, else low",
+      "while district planks > 80 or science points > 100, else low",
       [(NO_POWER, {"notice": "alert|GenericError|No power: connect a shaft"}),
        (hours(6, 18), {"works": "work"}),
-       (measure("DistrictStock", "Plank", False, 80), {"priority": "VeryHigh"})],
+       (ANY(measure("DistrictStock", "Plank", False, 80), measure("SciencePoints", "", False, 100)),
+        {"priority": "VeryHigh"})],
       {"works": "pause", "priority": "Low", "notice": "none"})
 
 stock("MediumWarehouse.Folktails", 78, 3, 2, [("Log", 15)], "Log", 150)
@@ -239,8 +273,10 @@ logic(stock("MediumWarehouse.Folktails", 82, 3, 2, [("Log", 15)], "Potato", 120)
        (measure("DistrictStock", "Potato", True, 40, 60), {"emptying": "supply"})],
       {"emptying": "keep"})
 logic(stock("MediumWarehouse.Folktails", 86, 3, 2, [("Log", 15)], "Plank", 100),
-      "emptied while the district's plank storage is over 90% full (keeps goods again under 70%)",
-      [(measure("DistrictFillRate", "Plank", False, 90, 70), {"emptying": "empty"})], {"emptying": "keep"})
+      "emptied while the district's plank storage is over 90% full (keeps goods again under 70%); obtains planks "
+      "while the district used more planks than it made, on average over the last 3 days",
+      [(measure("DistrictFillRate", "Plank", False, 90, 70), {"emptying": "empty"}),
+       (measure("DistrictNet", "Plank", True, 0, days=3), {"emptying": "obtain"})], {"emptying": "keep"})
 stock("SmallWarehouse.Folktails", 90, 1, 1, [("Log", 3)], "Chestnut", 30)
 stock("SmallWarehouse.Folktails", 91, 1, 1, [("Log", 3)], "Spadderdock", 30)
 stock("MediumWarehouse.Folktails", 93, 3, 2, [("Log", 15)], "GrilledPotato", 0)
@@ -265,17 +301,19 @@ logic(launcher,
        "fireworkdistance": "20"})
 
 # ---- Side road: wood, gate, bushes -----------------------------------------------------------------------------
-labels.append(f"Side road y {ROAD2}, x 104-135, joined to the main road along x 104")
+labels.append(f"Side road y {ROAD2}, x 104-149, joined to the main road along x 104")
 logic(building("LumberjackFlag.Folktails", 108, ROAD2 + 1, 1, 1, [("Log", 4)], dict(WORKER), name="Lumberjack flag"),
       "1) more than 2 unemployed beavers -> 2 workers; 2) district logs < 200 (again under 160) -> work, 1 worker; "
-      "inside it 2.1) logs < 100 -> 2 workers; otherwise pause, 1 worker",
+      "inside it 2.1) logs in ALL districts < 100 -> 2 workers; otherwise pause, 1 worker",
       [(measure("DistrictUnemployed", "", False, 2), {"workers": "2"}),
        (measure("DistrictStock", "Log", True, 200, 160), {"works": "work", "workers": "1"},
-        [(measure("DistrictStock", "Log", True, 100), {"workers": "2"})])],
+        [(measure("DistrictStock", "Log", True, 100, scope="all"), {"workers": "2"})])],
       {"works": "pause", "workers": "1"})
 logic(building("GathererFlag.Folktails", 124, ROAD2 + 1, 1, 1, [("Log", 4)], dict(WORKER), name="Gatherer flag"),
-      "works during working hours, not in badtide; gathers blueberries first while district berries < 100",
-      [(ALL("K[1]", NONE(season(BADTIDE))), {"works": "work"}),
+      "works during working hours, not in badtide, with at least 5 blueberries ready in range (again from 15); "
+      "gathers blueberries first while district berries < 100",
+      [(ALL(working(True), NONE(season(BADTIDE)), measure("ReadyToCollect", "Blueberry", False, 5, 15)),
+        {"works": "work"}),
        (measure("DistrictStock", "Berries", True, 100), {"gathering": "BlueberryBush"})],
       {"works": "pause", "gathering": "none"})
 forester = dict(WORKER)
@@ -283,10 +321,11 @@ forester["Forester"] = {"ReplantDeadTrees": False}
 logic(building("Forester.Folktails", 112, ROAD2 + 1, 2, 2, [("Plank", 8), ("Gear", 6)], forester,
                name="Forester (no planting area: only its settings)"),
       "1) no worker -> warning icon; 2) district logs < 100 -> plant birch first; 3) homeless beavers -> plant pine "
-      "first; otherwise oak first",
+      "first; 4) less than 2 days left of a drought or badtide -> maple first; otherwise oak first",
       [(measure("Workers", "", True, 1), {"notice": "icon"}),
        (measure("DistrictStock", "Log", True, 100), {"planting": "Birch"}),
-       (measure("DistrictHomeless", "", False, 0), {"planting": "Pine"})],
+       (measure("DistrictHomeless", "", False, 0), {"planting": "Pine"}),
+       (ALL(NONE(season(TEMPERATE)), measure("DaysUntilTemperate", "", True, 2)), {"planting": "Maple"})],
       {"planting": "Oak", "notice": "none"})
 take(116, ROAD2, 1, 1, "gate")
 labels.append(f"  Gate on the side road: (116, {ROAD2}) (closed = the gatherer can't get home)")
@@ -296,8 +335,8 @@ gate = entity("Gate.Folktails", 116, ROAD2, G,
 # Unrotated, a gate lets beavers through along y; the side road runs along x. 1 x 1: turning it moves nothing.
 gate["Components"]["BlockObject"]["Orientation"] = "Cw90"
 logic(gate,
-      "closed at night (21:00-5:00) and during badtide, else open",
-      [(ANY(hours(21, 5), season(BADTIDE)), {"gate": "closed"})], {"gate": "open"})
+      "closed at night (21:00-5:00), outside working hours, and during badtide, else open",
+      [(ANY(hours(21, 5), working(False), season(BADTIDE)), {"gate": "closed"})], {"gate": "open"})
 
 # Pines south-west of the side road (half marked for cutting), bushes south-east; near the canal for moisture.
 for x in range(104, 115, 2):
@@ -322,7 +361,7 @@ for x in range(60, 151):
     path(x, ROAD)
 for y in range(ROAD2, ROAD):
     path(104, y)
-for x in range(104, 136):
+for x in range(104, 150):
     path(x, ROAD2)
 
 # ---- Water channel with floodgates -----------------------------------------------------------------------------
@@ -330,13 +369,15 @@ for x in range(100, X):
     for y in (CANAL, CANAL + 1):
         H[x][y] = FLOOR
         water[(x, y)] = 0.6
+labels.append(f"Canal y {CANAL}-{CANAL + 1}, 3 deep, sources at x 100 (2 x 1.0), drains off the east edge")
 for y in (CANAL, CANAL + 1):
     occupied.add((100, y))
-    entity("WaterSource", 100, y, FLOOR, {
+    logic(entity("WaterSource", 100, y, FLOOR, {
         "WaterSource": {"SpecifiedStrength": 1.0, "CurrentStrength": 1.0},
         "TimeActivatedComponent": {"IsEnabled": False, "CyclesUntilCountdownActivation": 5,
-                                   "DaysUntilActivation": 10.0, "DaysPassed": 0.0}})
-labels.append(f"Canal y {CANAL}-{CANAL + 1}, 3 deep, sources at x 100 (2 x 1.0), drains off the east edge")
+                                   "DaysUntilActivation": 10.0, "DaysPassed": 0.0}}),
+          f"(dev mode only) water source ({100}, {y}): strength 1.0 from 6:00 to 18:00, 0.5 at night",
+          [(hours(6, 18), {"waterstrength": "1.0"})], {"waterstrength": "0.5"})
 for x, kind, top, height in ((140, "Floodgate", 1, 0.5), (165, "DoubleFloodgate", 2, 1.0),
                              (190, "TripleFloodgate", 3, 1.5)):
     gates = []
@@ -410,14 +451,17 @@ logic(entity("ThrottlingValve.Folktails", 150, CANAL + 3, FLOOR,
               "ThrottlingValve": {"IsSynchronized": False, "OutflowLimitEnabled": True, "OutflowLimit": 1.0,
                                   "AutomationOutflowLimitEnabled": False, "AutomationOutflowLimit": 0.0,
                                   "ReactionSpeed": 1.0}}),
-      "closed in drought; 0.5 m3/s while the water here is under 0.3 m; otherwise no limit",
-      [(season(DROUGHT), {"valve": "0.00"}),
+      "closed in drought or while the water past it (outlet) is over 1.0 m deep; 0.5 m3/s while the water here is "
+      "under 0.3 m; otherwise no limit",
+      [(ANY(season(DROUGHT), measure("OutletDepth", "", False, 1.0)), {"valve": "0.00"}),
        (measure("WaterDepth", "", True, 0.3), {"valve": "0.50"})],
       {"valve": "none"})
 labels.append(f"  Fill valve: x 152, y {CANAL + 3}-{CANAL + 4}")
-logic(entity("FillValve.Folktails", 152, CANAL + 3, FLOOR, cost(("Plank", 5), ("MetalBlock", 5))),
-      "fills to 1.5 m when drought or badtide is less than 3 days away, else to 0.5 m",
-      [(measure("DaysUntilHazard", "", True, 3), {"fillvalve": "1.50"})],
+fill_valve = logic(entity("FillValve.Folktails", 152, CANAL + 3, FLOOR, cost(("Plank", 5), ("MetalBlock", 5))),
+      "wired to the relay (NOT drought): 1) wire Off (drought) -> no limit; 2) drought or badtide less than 3 days "
+      "away -> 1.5 m; else 0.5 m (while the wire is On the game's automation height wins)",
+      [(wire(False), {"fillvalve": "none"}),
+       (measure("DaysUntilHazard", "", True, 3), {"fillvalve": "1.50"})],
       {"fillvalve": "0.50"})
 
 # ---- Explosives, away from everything: two dynamites and an unstable core ---------------------------------------
@@ -439,6 +483,154 @@ logic(entity("UnstableCore", 60, 106, G, {
        (season(TEMPERATE), {"coreradius": "2"})],
       {"detonate": "wait", "coreradius": "5"})
 
+# ---- Farm: a farmhouse east on the side road, ripe carrots, growing and ripe wheat ------------------------------
+# EfficientFarmHouse.Folktails: 2 x 3, entrance local (1, -1) -> on the side road.
+farm = dict(WORKER)
+farm.update({"FarmHouse": {"PlantingPrioritized": True}, "Workplace": {"DesiredWorkers": 1},
+             "Inventory:SimpleOutputInventory": {"Storage": {"Goods": []}}})
+logic(building("EfficientFarmHouse.Folktails", 138, ROAD2 + 1, 2, 3, [("Log", 25)], farm, name="Farmhouse"),
+      "1) more than 10 crops ready to collect (everything) -> harvesting first; inside it 1.1) more than 30 ready "
+      "(again under 15) -> 3 workers; 1.2) more than 40 ready -> warning with a chime (once); "
+      "2) district carrots < 50 -> plant carrots first; otherwise planting first, 1 worker, no priority, no warning",
+      [(measure("ReadyToCollect", "", False, 10), {"farmwork": "harvesting"},
+        [(measure("ReadyToCollect", "", False, 30, 15), {"workers": "3"}),
+         (measure("ReadyToCollect", "", False, 40), {"notice": notice("icon", "", "Crops waiting to be harvested",
+                                                                         sound=CHIME)})]),
+       (measure("DistrictStock", "Carrot", True, 50), {"planting": "Carrot"})],
+      {"farmwork": "planting", "workers": "1", "planting": "none", "notice": "none"})
+
+
+def crop(template, x, y, growth):
+    take(x, y, 1, 1, template)
+    entity(template, x, y, G, {"Growable": {"GrowthProgress": growth},
+                               "WateredNaturalResource": {"DyingProgress": 0.0}})
+
+
+for x in range(136, 148):
+    for y in range(110, 118):
+        if x < 142 and y >= 112:
+            crop("Carrot", x, y, 1.0)
+        elif x >= 142:
+            crop("Wheat", x, y, 1.0 if y < 112 else 0.3)
+labels.append("  Fields: ripe carrots x 136-141, y 112-117; wheat x 142-147: ripe y 110-111, growing y 112-117; "
+              "x 136-141, y 110-111 empty")
+
+# ---- Power yard north of the main road: wind turbine -> shaft -> gravity battery -> shaft -> lumber mill --------
+# Transputs (blueprints): turbine at its centre tile, every side (only the centre stands on the ground); battery at
+# local (0, 1) left and (1, 1) right; lumber mill along its local x = 0 side, facing left.
+PY = ROAD + 1
+labels.append("Power yard (north of the main road):")
+take(120, PY + 1, 1, 1, "turbine mast")  # the turbine's blades are above: only its mast stands on the ground
+for x in range(119, 122):
+    for y in range(PY, PY + 3):
+        if (x, y) != (121, PY + 1):
+            occupied.add((x, y))
+entity("WindTurbine.Folktails", 119, PY, G, cost(("Log", 20), ("Plank", 20)))
+labels.append(f"  Wind turbine: x 119-121, y {PY}-{PY + 2} (mast at (120, {PY + 1}))")
+for x in (121, 124):
+    take(x, PY + 1, 1, 1, "shaft")
+    entity("PowerShaft.Folktails", x, PY + 1, G, cost(("Log", 1)))
+take(122, PY, 2, 2, "battery")
+entity("GravityBattery.Folktails", 122, PY, G,
+       {**cost(("Plank", 40), ("Gear", 40), ("MetalBlock", 10)), "LayeredVerticalBlockObstacle": {"OccupancyRange": 0.1}})
+labels.append(f"  Gravity battery: x 122-123, y {PY}-{PY + 1}; shafts at (121, {PY + 1}) and (124, {PY + 1})")
+mill = dict(WORKER)
+mill.update({"Manufactory": {"ProductionProgress": 0.0, "IngredientsConsumed": False},
+             "Inventory:Manufactory": {"Storage": {"Goods": []}},
+             "WorkshopProductivityCounter": json.loads(json.dumps(PRODUCTIVITY)),
+             "WorkshopRandomNeedApplier": {"ApplicationTriggerProgress": 0.0}})
+logic(building("LumberMill.Folktails", 125, PY, 2, 3, [("Log", 40), ("Gear", 5)], mill, name="Lumber mill (powered)"),
+      "1) battery < 10 % or no logs anywhere -> pause; 2) battery < 30 % (again over 60 %) -> power use 50 %; "
+      "3) power met < 100 % -> warning on top (no power icon); otherwise work at full power",
+      [(ANY(measure("BatteryCharge", "", True, 10), NONE(INPUTS)), {"works": "pause"}),
+       (measure("BatteryCharge", "", True, 30, 60), {"poweruse": "50"}),
+       (measure("PowerMet", "", True, 100), {"notice": notice("icon", "NoPower", "Not enough power", on_top=True)})],
+      {"works": "work", "poweruse": "100", "notice": "none"})
+
+# ---- Homes and a campfire, north of the main road ---------------------------------------------------------------
+for x in (129, 132):
+    building("Lodge.Folktails", x, ROAD + 1, 2, 2, [("Log", 12)], name="Lodge (beds)")
+logic(building("Campfire.Folktails", 135, ROAD + 1, 3, 3, [("Log", 15)],
+               {"AttractionLoadRate": {"MaxLoad": [0] * 24, "ActualLoad": [0] * 24}}, name="Campfire"),
+      "1) open 16:00-22:00, or any time while the district's wellbeing is under 5; inside it 1.1) full -> warning "
+      "on top; 2) more than 3 visitors -> warning with a chime, repeated; otherwise closed",
+      [(ANY(hours(16, 22), measure("DistrictWellbeing", "", True, 5)), {"works": "work"},
+        [(FULL, {"notice": notice("icon", "", "Campfire full", on_top=True)})]),
+       (measure("Visitors", "", False, 3), {"notice": notice("icon", "", "Busy campfire", sound=CHIME, repeat=True)})],
+      {"works": "pause", "notice": "none"})
+
+# ---- The game's own automation: a weather station (drought) and a relay (NOT) wired to the fill valve -----------
+station_id, relay_id = new_id(), new_id()
+take(140, ROAD + 1, 3, 1, "weather station")
+entity("WeatherStation.Folktails", 140, ROAD + 1, G,
+       {**cost(("TreatedPlank", 8), ("Gear", 10)),
+        "WeatherStation": {"Mode": "Drought", "EarlyActivationEnabled": False, "EarlyActivationHours": 0},
+        "Automator": {"State": "Off"}, "NamedEntity": {"EntityName": "Drought"}}, station_id)
+take(144, ROAD + 1, 1, 1, "relay")
+entity("Relay.Folktails", 144, ROAD + 1, G,
+       {**cost(("Plank", 1), ("Gear", 1)), "Relay": {"Mode": "Not", "Inputs": [station_id], "InputsCount": 1},
+        "Automator": {"State": "On"}, "NamedEntity": {"EntityName": "Not drought"}}, relay_id)
+fill_valve["Components"]["Automatable"] = {"Input": relay_id}
+labels.append(f"Weather station (drought) x 140-142, y {ROAD + 1} -> relay NOT (144, {ROAD + 1}) -> the fill valve")
+
+# ---- The mechanical pump and the two showers the user built in the lab (01h17m autosave) ------------------------
+# MechanicalPump.Folktails 3 x 3 turned Cw90 at (150, 107): x 150-152, y 105-107, over the side channels.
+for x in range(150, 153):
+    for y in range(CANAL + 5, CANAL + 8):
+        take(x, y, 1, 1, "mechanical pump")
+labels.append("Mechanical pump: x 150-152, y 105-107 (unpowered: its power met stays 0)")
+pump2 = entity("MechanicalPump.Folktails", 150, CANAL + 7, G, {
+    **cost(("Gear", 50), ("TreatedPlank", 15)),
+    "WaterMover": {"CleanWaterMovement": True, "ContaminatedWaterMovement": True, "FlowRate": 0.0},
+    "WaterInput": {"CleanWaterAmount": 0.0, "ContaminatedWaterAmount": 0.0},
+    "WaterInputPipeCoordinates": {"DepthLimit": 3, "UseDepthLimit": False}})
+pump2["Components"]["BlockObject"]["Orientation"] = "Cw90"
+logic(pump2,
+      "1) the water past it (outlet) deeper than 1 m -> pause; 2) badtide -> clean water only; 3) power met < 100 % "
+      "-> pipe depth 1 m; 4) 6:00-18:00 -> flow 0.50; otherwise both fluids, flow 0.25, pipe as deep as it reaches",
+      [(measure("OutletDepth", "", False, 1.0), {"works": "pause"}),
+       (season(BADTIDE), {"pumpfluid": "water"}),
+       (measure("PowerMet", "", True, 100), {"pumpdepth": "1"}),
+       (hours(6, 18), {"pumpflow": "0.50"})],
+      {"works": "work", "pumpfluid": "both", "pumpflow": "0.25", "pumpdepth": "none"})
+for x in (132, 149):
+    # Shower.Folktails 1 x 2 turned Cw180: (x, 101-102), the intake over the canal; entrance (x, 103).
+    take(x, CANAL + 1, 1, 2, "shower")
+    shower = entity("Shower.Folktails", x, CANAL + 2, G, {
+        **cost(("Log", 10), ("Plank", 1)),
+        "WaterInput": {"CleanWaterAmount": 0.0, "ContaminatedWaterAmount": 0.0},
+        "AttractionLoadRate": {"MaxLoad": [0] * 24, "ActualLoad": [0] * 24},
+        "WaterInputPipeCoordinates": {"DepthLimit": 3, "UseDepthLimit": False}})
+    shower["Components"]["BlockObject"]["Orientation"] = "Cw180"
+    labels.append(f"  Shower: ({x}, {CANAL + 1}-{CANAL + 2}), entrance ({x}, {CANAL + 3})")
+    logic(shower, "open while fewer than 80 % of the district's beavers have wet fur met, never in drought or when "
+                  "the water at its intake is over 5 % badwater",
+          [(ALL(measure("DistrictNeed", "WetFur", True, 80), NONE(season(DROUGHT)),
+                measure("WaterContamination", "", True, 5)), {"works": "work"})],
+          {"works": "pause"})
+for y in range(CANAL + 3, ROAD2):
+    path(149, y)
+path(132, CANAL + 3)
+path(132, CANAL + 4)
+
+# ---- Badwater dome (the water source regulator) on a badwater source, in its own pit far from everything --------
+PIT = 60
+for x in range(PIT, PIT + 9):
+    for y in range(PIT, PIT + 9):
+        H[x][y] = FLOOR
+        occupied.add((x, y))
+entity("BadwaterSource", PIT + 3, PIT + 3, FLOOR, {
+    "WaterSource": {"SpecifiedStrength": 1.0, "CurrentStrength": 1.0},
+    "TimeActivatedComponent": {"IsEnabled": False, "CyclesUntilCountdownActivation": 5,
+                               "DaysUntilActivation": 10.0, "DaysPassed": 0.0}})
+# Same level as the source: the game looks for it at the dome's own foundation tiles (UnderstructureFinder).
+logic(entity("BadwaterDome.Folktails", PIT + 3, PIT + 3, FLOOR,
+             {**cost(("Log", 20), ("Plank", 20)), "WaterSourceRegulator": {"RegulatorState": "Closed"}}),
+      "open 12:00-12:30 and during badtide, closed otherwise (watch the pit fill a little at noon)",
+      [(ANY(hours(12, 12.5), season(BADTIDE)), {"regulator": "open"})], {"regulator": "closed"})
+labels.append(f"Badwater dome on a badwater source: x {PIT + 3}-{PIT + 5}, y {PIT + 3}-{PIT + 5}, in a 9 x 9 pit "
+              f"(x {PIT}-{PIT + 8}, y {PIT}-{PIT + 8})")
+
 # ---- Keep the district centre and beavers ---------------------------------------------------------------------
 for e in world["Entities"]:
     t, c = e["Template"], e["Components"]
@@ -448,10 +640,12 @@ for e in world["Entities"]:
         entities.append(e)
         labels.append("District centre: x 101-103, y 130-132")
         logic(e, "import: water forced in drought or badtide (else auto), logs off then; export logs over 50 % while "
-                 "district logs > 300 (again under 200), else no export",
+                 "district logs > 300 (again under 200), else no export; new workplaces get bots while the district "
+                 "has any bot, else beavers",
               [(season(DROUGHT | BADTIDE), {"import/Water": "forced", "import/Log": "off"}),
-               (measure("DistrictStock", "Log", False, 300, 200), {"export/Log": "50"})],
-              {"import/Water": "auto", "import/Log": "auto", "export/Log": "none"})
+               (measure("DistrictStock", "Log", False, 300, 200), {"export/Log": "50"}),
+               (measure("DistrictBots", "", False, 0), {"districtworkertype": "Bot"})],
+              {"import/Water": "auto", "import/Log": "auto", "export/Log": "none", "districtworkertype": "Beaver"})
     elif t in ("BeaverAdult", "BeaverChild"):
         c["Character"]["Position"]["Y"] = float(G)
         entities.append(e)
