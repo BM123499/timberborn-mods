@@ -4,27 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Badwater spread: game vs mod</title>
-<meta name="claude:search" content="A live side-by-side simulation of badwater (contamination) spreading in flowing water: the game's own rule against the Beaver Currents mod's turbulent mixing. Scenes: badwater along one bank of a river, a badwater jet into a lake, and a river split by an island. Two top-down maps coloured like the in-game contamination overlay (pale yellow to dark plum in 10% bands), a cross-section chart and live figures.">
+<meta name="claude:search" content="A live simulation of badwater (contamination) spreading across flowing water, run three ways: the game's own rule, the Beaver Currents mod's current turbulent mixing added to it, and a proposed realistic option that replaces the game's spreading in moving water. Scenes: a 3-wide channel where a badwater and a clean stream merge, badwater along one bank of a 10-wide river, and a badwater jet into a lake. Top-down maps in the in-game contamination overlay's colours, a cross-section chart and live figures.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE work: a lab comparison for the mod's author, exact and calm
-   IDEA the same river run twice, dyed with badwater, seen from above like the in-game overlay
-   PICTURE two live contamination maps in the overlay's colours, the plume's cross-section
-   COLOUR deep water ground at the top; slate for the game's rule, ochre-brown for the mod
+   IDEA the same water run three times, dyed with badwater, seen from above like the in-game overlay
+   PICTURE three live contamination maps in the overlay's colours, the plume's cross-section
+   COLOUR deep water ground at the top; blue for the game, brown for the mod today, green for the realistic option
    TYPE Barlow Semi Condensed 600 + Inter
-   LAYOUT laptop: title band with controls, then maps stacked, chart and figures; phone: one column */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1720);--ink:light-dark(#0b2230,#e4f1f6);--mute:light-dark(#4d6573,#9bb4c0);--rule:light-dark(#d5e2e8,#21384a);--panel:light-dark(#f3f8fa,#0f2230);--deep:#0b3a53;--deepink:#e9f7fc;--with:light-dark(#a3560f,#e7a54a);--without:light-dark(#6b7c88,#8fa1ad)}
+   LAYOUT laptop: title band with controls, maps (stacked for long rivers, side by side for the lake), chart and figures; phone: one column */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1720);--ink:light-dark(#0b2230,#e4f1f6);--mute:light-dark(#4d6573,#9bb4c0);--rule:light-dark(#d5e2e8,#21384a);--panel:light-dark(#f3f8fa,#0f2230);--deep:#0b3a53;--deepink:#e9f7fc;
+  --game:light-dark(#3a6fb0,#6a9be0);--mod:light-dark(#a3560f,#d08f3a);--opt:light-dark(#1d8a6b,#3aae86)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Barlow Semi Condensed",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
-h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance;max-width:24ch}
 h2{font-size:24px;margin-bottom:10px}
 .band{padding:clamp(24px,3.5vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 .top{background:var(--deep);color:var(--deepink)}
-.top p{max-width:70ch;margin:12px 0 0;color:#bfdbe7}
+.top p{max-width:72ch;margin:12px 0 0;color:#bfdbe7}
 .ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:20px}
 .seg{display:flex;flex-wrap:wrap;gap:4px;background:#072a3d;border-radius:10px;padding:4px}
 .seg button{font:500 15px Inter,sans-serif;color:#cfe6ef;background:transparent;border:0;border-radius:7px;padding:0 14px;min-height:40px;cursor:pointer}
@@ -32,9 +33,9 @@ h2{font-size:24px;margin-bottom:10px}
 .seg button:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid #ffd166;outline-offset:2px}
 .btn{font:500 15px Inter,sans-serif;color:#e9f7fc;background:transparent;border:1px solid #4d7f99;border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
 .status{font-size:14px;color:#bfdbe7;font-variant-numeric:tabular-nums}
-.maps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-.maps.wide{grid-template-columns:minmax(0,1fr)}
-.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+.maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.maps.wide{grid-template-columns:minmax(0,1fr);gap:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:14px}
 .ph{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
 .ph b{font-weight:600}.ph span{font-size:14px;color:var(--mute)}
@@ -46,22 +47,30 @@ h2{font-size:24px;margin-bottom:10px}
 .fig{position:relative;min-height:270px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
 .slider{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:14px;color:var(--mute)}
-.slider input{flex:1;accent-color:var(--with);height:32px}
+.slider input{flex:1;accent-color:var(--opt);height:32px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);margin-bottom:6px}
 .figs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .fg{border-top:2px solid var(--ink);padding-top:8px}
-.fg span{display:block;font-size:14px;color:var(--mute)}
-.fg b{font:600 clamp(24px,3vw,32px)/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
-.fg small{font-size:14px;color:var(--mute);white-space:nowrap}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
-.cols p{margin:0 0 12px;max-width:66ch}
+.fg>span{display:block;font-size:14px;color:var(--mute)}
+.fg .vals{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:2px}
+.fg .vals div{font:600 clamp(22px,2.6vw,28px)/1.15 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.fg .vals small{font:400 13px Inter,sans-serif;color:var(--mute);margin-left:4px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;align-items:start}
+.cols p{margin:0 0 12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:600;font-size:14px;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin-top:10px}
-@media(max-width:860px){.grid,.cols,.maps{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.grid,.cols,.maps{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
 </style>
 </head>
 <body>
 <header class="band top"><div class="wrap">
-  <h1>Badwater spreads across a straight current, not just down it</h1>
-  <p>The same water, with the mod's momentum, carrying badwater two ways. On the left, the game's rule: badwater rides the current, and only spreads where the water is nearly still. On the right, the mod adds the current's turbulence, so badwater fans out sideways as it travels, as a real river mixes a stream that enters along one bank. Where the current runs at an angle, around an island, the game already smears it about as much.</p>
+  <h1>The game mixes badwater across a river too fast</h1>
+  <p>The same water, with the mod's momentum, carrying badwater three ways. The game spreads badwater between any two tiles whose shared edge carries little flow, and across a current that's every sideways edge, so a river evens out within 15–20 tiles. A real river takes about 80 m for a 3-wide channel. The mod today adds its turbulence on top, mixing even faster. The realistic option swaps the game's spreading for the turbulence wherever the water is moving, and keeps the game's rule in still water.</p>
   <div class="ctl">
     <div class="seg" id="case" role="group" aria-label="Scene"></div>
     <div class="seg" id="speed" role="group" aria-label="Simulation speed"></div>
@@ -72,37 +81,56 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 
 <main class="band"><div class="wrap">
   <div class="maps" id="maps">
-    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--without)"></span>The game's rule</b><span id="rd0"></span></div><div class="tank" id="t0"><canvas id="c0" aria-label="Top view of the badwater under the game's rule"></canvas></div></div>
-    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--with)"></span>With the mod's mixing</b><span id="rd1"></span></div><div class="tank" id="t1"><canvas id="c1" aria-label="Top view of the badwater with the mod's mixing"></canvas></div></div>
+    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--game)"></span>The game</b><span class="rd"></span></div><div class="tank"><canvas id="c0" aria-label="Top view of the badwater under the game's rule"></canvas></div></div>
+    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--mod)"></span>The mod today</b><span class="rd"></span></div><div class="tank"><canvas id="c1" aria-label="Top view of the badwater with the mod's mixing added"></canvas></div></div>
+    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--opt)"></span>Realistic option</b><span class="rd"></span></div><div class="tank"><canvas id="c2" aria-label="Top view of the badwater with the realistic option"></canvas></div></div>
   </div>
   <div class="key" id="key"></div>
 
   <div class="grid">
     <div class="card"><div class="ph"><b>Badwater across the current at the dashed line</b><span id="pread">hover the chart</span></div>
-      <div class="fig" id="fig"><svg id="prof" role="img" aria-label="Contamination across the current at the dashed line, both rules"></svg></div>
+      <div class="legend"><span><span class="sw" style="background:var(--game)"></span>The game</span><span><span class="sw" style="background:var(--mod)"></span>The mod today</span><span><span class="sw" style="background:var(--opt)"></span>Realistic option</span></div>
+      <div class="fig" id="fig"><svg id="prof" role="img" aria-label="Contamination across the current at the dashed line, three rules"></svg></div>
       <div class="slider"><label for="pos" id="poslabel">Section</label><input type="range" id="pos"><span id="posval"></span></div></div>
     <div><div class="figs" id="figs"></div>
-      <p class="note">Live from the simulation on this page: the game's water rules (0.3 s steps, earth bed n 0.025) with the mod's momentum at 100%, and the game's contamination step on both sides; the right side adds the mod's mixing.</p></div>
+      <p class="note" id="scenenote"></p>
+      <p class="note">Live from the simulation on this page: the game's water rules (0.3 s steps, earth bed n 0.025) with the mod's momentum at 100%, and the game's contamination step, with its spreading across every edge that carries less than 0.125 m³/s.</p></div>
   </div>
 </div></main>
 
 <section class="band" style="border-top:1px solid var(--rule)"><div class="wrap cols">
   <div>
-    <h2>The game's rule</h2>
-    <p>Each water step, the game moves contamination with the net flow through each face of a tile. It also spreads it between neighbours, but only where the flow through their face is under 0.125 m³/s and their levels differ by less than 0.1 m: still water.</p>
-    <p>So in a straight river, nothing mixes sideways. Badwater entering along one bank stays a stripe of full-strength badwater all the way down, and clean water beside it stays clean.</p>
-    <p>Where the current runs at an angle to the tiles, as it does around an island or a bend, the game moves badwater only straight across tile edges, and that smears it sideways as it goes: about as much as real turbulence would, and the mod's mixing adds little there. Rivers slower than 0.125 m³/s through each tile edge also spread it, by the still-water rule.</p>
+    <h2><span class="sw" style="background:var(--game)"></span>The game</h2>
+    <p>Each water step, the game moves badwater with the net flow through each tile edge. It also spreads it between two tiles whose shared edge carries less than 0.125 m³/s and whose levels differ by less than 0.1 m, at its still-water rate.</p>
+    <p>Across a current, the sideways edges carry almost nothing, so they all count as still water. Badwater entering along one bank is spread across the river within 15–20 tiles, 5–10 times faster than real turbulence would.</p>
   </div>
   <div>
-    <h2>What the mod adds</h2>
-    <p>Turbulence, with momentum on: across each face, a share of the difference in contamination is traded every step. The share comes from the shear (fast water beside slow, 0.4² × the speed difference ÷ 0.7) and from the river bed's stirring (0.6 × the bed's friction speed × the depth, the rate measured in real rivers), at most 12.5% per step.</p>
-    <p>What one tile gains, its neighbour loses. It never mixes through floodgates, dams, water under pressure, one-way water or a step in the floor. In the game it's the setting "Badwater mixes across the current", under Momentum.</p>
+    <h2><span class="sw" style="background:var(--mod)"></span>The mod today</h2>
+    <p>With momentum on, the mod adds turbulent mixing on top of the game's: from shear (fast water beside slow) and from the bed's stirring, the rate measured in real rivers.</p>
+    <p>Added to a game that already mixes too fast, it makes rivers even out sooner still: about 10 tiles instead of 15–20 in the merge test.</p>
   </div>
+  <div>
+    <h2><span class="sw" style="background:var(--opt)"></span>Realistic option</h2>
+    <p>Where the water moves faster than 0.1 m/s, the game's spreading is switched off and the turbulence does all the mixing. Still water keeps the game's rule, so ponds and lakes mix as before, with no seam where a river meets a lake.</p>
+    <p>Badwater from one bank stays mostly on its side for 100 tiles or more, so an intake on the far bank stays clean. A proposal, not in the mod yet.</p>
+  </div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+  <h2>Measured in the prototype</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Scene</th><th>The game</th><th>The mod today</th><th>Realistic option</th></tr></thead>
+    <tbody>
+      <tr><td>Merge, 3 wide, 1 m/s: badwater in the clean row, 10 / 20 / 40 tiles on</td><td>42 / 49 / 50%</td><td>47 / 50 / 50%</td><td>30 / 39 / 46%</td></tr>
+      <tr><td>River 10 wide: badwater at its bank, 20 / 60 / 120 tiles on</td><td>13 / 10 / 11%</td><td>13 / 10 / 11%</td><td>65 / 42 / 30%</td></tr>
+      <tr><td>Lake jet: plume width above 10%, 15 tiles in</td><td>23 tiles</td><td>25 tiles</td><td>17 tiles</td></tr>
+    </tbody></table></div>
+  <p class="note">Even mixing is 50% in the merge test and 10% in the river. Real rivers, by the standard estimate 0.4 u W² / (0.6 u* h): about 80 m to mix the 3-wide merge evenly, about 140 m at 0.5 m deep.</p>
 </div></section>
 
 <script>
 {
-const F=0.675,DT=0.3,DECAY=0.999,WALL=1e9,G=9.81,MC=0.4,N=0.025,SC=0.7,CAP=0.125;
+const F=0.675,DT=0.3,DECAY=0.999,WALL=1e9,G=9.81,MC=0.4,N=0.025,SC=0.7,CAP=0.125,V0=0.1;
 const fric=(q,h)=>{if(!(q>0))return q;const H=Math.max(0.05,h),a=F*N*N/(H**(10/3));return 2*q/(1+Math.sqrt(1+4*a*q));};
 const share=hf=>Math.min(1,F/(G*Math.max(0.05,hf)*DT));
 const cl=x=>Math.max(-4,Math.min(4,x));
@@ -111,7 +139,7 @@ function makeSim(sc){
   const W=sc.W,H=sc.H,fl=new Float64Array(W*H),h=new Float64Array(W*H);
   for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;fl[k]=sc.floor(i,j);h[k]=fl[k]>=WALL?0:Math.max(0,sc.level-fl[k]);}
   return {sc,W,H,fl,h,t:0,qx:new Float64Array((W+1)*H),qy:new Float64Array(W*(H+1)),ax:new Float64Array((W+1)*H),ay:new Float64Array(W*(H+1)),uc:new Float64Array(W*H),vc:new Float64Array(W*H),kk:new Float64Array(W*H),
-    c:[new Float64Array(W*H),new Float64Array(W*H)],buf:new Float64Array(W*H),cnt:new Uint8Array(W*H),dirty:false};
+    c:[0,1,2].map(()=>new Float64Array(W*H)),buf:new Float64Array(W*H),cnt:new Uint8Array(W*H)};
 }
 function cellVel(s){const {W,H,h,qx,qy,uc,vc}=s;for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,d=h[k];if(d>0.05){uc[k]=(qx[j*(W+1)+i]+qx[j*(W+1)+i+1])/2/d;vc[k]=(qy[j*W+i]+qy[(j+1)*W+i])/2/d;}else{uc[k]=0;vc[k]=0;}}}
 function sampleQx(s,x,y){const W=s.W,H=s.H;y-=0.5;x=Math.max(0,Math.min(W,x));y=Math.max(0,Math.min(H-1,y));const i0=Math.min(W-1,Math.floor(x)),j0=Math.min(H-2,Math.floor(y)),fx=x-i0,fy=y-j0,q=s.qx,R=W+1;
@@ -143,49 +171,55 @@ function water(s){
   for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;if(fl[k]>=WALL)continue;h[k]=Math.max(0,h[k]+DT*(qx[j*R+i]-qx[j*R+i+1]+qy[j*W+i]-qy[(j+1)*W+i]));}
   s.sc.bound(s);cellVel(s);s.t+=DT;
 }
-// The neighbours of a cell and the net inflow from each (m³/s); -1 = none.
 const NB=new Int32Array(4),INF=new Float64Array(4);
 function around(s,k){const {W,H,qx,qy}=s,R=W+1,i=k%W,j=(k-i)/W;
   NB[0]=i>0?k-1:-1;INF[0]=qx[j*R+i];NB[1]=i<W-1?k+1:-1;INF[1]=-qx[j*R+i+1];
   NB[2]=j>0?k-W:-1;INF[2]=qy[j*W+i];NB[3]=j<H-1?k+W:-1;INF[3]=-qy[(j+1)*W+i];}
-// The game's contamination step (UpdateContaminationTask), plus the mod's mixing when ours.
-function contam(s,which,ours){
-  const {W,H,h,fl,uc,vc,buf,cnt}=s,c=s.c[which],nc=new Float64Array(W*H);cnt.fill(0);
+const speed=(s,k)=>Math.hypot(s.uc[k],s.vc[k]);
+// The game's contamination step; mode 1 adds the mod's mixing; mode 2 also turns the game's spreading off in moving water.
+function contam(s,mode){
+  const {W,H,h,fl,uc,vc,buf,cnt}=s,c=s.c[mode],nc=new Float64Array(W*H);cnt.fill(0);
+  const can=(k,n,inf)=>{if(!(Math.abs(inf)<0.125&&h[n]>0&&Math.abs(fl[n]+h[n]-fl[k]-h[k])<=0.1))return false;
+    return mode!==2||(speed(s,k)+speed(s,n))/2<=V0;};
   for(let k=0;k<W*H;k++){if(!(h[k]>0)){buf[k]=0;continue;}let rec=0,dis=0,ch=0;around(s,k);
-    for(let m=0;m<4;m++){const n=NB[m],inf=INF[m];if(n<0||fl[n]>=WALL||inf===0)continue;const v=inf*DT;if(v>0){rec+=v;ch+=v*c[n];}else dis+=v;
-      if(Math.abs(inf)<0.125&&h[n]>0&&Math.abs(fl[n]+h[n]-fl[k]-h[k])<=0.1)cnt[k]++;}
+    for(let m=0;m<4;m++){const n=NB[m],inf=INF[m];if(n<0||fl[n]>=WALL)continue;const v=inf*DT;if(v>0){rec+=v;ch+=v*c[n];}else dis+=v;if(can(k,n,inf))cnt[k]++;}
     if(rec>0){const tot=h[k],rem=tot-(dis+rec);buf[k]=Math.min(1,Math.max(0,(c[k]*(rem+dis)+ch)/tot));}else buf[k]=c[k];}
   for(let k=0;k<W*H;k++){if(!(h[k]>0)){nc[k]=0;continue;}let d=0;around(s,k);
-    if(cnt[k]>0){const fr=1/cnt[k];for(let m=0;m<4;m++){const n=NB[m],inf=INF[m];if(n<0||fl[n]>=WALL||!(h[n]>0))continue;if(!(Math.abs(inf)<0.125&&Math.abs(fl[n]+h[n]-fl[k]-h[k])<=0.1))continue;
-      const dd=buf[n]-buf[k];const mm=dd>0?Math.min(dd,buf[n]/cnt[n]):Math.max(dd,-fr*buf[k]);d+=h[n]/(h[k]+h[n])*mm*0.45;}}
+    if(cnt[k]>0){const fr=1/cnt[k];for(let m=0;m<4;m++){const n=NB[m],inf=INF[m];if(n<0||fl[n]>=WALL||!(h[n]>0)||!can(k,n,inf))continue;
+      const dd=buf[n]-buf[k];const mm=dd>0?Math.min(dd,buf[n]/Math.max(1,cnt[n])):Math.max(dd,-fr*buf[k]);d+=h[n]/(h[k]+h[n])*mm*0.45;}}
     let x=buf[k]+d*DT;
-    if(ours){const i=k%W;for(let m=0;m<4;m++){const n=NB[m];if(n<0||fl[n]>=WALL||fl[n]!==fl[k])continue;const hf=Math.min(h[k],h[n]);if(!(hf>=0.1))continue;
+    if(mode>0){for(let m=0;m<4;m++){const n=NB[m];if(n<0||fl[n]>=WALL||fl[n]!==fl[k])continue;const hf=Math.min(h[k],h[n]);if(!(hf>=0.1))continue;
       const du=m<2?Math.abs(vc[n]-vc[k]):Math.abs(uc[n]-uc[k]);
-      const V=(Math.hypot(uc[k],vc[k])+Math.hypot(uc[n],vc[n]))/2,us=Math.sqrt(G)*N*V/Math.pow(hf,1/6);
-      const D=MC*MC*du/SC+0.6*us*hf;x+=Math.min(CAP,D*DT)*hf/h[k]*(buf[n]-buf[k]);}}
+      const V=(speed(s,k)+speed(s,n))/2,us=Math.sqrt(G)*N*V/Math.pow(hf,1/6);
+      x+=Math.min(CAP,(MC*MC*du/SC+0.6*us*hf)*DT)*hf/h[k]*(buf[n]-buf[k]);}}
     nc[k]=Math.min(1,Math.max(0,x));}
-  s.c[which]=nc;
+  s.c[mode]=nc;
 }
 const WARM=480;
-function step(s){water(s);if(s.t>WARM){for(const w of [0,1]){s.sc.source(s,s.c[w]);contam(s,w,w===1);}}}
+function step(s){water(s);if(s.t>WARM){for(const m of [0,1,2]){s.sc.source(s,s.c[m]);contam(s,m);}}}
+const pct=v=>Math.round(v*100)+"%";
 const CASES=[
- {key:"river",label:"Badwater along one bank",W:160,H:12,level:0.5,floor:(i,j)=>(j===0||j===11)?WALL:0,
+ {key:"merge",label:"Two streams merge",W:100,H:5,level:1,floor:(i,j)=>(j===0||j===4||(j===2&&i<12))?WALL:0,
+  bound:s=>{for(const j of [1,3])s.h[j*s.W]=1.4;for(let j=1;j<4;j++)s.h[j*s.W+s.W-1]=1.0;},
+  source:(s,c)=>{c[s.W]=1;c[3*s.W]=0;},
+  pos:[0,85,10],posLabel:"Tiles past the divider",at:p=>12+p,across:[1,3],ax:"row: badwater, middle, clean",off:1,stack:true,
+  note:"Like the in-game test: a badwater and a clean stream, 1 m deep, run side by side behind a divider, then share a 3-wide channel at about 1 m/s. Even mixing is 50%.",
+  metrics:a=>[["Badwater row",a[0],pct],["Clean row",a[2],pct]]},
+ {key:"river",label:"Badwater along one bank",W:200,H:12,level:0.5,floor:(i,j)=>(j===0||j===11)?WALL:0,
   bound:s=>{for(let j=1;j<11;j++){s.h[j*s.W]=0.56;s.h[j*s.W+s.W-1]=0.5;}},
   source:(s,c)=>{for(let j=1;j<11;j++)c[j*s.W]=j===1?1:0;},
-  pos:[5,150,120],posLabel:"Tiles downstream",vertical:true,at:p=>p,across:[1,10],ax:"tiles from the badwater bank",off:1,stack:true,
-  metrics:arr=>[["At the badwater bank",arr[0],"%"],["At the far bank",arr[arr.length-1],"%"],["Width above 10%",arr.filter(v=>v>=0.1).length,"tiles"]]},
- {key:"middle",label:"Badwater in mid-river",W:160,H:22,level:0.5,floor:(i,j)=>(j===0||j===21)?WALL:0,
-  bound:s=>{for(let j=1;j<21;j++){s.h[j*s.W]=0.56;s.h[j*s.W+s.W-1]=0.5;}},
-  source:(s,c)=>{for(let j=1;j<21;j++)c[j*s.W]=(j===10||j===11)?1:0;},
-  pos:[5,150,120],posLabel:"Tiles downstream",vertical:true,at:p=>p,across:[1,20],ax:"tiles from the river's middle",off:10.5,stack:true,
-  metrics:arr=>{const m=Math.max(...arr);return [["In the middle",(arr[9]+arr[10])/2,"%"],["Width above 10%",arr.filter(v=>v>=0.1).length,"tiles"],["Width above half the peak",m>0?arr.filter(v=>v>=m/2).length:0,"tiles"]];}},
- {key:"island",label:"Island (the game spreads it too)",W:120,H:40,level:1,floor:(i,j)=>(j===0||j===39)?WALL:((i>=40&&i<46&&j>=17&&j<23)?WALL:0),
-  bound:s=>{for(let j=1;j<s.H-1;j++){s.h[j*s.W]=1.15;s.h[j*s.W+s.W-1]=1.0;}},
-  source:(s,c)=>{for(let j=1;j<s.H-1;j++)c[j*s.W]=j<20?1:0;},
-  pos:[1,70,30],posLabel:"Tiles behind the island",vertical:true,at:p=>45+p,across:[1,38],ax:"tiles from the island's centre line",off:19.5,
-  metrics:arr=>[["Behind the island's middle",(arr[18]+arr[19])/2,"%"],["Mixed band, 10–90%",arr.filter(v=>v>0.1&&v<0.9).length,"tiles"],["On the clean side, 10 tiles off",arr[28],"%"]]}];
+  pos:[5,190,120],posLabel:"Tiles downstream",at:p=>p,across:[1,10],ax:"tiles from the badwater bank",off:1,stack:true,
+  note:"A river 10 tiles wide and 0.5 m deep at about 0.25 m/s, with badwater entering along its first row. Even mixing is 10%.",
+  metrics:a=>[["At the badwater bank",a[0],pct],["Width above 10%",a.filter(v=>v>=0.1).length,v=>v+" tiles"]]},
+ {key:"lake",label:"Badwater jet into a lake",W:120,H:60,level:1,floor:(i,j)=>i<20?(Math.abs(j-30)<=2?0:WALL):(j===0||j===59?WALL:0),
+  bound:s=>{for(let j=28;j<=32;j++)s.h[j*s.W]+=DT*2.5;for(let j=0;j<s.H;j++){const k=j*s.W+s.W-1;if(s.fl[k]<WALL)s.h[k]=1;}},
+  source:(s,c)=>{for(let j=28;j<=32;j++)c[j*s.W]=1;for(let j=0;j<s.H;j++)c[j*s.W+s.W-1]=0;},
+  pos:[1,90,15],posLabel:"Tiles into the lake",at:p=>20+p,across:[1,58],ax:"tiles from the jet's axis",off:30,
+  note:"A 5-wide channel jets into a still lake. Still water keeps the game's rule in the realistic option, and there's no seam where the jet slows. The lake slowly fills with badwater: press Restart to watch the plume again.",
+  metrics:a=>[["On the jet's axis",a[29],pct],["Width above 10%",a.filter(v=>v>=0.1).length,v=>v+" tiles"]]}];
 const SPEEDS=[["Slow",1],["Normal",4],["Fast",12]];
-const st={c:CASES[0],spd:4,pos:120};let sim=null,hoverX=null;
+const RULES=["The game","The mod today","Realistic option"],VARS=["--game","--mod","--opt"];
+const st={c:CASES[0],spd:4,pos:10};let sim=null,hoverX=null;
 const $=id=>document.getElementById(id);
 function seg(id,items,init,on){const el=$(id);el.innerHTML=items.map((t,i)=>`<button type="button" aria-pressed="${i===init}" data-i="${i}">${t}</button>`).join('');
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of el.children)x.setAttribute('aria-pressed',x===b);on(+b.dataset.i);});}
@@ -196,58 +230,58 @@ const pos=$('pos');pos.addEventListener('input',()=>{st.pos=+pos.value;draw();})
 // The in-game contamination overlay: clean below 1%, then 10% bands from pale yellow to dark plum.
 const RAMP=[[0.98,0.93,0.55],[0.85,0.62,0.18],[0.55,0.32,0.10],[0.30,0.10,0.22]].map(c=>c.map(v=>v*255));
 const CLEAN=[52,98,118];
-function band(v){return v>=0.01?Math.min(9,Math.floor(v*10)):-1;}
-function ccol(v){const b=band(v);if(b<0)return CLEAN;const t=b/9*3,i=Math.min(2,Math.floor(t)),f=t-i,a=RAMP[i],e=RAMP[i+1];return [a[0]+(e[0]-a[0])*f,a[1]+(e[1]-a[1])*f,a[2]+(e[2]-a[2])*f];}
+function ccol(v){const b=v>=0.01?Math.min(9,Math.floor(v*10)):-1;if(b<0)return CLEAN;const t=b/9*3,i=Math.min(2,Math.floor(t)),f=t-i,a=RAMP[i],e=RAMP[i+1];return [a[0]+(e[0]-a[0])*f,a[1]+(e[1]-a[1])*f,a[2]+(e[2]-a[2])*f];}
 $('key').innerHTML=`<span>clean</span><span class="bands"><i style="background:rgb(${CLEAN})"></i></span><span>1%</span><span class="bands">${[0,1,2,3,4,5,6,7,8,9].map(b=>`<i style="background:rgb(${ccol(b/10+0.05).map(Math.round)})"></i>`).join('')}</span><span>100% badwater, in 10% bands as in the game's overlay (Ctrl+J)</span>`;
-const off=[0,1].map(()=>document.createElement('canvas'));
+const off=[0,1,2].map(()=>document.createElement('canvas'));
+const tanks=[...document.querySelectorAll('.tank')];
 function start(){
   const c=st.c;sim=makeSim(c);$('maps').classList.toggle('wide',!!c.stack);
-  for(let k=0;k<2;k++){$('t'+k).style.aspectRatio=c.W+"/"+c.H;off[k].width=c.W;off[k].height=c.H;}
-  pos.min=c.pos[0];pos.max=c.pos[1];pos.value=st.pos=c.pos[2];$('poslabel').textContent=c.posLabel;
+  for(let k=0;k<3;k++){tanks[k].style.aspectRatio=c.W+"/"+(c.H*(c.key==="merge"?2:1));off[k].width=c.W;off[k].height=c.H;}
+  pos.min=c.pos[0];pos.max=c.pos[1];pos.value=st.pos=c.pos[2];$('poslabel').textContent=c.posLabel;$('scenenote').textContent=c.note;
 }
-function section(w){const s=sim,c=st.c,a=c.at(st.pos),out=[],arr=s.c[w];for(let x=c.across[0];x<=c.across[1];x++)out.push(c.vertical?arr[x*s.W+a]:arr[a*s.W+x]);return out;}
+function section(m){const s=sim,c=st.c,a=c.at(st.pos),out=[],arr=s.c[m];for(let x=c.across[0];x<=c.across[1];x++)out.push(arr[x*s.W+a]);return out;}
 function paint(k){const s=sim,arr=s.c[k],cv0=off[k],g=cv0.getContext('2d'),img=g.createImageData(s.W,s.H);
   for(let q=0;q<s.W*s.H;q++){const p=q*4,col=s.fl[q]>=WALL?[63,69,53]:ccol(arr[q]);img.data[p]=col[0];img.data[p+1]=col[1];img.data[p+2]=col[2];img.data[p+3]=255;}
   g.putImageData(img,0,0);
   const cv=$('c'+k),r=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));
   const x=cv.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(cv0,0,0,cv.width,cv.height);
-  const sx=cv.width/s.W,sy=cv.height/s.H,a=st.c.at(st.pos)+0.5;x.setLineDash([6*dpr,5*dpr]);x.strokeStyle='#ffffff';x.lineWidth=1.5*dpr;x.beginPath();
-  if(st.c.vertical){x.moveTo(a*sx,0);x.lineTo(a*sx,cv.height);}else{x.moveTo(0,a*sy);x.lineTo(cv.width,a*sy);}x.stroke();}
-const fmt=(v,u)=>u==="%"?Math.round(v*100)+"%":String(v);
+  const sx=cv.width/s.W,a=st.c.at(st.pos)+0.5;x.setLineDash([6*dpr,5*dpr]);x.strokeStyle='#ffffff';x.lineWidth=1.5*dpr;x.beginPath();x.moveTo(a*sx,0);x.lineTo(a*sx,cv.height);x.stroke();}
 function draw(){
-  if(!sim)return;paint(0);paint(1);$('posval').textContent=st.pos;
-  const A=section(0),B=section(1),ma=st.c.metrics(A),mb=st.c.metrics(B);
-  $('figs').innerHTML=ma.map((m,i)=>`<div class="fg"><span>${m[0]}</span><b>${fmt(m[1],m[2])} → ${fmt(mb[i][1],m[2])}${m[2]==="tiles"?" tiles":""}</b> <small>game → mod</small></div>`).join('');
-  prof(A,B);
+  if(!sim)return;for(let k=0;k<3;k++)paint(k);$('posval').textContent=st.pos;
+  const S=[0,1,2].map(section),M=S.map(a=>st.c.metrics(a));
+  $('figs').innerHTML=M[0].map((m,i)=>`<div class="fg"><span>${m[0]}</span><div class="vals">${[0,1,2].map(r=>`<div><span class="sw" style="background:var(${VARS[r]})"></span>${m[2](M[r][i][1])}<small>${RULES[r]}</small></div>`).join('')}</div></div>`).join('');
+  prof(S);
 }
 const svg=$('prof');
-function prof(A,B){
-  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const c=st.c,L=48,Rm=16,T=16,Bm=40;
-  const xs=A.map((_,i)=>c.across[0]+i-c.off),x0=xs[0],x1=xs[xs.length-1];
+function prof(S){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const c=st.c,L=48,Rm=16,T=16,Bm=40,n=S[0].length;
+  const xs=S[0].map((_,i)=>c.across[0]+i-c.off),x0=xs[0],x1=xs[n-1];
   const X=v=>L+(v-x0)/(x1-x0||1)*(W-L-Rm),Y=v=>T+(1-v)*(H-T-Bm);
-  const line=(arr,col,w)=>`<path d="${arr.map((v,i)=>(i?"L":"M")+X(xs[i]).toFixed(1)+","+Y(v).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  const line=(arr,col,w)=>`<path d="${arr.map((v,i)=>(i?"L":"M")+X(xs[i]).toFixed(1)+","+Y(v).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`+(n<=12?arr.map((v,i)=>`<circle cx="${X(xs[i])}" cy="${Y(v)}" r="4" fill="${col}" stroke="var(--panel)" stroke-width="2"/>`).join(''):'');
   let g="";
   for(let v=0;v<=1.0001;v+=0.25)g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end">${Math.round(v*100)}%</text>`;
-  const span=x1-x0,tick=W<520?(span>30?20:5):(span>30?10:span>12?5:1);
-  for(let v=Math.ceil(x0/tick)*tick;v<=x1;v+=tick)g+=`<text x="${X(v)}" y="${H-Bm+18}" text-anchor="middle">${Math.round(v*10)/10}</text>`;
-  g+=`<text x="${W-Rm}" y="${H-6}" text-anchor="end">${c.ax}</text>`;
-  g+=line(A,"var(--without)",2)+line(B,"var(--with)",2.5);
-  if(hoverX!==null){const i=Math.max(0,Math.min(A.length-1,Math.round((hoverX-L)/(W-L-Rm)*(A.length-1))));const x=X(xs[i]);
-    g+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-Bm}" stroke="var(--mute)" stroke-dasharray="3 3"/><circle cx="${x}" cy="${Y(A[i])}" r="4" fill="var(--without)"/><circle cx="${x}" cy="${Y(B[i])}" r="4" fill="var(--with)"/>`;
-    $('pread').textContent=`${Math.round(xs[i]*10)/10} tiles: ${Math.round(A[i]*100)}% → ${Math.round(B[i]*100)}%`;}
-  else $('pread').textContent="game (grey) → mod (brown)";
+  if(c.key==="merge"){["badwater","middle","clean"].forEach((t,i)=>g+=`<text x="${X(xs[i])}" y="${H-Bm+18}" text-anchor="${i===0?"start":i===2?"end":"middle"}">${t} row</text>`);}
+  else{const span=x1-x0,tick=W<520?(span>30?20:5):(span>30?10:span>12?5:1);
+    for(let v=Math.ceil(x0/tick)*tick;v<=x1;v+=tick)g+=`<text x="${X(v)}" y="${H-Bm+18}" text-anchor="middle">${Math.round(v*10)/10}</text>`;
+    g+=`<text x="${W-Rm}" y="${H-6}" text-anchor="end">${c.ax}</text>`;}
+  g+=line(S[0],"var(--game)",2)+line(S[1],"var(--mod)",2)+line(S[2],"var(--opt)",2.5);
+  if(hoverX!==null){const i=Math.max(0,Math.min(n-1,Math.round((hoverX-L)/(W-L-Rm)*(n-1))));const x=X(xs[i]);
+    g+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-Bm}" stroke="var(--mute)" stroke-dasharray="3 3"/>`+[0,1,2].map(r=>`<circle cx="${x}" cy="${Y(S[r][i])}" r="5" fill="var(${VARS[r]})" stroke="var(--panel)" stroke-width="2"/>`).join('');
+    const where=c.key==="merge"?["badwater","middle","clean"][i]+" row":`${Math.round(xs[i]*10)/10} tiles`;
+    $('pread').textContent=`${where}: game ${pct(S[0][i])} · mod ${pct(S[1][i])} · realistic ${pct(S[2][i])}`;}
+  else $('pread').textContent="hover the chart";
   svg.innerHTML=g;
 }
 svg.addEventListener('pointermove',e=>{const r=svg.getBoundingClientRect();hoverX=e.clientX-r.left;draw();});
 svg.addEventListener('pointerleave',()=>{hoverX=null;draw();});
-const ro=new ResizeObserver(()=>draw());ro.observe($('fig'));ro.observe($('t0'));
+const ro=new ResizeObserver(()=>draw());ro.observe($('fig'));ro.observe(tanks[0]);
 const mmss=t=>`${Math.floor(t/60)} min ${String(Math.floor(t%60)).padStart(2,"0")} s`;
 function frame(){
   if(sim){
     if(sim.t<WARM){const t0=performance.now();while(performance.now()-t0<14&&sim.t<WARM)step(sim);
       $('status').textContent=`Settling the water: ${Math.round(sim.t/WARM*100)}%`;}
     else{for(let k=0;k<st.spd;k++)step(sim);$('status').textContent=`Badwater flowing for ${mmss(sim.t-WARM)}`;}
-    const rd=sim.t<WARM?"water settling":`${mmss(sim.t-WARM)} of badwater`;$('rd0').textContent=rd;$('rd1').textContent=rd;
+    const rd=sim.t<WARM?"water settling":`${mmss(sim.t-WARM)} of badwater`;for(const e of document.querySelectorAll('.rd'))e.textContent=rd;
     draw();}
   requestAnimationFrame(frame);
 }
