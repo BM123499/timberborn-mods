@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using BeaverCurrents.Core;
 using BeaverCurrents.Water;
@@ -21,8 +22,8 @@ namespace BeaverCurrents.Patches {
   ///    before the wheel by exactly the head loss. Sideways faces stay free: water goes around a narrow wheel.
   /// 3. The river bed's friction (Core/BedFriction, Manning's rule, setting "Bed roughness"): the flow loses the
   ///    bed's head loss at its speed and depth, solved implicitly (it never reverses the flow).
-  /// 4. With momentum on, the final outflow of a base-level column is recorded for the next step
-  ///    (<see cref="WaterMomentumState"/>).
+  /// With momentum on, the outflows the game accepts (after its valve and available-water caps) are recorded for the
+  /// next step by <see cref="AcceptedFlowsPatch"/>.
   /// Steps 2 and 3 change only positive flows (dam corrections, never positive, are left alone).
   /// </summary>
   [HarmonyPatch]
@@ -62,9 +63,6 @@ namespace BeaverCurrents.Patches {
         }
       }
       DragAndFriction(index3D, origin, target, targetIndex3D, ref __result);
-      if (direction >= 0) {
-        WaterMomentumState.Record(origin, direction, __result);
-      }
     }
 
     private static void ApplyMomentum(int origin, int target, int direction, int stride, float strength,
@@ -105,10 +103,21 @@ namespace BeaverCurrents.Patches {
         carried = towardsPlus ? fall : -fall;
       }
       var share = WaterMomentum.GravityShare(face, WheelDragMap.FlowFactor, dt);
-      var change = WaterMomentum.Correction(carried, towardsPlus, own, strength * share)
+      var change = WaterMomentum.Correction(carried, towardsPlus, GameCarried(in flows, own, target, direction),
+                                            strength * share)
                    + WaterMomentum.MixingChange(mixing, towardsPlus, strength);
       result += change;
       Probe(origin, direction, change, byFall ? MomentumProbe.Fall : MomentumProbe.Applied);
+    }
+
+    /// <summary>
+    /// The flow the game carries over on this face (its stored outflow): the accepted outflow less the balancing
+    /// share of the accepted flow back across the same face (WaterParametersUpdateTask), never below 0.
+    /// </summary>
+    private static float GameCarried(in WaterMomentumState.LastFlows flows, float own, int target, int direction) {
+      var back = flows.LastOutflow(target, WaterMomentumState.Opposite(direction));
+      var carried = back > 0f ? own - WaterMomentumState.BalancingScaler * back : own;
+      return carried > 0f ? carried : 0f;
     }
 
     /// <summary>Records what momentum did to the face, only while the momentum overlay is shown.</summary>
@@ -203,10 +212,88 @@ namespace BeaverCurrents.Patches {
       return false;
     }
 
-    private static void Postfix(float waterFlowFactor, float deltaTime) {
+    // baseLevelFlows: the game's WaterFlow[] (internal type), what AcceptedFlowsPatch reads.
+    private static void Postfix(float waterFlowFactor, float deltaTime, object baseLevelFlows) {
       WheelDragMap.FlowFactor = waterFlowFactor;
       WaterMomentumState.DeltaTime = deltaTime;
+      AcceptedFlowsPatch.Flows = baseLevelFlows;
     }
+  }
+
+  /// <summary>
+  /// Records a base-level column's four outflows once the game has accepted them (OutflowsUpdateTask.UpdateOutflows:
+  /// cut to a valve's inflow limit, scaled down to the water the column holds), for momentum's next step
+  /// (<see cref="WaterMomentumState"/>). The flows are the game's own (its internal WaterFlow: bottom, left, top, right),
+  /// read as four floats; nothing is recorded if that layout changed.
+  /// </summary>
+  [HarmonyPatch]
+  internal static class AcceptedFlowsPatch {
+
+    internal static readonly MethodBase Target = PatchTarget.Find(
+        "Timberborn.WaterSystem.OutflowsUpdateTask", "UpdateOutflows", "water momentum stays off");
+
+    /// <summary>This step's WaterFlow[] (set when the game builds its outflow task).</summary>
+    internal static volatile object Flows;
+
+    private static readonly Action<object, int> RecordColumn = MakeRecorder();
+
+    private static bool Prepare() => Target != null && RecordColumn != null;
+
+    private static MethodBase TargetMethod() => Target;
+
+    private static void Postfix(int index, int index3D) {
+      var flows = Flows;
+      if (index == index3D && flows != null && WaterMomentumState.Strength > 0f) {
+        RecordColumn(flows, index);
+      }
+    }
+
+    private static Action<object, int> MakeRecorder() {
+      var type = AccessTools.TypeByName("Timberborn.WaterSystem.WaterFlow");
+      if (type == null || !type.IsValueType || Marshal.SizeOf(type) != 16
+          || (int) Marshal.OffsetOf(type, "Bottom") != 0 || (int) Marshal.OffsetOf(type, "Left") != 4
+          || (int) Marshal.OffsetOf(type, "Top") != 8 || (int) Marshal.OffsetOf(type, "Right") != 12
+          || AccessTools.Field(type, "Bottom")?.FieldType != typeof(float)) {
+        UnityEngine.Debug.LogWarning("[BeaverCurrents] Timberborn.WaterSystem.WaterFlow changed: water momentum stays off");
+        return null;
+      }
+      var method = AccessTools.Method(typeof(AcceptedFlowsPatch), nameof(Record)).MakeGenericMethod(type);
+      return (Action<object, int>) Delegate.CreateDelegate(typeof(Action<object, int>), method);
+    }
+
+    private static void Record<T>(object flows, int cell) where T : struct {
+      if (flows is T[] array && (uint) cell < (uint) array.Length) {
+        var f = MemoryMarshal.Cast<T, float>(array.AsSpan(cell, 1));
+        WaterMomentumState.Record(cell, f[0], f[1], f[2], f[3]);
+      }
+    }
+  }
+
+  /// <summary>Catches the game's balancing of opposite flows when it builds its water parameters task.</summary>
+  [HarmonyPatch]
+  internal static class OutflowBalancingPatch {
+
+    private static MethodBase TargetMethod() {
+      var type = AccessTools.TypeByName("Timberborn.WaterSystem.WaterParametersUpdateTask");
+      return type == null ? null : AccessTools.FirstConstructor(type, c => c.GetParameters().Length > 5);
+    }
+
+    private static bool Prepare() {
+      var ctor = TargetMethod();
+      if (ctor != null) {
+        foreach (var p in ctor.GetParameters()) {
+          if (p.Name == "outflowBalancingScaler" && p.ParameterType == typeof(float)) {
+            return true;
+          }
+        }
+      }
+      UnityEngine.Debug.LogWarning("[BeaverCurrents] WaterParametersUpdateTask(outflowBalancingScaler) not found: "
+                                   + "momentum assumes the game's 0.8");
+      return false;
+    }
+
+    private static void Postfix(float outflowBalancingScaler) =>
+        WaterMomentumState.BalancingScaler = outflowBalancingScaler;
   }
 
   /// <summary>

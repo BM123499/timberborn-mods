@@ -13,8 +13,9 @@ namespace BeaverCurrents.Water {
   /// What the water threads need for momentum (<see cref="WaterMomentum"/>, applied in
   /// <see cref="Patches.OutflowPatch"/>): the last water step's flows, the setting and the map's sizes.
   ///
-  /// The game's stored flows are internal, so the outflow patch records every outflow of a base-level column it
-  /// returns (the final value, ≥ 0), by 2D column index x 4 directions like the game (bottom −stride, left −1, top
+  /// The game's stored flows are internal, so <see cref="Patches.AcceptedFlowsPatch"/> records the four outflows of
+  /// every base-level column as the game accepted them (after its valve and available-water caps, ≥ 0), by 2D column
+  /// index x 4 directions like the game (bottom −stride, left −1, top
   /// +stride, right +1). Two buffers: one written during a water step, the other read; they swap at the start of
   /// each step (<see cref="Patches.ClearBuffersPatch"/>). Each entry carries the step that wrote it, so a column the
   /// game skipped (no water) reads as 0. Each call writes only its own entries: no locks, no shared counters.
@@ -36,6 +37,12 @@ namespace BeaverCurrents.Water {
     public static ReadOnlyArray<float> HeightLimits;
 
     public static volatile int VerticalStride;
+
+    /// <summary>
+    /// The game's OutflowBalancingScaler: the face flow it carries over is its accepted outflow less this share of
+    /// the accepted flow back (from WaterParametersUpdateTask; the game's spec value 0.8 until then).
+    /// </summary>
+    public static volatile float BalancingScaler = 0.8f;
 
     /// <summary>The water step being run (bumped when the buffers swap); entries written in it carry this number.</summary>
     public static int Step => _step;
@@ -93,16 +100,26 @@ namespace BeaverCurrents.Water {
       Interlocked.Increment(ref _step);
     }
 
-    /// <summary>Records a base-level column's outflow in one direction this step (water threads).</summary>
-    internal static void Record(int cell, int direction, float outflow) {
+    /// <summary>Records a base-level column's four accepted outflows this step (water threads).</summary>
+    internal static void Record(int cell, float bottom, float left, float top, float right) {
       var write = _write;
       var writeStep = _writeStep;
-      var i = cell * 4 + direction;
-      if ((uint) i < (uint) write.Length && write.Length == writeStep.Length) {
-        write[i] = outflow > 0f ? outflow : 0f;
-        writeStep[i] = _step;
+      var i = cell * 4;
+      if (i >= 0 && i + 3 < write.Length && write.Length == writeStep.Length) {
+        var step = _step;
+        write[i + Bottom] = bottom > 0f ? bottom : 0f;
+        write[i + Left] = left > 0f ? left : 0f;
+        write[i + Top] = top > 0f ? top : 0f;
+        write[i + Right] = right > 0f ? right : 0f;
+        writeStep[i + Bottom] = step;
+        writeStep[i + Left] = step;
+        writeStep[i + Top] = step;
+        writeStep[i + Right] = step;
       }
     }
+
+    /// <summary>The direction facing the other way (bottom and top, left and right).</summary>
+    internal static int Opposite(int direction) => (direction + 2) & 3;
 
     /// <summary>The game's direction index (<see cref="Bottom"/> ...) of a 2D index offset.</summary>
     internal static int Direction(int offset, int stride) =>
