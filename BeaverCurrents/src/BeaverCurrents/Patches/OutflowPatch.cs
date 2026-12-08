@@ -159,11 +159,8 @@ namespace BeaverCurrents.Patches {
       }
       var map = WheelDragMap.Current;
       if (map != null) {
-        // A face into or out of a wheel tile: the larger of the two sides' losses (both, inside the footprint).
-        var direction = target - origin;
-        var lossOut = map.LossIn(origin, index3D, direction);
-        var lossIn = map.LossIn(target, targetIndex3D, direction);
-        var loss = lossOut >= lossIn ? lossOut : lossIn;
+        // A face into, through or out of wheels' footprints: their losses added up.
+        var loss = map.FaceLoss(origin, index3D, target, targetIndex3D);
         if (loss > 0f) {
           var before = __result;
           __result -= factor * loss;

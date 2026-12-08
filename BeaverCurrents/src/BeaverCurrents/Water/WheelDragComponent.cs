@@ -22,8 +22,9 @@ namespace BeaverCurrents.Water {
   ///    setting, on the share of the water the paddles reach (half the building's height);
   /// 3. scales it by <see cref="LoadShare"/> (at the torque limit the wheel takes less, and holds back less) and by
   ///    <see cref="DemandShare"/> (it takes only the power its network uses);
-  /// 4. writes it, split over the faces along the wheel's water, onto its 3-tile footprint in
-  ///    <see cref="WheelDragMap"/>.
+  /// 4. adds it, split over the faces into, through and out of its 3-tile footprint along the wheel's water, to
+  ///    <see cref="WheelDragMap"/>, on top of other wheels' shares (it changes only its own share, and takes it back
+  ///    when it moves or goes).
   /// A flooded wheel, or one with drag off, holds nothing back.
   /// After the game's generator update it also cuts the wheel's power output to its network's demand
   /// (<see cref="FollowDemand"/>, called by WheelOutputPatch).
@@ -37,6 +38,12 @@ namespace BeaverCurrents.Water {
     private readonly WheelDemandService _demand;
     private readonly List<Vector3Int> _grounded = new();
     private readonly List<Vector3Int> _footprint = new();
+    private readonly List<Vector3Int> _faces = new();
+    private byte _axis;
+
+    /// <summary>The head loss per face this wheel has added to the map (m), and whether it has joined it.</summary>
+    private float _applied;
+    private bool _joined;
     private Vector2 _direction;
     private WaterPoweredGenerator _generator;
     private MechanicalNode _node;
@@ -139,11 +146,39 @@ namespace BeaverCurrents.Water {
           ? WheelBetz.HeadLoss(_settings.WheelInduction, Speed, WetShare) * LoadShare * DemandShare
           : 0f;
       HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
-      var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
-      var perFace = HeadLoss / WheelBetz.Faces;
-      foreach (var cell in _footprint) {
-        _map.Set(cell, perFace, axis);
+      Apply(HeadLoss / WheelBetz.Faces);
+    }
+
+    /// <summary>Brings this wheel's share on its faces and footprint tiles to <paramref name="perFace"/> (m).</summary>
+    private void Apply(float perFace) {
+      var joins = _joined ? 0 : 1;
+      var delta = perFace - _applied;
+      if (joins == 0 && delta == 0f) {
+        return;
       }
+      foreach (var face in _faces) {
+        _map.AddFace(face, _axis, delta, joins);
+      }
+      foreach (var cell in _footprint) {
+        _map.AddTile(cell, delta, joins);
+      }
+      _applied = perFace;
+      _joined = true;
+    }
+
+    /// <summary>Takes this wheel's share back off the map.</summary>
+    private void Leave() {
+      if (!_joined) {
+        return;
+      }
+      foreach (var face in _faces) {
+        _map.AddFace(face, _axis, -_applied, -1);
+      }
+      foreach (var cell in _footprint) {
+        _map.AddTile(cell, -_applied, -1);
+      }
+      _applied = 0f;
+      _joined = false;
     }
 
     /// <summary>
@@ -161,15 +196,29 @@ namespace BeaverCurrents.Water {
       _node.SetOutputMultiplier(AvailableMultiplier * DemandShare);
     }
 
-    /// <summary>The wheel's water tiles and the tile before and after each along its water direction.</summary>
+    /// <summary>
+    /// The wheel's water tiles and the tile before and after each along its water direction, and the faces into, out
+    /// of and between them (each named by its lower tile, see <see cref="WheelDragMap"/>), each once.
+    /// </summary>
     private void BuildFootprint() {
-      var step = _direction.x != 0f
+      _axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
+      var step = _axis == WheelDragMap.AxisX
           ? new Vector3Int(1, 0, 0)
           : new Vector3Int(0, 1, 0);
       foreach (var cell in _grounded) {
-        _footprint.Add(cell - step);
-        _footprint.Add(cell);
-        _footprint.Add(cell + step);
+        AddOnce(_footprint, cell - step);
+        AddOnce(_footprint, cell);
+        AddOnce(_footprint, cell + step);
+      }
+      foreach (var tile in _footprint) {
+        AddOnce(_faces, tile - step);
+        AddOnce(_faces, tile);
+      }
+    }
+
+    private static void AddOnce(List<Vector3Int> cells, Vector3Int cell) {
+      if (!cells.Contains(cell)) {
+        cells.Add(cell);
       }
     }
 
@@ -217,11 +266,10 @@ namespace BeaverCurrents.Water {
     }
 
     private void ClearCells() {
-      foreach (var cell in _footprint) {
-        _map.Clear(cell);
-      }
+      Leave();
       _grounded.Clear();
       _footprint.Clear();
+      _faces.Clear();
       HeadLoss = 0f;
       Speed = 0f;
       WetHeight = 0f;
