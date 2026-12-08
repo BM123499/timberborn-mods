@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sideways mixing compared</title>
+<meta name="claude:search" content="A live side-by-side water simulation comparing river currents with and without sideways (turbulent) mixing. Pick a jet into a lake, a river bend, an island or a straight river and watch two top-down speed maps, a map of where the speed changed, and a cross-section chart of the current. Looks like a hydraulics lab flume viewed from above, in deep water blues.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab comparison for the mod's author, exact and calm
+   IDEA a hydraulics flume photographed from above, two runs of the same water side by side
+   PICTURE two live speed maps, a map of the change, and the current's cross-section
+   COLOUR deep water ground at the top, white below; foam-cyan for "with mixing", slate for "without", coral for slower
+   TYPE Barlow Semi Condensed 600 + Inter
+   LAYOUT laptop: title band with controls, then a 2x2 grid of maps and chart; phone: one column, maps first */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1720);--ink:light-dark(#0b2230,#e4f1f6);--mute:light-dark(#4d6573,#9bb4c0);--rule:light-dark(#d5e2e8,#21384a);--panel:light-dark(#f3f8fa,#0f2230);--deep:#0b3a53;--deepink:#e9f7fc;--with:light-dark(#0b8fb0,#3fd0ec);--without:light-dark(#6b7c88,#8fa1ad);--fast:#38c6ee;--slow:#ff7a5c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Semi Condensed",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance}
+h2{font-size:24px;margin-bottom:10px}
+.band{padding:clamp(24px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--deep);color:var(--deepink)}
+.top p{max-width:68ch;margin:12px 0 0;color:#bfdbe7}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:20px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:#072a3d;border-radius:10px;padding:4px}
+.seg button{font:500 15px Inter,sans-serif;color:#cfe6ef;background:transparent;border:0;border-radius:7px;padding:0 14px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#e9f7fc;color:#0b3a53}
+.seg button:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid #ffd166;outline-offset:2px}
+.btn{font:500 15px Inter,sans-serif;color:#e9f7fc;background:transparent;border:1px solid #4d7f99;border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+.status{font-size:14px;color:#bfdbe7;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:14px}
+.ph{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.ph b{font-weight:600}.ph span{font-size:14px;color:var(--mute)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tank{position:relative;width:100%;border-radius:6px;overflow:hidden;background:#3f4535}
+.tank canvas{position:absolute;inset:0;width:100%;height:100%}
+.key{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:8px}
+.key i{flex:1;height:8px;border-radius:4px;max-width:220px}
+.fig{position:relative;min-height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.slider{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:14px;color:var(--mute)}
+.slider input{flex:1;accent-color:var(--with);height:32px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:18px;margin-top:4px}
+.fg{border-top:2px solid var(--ink);padding-top:8px}
+.fg span{display:block;font-size:14px;color:var(--mute)}
+.fg b{font:600 clamp(24px,3vw,32px)/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.fg small{font-size:14px;color:var(--mute);white-space:nowrap}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:start}
+.cols p{margin:0 0 12px;max-width:66ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+@media(max-width:760px){.grid,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Sideways mixing makes jets spread like real water</h1>
+  <p>The same water run twice with the mod's momentum: once as it is today, once with sideways mixing, where fast water drags the slow water beside it along. A jet widens about one tile for every ten it travels, as real jets do; a straight river doesn't change at all.</p>
+  <div class="ctl">
+    <div class="seg" id="case" role="group" aria-label="Scene"></div>
+    <div class="seg" id="speed" role="group" aria-label="Simulation speed"></div>
+    <button class="btn" id="restart" type="button">Restart</button>
+    <span class="status" id="status" aria-live="polite"></span>
+  </div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="grid">
+    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--without)"></span>Without mixing (today)</b><span id="rd0"></span></div><div class="tank" id="t0"><canvas id="c0" aria-label="Top view of the water without mixing, coloured by speed"></canvas></div></div>
+    <div class="card"><div class="ph"><b><span class="sw" style="background:var(--with)"></span>With mixing</b><span id="rd1"></span></div><div class="tank" id="t1"><canvas id="c1" aria-label="Top view of the water with mixing, coloured by speed"></canvas></div></div>
+    <div class="card"><div class="ph"><b>Where the speed changed</b><span>with mixing minus without</span></div><div class="tank" id="t2"><canvas id="c2" aria-label="Map of the speed difference between the two runs"></canvas></div>
+      <div class="key"><span>slower</span><i style="background:linear-gradient(90deg,#ff7a5c,#1b2a33,#38c6ee)"></i><span>faster</span><span id="dscale"></span></div>
+      <div class="key"><span>speed, still</span><i style="background:linear-gradient(90deg,#082233,#1a8fa0,#e8fbff)"></i><span id="sscale">3 m/s</span></div></div>
+    <div class="card"><div class="ph"><b id="ptitle">Cross-section</b><span id="pread">hover the chart</span></div>
+      <div class="fig" id="fig"><svg id="prof" role="img" aria-label="Speed across the current at the dashed line, both runs"></svg></div>
+      <div class="slider"><label for="pos" id="poslabel">Section</label><input type="range" id="pos"><span id="posval"></span></div></div>
+  </div>
+
+  <h2 style="margin-top:32px">At the dashed line, now</h2>
+  <div class="figs" id="figs"></div>
+  <p class="note">Figures and maps are live from the simulation on this page: the game's water rules (0.3 s steps, earth bed friction n 0.025) with the mod's momentum, scaled to the game's slope push as in the mod.</p>
+</div></main>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="wrap cols">
+  <div>
+    <h2>What the rule does</h2>
+    <p>Each face of the water trades flow with the two parallel faces beside it: k × the shallower depth × their speed difference, where k = 0.4² × the speed difference × the 0.3 s step, at most 0.2 per step. What one face gains, the other loses, so no water or momentum is made.</p>
+    <p>A bank or a dry tile beside the current trades nothing: the bed friction already slows the water, and the banks don't brake it again. Without momentum there's no mixing; below 100% it shrinks with the setting, and above 100% it stays at the real strength.</p>
+    <p>The strength 0.4 was picked from real plane jets, whose half-width grows by about 0.10 tile per tile. The game's water alone spreads at 0.06.</p>
+  </div>
+  <div>
+    <h2>Measured after 10 minutes</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Scene</th><th>Without</th><th>With</th></tr></thead>
+      <tbody>
+        <tr><td>Jet half-width, 10 / 30 / 50 tiles in</td><td>2.9 / 4.0 / 5.3</td><td>3.8 / 5.8 / 7.8</td></tr>
+        <tr><td>Jet spread per tile</td><td>0.06</td><td>0.10</td></tr>
+        <tr><td>Jet speed 50 tiles in</td><td>1.23 m/s</td><td>0.77 m/s</td></tr>
+        <tr><td>Bend, inner / outer bank</td><td>0.21 / 0.50 m/s</td><td>0.28 / 0.51 m/s</td></tr>
+        <tr><td>Island wake, 4 tiles behind</td><td>0.03 m/s</td><td>0.05 m/s</td></tr>
+        <tr><td>Straight river, flow</td><td>1.925 m³/s</td><td>1.925 m³/s</td></tr>
+      </tbody></table></div>
+    <p class="note">From the prototype run behind the mod's change, the same scenes as above.</p>
+  </div>
+</div></section>
+
+<script>
+{
+const F=0.675,DT=0.3,DECAY=0.999,WALL=1e9,G=9.81,MC=0.4,N=0.025;
+const fric=(q,h)=>{if(!(q>0))return q;const H=Math.max(0.05,h),a=F*N*N/(H**(10/3));return 2*q/(1+Math.sqrt(1+4*a*q));};
+const share=hf=>Math.min(1,F/(G*Math.max(0.05,hf)*DT));
+const cl=x=>Math.max(-4,Math.min(4,x));
+const mix=(u,hf,qn,hn)=>{if(!(hn>=0.1))return 0;const du=cl(qn/hn)-u;return Math.min(0.2,MC*MC*Math.abs(du)*DT)*Math.min(hf,hn)*du;};
+function makeSim(sc,mixOn){
+  const W=sc.W,H=sc.H,fl=new Float64Array(W*H),h=new Float64Array(W*H);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;fl[k]=sc.floor(i,j);h[k]=fl[k]>=WALL?0:Math.max(0,sc.level-fl[k]);}
+  return {sc,mixOn,W,H,fl,h,t:0,qx:new Float64Array((W+1)*H),qy:new Float64Array(W*(H+1)),ax:new Float64Array((W+1)*H),ay:new Float64Array(W*(H+1)),uc:new Float64Array(W*H),vc:new Float64Array(W*H),kk:new Float64Array(W*H)};
+}
+function cellVel(s){const {W,H,h,qx,qy,uc,vc}=s;for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,d=h[k];if(d>0.05){uc[k]=(qx[j*(W+1)+i]+qx[j*(W+1)+i+1])/2/d;vc[k]=(qy[j*W+i]+qy[(j+1)*W+i])/2/d;}else{uc[k]=0;vc[k]=0;}}}
+function sampleQx(s,x,y){const W=s.W,H=s.H;y-=0.5;x=Math.max(0,Math.min(W,x));y=Math.max(0,Math.min(H-1,y));const i0=Math.min(W-1,Math.floor(x)),j0=Math.min(H-2,Math.floor(y)),fx=x-i0,fy=y-j0,q=s.qx,R=W+1;
+  return (q[j0*R+i0]*(1-fx)+q[j0*R+i0+1]*fx)*(1-fy)+(q[(j0+1)*R+i0]*(1-fx)+q[(j0+1)*R+i0+1]*fx)*fy;}
+function sampleQy(s,x,y){const W=s.W,H=s.H;x-=0.5;x=Math.max(0,Math.min(W-1,x));y=Math.max(0,Math.min(H,y));const i0=Math.min(W-2,Math.floor(x)),j0=Math.min(H-1,Math.floor(y)),fx=x-i0,fy=y-j0,q=s.qy;
+  return (q[j0*W+i0]*(1-fx)+q[j0*W+i0+1]*fx)*(1-fy)+(q[(j0+1)*W+i0]*(1-fx)+q[(j0+1)*W+i0+1]*fx)*fy;}
+function step(s){
+  const {W,H,fl,h,qx,qy,ax,ay,kk}=s,R=W+1;
+  cellVel(s);
+  const hx=(i,j)=>{if(j<0||j>=H||i<1||i>=W)return 0;const a=j*W+i-1;return fl[a]<WALL&&fl[a+1]<WALL?Math.max(h[a],h[a+1]):0;};
+  const hy=(i,j)=>{if(i<0||i>=W||j<1||j>=H)return 0;const a=(j-1)*W+i;return fl[a]<WALL&&fl[a+W]<WALL?Math.max(h[a],h[a+W]):0;};
+  for(let j=0;j<H;j++)for(let i=1;i<W;i++){const f=j*R+i,a=j*W+i-1,b=a+1,q0=qx[f];let q=q0;
+    if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1&&h[a]>=0.05&&h[b]>=0.05){const u=cl(q0/hf),v=(s.vc[a]+s.vc[b])/2,qa=sampleQx(s,i-u*DT,j+0.5-v*DT),c=qa*q0>=0?qa:0;
+      q=q0+share(hf)*(c-q0);
+      if(s.mixOn){if(j>0)q+=mix(u,hf,qx[f-R],hx(i,j-1));if(j<H-1)q+=mix(u,hf,qx[f+R],hx(i,j+1));}}}
+    ax[f]=q;}
+  for(let j=1;j<H;j++)for(let i=0;i<W;i++){const f=j*W+i,a=(j-1)*W+i,b=f,q0=qy[f];let q=q0;
+    if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1&&h[a]>=0.05&&h[b]>=0.05){const v=cl(q0/hf),u=(s.uc[a]+s.uc[b])/2,qa=sampleQy(s,i+0.5-u*DT,j-v*DT),c=qa*q0>=0?qa:0;
+      q=q0+share(hf)*(c-q0);
+      if(s.mixOn){if(i>0)q+=mix(v,hf,qy[f-1],hy(i-1,j));if(i<W-1)q+=mix(v,hf,qy[f+1],hy(i+1,j));}}}
+    ay[f]=q;}
+  const face=(q,a,b)=>{if(fl[a]>=WALL||fl[b]>=WALL)return 0;const la=fl[a]+h[a],lb=fl[b]+h[b];let qn=DECAY*q+F*(la-lb);
+    if(qn>0&&h[a]<=0)qn=0;if(qn<0&&h[b]<=0)qn=0;const top=Math.max(fl[a],fl[b]);
+    if(qn>0)qn=fric(qn,la-top);else if(qn<0)qn=-fric(-qn,lb-top);return qn;};
+  for(let j=0;j<H;j++)for(let i=1;i<W;i++)qx[j*R+i]=face(ax[j*R+i],j*W+i-1,j*W+i);
+  for(let j=1;j<H;j++)for(let i=0;i<W;i++)qy[j*W+i]=face(ay[j*W+i],(j-1)*W+i,j*W+i);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,o=Math.max(0,qx[j*R+i+1])+Math.max(0,-qx[j*R+i])+Math.max(0,qy[(j+1)*W+i])+Math.max(0,-qy[j*W+i]);kk[k]=o*DT>h[k]?h[k]/(o*DT):1;}
+  for(let j=0;j<H;j++)for(let i=1;i<W;i++){const f=j*R+i;qx[f]*=qx[f]>0?kk[j*W+i-1]:kk[j*W+i];}
+  for(let j=1;j<H;j++)for(let i=0;i<W;i++){const f=j*W+i;qy[f]*=qy[f]>0?kk[(j-1)*W+i]:kk[f];}
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i;if(fl[k]>=WALL)continue;h[k]=Math.max(0,h[k]+DT*(qx[j*R+i]-qx[j*R+i+1]+qy[j*W+i]-qy[(j+1)*W+i]));}
+  s.sc.bound(s);s.t+=DT;
+}
+const sp=(s,i,j)=>{const k=j*s.W+i;return Math.hypot(s.uc[k],s.vc[k]);};
+function halfWidth(arr,c){const m=arr[c];if(!(m>0))return 0;let w=[0,0];for(const [side,dir] of [[0,1],[1,-1]]){for(let d=0;;d++){const a=arr[c+d*dir],b=arr[c+(d+1)*dir];if(b===undefined){w[side]=d;break;}if(b<m/2){w[side]=d+(a-m/2)/(a-b);break;}}}return (w[0]+w[1])/2;}
+const CASES=[
+ {key:"jet",label:"Jet into a lake",W:120,H:60,level:1,floor:(i,j)=>i<20?(Math.abs(j-30)<=2?0:WALL):(j===0||j===59?WALL:0),
+  bound:s=>{for(let j=28;j<=32;j++)s.h[j*s.W]+=DT*2.5;for(let j=0;j<s.H;j++){const k=j*s.W+s.W-1;if(s.fl[k]<WALL)s.h[k]=1;}},
+  pos:[5,90,50],posLabel:"Tiles into the lake",vertical:true,at:p=>20+p,across:[1,58],ax:"tiles from the jet's axis",off:30,
+  metrics:(s,p,arr)=>[["Speed on the jet's axis",arr[30-1],"m/s"],["Half-width (to half the axis speed)",halfWidth(arr,29),"tiles"]]},
+ {key:"bend",label:"River bend",W:90,H:60,level:1,floor:(i,j)=>{if(j>=5&&j<15&&i<80)return 0;if(i>=70&&i<80&&j>=5)return 0;return WALL;},
+  bound:s=>{for(let j=5;j<15;j++)s.h[j*s.W]=1.12;for(let i=70;i<80;i++)s.h[(s.H-1)*s.W+i]=1.0;},
+  pos:[16,56,30],posLabel:"Tiles below the turn",vertical:false,at:p=>p,across:[70,79],ax:"tiles from the inner bank",off:70,
+  metrics:(s,p,arr)=>[["Inner bank",arr[0],"m/s"],["Outer bank",arr[arr.length-1],"m/s"]]},
+ {key:"island",label:"Island in a river",W:120,H:40,level:1,floor:(i,j)=>(j===0||j===39)?WALL:((i>=40&&i<46&&j>=17&&j<23)?WALL:0),
+  bound:s=>{for(let j=1;j<s.H-1;j++){s.h[j*s.W]=1.06;s.h[j*s.W+s.W-1]=1.0;}},
+  pos:[1,70,4],posLabel:"Tiles behind the island",vertical:true,at:p=>45+p,across:[1,38],ax:"tiles from the island's centre line",off:19.5,
+  metrics:(s,p,arr)=>[["Wake, behind the island's middle",(arr[18]+arr[19])/2,"m/s"],["Beside it, 10 tiles off",arr[9],"m/s"]]},
+ {key:"channel",label:"Straight river",W:100,H:12,level:0.5,floor:(i,j)=>(j===0||j===11)?WALL:0,
+  bound:s=>{for(let j=1;j<11;j++){s.h[j*s.W]=0.56;s.h[j*s.W+s.W-1]=0.5;}},
+  pos:[10,90,60],posLabel:"Tiles downstream",vertical:true,at:p=>p,across:[1,10],ax:"tiles from the left bank",off:1,
+  metrics:(s,p,arr)=>{let Q=0;for(let j=1;j<11;j++)Q+=s.qx[j*(s.W+1)+p];return [["Flow through the river",Q,"m³/s"],["Speed mid-river",arr[4],"m/s"]];}}];
+const SPEEDS=[["Slow",1],["Normal",4],["Fast",12]];
+const WARM=480;
+const st={c:CASES[0],spd:4,pos:50};let sims=[],warming=true,hoverX=null;
+const $=id=>document.getElementById(id);
+function seg(id,items,init,on){const el=$(id);el.innerHTML=items.map((t,i)=>`<button type="button" aria-pressed="${i===init}" data-i="${i}">${t}</button>`).join('');
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of el.children)x.setAttribute('aria-pressed',x===b);on(+b.dataset.i);});}
+seg('case',CASES.map(c=>c.label),0,i=>{st.c=CASES[i];start();});
+seg('speed',SPEEDS.map(s=>s[0]),1,i=>{st.spd=SPEEDS[i][1];});
+$('restart').addEventListener('click',()=>start());
+const pos=$('pos');pos.addEventListener('input',()=>{st.pos=+pos.value;draw();});
+const off=[0,1,2].map(()=>document.createElement('canvas'));
+function start(){
+  const c=st.c;sims=[makeSim(c,false),makeSim(c,true)];warming=true;
+  for(let k=0;k<3;k++){$('t'+k).style.aspectRatio=c.W+"/"+c.H;off[k].width=c.W;off[k].height=c.H;}
+  pos.min=c.pos[0];pos.max=c.pos[1];pos.value=st.pos=c.pos[2];$('poslabel').textContent=c.posLabel;
+}
+function section(s){const c=st.c,a=c.at(st.pos),out=[];for(let x=c.across[0];x<=c.across[1];x++)out.push(c.vertical?sp(s,a,x):sp(s,x,a));return out;}
+const SR=[[8,34,51],[26,143,160],[232,251,255]];
+function ramp(v){const t=Math.max(0,Math.min(1,v/3))*2,i=Math.min(1,Math.floor(t)),f=t-i,a=SR[i],b=SR[i+1];return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];}
+function dramp(d){const t=Math.max(-1,Math.min(1,d/0.5)),n=[27,42,51],e=t>0?[56,198,238]:[255,122,92],f=Math.abs(t);return [n[0]+(e[0]-n[0])*f,n[1]+(e[1]-n[1])*f,n[2]+(e[2]-n[2])*f];}
+function paint(k,fn){const s=sims[0],c=off[k],g=c.getContext('2d'),img=g.createImageData(s.W,s.H);
+  for(let j=0;j<s.H;j++)for(let i=0;i<s.W;i++){const p=(j*s.W+i)*4,wall=s.fl[j*s.W+i]>=WALL;const col=wall?[63,69,53]:fn(i,j);img.data[p]=col[0];img.data[p+1]=col[1];img.data[p+2]=col[2];img.data[p+3]=255;}
+  g.putImageData(img,0,0);
+  const cv=$('c'+k),r=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));
+  const x=cv.getContext('2d');x.imageSmoothingEnabled=true;x.drawImage(c,0,0,cv.width,cv.height);
+  const sx=cv.width/s.W,sy=cv.height/s.H,a=st.c.at(st.pos)+0.5;x.setLineDash([6*dpr,5*dpr]);x.strokeStyle='#ffffff';x.lineWidth=1.5*dpr;x.beginPath();
+  if(st.c.vertical){x.moveTo(a*sx,0);x.lineTo(a*sx,cv.height);}else{x.moveTo(0,a*sy);x.lineTo(cv.width,a*sy);}x.stroke();}
+function fmt(v,u){return (u==="m³/s"?v.toFixed(3):u==="tiles"?v.toFixed(1):v.toFixed(2));}
+function draw(){
+  if(!sims.length)return;const [a,b]=sims;cellVel(a);cellVel(b);
+  paint(0,(i,j)=>ramp(sp(a,i,j)));paint(1,(i,j)=>ramp(sp(b,i,j)));paint(2,(i,j)=>dramp(sp(b,i,j)-sp(a,i,j)));
+  $('dscale').textContent="±0.5 m/s";$('posval').textContent=st.pos;
+  const A=section(a),B=section(b),c=st.c,ma=c.metrics(a,st.c.at(st.pos),A),mb=c.metrics(b,st.c.at(st.pos),B);
+  $('figs').innerHTML=ma.map((m,i)=>{const d=mb[i][1]-m[1];return `<div class="fg"><span>${m[0]}</span><b>${fmt(m[1],m[2])} → ${fmt(mb[i][1],m[2])} ${m[2]}</b> <small>without → with (${d>=0?"+":"−"}${fmt(Math.abs(d),m[2])})</small></div>`;}).join('');
+  $('ptitle').textContent="Speed across the current at the dashed line";
+  prof(A,B);
+}
+const svg=$('prof');
+function prof(A,B){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const c=st.c,L=44,Rm=16,T=14,Bm=40;
+  const xs=A.map((_,i)=>c.across[0]+i-c.off),x0=xs[0],x1=xs[xs.length-1],top=Math.max(0.5,Math.ceil(Math.max(...A,...B)*2)/2);
+  const X=v=>L+(v-x0)/(x1-x0||1)*(W-L-Rm),Y=v=>T+(1-v/top)*(H-T-Bm);
+  const line=(arr,col,w)=>`<path d="${arr.map((v,i)=>(i?"L":"M")+X(xs[i]).toFixed(1)+","+Y(v).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  let g="";const step=top<=1?0.25:top<=2?0.5:1;
+  for(let v=0;v<=top+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  const span=x1-x0,tick=W<520?(span>30?20:5):(span>30?10:span>12?5:1);
+  for(let v=Math.ceil(x0/tick)*tick;v<=x1;v+=tick)g+=`<text x="${X(v)}" y="${H-Bm+18}" text-anchor="middle">${Math.round(v*10)/10}</text>`;
+  g+=`<text x="${W-Rm}" y="${H-6}" text-anchor="end">${c.ax}</text><text x="${L}" y="${T-2}" dy="-2">m/s</text>`;
+  g+=line(A,"var(--without)",2)+line(B,"var(--with)",2.5);
+  if(hoverX!==null){const i=Math.max(0,Math.min(A.length-1,Math.round((hoverX-L)/(W-L-Rm)*(A.length-1))));const x=X(xs[i]);
+    g+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-Bm}" stroke="var(--mute)" stroke-dasharray="3 3"/><circle cx="${x}" cy="${Y(A[i])}" r="4" fill="var(--without)"/><circle cx="${x}" cy="${Y(B[i])}" r="4" fill="var(--with)"/>`;
+    $('pread').textContent=`${Math.round(xs[i]*10)/10} tiles: ${A[i].toFixed(2)} → ${B[i].toFixed(2)} m/s`;}
+  else $('pread').textContent="without (grey) → with (cyan)";
+  svg.innerHTML=g;
+}
+svg.addEventListener('pointermove',e=>{const r=svg.getBoundingClientRect();hoverX=e.clientX-r.left;draw();});
+svg.addEventListener('pointerleave',()=>{hoverX=null;draw();});
+const ro=new ResizeObserver(()=>draw());ro.observe($('fig'));ro.observe($('t0'));
+const mmss=t=>`${Math.floor(t/60)} min ${String(Math.floor(t%60)).padStart(2,"0")} s`;
+function frame(){
+  if(sims.length){
+    if(warming){const t0=performance.now();while(performance.now()-t0<14&&sims[0].t<WARM){step(sims[0]);step(sims[1]);}
+      if(sims[0].t>=WARM)warming=false;$('status').textContent=`Settling the water: ${Math.round(sims[0].t/WARM*100)}%`;}
+    else{for(let k=0;k<st.spd;k++){step(sims[0]);step(sims[1]);}$('status').textContent=`Simulated ${mmss(sims[0].t)}`;}
+    const rd=`${mmss(sims[0].t)} of water`;$('rd0').textContent=rd;$('rd1').textContent=rd;
+    draw();}
+  requestAnimationFrame(frame);
+}
+start();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

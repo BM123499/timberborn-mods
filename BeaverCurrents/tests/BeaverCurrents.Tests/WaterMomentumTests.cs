@@ -105,6 +105,52 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(0f, WaterMomentum.CellSpeedY(g, Cell(5, 5), W));
     }
 
+    [Fact]
+    public void UniformCurrentIsNotMixed() {
+      var g = new Grid((i, j) => 1.2f, (i, j) => -0.5f, 1f);
+      Assert.Equal(0f, WaterMomentum.MixingX(g, Cell(10, 10), W, 1f, Dt));
+      Assert.Equal(0f, WaterMomentum.MixingY(g, Cell(10, 10), W, 1f, Dt));
+    }
+
+    [Fact]
+    public void FastWaterDragsSlowWaterBeside() {
+      // A jet row (y = 10) at 2 m/s in still water: it loses to both sides, each side gains what it lost to that side.
+      var g = new Grid((i, j) => j == 10 ? 2f : 0f, (i, j) => 0f, 1f);
+      var k = WaterMomentum.MixingConstant * WaterMomentum.MixingConstant * 2f * Dt;
+      Assert.Equal(-2f * k * 2f, WaterMomentum.MixingX(g, Cell(10, 10), W, 1f, Dt), 5);
+      Assert.Equal(k * 2f, WaterMomentum.MixingX(g, Cell(10, 9), W, 1f, Dt), 5);
+      Assert.Equal(k * 2f, WaterMomentum.MixingX(g, Cell(10, 11), W, 1f, Dt), 5);
+      // Along y: the same with the faces beside it at ±x.
+      var gy = new Grid((i, j) => 0f, (i, j) => i == 10 ? 2f : 0f, 1f);
+      Assert.Equal(-2f * k * 2f, WaterMomentum.MixingY(gy, Cell(10, 10), W, 1f, Dt), 5);
+      Assert.Equal(k * 2f, WaterMomentum.MixingY(gy, Cell(11, 10), W, 1f, Dt), 5);
+    }
+
+    [Fact]
+    public void MixingIsCappedAndSkipsDryFaces() {
+      // 4 m/s against still water: k = 0.16 x 4 x 0.3 = 0.19, under the cap; 8 m/s flows are clamped to 4 m/s.
+      var g = new Grid((i, j) => j == 10 ? 8f : 0f, (i, j) => 0f, 1f);
+      var k = Math.Min(WaterMomentum.MaxMixing, WaterMomentum.MixingConstant * WaterMomentum.MixingConstant * 4f * Dt);
+      Assert.Equal(k * 4f, WaterMomentum.MixingX(g, Cell(10, 9), W, 1f, Dt), 5);
+      // A bank (dry) beside the face takes nothing.
+      var dry = new Grid((i, j) => 1f, (i, j) => 0f, 1f);
+      for (var i = 0; i < W; i++) {
+        dry.Depths[Cell(i, 11)] = 0f;
+      }
+      dry.Qx[Cell(10, 9)] = 1f;
+      Assert.Equal(0f, WaterMomentum.MixingX(dry, Cell(10, 10), W, 1f, Dt));
+      Assert.Equal(0f, WaterMomentum.MixingX(dry, Cell(10, 10), W, 0.05f, Dt));
+    }
+
+    [Fact]
+    public void MixingFollowsTheOutflowsDirectionAndTheSetting() {
+      Assert.Equal(0.1f, WaterMomentum.MixingChange(0.1f, true, 1f), 5);
+      Assert.Equal(-0.1f, WaterMomentum.MixingChange(0.1f, false, 1f), 5);
+      Assert.Equal(0.05f, WaterMomentum.MixingChange(0.1f, true, 0.5f), 5);
+      Assert.Equal(0.1f, WaterMomentum.MixingChange(0.1f, true, 3f), 5);
+      Assert.Equal(0f, WaterMomentum.MixingChange(0.1f, true, 0f));
+    }
+
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
   }
 }

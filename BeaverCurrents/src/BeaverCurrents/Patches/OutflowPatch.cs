@@ -12,7 +12,8 @@ namespace BeaverCurrents.Patches {
   /// water threads for every face of every wet column, so it only reads shared state. In order:
   /// 1. Momentum (Core/WaterMomentum, setting "Momentum", 100% by default): the flow carried over from the last step
   ///    is the one found upstream instead of this face's own. Only between base-level columns on the same floor, with
-  ///    water on both sides, no pressure and no height limit (floodgates and dams keep the game's rules).
+  ///    water on both sides, no pressure and no height limit (floodgates and dams keep the game's rules). On the same
+  ///    faces, sideways mixing trades momentum with the parallel faces beside it (jets widen, wakes fill in).
   /// 2. Water wheels hold the water back by their Betz head loss (Core/WheelBetz): a flow along a wheel's axis, out
   ///    of or into one of its footprint tiles, loses FlowFactor x the head loss per face. Steady, the water backs up
   ///    before the wheel by exactly the head loss. Sideways faces stay free: water goes around a narrow wheel.
@@ -87,11 +88,16 @@ namespace BeaverCurrents.Patches {
       // WaterMomentum names a face by the cell on its low side and signs its flow along +x / +y.
       var towardsPlus = direction == WaterMomentumState.Right || direction == WaterMomentumState.Top;
       var low = towardsPlus ? origin : target;
-      var carried = direction == WaterMomentumState.Left || direction == WaterMomentumState.Right
+      var alongX = direction == WaterMomentumState.Left || direction == WaterMomentumState.Right;
+      var carried = alongX
           ? WaterMomentum.CarriedX(flows, low, stride, face, dt)
           : WaterMomentum.CarriedY(flows, low, stride, face, dt);
+      var mixing = alongX
+          ? WaterMomentum.MixingX(flows, low, stride, face, dt)
+          : WaterMomentum.MixingY(flows, low, stride, face, dt);
       var share = WaterMomentum.GravityShare(face, WheelDragMap.FlowFactor, dt);
-      result += WaterMomentum.Correction(carried, towardsPlus, own, strength * share);
+      result += WaterMomentum.Correction(carried, towardsPlus, own, strength * share)
+                + WaterMomentum.MixingChange(mixing, towardsPlus, strength);
     }
 
     private static void DragAndFriction(int index3D, int origin, int target, int targetIndex3D, ref float __result) {

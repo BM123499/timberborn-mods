@@ -68,7 +68,7 @@ h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Barlow Semi Condensed",sans-serif;lette
 <div class="notes">
   <p><b>What the game's water lacks.</b> Each face between two tiles keeps 99.9% of its own last flow and adds the push of the level difference. Nothing moves a flow from one face to the next, so a current only goes where the water surface slopes: it spreads out like a pressure field and fills every corner evenly.</p>
   <p><b>What momentum adds.</b> Each step, a face takes the flow that was upstream of it a moment ago (traced back along the current). Moving water keeps its direction: a jet crosses the lake, a bend throws the current to the outer bank, and still water forms behind an island.</p>
-  <p><b>In the mod.</b> The setting "Momentum (%)" in the water section, 100% by default. It works inside the mod's patch on each face's flow: the mod keeps its own record of every face's flow from the last water step and swaps the game's carried-over flow for the one found upstream. Floodgates, dams, waterfalls and water under bridges keep the game's rules. Simplified here: signed flows per face, semi-Lagrangian advection, 0.6 s ticks of two 0.3 s steps like the game.</p>
+  <p><b>In the mod.</b> The setting "Momentum (%)" in the water section, 100% by default. It works inside the mod's patch on each face's flow: the mod keeps its own record of every face's flow from the last water step and swaps the game's carried-over flow for the one found upstream. Fast water also drags the slow water beside it along (sideways mixing), so a jet widens about one tile for every ten it travels, as real jets do. Floodgates, dams, waterfalls and water under bridges keep the game's rules. Simplified here: signed flows per face, semi-Lagrangian advection, 0.6 s ticks of two 0.3 s steps like the game.</p>
 </div>
 </div></div>
 
@@ -90,11 +90,17 @@ function step(s){
   const {W,H,fl,h,qx,qy,ax,ay,kk}=s,R=W+1,n=s.n;
   cellVel(s);
   if(s.mom){
+    // Sideways mixing (WaterMomentum.MixingX/Y): parallel faces trade C² |du| dt x min depth x du, C 0.4, at most 0.2.
+    const cl=x=>Math.max(-4,Math.min(4,x)),mix=(u,hf,qn,hn)=>{if(!(hn>=0.1))return 0;const du=cl(qn/hn)-u;return Math.min(0.2,0.16*Math.abs(du)*DT)*Math.min(hf,hn)*du;};
+    const hx=(i,j)=>{if(j<0||j>=H||i<1||i>=W)return 0;const a=j*W+i-1;return fl[a]<WALL&&fl[a+1]<WALL?Math.max(h[a],h[a+1]):0;};
+    const hy=(i,j)=>{if(i<0||i>=W||j<1||j>=H)return 0;const a=(j-1)*W+i;return fl[a]<WALL&&fl[a+W]<WALL?Math.max(h[a],h[a+W]):0;};
     for(let j=0;j<H;j++)for(let i=1;i<W;i++){const f=j*R+i,a=j*W+i-1,b=a+1;let q=qx[f];
-      if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1){const u=Math.max(-4,Math.min(4,q/hf)),v=(s.vc[a]+s.vc[b])/2;const qa=sampleQx(s,i-u*DT,j+0.5-v*DT);if(qa*q>=0)q=qa;else q=0;}}
+      if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1){const q0=q,u=cl(q/hf),v=(s.vc[a]+s.vc[b])/2;const qa=sampleQx(s,i-u*DT,j+0.5-v*DT);if(qa*q>=0)q=qa;else q=0;
+        if(j>0)q+=mix(cl(q0/hf),hf,qx[f-R],hx(i,j-1));if(j<H-1)q+=mix(cl(q0/hf),hf,qx[f+R],hx(i,j+1));}}
       ax[f]=q;}
     for(let j=1;j<H;j++)for(let i=0;i<W;i++){const f=j*W+i,a=(j-1)*W+i,b=f;let q=qy[f];
-      if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1){const v=Math.max(-4,Math.min(4,q/hf)),u=(s.uc[a]+s.uc[b])/2;const qa=sampleQy(s,i+0.5-u*DT,j-v*DT);if(qa*q>=0)q=qa;else q=0;}}
+      if(fl[a]<WALL&&fl[b]<WALL){const hf=Math.max(h[a],h[b]);if(hf>0.1){const q0=q,v=cl(q/hf),u=(s.uc[a]+s.uc[b])/2;const qa=sampleQy(s,i+0.5-u*DT,j-v*DT);if(qa*q>=0)q=qa;else q=0;
+        if(i>0)q+=mix(cl(q0/hf),hf,qy[f-1],hy(i-1,j));if(i<W-1)q+=mix(cl(q0/hf),hf,qy[f+1],hy(i+1,j));}}
       ay[f]=q;}
   }else{ax.set(qx);ay.set(qy);}
   const face=(q,a,b)=>{ if(fl[a]>=WALL||fl[b]>=WALL)return 0;const la=fl[a]+h[a],lb=fl[b]+h[b];let qn=DECAY*q+F*(la-lb);

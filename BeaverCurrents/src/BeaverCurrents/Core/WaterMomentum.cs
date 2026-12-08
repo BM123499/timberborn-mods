@@ -83,6 +83,71 @@ namespace BeaverCurrents.Core {
       return Carry * Math.Max(0f, Math.Min(1f, strength)) * (Math.Max(0f, along) - Math.Max(0f, ownOutflow));
     }
 
+    /// <summary>
+    /// Strength of the sideways mixing (a Smagorinsky-type constant over 1-tile cells): a face's eddy viscosity is
+    /// C² x the speed difference to its neighbour (m²/s per m/s). 0.4 makes a jet into still water widen by 0.1 tile
+    /// per tile travelled, as real plane jets do (the game's water alone gives ~0.06); a uniform current is unchanged.
+    /// </summary>
+    public const float MixingConstant = 0.4f;
+
+    /// <summary>The most of a speed difference mixed away in one step (keeps the explicit exchange stable).</summary>
+    public const float MaxMixing = 0.2f;
+
+    /// <summary>Faces shallower than this neither give nor take in the sideways mixing (m).</summary>
+    public const float MinMixingDepth = 0.1f;
+
+    /// <summary>
+    /// Sideways mixing of an x face (towards +x, m³/s per metre gained this step): turbulence trades momentum with the
+    /// parallel x faces beside it (±y), so fast water drags slow water along and is slowed by it. A jet widens and its
+    /// core slows, the edge of a wake fills in, a current's sharp edge softens. Each pair trades
+    /// k x min(depths) x (their speed difference), k = <see cref="MixingConstant"/>² x |speed difference| x dt, at most
+    /// <see cref="MaxMixing"/>: what one face gains, the other loses. A dry or wall face beside it trades nothing (a
+    /// bank doesn't brake the current; the bed friction does).
+    /// </summary>
+    public static float MixingX<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
+      if (!(faceDepth >= MinMixingDepth) || !(dt > 0f)) {
+        return 0f;
+      }
+      var u = Clamp(flows.FlowX(cell) / faceDepth);
+      return MixWith(u, faceDepth, flows.FlowX(cell - stride), FaceDepth(flows, cell - stride, 1), dt)
+             + MixWith(u, faceDepth, flows.FlowX(cell + stride), FaceDepth(flows, cell + stride, 1), dt);
+    }
+
+    /// <summary>Sideways mixing of a y face (towards +y) with the y faces beside it (±x); as <see cref="MixingX{T}"/>.</summary>
+    public static float MixingY<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
+      if (!(faceDepth >= MinMixingDepth) || !(dt > 0f)) {
+        return 0f;
+      }
+      var v = Clamp(flows.FlowY(cell) / faceDepth);
+      return MixWith(v, faceDepth, flows.FlowY(cell - 1), FaceDepth(flows, cell - 1, stride), dt)
+             + MixWith(v, faceDepth, flows.FlowY(cell + 1), FaceDepth(flows, cell + 1, stride), dt);
+    }
+
+    /// <summary>
+    /// How much the mixing changes an outflow (m³/s per metre): <paramref name="mixing"/> is signed along +x / +y;
+    /// <paramref name="towardsPlus"/>: this outflow goes that way. Scaled by the momentum setting, at most 1: more
+    /// momentum carries jets farther, but mixes no harder than real water.
+    /// </summary>
+    public static float MixingChange(float mixing, bool towardsPlus, float strength) =>
+        (towardsPlus ? mixing : -mixing) * Math.Max(0f, Math.Min(1f, strength));
+
+    /// <summary>The flow a face of speed <paramref name="u"/> and depth <paramref name="h"/> gains from a neighbour.</summary>
+    private static float MixWith(float u, float h, float neighbourFlow, float neighbourDepth, float dt) {
+      if (!(neighbourDepth >= MinMixingDepth)) {
+        return 0f;
+      }
+      var du = Clamp(neighbourFlow / neighbourDepth) - u;
+      var k = Math.Min(MaxMixing, MixingConstant * MixingConstant * Math.Abs(du) * dt);
+      return k * Math.Min(h, neighbourDepth) * du;
+    }
+
+    /// <summary>The water's depth at the face between a cell and the next one (+1 for x, +stride for y): the deeper side.</summary>
+    private static float FaceDepth<T>(in T flows, int cell, int next) where T : IFaceFlows {
+      var a = flows.Depth(cell);
+      var b = flows.Depth(cell + next);
+      return a > b ? a : b;
+    }
+
     /// <summary>A cell's speed along x (m/s): the mean of its two x faces over its depth; 0 when shallower than 5 cm.</summary>
     public static float CellSpeedX<T>(in T flows, int cell) where T : IFaceFlows {
       var h = flows.Depth(cell);
