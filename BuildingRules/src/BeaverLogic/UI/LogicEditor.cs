@@ -1537,17 +1537,16 @@ namespace BeaverLogic.UI {
       _skin.Ribbon(ribbon);
       Skin.Padding(ribbon, 8, 60);
       ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
-      // The game's own close button (its "close-button" class, from the stylesheets Skin attaches).
+      // The game's own close button (its "close-button" class, from the stylesheets Skin attaches), on the frame's
+      // top right corner like the game's windows.
       var close = new Button(ClosePicker);
       close.AddToClassList("close-button");
       close.style.position = Position.Absolute;
-      close.style.top = 12;
-      close.style.right = 14;
+      close.style.top = -12;
+      close.style.right = -12;
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
       scroll.style.marginTop = 14;
-      // The scroll bar starts under the ✕ (it covered the button's lower half and took its clicks).
-      scroll.verticalScroller.style.marginTop = 22;
       Skin.ThinScroller(scroll, ScrollerWidth);
       box.Add(scroll);
       // Added last: drawn over the list and first to get the clicks.
