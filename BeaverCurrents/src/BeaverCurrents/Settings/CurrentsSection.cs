@@ -112,8 +112,9 @@ namespace BeaverCurrents.Settings {
   /// <summary>Water wheels: saved with each game; in the main menu, the defaults for new games.</summary>
   public class WaterWheelSection : CurrentsSection {
 
-    public readonly ModSetting<bool> WheelDragEnabled, RealisticPowerEnabled;
-    public readonly RangeIntModSetting WheelLoadingPercent, FullPowerCurrentTenths, TorqueLimitPercent;
+    public readonly ModSetting<bool> WheelDragEnabled, FollowDemandEnabled, RealisticPowerEnabled;
+    public readonly RangeIntModSetting WheelLoadingPercent, MinOutputPercent, FullPowerCurrentTenths,
+                                       TorqueLimitPercent;
 
     public WaterWheelSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 1, "WaterWheels") {
@@ -129,6 +130,18 @@ namespace BeaverCurrents.Settings {
           + "In a wide river: 75 = 95% of the power and 84% of the water held back; 60 = 86% and 72%.\n"
           + "In a channel as wide as the wheel: 60 = about 56% of the power.\n"
           + "No change for a wheel at its torque limit."));
+      FollowDemandEnabled = Toggle("WheelFollowDemand", true, Describe(
+          "Follow demand",
+          "A wheel takes from the water only the power its network uses,\n"
+          + "after the other generators, and holds the water back only by that.\n"
+          + "While a battery on the network isn't full, it takes all it can.\n"
+          + "Off = every wheel always takes all the power its water gives."));
+      MinOutputPercent = Slider("WheelMinOutputPercent", 5, 0, 50, Describe(
+          "Minimum output (%)",
+          "The least a wheel gives, used or not, as a share of what its water gives:\n"
+          + "its axle and paddles always take some energy, and hold the water back a little.\n"
+          + "Real wheels lose a few %. 0 = an idle wheel leaves the water alone.",
+          () => FollowDemandEnabled.Value));
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
           "Realistic power",
           "Power grows with the current cubed and with the water on the paddles, up to the torque limit.\n"

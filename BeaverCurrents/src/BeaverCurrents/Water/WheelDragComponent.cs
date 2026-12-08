@@ -5,6 +5,7 @@ using BeaverCurrents.Settings;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
 using Timberborn.EntitySystem;
+using Timberborn.MechanicalSystem;
 using Timberborn.PowerGeneration;
 using Timberborn.TickSystem;
 using Timberborn.WaterBuildings;
@@ -19,10 +20,13 @@ namespace BeaverCurrents.Water {
   /// 1. reads the water on the wheel's tiles (the game's own list, so it follows orientation and moves);
   /// 2. turns its speed into the wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>) at the "Loading"
   ///    setting, on the share of the water the paddles reach (half the building's height);
-  /// 3. scales it by <see cref="LoadShare"/>: at the torque limit the wheel takes less, and holds back less;
+  /// 3. scales it by <see cref="LoadShare"/> (at the torque limit the wheel takes less, and holds back less) and by
+  ///    <see cref="DemandShare"/> (it takes only the power its network uses);
   /// 4. writes it, split over the faces along the wheel's water, onto its 3-tile footprint in
   ///    <see cref="WheelDragMap"/>.
   /// A flooded wheel, or one with drag off, holds nothing back.
+  /// After the game's generator update it also cuts the wheel's power output to its network's demand
+  /// (<see cref="FollowDemand"/>, called by WheelOutputPatch).
   /// </summary>
   internal class WheelDragComponent : TickableComponent, IAwakableComponent, IFinishedStateListener,
                                       IDeletableEntity {
@@ -30,10 +34,13 @@ namespace BeaverCurrents.Water {
     private readonly WheelDragMap _map;
     private readonly CurrentsSettings _settings;
     private readonly IThreadSafeWaterMap _waterMap;
+    private readonly WheelDemandService _demand;
     private readonly List<Vector3Int> _grounded = new();
     private readonly List<Vector3Int> _footprint = new();
     private Vector2 _direction;
     private WaterPoweredGenerator _generator;
+    private MechanicalNode _node;
+    private int _nominalOutput;
     private FloodableObject _floodable;
     private float _paddleHeight = WheelBetz.DefaultPaddleHeight;
     private float _radius = WheelBetz.RadiusFor(3);
@@ -53,8 +60,22 @@ namespace BeaverCurrents.Water {
     /// </summary>
     public float LoadShare { get; private set; } = 1f;
 
-    /// <summary>The wheel's induction a (the set loading, less at the torque limit), last tick.</summary>
-    public float Induction => WheelBetz.InductionForShare(LoadShare, _settings.WheelInduction);
+    /// <summary>
+    /// The share of what its water gives that the wheel's network uses (0..1; 1 with "Follow demand" off), last
+    /// generator update.
+    /// </summary>
+    public float DemandShare { get; private set; } = 1f;
+
+    /// <summary>The game's output multiplier for the wheel before the demand cut: what its water gives.</summary>
+    public float AvailableMultiplier { get; private set; }
+
+    /// <summary>What the wheel's water gives (hp), before the demand cut.</summary>
+    public float AvailableOutput => _nominalOutput * AvailableMultiplier;
+
+    /// <summary>
+    /// The wheel's induction a (the set loading, less at the torque limit and when the network uses less), last tick.
+    /// </summary>
+    public float Induction => WheelBetz.InductionForShare(LoadShare * DemandShare, _settings.WheelInduction);
 
     /// <summary>How fast the wheel turns (rpm, average over its tiles), last tick.</summary>
     public float Rpm { get; private set; }
@@ -62,14 +83,19 @@ namespace BeaverCurrents.Water {
     /// <summary>The wheel's head loss now (m, all faces together).</summary>
     public float HeadLoss { get; private set; }
 
-    public WheelDragComponent(WheelDragMap map, CurrentsSettings settings, IThreadSafeWaterMap waterMap) {
+    public WheelDragComponent(WheelDragMap map, CurrentsSettings settings, IThreadSafeWaterMap waterMap,
+                              WheelDemandService demand) {
       _map = map;
       _settings = settings;
       _waterMap = waterMap;
+      _demand = demand;
     }
 
     public void Awake() {
       _generator = GetComponent<WaterPoweredGenerator>();
+      _node = GetComponent<MechanicalNode>();
+      var nodeSpec = GetComponent<MechanicalNodeSpec>();
+      _nominalOutput = nodeSpec != null ? nodeSpec.PowerOutput : 0;
       _floodable = GetComponent<FloodableObject>();
       var spec = GetComponent<BlockObjectSpec>();
       if (spec != null) {
@@ -102,7 +128,7 @@ namespace BeaverCurrents.Water {
       }
       MeasureWater();
       var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
-          ? WheelBetz.HeadLoss(_settings.WheelInduction, Speed, WetShare) * LoadShare
+          ? WheelBetz.HeadLoss(_settings.WheelInduction, Speed, WetShare) * LoadShare * DemandShare
           : 0f;
       HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
       var axis = _direction.x != 0f ? WheelDragMap.AxisX : WheelDragMap.AxisY;
@@ -110,6 +136,21 @@ namespace BeaverCurrents.Water {
       foreach (var cell in _footprint) {
         _map.Set(cell, perFace, axis);
       }
+    }
+
+    /// <summary>
+    /// Right after the game set the wheel's output multiplier to what its water gives (|GeneratorRotation|): keeps
+    /// that as <see cref="AvailableMultiplier"/> and, with "Follow demand" on, cuts the output to the share its
+    /// network uses. The rotation itself, which drives the animation, stays as the water turns the wheel.
+    /// </summary>
+    internal void FollowDemand() {
+      AvailableMultiplier = Math.Abs(_generator.GeneratorRotation);
+      if (!_settings.WheelFollowDemandOn || _node == null) {
+        DemandShare = 1f;
+        return;
+      }
+      DemandShare = _demand.ShareFor(_node.Graph);
+      _node.SetOutputMultiplier(AvailableMultiplier * DemandShare);
     }
 
     /// <summary>The wheel's water tiles and the tile before and after each along its water direction.</summary>

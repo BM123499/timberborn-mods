@@ -196,9 +196,14 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine($"  drag component {(drag == null ? "MISSING" : $"enabled {drag.Enabled}, speed {F(drag.Speed)} m/s, U {F(Core.WheelBetz.FreeStream(drag.Speed, _settings.WheelInduction))} m/s, wet {F(drag.WetHeight)} m (share {F(drag.WetShare)}), head loss {F(drag.HeadLoss)} m, load {F(drag.LoadShare)} (a {F(drag.Induction)}), {F(drag.Rpm)} rpm")}"
                     + $", flooded {(flood != null ? flood.IsFlooded.ToString() : "-")}, "
                     + $"unblocked {(blockable != null ? blockable.IsUnblocked.ToString() : "-")}");
+      if (drag != null) {
+        sb.AppendLine($"  demand share {F(drag.DemandShare)}: water gives {F(drag.AvailableOutput)} hp "
+                      + $"(multiplier {F(drag.AvailableMultiplier)}), output {node?.Actuals.PowerOutput ?? 0} hp");
+      }
       sb.AppendLine($"  node active {node?.Active}, output multiplier {F(node?.OutputMultiplier ?? 0f)}, network "
                     + (graph == null ? "none" : $"supply {graph.PowerSupply} hp, demand {graph.PowerDemand} hp, "
-                                                + $"{graph.NumberOfGenerators} generators"));
+                                                + $"{graph.NumberOfGenerators} generators, batteries "
+                                                + $"{graph.BatteryCharge}/{graph.BatteryCapacity} hph"));
       var first = c;
       if (cells != null) {
         foreach (var cell in cells) {

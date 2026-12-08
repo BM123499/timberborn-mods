@@ -18,6 +18,7 @@ namespace BeaverCurrents {
       Bind<GameplaySettingsStore>().To<SavedGameplaySettings>().AsSingleton();
       Bind<CurrentsSettings>().AsSingleton();
       Bind<WheelDragMap>().AsSingleton();
+      Bind<WheelDemandService>().AsSingleton();
       Bind<BedFrictionState>().AsSingleton();
       Bind<WaterMomentumState>().AsSingleton();
       Bind<WaterFlowOverlay>().AsSingleton();

@@ -167,6 +167,9 @@ namespace BeaverCurrents.Patches {
       var rate = WheelCurve.Rate(max, rated);
       text.Append(string.Format(loc.T(LocKey + "Rate"), rate.ToString(rate < 1f ? "G2" : "0.#",
                                                                        CultureInfo.InvariantCulture), Depth(depth)));
+      if (settings.WheelFollowDemandOn) {
+        text.Append('\n').Append(loc.T(LocKey + "FollowsDemand"));
+      }
       var output = _amounts(describer).CreatePlain(PowerClass, amount, text.ToString());
       KeepIcon(output);
       return EntityDescription.CreateOutputSection(_items(describer).CreateOutput(output), OutputOrder);
