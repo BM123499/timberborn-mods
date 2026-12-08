@@ -41,7 +41,11 @@ namespace BeaverCurrents.Patches {
     private static AccessTools.FieldRef<object, DescribedAmountFactory> _amounts;
     private static AccessTools.FieldRef<object, ProductionItemFactory> _items;
     private static AccessTools.FieldRef<object, MechanicalNodeSpec> _spec;
-    private static AccessTools.FieldRef<object, Phrase> _powerPhrase;
+
+    /// <summary>
+    /// Plain hp: the describer's own power phrase carries the water wheel's alternative unit ("hp/m³/s").
+    /// </summary>
+    private static readonly Phrase PowerPhrase = Phrase.New().FormatPower<int>();
 
     private static readonly MethodBase Target =
         PatchTarget.Find(DescriberTypeName, "DescribeEntity", "water wheel tooltips show the game's power");
@@ -56,7 +60,6 @@ namespace BeaverCurrents.Patches {
         _amounts = AccessTools.FieldRefAccess<DescribedAmountFactory>(type, "_describedAmountFactory");
         _items = AccessTools.FieldRefAccess<ProductionItemFactory>(type, "_productionItemFactory");
         _spec = AccessTools.FieldRefAccess<MechanicalNodeSpec>(type, "_mechanicalNodeSpec");
-        _powerPhrase = AccessTools.FieldRefAccess<Phrase>(type, "_powerOutputPhrase");
         return true;
       } catch (Exception e) {
         Debug.LogWarning($"[BeaverCurrents] MechanicalNodeDescriber fields not found ({e.Message}): water wheel "
@@ -116,7 +119,6 @@ namespace BeaverCurrents.Patches {
                                               CurrentsSettings settings) {
       var loc = _loc(describer);
       var spec = _spec(describer);
-      var phrase = _powerPhrase(describer);
       if (loc == null || spec == null) {
         return null;
       }
@@ -129,7 +131,7 @@ namespace BeaverCurrents.Patches {
                                  WheelBetz.RadiusFor(height));
       const float depth = WheelBetz.RatedDepth;
 
-      string Power(float share) => loc.T(phrase, Mathf.RoundToInt(max * share));
+      string Power(float share) => loc.T(PowerPhrase, Mathf.RoundToInt(max * share));
       string Speed(float speed) => string.Format(loc.T(LocKey + "MetersPerSecond"), Number(speed));
       string Depth(float meters) => string.Format(loc.T(LocKey + "Meters"), Number(meters));
       string At(float speed, float inDepth) {
