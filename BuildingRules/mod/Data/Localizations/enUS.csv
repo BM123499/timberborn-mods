@@ -31,13 +31,14 @@ BeaverLogic.Measure.DistrictNet,Daily surplus of,"Condition: made minus used per
 BeaverLogic.Unit.DistrictProduced,per day,
 BeaverLogic.Unit.DistrictConsumed,per day,
 BeaverLogic.Unit.DistrictNet,per day,
-BeaverLogic.Field.ThisDistrict,in this district,District condition: the building's own district
-BeaverLogic.Field.AllDistricts,in all districts,District condition: all districts together
-BeaverLogic.Field.InDistrict,in {0},"District condition: one district, chosen by name ({0}: its name)"
+BeaverLogic.Field.In,in,"District condition: the word before the district choice (""in"" this district)"
+BeaverLogic.Field.ThisDistrict,this district,District condition: the building's own district
+BeaverLogic.Field.AllDistricts,all districts,District condition: all districts together
+BeaverLogic.Field.InDistrict,{0},"District condition: one district, chosen by name ({0}: its name)"
 BeaverLogic.Field.AverageOf,average of,"Daily condition, before the days"
 BeaverLogic.Field.Day,{0} day,"{0} = 1"
 BeaverLogic.Field.Days,{0} days,"{0} = days"
-BeaverLogic.Leaf.Where,{0} {1},"{0} = what, {1} = in this district / in all districts"
+BeaverLogic.Leaf.Where,{0} in {1},"{0} = what, {1} = this district / all districts / a district's name"
 BeaverLogic.Leaf.Averaged,"{0}, average of {1}","{0} = what, {1} = 3 days"
 BeaverLogic.Measure.OutputStock,This building holds,Condition: this building's stock of its products
 BeaverLogic.Measure.InputStock,This building's input,Condition: this building's stock of an ingredient

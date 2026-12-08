@@ -26,6 +26,10 @@ namespace BeaverLogic.UI {
   public class LogicEditor : IPanelController, ILoadableSingleton {
 
     private const float StepIcon = 18f;
+    /// <summary>A rule's ↑ ↓ ✕, at the end of its condition's band.</summary>
+    private const float RuleIcon = 24f;
+    /// <summary>The height of every box in a block (buttons, dropdowns, add slots, tags); − +, number fields aside.</summary>
+    private const float BoxHeight = 24f;
 
     /// <summary>Width of a rule's number column (light, number, note).</summary>
     private const float NumberColumn = 40f;
@@ -383,7 +387,7 @@ namespace BeaverLogic.UI {
       RenderNow();
       var content = Layout.Column();
       Skin.Padding(content, 2, 4);
-      content.userData = 6f;
+      content.userData = 12f;
       _program.Add(content);
       var entries = _edit.Walk();
       foreach (var entry in entries.Where(e => e.Depth == 0)) {
@@ -440,7 +444,7 @@ namespace BeaverLogic.UI {
       } else {
         _skin.Frame(box);
       }
-      Skin.Padding(box, 5, 8);
+      Skin.Padding(box, 9, 10);
 
       var row = Layout.Add(box, Layout.Row(RuleGap));
       row.style.flexWrap = Wrap.NoWrap;
@@ -464,64 +468,74 @@ namespace BeaverLogic.UI {
 
       // The body: the condition (with the rule's ↑ ↓ ✕ at its top right), and under it the actions on one row.
       var body = Layout.Add(row, Layout.Column());
-      body.userData = 5f;
+      body.userData = 10f;
       body.style.flexGrow = 1;
       body.style.flexShrink = 1;
       body.style.minWidth = 0;
       var head = Layout.Add(body, Layout.Row(4));
       head.style.flexWrap = Wrap.NoWrap;
       head.style.alignItems = Align.FlexStart;
-      var condition = Layout.Add(head, RenderGroup((Group) rule.Condition, root: true));
+      // The rule's ↑ ↓ ✕ at the end of its condition's band, after "+ condition" / "+ logic".
+      void RuleButtons(VisualElement band) {
+        if (position > 0) {
+          Layout.Add(band, _skin.Up(RuleIcon, () => SwapRules(siblings, position, position - 1)));
+        }
+        if (position < siblings.Count - 1) {
+          Layout.Add(band, _skin.Down(RuleIcon, () => SwapRules(siblings, position, position + 1)));
+        }
+        Layout.Add(band, _skin.Cross(RuleIcon, () => {
+          siblings.RemoveAt(position);
+          Render();
+        })).tooltip = _text.T("Rule.Remove");
+      }
+      var condition = Layout.Add(head, RenderGroup((Group) rule.Condition, root: true, RuleButtons));
       condition.style.flexGrow = 1;
       condition.style.flexShrink = 1;
       condition.style.minWidth = 0;
-      if (position > 0) {
-        Layout.Add(head, _skin.Up(StepIcon, () => SwapRules(siblings, position, position - 1)));
-      }
-      if (position < siblings.Count - 1) {
-        Layout.Add(head, _skin.Down(StepIcon, () => SwapRules(siblings, position, position + 1)));
-      }
-      Layout.Add(head, _skin.Cross(StepIcon, () => {
-        siblings.RemoveAt(position);
-        Render();
-      })).tooltip = _text.T("Rule.Remove");
 
-      // The actions under the condition, drawn like it: an amber edge, a "Then" tag, a line per action,
-      // "+ action".
+      // The actions under the condition, drawn like it: an amber edge, a "Then" tag with "+ action" and
+      // "+ rule inside" beside it, a line per action.
       var acts = Layout.Add(body, Layout.Column());
-      acts.userData = 3f;
+      acts.userData = 0f;
       acts.style.borderLeftWidth = 4;
       acts.style.borderLeftColor = Skin.Amber;
-      acts.style.paddingLeft = 8;
-      acts.style.paddingTop = acts.style.paddingBottom = 1;
-      var thenTag = Layout.Add(acts, Skin.Text(_text.T("Rule.Then"), Skin.Small, Skin.Bold));
+      var thenHead = Layout.Add(acts, Band(Layout.Row(6)));
+      thenHead.style.flexWrap = Wrap.NoWrap;
+      thenHead.style.alignItems = Align.Center;
+      var thenTag = Layout.Add(thenHead, Skin.Text(_text.T("Rule.Then"), Skin.Small, Skin.Bold));
       _skin.Chip(thenTag, null);
       // Bright while the rule sets a setting now, muted otherwise: a colour change, so nothing moves.
       var thenColor = decides ? Skin.Amber : ThenIdle;
       acts.style.borderLeftColor = thenColor;
       thenTag.style.unityBackgroundImageTintColor = thenColor;
-      thenTag.style.alignSelf = Align.FlexStart;
-      Skin.Padding(thenTag, 2, 8);
+      Skin.Padding(thenTag, 0, 8);
+      Even(thenTag);
+      thenTag.style.unityTextAlign = TextAnchor.MiddleCenter;
+      Layout.Add(thenHead, Spacer());
+      Layout.Add(thenHead, Slot(_text.T("Slot.Action"), () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))))
+          .style.alignSelf = Align.Center;
+      Layout.Add(thenHead, Slot(_text.T("Rule.AddInside"), () => {
+        rule.Children.Add(new Rule(new Group(GroupKind.All)));
+        Render();
+      })).style.alignSelf = Align.Center;
       foreach (var action in rule.Actions.ToList()) {
         var a = action;
         SettingResult r = null;
         // Faded while this rule counts but another one (one inside it, or an earlier one) sets the setting.
         var overruled = _enabled && active && _evaluation.Results.TryGetValue(a.Setting, out r) && r.Rule >= 0 && r.Rule != index;
-        Layout.Add(acts, ActionLine(a, () => {
+        var line = Layout.Add(acts, Lined(ActionLine(a, () => {
           rule.Actions.Remove(a);
           Render();
-        }, overruled ? _text.T("Rule.Overruled", r.Number) : null));
+        }, overruled ? _text.T("Rule.Overruled", r.Number) : null), acts));
+        line.style.alignSelf = Align.Stretch;
+        Skin.Padding(line, 5, 10);
       }
-      var adds = Layout.Add(acts, Layout.Row(6));
-      Layout.Add(adds, Slot(_text.T("Slot.Action"), () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))));
-      Layout.Add(adds, Slot(_text.T("Rule.AddInside"), () => {
-        rule.Children.Add(new Rule(new Group(GroupKind.All)));
-        Render();
-      }));
 
-      // Nested rules inside the "Then" edge, under its buttons.
+      // Nested rules inside the "Then" edge, under its actions.
       foreach (var child in entries.Where(e => e.Parent == index)) {
-        Layout.Add(acts, RenderRule(child, entries));
+        var nested = Layout.Add(acts, RenderRule(child, entries));
+        nested.style.marginTop = 8;
+        nested.style.marginLeft = nested.style.marginRight = 10;
       }
       return box;
     }
@@ -583,9 +597,11 @@ namespace BeaverLogic.UI {
         line.tooltip = overruledBy;
       }
       if (remove != null) {
+        Layout.Add(line, Spacer());
         var cross = Layout.Add(line, _skin.Cross(16, remove));
         cross.tooltip = _text.T("Picker.RemoveAction");
       }
+      EvenAll(line);
       return line;
     }
 
@@ -848,16 +864,14 @@ namespace BeaverLogic.UI {
     /// light and "1 of 2", the blocks inside it, and the "+" slots. A rule's own one (<paramref name="root"/>) can't
     /// be removed, only change kind.
     /// </summary>
-    private VisualElement RenderGroup(Group group, bool root = false) {
+    private VisualElement RenderGroup(Group group, bool root = false, Action<VisualElement> headEnd = null) {
       var box = Layout.Column();
-      box.userData = 3f;
+      box.userData = 0f;
       var color = KindColor(group.Kind);
       box.style.borderLeftWidth = 4;
       box.style.borderLeftColor = color;
-      box.style.paddingLeft = 8;
-      box.style.paddingTop = box.style.paddingBottom = 1;
 
-      var head = Layout.Row(6);
+      var head = Band(Layout.Row(6));
       head.style.flexWrap = Wrap.NoWrap;
       Layout.Add(box, head);
       Layout.Add(head, KindTitle(group));
@@ -869,18 +883,69 @@ namespace BeaverLogic.UI {
       } else {
         Layout.Add(head, Skin.Text(_text.T("Group.Empty"), Skin.Small, Skin.Yellow));
       }
+      // "+ condition" / "+ logic" at the right of the title's band, so a container takes no line of its own for them.
+      var push = Layout.Add(head, Spacer());
+      var slots = Layout.Add(head, NodeSlots(n => group.Children.Add(n)));
+      slots.style.flexWrap = Wrap.NoWrap;
+      foreach (var slot in slots.Children()) {
+        slot.style.alignSelf = Align.Center;
+      }
       foreach (var part in head.Children()) {
         part.style.flexShrink = 0;
       }
+      push.style.flexShrink = 1;
       if (!root) {
         Layout.Add(head, _skin.Cross(16, () => Remove(group)));
       }
+      headEnd?.Invoke(head);
 
       foreach (var child in group.Children) {
-        Layout.Add(box, RenderNode(child));
+        var line = Layout.Add(box, Lined(RenderNode(child), box));
+        if (child is Group) {
+          // A group inside a group: inset, so its own edge and band stand apart.
+          line.style.marginLeft = line.style.marginRight = 10;
+          line.style.marginTop = line.style.marginBottom = 6;
+        }
       }
-      Layout.Add(box, NodeSlots(n => group.Children.Add(n)));
       return box;
+    }
+
+    /// <summary>One box at <see cref="BoxHeight"/>.</summary>
+    private static void Even(VisualElement box) {
+      box.style.height = box.style.minHeight = BoxHeight;
+      box.style.paddingTop = box.style.paddingBottom = 0;
+    }
+
+    /// <summary>Every button in a block at the same height (the − + icons and number fields keep theirs).</summary>
+    private static void EvenAll(VisualElement block) {
+      block.Query<GameButton>().ForEach(Even);
+    }
+
+    /// <summary>A faint line between the rows of a group or a Then.</summary>
+    private static readonly Color RowLine = new(0.95f, 0.9f, 0.8f, 0.09f);
+
+    /// <summary>A group's or a Then's header: a darker band across it.</summary>
+    private static VisualElement Band(VisualElement row) {
+      row.style.backgroundColor = new Color(0f, 0f, 0f, 0.2f);
+      Skin.Padding(row, 4, 10);
+      return row;
+    }
+
+    /// <summary>Grows to push what follows to the right end of a row.</summary>
+    private static VisualElement Spacer() {
+      var spacer = new VisualElement();
+      spacer.style.flexGrow = 1;
+      spacer.style.flexShrink = 1;
+      return spacer;
+    }
+
+    /// <summary>A row of <paramref name="parent"/>: a faint line above it, but under the header band.</summary>
+    private static VisualElement Lined(VisualElement row, VisualElement parent) {
+      if (parent.childCount > 1) {
+        row.style.borderTopWidth = 1;
+        row.style.borderTopColor = RowLine;
+      }
+      return row;
     }
 
     private static Color KindColor(GroupKind kind) => kind switch {
@@ -896,8 +961,8 @@ namespace BeaverLogic.UI {
       title.HoverTint = KindColor(group.Kind);
       title.Label.RemoveFromClassList(Skin.Normal);
       title.Label.AddToClassList(Skin.Small);
-      title.style.minHeight = 20;
-      Skin.Padding(title, 1, 8);
+      Skin.Padding(title, 0, 8);
+      Even(title);
       title.tooltip = _text.T("Group.Cycle");
       return title;
     }
@@ -913,9 +978,8 @@ namespace BeaverLogic.UI {
       // [light] [handle] [fields, wrapping onto more lines] [✕]: only the fields wrap; nothing shrinks or overlaps.
       var tile = Layout.Row(6);
       tile.style.flexWrap = Wrap.NoWrap;
-      tile.style.alignSelf = Align.FlexStart;
-      tile.style.maxWidth = Length.Percent(100);
-      Skin.Padding(tile, 1, 4);
+      tile.style.alignSelf = Align.Stretch;
+      Skin.Padding(tile, 5, 10);
 
       tile.Add(_skin.Light(_evaluation.Values.TryGetValue(condition, out var value) ? value : null, 12));
 
@@ -924,17 +988,18 @@ namespace BeaverLogic.UI {
       fields.style.flexGrow = 1;
       Fields(fields, condition);
       _evaluation.Readings.TryGetValue(condition, out var reading);
-      var readingText = _text.Reading(condition, reading, _building.Readings, _building.StateLabel);
-      if (readingText != null) {
-        Layout.Add(fields, Skin.Text(readingText, Skin.Small, Skin.Yellow));
-      }
       foreach (var field in fields.Children()) {
         field.style.flexShrink = 0;
         field.style.marginTop = field.style.marginBottom = 1;
       }
+      // The reading and ✕ at the right end, in a column down the group.
+      var readingText = _text.Reading(condition, reading, _building.Readings, _building.StateLabel);
+      if (readingText != null) {
+        Layout.Add(tile, Skin.Text(readingText, Skin.Small, Skin.Yellow)).style.flexShrink = 0;
+      }
 
-      var remove = Layout.Add(tile, _skin.Cross(StepIcon, () => Remove(condition)));
-      remove.style.alignSelf = Align.FlexStart;
+      Layout.Add(tile, _skin.Cross(StepIcon, () => Remove(condition)));
+      EvenAll(tile);
       return tile;
     }
 
@@ -946,6 +1011,7 @@ namespace BeaverLogic.UI {
             Layout.Add(tile, GoodChip(m));
           }
           if (DistrictMeasures.IsDistrict(m.Measure)) {
+            Layout.Add(tile, Skin.Text(_text.T("Field.In"), Skin.Normal, Skin.Bold));
             Layout.Add(tile, Choice(_text.DistrictName(m.District), null, () => DistrictChoices(m)));
           }
           if (DistrictMeasures.IsDaily(m.Measure)) {
@@ -1531,7 +1597,9 @@ namespace BeaverLogic.UI {
       var slot = new VisualElement();
       slot.style.alignSelf = Align.FlexStart;
       _skin.Frame(slot);
-      Skin.Padding(slot, 2, 10);
+      Skin.Padding(slot, 0, 10);
+      Even(slot);
+      slot.style.justifyContent = Justify.Center;
       slot.Add(Skin.Text(text, Skin.Small, Skin.Yellow, Skin.Bold));
       slot.style.opacity = 0.8f;
       slot.RegisterCallback<PointerEnterEvent>(_ => slot.style.opacity = 1f);

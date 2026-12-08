@@ -20,7 +20,7 @@ namespace BeaverLogic.UI {
       _districts = districts;
     }
 
-    /// <summary>"in this district", "in all districts", "in Ironwood".</summary>
+    /// <summary>"this district", "all districts", "Ironwood" (after "in").</summary>
     public string DistrictName(DistrictScope scope) =>
         scope.IsAll ? T("Field.AllDistricts") : scope.IsNamed ? T("Field.InDistrict", _districts.NameOf(scope)) : T("Field.ThisDistrict");
 
