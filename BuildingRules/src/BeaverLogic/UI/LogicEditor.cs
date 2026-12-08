@@ -50,6 +50,7 @@ namespace BeaverLogic.UI {
     private readonly BlockText _text;
     private readonly IGoodService _goods;
     private readonly GoodDescriber _goodDescriber;
+    private readonly GoodsGroupSpecService _goodGroups;
     private readonly StatusSpriteLoader _statusSprites;
     private readonly InputBoxShower _inputBox;
     private readonly InputBlocker _inputBlocker;
@@ -78,7 +79,9 @@ namespace BeaverLogic.UI {
 
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
-                       InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder) {
+                       InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder,
+                       GoodsGroupSpecService goodGroups) {
+      _goodGroups = goodGroups;
       _districtFinder = districtFinder;
       _inputBlocker = inputBlocker;
       _statusSprites = statusSprites;
@@ -1417,14 +1420,30 @@ namespace BeaverLogic.UI {
         var good = id;
         yield return (_goods.GetGood(id).PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = good);
       }
-      if (own.Count > 0 || m.Measure == Measure.OutputStock) {
-        yield return (_text.T("Picker.AllGoods"), null, null);
+      // Every other good under the game's good groups (as its stock windows list them); goods of a group the
+      // game doesn't list (a mod's) last, under "Other goods".
+      var listed = new HashSet<string>(own);
+      foreach (var group in _goodGroups.GoodGroupSpecs) {
+        var goods = _goods.GetGoodsForGroup(group.Id)
+            .Where(id => !listed.Contains(id))
+            .Select(id => _goods.GetGood(id))
+            .OrderBy(g => g.GoodOrder).ToList();
+        if (goods.Count == 0) {
+          continue;
+        }
+        yield return (group.DisplayName.Value, null, null);
+        foreach (var good in goods) {
+          var id = good.Id;
+          listed.Add(id);
+          yield return (good.PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = id);
+        }
       }
-      var all = _goods.Goods
-          .Where(id => !own.Contains(id))
-          .Select(id => _goods.GetGood(id))
-          .OrderBy(g => g.GoodGroupId).ThenBy(g => g.GoodOrder);
-      foreach (var good in all) {
+      var rest = _goods.Goods.Where(id => !listed.Contains(id)).Select(id => _goods.GetGood(id))
+          .OrderBy(g => g.GoodGroupId).ThenBy(g => g.GoodOrder).ToList();
+      if (rest.Count > 0) {
+        yield return (_text.T("Picker.OtherGoods"), null, null);
+      }
+      foreach (var good in rest) {
         var id = good.Id;
         yield return (good.PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = id);
       }
@@ -1570,8 +1589,8 @@ namespace BeaverLogic.UI {
       var close = new Button(ClosePicker);
       close.AddToClassList("close-button");
       close.style.position = Position.Absolute;
-      close.style.top = -12;
-      close.style.right = -12;
+      close.style.top = -6;
+      close.style.right = -6;
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
       scroll.style.marginTop = 14;

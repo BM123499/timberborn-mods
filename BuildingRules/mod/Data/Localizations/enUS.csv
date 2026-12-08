@@ -106,7 +106,7 @@ BeaverLogic.Slot.Logic,+ logic,"Slot in a container: adds an 'All of these' insi
 BeaverLogic.Picker.Good,Pick a good,
 BeaverLogic.Picker.State,Pick a state,
 BeaverLogic.Picker.ThisBuilding,This building,Picker section: the goods of this building's recipes
-BeaverLogic.Picker.AllGoods,All goods,Picker section
+BeaverLogic.Picker.OtherGoods,Other goods,Picker section: goods of no known group
 BeaverLogic.Editor.Title,Beaver Logic,Editor window title
 BeaverLogic.Editor.On,Logic on,
 BeaverLogic.Editor.Off,Logic off,
