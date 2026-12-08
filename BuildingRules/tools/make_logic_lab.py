@@ -540,11 +540,14 @@ mill.update({"Manufactory": {"ProductionProgress": 0.0, "IngredientsConsumed": F
              "WorkshopProductivityCounter": json.loads(json.dumps(PRODUCTIVITY)),
              "WorkshopRandomNeedApplier": {"ApplicationTriggerProgress": 0.0}})
 logic(building("LumberMill.Folktails", 125, PY, 2, 3, [("Log", 40), ("Gear", 5)], mill, name="Lumber mill (powered)"),
-      "1) battery < 10 % or no logs anywhere -> pause; 2) battery < 30 % (again over 60 %) -> power use 50 %; "
-      "3) power met < 100 % -> warning on top (no power icon); otherwise work at full power",
+      "1) battery < 10 % or no logs anywhere -> pause; 2) plank over 80 % made -> full power (finish it); "
+      "3) battery < 30 % (again over 60 %) -> power use 50 %; 4) power met < 100 % -> warning on top (no power "
+      "icon); 5) productivity < 50 % (again over 70 %) -> warning \"Workers idle\"; otherwise work at full power",
       [(ANY(measure("BatteryCharge", "", True, 10), NONE(INPUTS)), {"works": "pause"}),
+       (measure("ProductionProgress", "", False, 80), {"poweruse": "100"}),
        (measure("BatteryCharge", "", True, 30, 60), {"poweruse": "50"}),
-       (measure("PowerMet", "", True, 100), {"notice": notice("icon", "NoPower", "Not enough power", on_top=True)})],
+       (measure("PowerMet", "", True, 100), {"notice": notice("icon", "NoPower", "Not enough power", on_top=True)}),
+       (measure("Productivity", "", True, 50, 70), {"notice": notice("icon", "", "Workers idle")})],
       {"works": "work", "poweruse": "100", "notice": "none"})
 
 # ---- Homes and a campfire, north of the main road ---------------------------------------------------------------

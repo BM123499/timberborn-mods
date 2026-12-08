@@ -110,6 +110,13 @@ namespace BeaverLogic.Core.Blocks {
     /// farmhouse), including plants a beaver is already heading to; no good: all its goods together.
     /// </summary>
     ReadyToCollect,
+    /// <summary>
+    /// The workshop's productivity over the last day, 0..100 %: of its assigned workers, the share working during
+    /// working hours (the game's "Productivity" in the building panel).
+    /// </summary>
+    Productivity,
+    /// <summary>How far the item being made is, 0..100 % (the game's production progress bar).</summary>
+    ProductionProgress,
   }
 
   /// <summary>The measures about a district: they read the building's district, or all of them together.</summary>

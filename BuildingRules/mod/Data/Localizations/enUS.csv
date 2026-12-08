@@ -192,6 +192,10 @@ BeaverLogic.Unit.PowerSupply,hp,
 BeaverLogic.Unit.PowerDemand,hp,
 BeaverLogic.Unit.BatteryCharge,%,
 BeaverLogic.Unit.PowerMet,%,
+BeaverLogic.Measure.Productivity,Productivity,"Condition: a workshop's productivity over the last day, as its panel shows it: of its workers, the share working in working hours"
+BeaverLogic.Unit.Productivity,%,
+BeaverLogic.Measure.ProductionProgress,Production progress,"Condition: how far the item being made is, as the building's progress bar shows it"
+BeaverLogic.Unit.ProductionProgress,%,
 BeaverLogic.State.MissingInputs,Missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
 BeaverLogic.State.OutputFull,Output full,This building's state: no room for its products
 BeaverLogic.State.NoPower,No power,This building's state: needs power and has none

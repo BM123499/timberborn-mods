@@ -116,7 +116,7 @@ namespace BeaverLogic.UI {
     public static string Number(Measure measure, float value) => WaterMeasures.Base(measure) switch {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
       Measure.DistrictFillRate or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerMet or Measure.PowerSupply
-          or Measure.PowerDemand => value.ToString("0", CultureInfo.CurrentCulture),
+          or Measure.PowerDemand or Measure.Productivity or Measure.ProductionProgress => value.ToString("0", CultureInfo.CurrentCulture),
       // Averages per day: 12.3.
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => value.ToString("0.#", CultureInfo.CurrentCulture),
       // Up to two decimals: 0.3 m, 0.25 m, 1.5 m³/s.

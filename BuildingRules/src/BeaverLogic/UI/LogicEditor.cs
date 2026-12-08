@@ -295,7 +295,7 @@ namespace BeaverLogic.UI {
       var readings = _building.Readings;
       var good = DefaultGood();
       if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply
-          || readings.Yields != null) {
+          || readings.Yields != null || readings.HasProductivity) {
         yield return (_text.T("Picker.ThisBuilding"), null);
       }
       if (readings.HasRecipes) {
@@ -304,6 +304,12 @@ namespace BeaverLogic.UI {
         yield return (_text.T("State.OutputFull"), () => new BuildingStateCondition(BuildingState.OutputFull));
         yield return (_text.MeasureName(Measure.OutputStock), () => new MeasureCondition(Measure.OutputStock, "", Direction.Below, 20));
         yield return (_text.MeasureName(Measure.InputStock), () => new MeasureCondition(Measure.InputStock, good, Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.ProductionProgress),
+            () => new MeasureCondition(Measure.ProductionProgress, "", Direction.Above, 90));
+      }
+      if (readings.HasProductivity) {
+        yield return (_text.MeasureName(Measure.Productivity),
+            () => new MeasureCondition(Measure.Productivity, "", Direction.Below, 50));
       }
       if (readings.Yields is { } yields) {
         var first = yields.Goods.FirstOrDefault(g => _goods.HasGood(g)) ?? "";
@@ -1387,7 +1393,7 @@ namespace BeaverLogic.UI {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.DistrictNeed => 5f,
       Measure.WaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,
-      Measure.BatteryCharge or Measure.PowerMet => 5f,
+      Measure.BatteryCharge or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress => 5f,
       Measure.PowerSupply or Measure.PowerDemand => 10f,
       Measure.SciencePoints => 100f,
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
@@ -1401,7 +1407,7 @@ namespace BeaverLogic.UI {
 
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed
-          or Measure.PowerMet => 100f,
+          or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress => 100f,
       Measure.Workers => 20f,
       Measure.Visitors => 50f,
       Measure.DistrictWellbeing => 100f,

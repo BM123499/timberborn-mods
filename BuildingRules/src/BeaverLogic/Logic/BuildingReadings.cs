@@ -81,6 +81,7 @@ namespace BeaverLogic.Logic {
     private readonly Enterable _visited;
     private readonly GoodConsumingBuilding _consuming;
     private readonly YieldCounter _yields;
+    private readonly WorkshopProductivityCounter _productivity;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
     private const string BeaverWorkerType = "Beaver";
@@ -90,8 +91,9 @@ namespace BeaverLogic.Logic {
                             Workplace workplace,
                             WaterSpots water, System.Func<string, string> stateOf, Attraction attraction = null,
                             Enterable enterable = null, GoodConsumingBuilding consuming = null,
-                            YieldCounter yields = null) {
+                            YieldCounter yields = null, WorkshopProductivityCounter productivity = null) {
       _yields = yields;
+      _productivity = productivity ? productivity : null;
       _visited = attraction && enterable ? enterable : null;
       _consuming = consuming ? consuming : null;
       _s = services;
@@ -119,6 +121,8 @@ namespace BeaverLogic.Logic {
     public bool HasSupply => _consuming;
     /// <summary>Collects from plants in a range (a gatherer's flag, a farmhouse): what's ready there.</summary>
     public YieldCounter Yields => _yields;
+    /// <summary>A workshop: the game counts its productivity.</summary>
+    public bool HasProductivity => _productivity;
 
     public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
@@ -201,6 +205,11 @@ namespace BeaverLogic.Logic {
           return _s.Science.SciencePoints;
         case Measure.ReadyToCollect:
           return _yields?.Ready(good);
+        case Measure.Productivity:
+          // Counted only once built, like the game's panel.
+          return _productivity && _productivity.Enabled ? _productivity.CalculateProductivity() * 100f : null;
+        case Measure.ProductionProgress:
+          return _manufactory && _manufactory.HasCurrentRecipe ? _manufactory.ProductionProgress * 100f : null;
         default:
           return null;
       }

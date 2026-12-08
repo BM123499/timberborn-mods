@@ -68,6 +68,20 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void ProductivityAndProgressRoundTrip() {
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
+          new MeasureCondition(Measure.Productivity, "", Direction.Below, 50, 70),
+          new MeasureCondition(Measure.ProductionProgress, "", Direction.Above, 90)));
+      var text = ProgramText.Write(program);
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+      var read = ProgramText.Read(text).AllNodes().OfType<MeasureCondition>().ToList();
+      Assert.Equal(Measure.Productivity, read[0].Measure);
+      Assert.Equal(70f, read[0].Restart);
+      Assert.Equal(Measure.ProductionProgress, read[1].Measure);
+      Assert.Equal(Direction.Above, read[1].Direction);
+    }
+
+    [Fact]
     public void NewBlocksRoundTrip() {
       var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
           new BuildingStateCondition(BuildingState.OutputFull),
