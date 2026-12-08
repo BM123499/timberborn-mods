@@ -1,6 +1,6 @@
 {
   "Name": "Beaver Currents",
-  "Version": "1.1.0",
+  "Version": "1.1.1",
   "Id": "BeaverCurrents",
   "MinimumGameVersion": "1.0.0.0",
   "Description": "Water keeps its momentum: jets cross lakes and bends throw the current to the outer bank. The river bed slows shallow water. Water wheels draw their power from the current, give only what their network uses, and slow the stream they turn in. Overlays show the current and the depth.",
