@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// Water wheel panel: a slider for the wheel's own "Minimum torque" (<see cref="WheelMinTorque"/>), greyed out
+  /// Water wheel panel: a slider for the wheel's own "Minimum output" (<see cref="WheelMinTorque"/>), greyed out
   /// with "Follow demand" off. Built on the game's Power Meter fragment (its reading, dropdowns and number field
   /// hidden, its percent slider reused), as Beaver Breeze's fan panel.
   /// </summary>

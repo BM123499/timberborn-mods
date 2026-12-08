@@ -6,7 +6,7 @@ using Timberborn.WorldPersistence;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// Added to every water wheel: its own "Minimum torque", set in its panel (<see cref="WheelMinTorqueFragment"/>),
+  /// Added to every water wheel: its own "Minimum output", set in its panel (<see cref="WheelMinTorqueFragment"/>),
   /// saved with it and copied with its settings. With "Follow demand" on, the wheel takes at least this share of
   /// what its water gives, used or not (at the same water, torque goes with power). The "Minimum output" setting
   /// still applies when it is higher.

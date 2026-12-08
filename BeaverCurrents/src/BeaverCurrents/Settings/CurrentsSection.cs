@@ -141,7 +141,7 @@ namespace BeaverCurrents.Settings {
           "The least a wheel gives, used or not, as a share of what its water gives:\n"
           + "its axle and paddles always take some energy, and hold the water back a little.\n"
           + "Real wheels lose a few %. 0 = an idle wheel leaves the water alone.\n"
-          + "Each wheel's panel can set it higher for that wheel (Minimum torque).\n"
+          + "Each wheel's panel can set it higher for that wheel.\n"
           + "100 = every wheel always gives all its water offers.",
           () => FollowDemandEnabled.Value));
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(

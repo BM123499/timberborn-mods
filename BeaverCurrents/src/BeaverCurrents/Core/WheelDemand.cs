@@ -7,7 +7,7 @@ namespace BeaverCurrents.Core {
   /// The game's demand (MechanicalGraph.PowerDemand) is the consumers' only. Batteries aren't in it: they take
   /// the whole surplus while one of them isn't full (BatteryCharger, no rate limit), so then the wheels give all.
   /// Other generators can't hold back in the game, so the wheels give only what they leave.
-  /// Each wheel gives at least its own minimum share (the "Minimum output" setting, or its own "Minimum torque",
+  /// Each wheel gives at least its own minimum share (the "Minimum output" setting, or its own "Minimum output" in its panel,
   /// whichever is higher); the network's wheels give one common share s on top of that: wheel i gives
   /// max(s, minimum_i) x available_i, with s the least that covers the demand.
   /// </summary>

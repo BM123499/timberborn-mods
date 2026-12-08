@@ -75,7 +75,7 @@ namespace BeaverCurrents.Water {
 
     /// <summary>
     /// The least share the wheel gives, used or not: the higher of the "Minimum output" setting and its own
-    /// "Minimum torque" (<see cref="WheelMinTorque"/>).
+    /// "Minimum output" in its panel (<see cref="WheelMinTorque"/>).
     /// </summary>
     public float MinimumShare => Math.Max(_settings.WheelMinOutput, _minTorque != null ? _minTorque.Share : 0f);
 

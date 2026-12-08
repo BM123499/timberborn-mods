@@ -21,4 +21,4 @@ BeaverCurrents.WaterWheel.Beyond,then only in step with the current: {0} at {1},
 BeaverCurrents.WaterWheel.Deeper,"More with deeper water, up to {0} on the paddles: {1}","Water wheel build tooltip: {0} = paddle height (e.g. 2 m), {1} = power at a current (e.g. 1215 hp at 2.5 m/s)"
 BeaverCurrents.WaterWheel.Rate,Rate: {0} hp/(m/s)³ per {1} of water,"Water wheel build tooltip, last line: power = rate x current³; {1} = depth (e.g. 0.5 m), like the game's hp/m³/s"
 BeaverCurrents.WaterWheel.FollowsDemand,"Gives only the power its network uses; all of it while a battery charges.","Water wheel build tooltip, last line, with Follow demand on"
-BeaverCurrents.WheelPanel.MinTorque,Minimum torque: {0}%,"Water wheel panel slider: {0} = the wheel's own minimum in %"
+BeaverCurrents.WheelPanel.MinTorque,Minimum output: {0}%,"Water wheel panel slider: {0} = the wheel's own minimum in %"
