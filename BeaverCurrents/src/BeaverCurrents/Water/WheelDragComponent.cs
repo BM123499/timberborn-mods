@@ -40,6 +40,7 @@ namespace BeaverCurrents.Water {
     private Vector2 _direction;
     private WaterPoweredGenerator _generator;
     private MechanicalNode _node;
+    private WheelMinTorque _minTorque;
     private int _nominalOutput;
     private FloodableObject _floodable;
     private float _paddleHeight = WheelBetz.DefaultPaddleHeight;
@@ -73,6 +74,12 @@ namespace BeaverCurrents.Water {
     public float AvailableOutput => _nominalOutput * AvailableMultiplier;
 
     /// <summary>
+    /// The least share the wheel gives, used or not: the higher of the "Minimum output" setting and its own
+    /// "Minimum torque" (<see cref="WheelMinTorque"/>).
+    /// </summary>
+    public float MinimumShare => Math.Max(_settings.WheelMinOutput, _minTorque != null ? _minTorque.Share : 0f);
+
+    /// <summary>
     /// The wheel's induction a (the set loading, less at the torque limit and when the network uses less), last tick.
     /// </summary>
     public float Induction => WheelBetz.InductionForShare(LoadShare * DemandShare, _settings.WheelInduction);
@@ -94,6 +101,7 @@ namespace BeaverCurrents.Water {
     public void Awake() {
       _generator = GetComponent<WaterPoweredGenerator>();
       _node = GetComponent<MechanicalNode>();
+      _minTorque = GetComponent<WheelMinTorque>();
       var nodeSpec = GetComponent<MechanicalNodeSpec>();
       _nominalOutput = nodeSpec != null ? nodeSpec.PowerOutput : 0;
       _floodable = GetComponent<FloodableObject>();
@@ -149,7 +157,7 @@ namespace BeaverCurrents.Water {
         DemandShare = 1f;
         return;
       }
-      DemandShare = _demand.ShareFor(_node.Graph);
+      DemandShare = WheelDemand.WheelShare(_demand.ShareFor(_node.Graph), MinimumShare);
       _node.SetOutputMultiplier(AvailableMultiplier * DemandShare);
     }
 

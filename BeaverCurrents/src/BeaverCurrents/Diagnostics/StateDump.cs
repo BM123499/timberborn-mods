@@ -197,7 +197,7 @@ namespace BeaverCurrents.Diagnostics {
                     + $", flooded {(flood != null ? flood.IsFlooded.ToString() : "-")}, "
                     + $"unblocked {(blockable != null ? blockable.IsUnblocked.ToString() : "-")}");
       if (drag != null) {
-        sb.AppendLine($"  demand share {F(drag.DemandShare)}: water gives {F(drag.AvailableOutput)} hp "
+        sb.AppendLine($"  demand share {F(drag.DemandShare)} (minimum {F(drag.MinimumShare)}): water gives {F(drag.AvailableOutput)} hp "
                       + $"(multiplier {F(drag.AvailableMultiplier)}), output {node?.Actuals.PowerOutput ?? 0} hp");
       }
       sb.AppendLine($"  node active {node?.Active}, output multiplier {F(node?.OutputMultiplier ?? 0f)}, network "

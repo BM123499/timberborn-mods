@@ -47,8 +47,8 @@ namespace BeaverCurrents.Settings {
     /// <summary>Wheels give only the power their network uses (all of it while a battery charges).</summary>
     public bool WheelFollowDemandOn => _wheels.FollowDemandEnabled.Value;
     public int WheelMinOutputPercent => _wheels.MinOutputPercent.Value;
-    /// <summary>The least share of what its water gives a wheel gives, used or not (0..0.5).</summary>
-    public float WheelMinOutput => System.Math.Max(0, System.Math.Min(50, WheelMinOutputPercent)) / 100f;
+    /// <summary>The least share of what its water gives a wheel gives, used or not (0..1).</summary>
+    public float WheelMinOutput => System.Math.Max(0, System.Math.Min(100, WheelMinOutputPercent)) / 100f;
     public bool RealisticPowerOn => _wheels.RealisticPowerEnabled.Value;
     public float FullPowerCurrent => _wheels.FullPowerCurrentTenths.Value / 10f;
     public int TorqueLimitPercent => _wheels.TorqueLimitPercent.Value;

@@ -136,11 +136,13 @@ namespace BeaverCurrents.Settings {
           + "after the other generators, and holds the water back only by that.\n"
           + "While a battery on the network isn't full, it takes all it can.\n"
           + "Off = every wheel always takes all the power its water gives."));
-      MinOutputPercent = Slider("WheelMinOutputPercent", 5, 0, 50, Describe(
+      MinOutputPercent = Slider("WheelMinOutputPercent", 5, 0, 100, Describe(
           "Minimum output (%)",
           "The least a wheel gives, used or not, as a share of what its water gives:\n"
           + "its axle and paddles always take some energy, and hold the water back a little.\n"
-          + "Real wheels lose a few %. 0 = an idle wheel leaves the water alone.",
+          + "Real wheels lose a few %. 0 = an idle wheel leaves the water alone.\n"
+          + "Each wheel's panel can set it higher for that wheel (Minimum torque).\n"
+          + "100 = every wheel always gives all its water offers.",
           () => FollowDemandEnabled.Value));
       RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
           "Realistic power",

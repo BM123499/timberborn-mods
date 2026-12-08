@@ -1,38 +1,34 @@
 using System.Collections.Generic;
 using BeaverCurrents.Core;
-using BeaverCurrents.Settings;
 using Timberborn.MechanicalSystem;
 using Timberborn.TickSystem;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// The share of their available power each power network's water wheels give (<see cref="WheelDemand"/>), worked
-  /// out for a network the first time one of its wheels asks in a tick.
+  /// Each power network's common share for its water wheels (<see cref="WheelDemand"/>), worked out for a network
+  /// the first time one of its wheels asks in a tick. A wheel gives the higher of it and its own minimum.
   /// </summary>
   internal class WheelDemandService : ITickableSingleton {
 
     private readonly Dictionary<MechanicalGraph, float> _shares = new();
-    private readonly CurrentsSettings _settings;
-
-    public WheelDemandService(CurrentsSettings settings) {
-      _settings = settings;
-    }
+    private readonly List<float> _available = new();
+    private readonly List<float> _minimum = new();
 
     public void Tick() => _shares.Clear();
 
-    /// <summary>The share for a wheel's network; the minimum without one (nothing to give power to).</summary>
+    /// <summary>The common share for a wheel's network; 0 without one (nothing to give power to).</summary>
     public float ShareFor(MechanicalGraph graph) {
       if (graph == null) {
-        return _settings.WheelMinOutput;
+        return 0f;
       }
       if (!_shares.TryGetValue(graph, out var share)) {
-        share = Compute(graph, _settings.WheelMinOutput);
+        share = Compute(graph);
         _shares[graph] = share;
       }
       return share;
     }
 
-    private static float Compute(MechanicalGraph graph, float minimum) {
+    private float Compute(MechanicalGraph graph) {
       // The charger's own test: a battery takes power while its charge is below its capacity (both 0 if inactive).
       var charging = false;
       foreach (var battery in graph.Batteries) {
@@ -41,16 +37,18 @@ namespace BeaverCurrents.Water {
           break;
         }
       }
-      var available = 0f;
+      _available.Clear();
+      _minimum.Clear();
       var given = 0;
       foreach (var node in graph.Generators) {
         var wheel = node.GetComponent<WheelDragComponent>();
         if (wheel != null) {
-          available += wheel.AvailableOutput;
+          _available.Add(wheel.AvailableOutput);
+          _minimum.Add(wheel.MinimumShare);
           given += node.Actuals.PowerOutput;
         }
       }
-      return WheelDemand.Share(graph.PowerDemand, graph.PowerSupply - given, available, charging, minimum);
+      return WheelDemand.Share(graph.PowerDemand, graph.PowerSupply - given, _available, _minimum, charging);
     }
   }
 }

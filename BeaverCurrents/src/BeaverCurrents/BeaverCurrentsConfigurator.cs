@@ -2,6 +2,7 @@ using BeaverCurrents.Overlay;
 using BeaverCurrents.Settings;
 using BeaverCurrents.Water;
 using Bindito.Core;
+using Timberborn.EntityPanelSystem;
 using Timberborn.PowerGeneration;
 using Timberborn.TemplateInstantiation;
 
@@ -26,13 +27,32 @@ namespace BeaverCurrents {
       Bind<DepthOverlayButton>().AsSingleton();
       Bind<Diagnostics.StateDump>().AsSingleton();
       Bind<WheelDragComponent>().AsTransient();
+      Bind<WheelMinTorque>().AsTransient();
+      Bind<WheelMinTorqueFragment>().AsSingleton();
       MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
+      MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();
     }
 
     private static TemplateModule ProvideTemplateModule() {
       var builder = new TemplateModule.Builder();
+      builder.AddDecorator<WaterPoweredGenerator, WheelMinTorque>();
       builder.AddDecorator<WaterPoweredGenerator, WheelDragComponent>();
       return builder.Build();
+    }
+
+    private class EntityPanelModuleProvider : IProvider<EntityPanelModule> {
+
+      private readonly WheelMinTorqueFragment _wheelFragment;
+
+      public EntityPanelModuleProvider(WheelMinTorqueFragment wheelFragment) {
+        _wheelFragment = wheelFragment;
+      }
+
+      public EntityPanelModule Get() {
+        var builder = new EntityPanelModule.Builder();
+        builder.AddMiddleFragment(_wheelFragment);
+        return builder.Build();
+      }
     }
   }
 
