@@ -52,6 +52,7 @@ namespace BeaverLogic.UI {
     private readonly GoodDescriber _goodDescriber;
     private readonly GoodsGroupSpecService _goodGroups;
     private readonly BadgeMaker _badges;
+    private readonly NoticeSounds _sounds;
     private readonly StatusSpriteLoader _statusSprites;
     private readonly InputBoxShower _inputBox;
     private readonly InputBlocker _inputBlocker;
@@ -81,8 +82,10 @@ namespace BeaverLogic.UI {
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
                        InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder,
-                       GoodsGroupSpecService goodGroups, BadgeMaker badges) {
+                       GoodsGroupSpecService goodGroups, BadgeMaker badges,
+                       NoticeSounds sounds) {
       _badges = badges;
+      _sounds = sounds;
       _goodGroups = goodGroups;
       _districtFinder = districtFinder;
       _inputBlocker = inputBlocker;
@@ -682,12 +685,57 @@ namespace BeaverLogic.UI {
         var shown = notice.Shown ? notice : notice.WithKind(NoticeState.Icon);
         yield return (_text.T("Sprite." + name), Icon(sprite), () => action.State = shown.WithSprite(n).ToString());
       }
+      foreach (var choice in SoundChoices(action)) {
+        yield return choice;
+      }
       yield return (_text.T("Picker.NoticeText"), null, null);
       yield return (_text.T("Picker.EditText"), null, () => EditNoticeText(action));
       if (notice.Text.Length > 0) {
         yield return (_text.T("Picker.DefaultText"), null, () => action.State = notice.WithText("").ToString());
       }
     }
+
+    /// <summary>
+    /// The warning's sound: none, the game's speaker sounds, the player's own; then once / repeat and everywhere /
+    /// near the building. The current ones are marked; a pick plays the sound and keeps the picker open.
+    /// </summary>
+    private IEnumerable<(string, VisualElement, Action)> SoundChoices(RuleAction action) {
+      var notice = NoticeState.Parse(action.State);
+      var shown = notice.Shown ? notice : notice.WithKind(NoticeState.Icon);
+      var sound = notice.Sound;
+      (string, VisualElement, Action) Choice(string label, bool selected, NoticeSound next) =>
+          ((selected ? SelectedMark.ToString() : "") + label, null, () => {
+            action.State = (next.Plays ? shown : notice).WithSound(next).ToString();
+            if (next.Plays && next.Id != sound.Id) {
+              _sounds.Start(_building.GameObject, next.WithRepeat(false).WithNear(false));
+            }
+            Later(() => OpenPicker(SettingName(Settings.Notice), NoticeChoices(action)));
+          });
+      yield return (_text.T("Picker.NoticeSound"), null, null);
+      var playing = sound.Plays ? sound : new NoticeSound("", false, false);
+      yield return Choice(_text.T("Picker.NoSound"), !sound.Plays, NoticeSound.None);
+      foreach (var id in _sounds.BuiltIn) {
+        yield return Choice(_sounds.Name(id), sound.Id == id, playing.WithId(id));
+      }
+      var own = _sounds.Custom.ToList();
+      if (own.Count > 0) {
+        yield return (_text.T("Picker.OwnSounds"), null, null);
+        foreach (var id in own) {
+          yield return Choice(_sounds.Name(id), sound.Id == id, playing.WithId(id));
+        }
+      }
+      if (!sound.Plays) {
+        yield break;
+      }
+      yield return (_text.T("Picker.SoundPlays"), null, null);
+      yield return Choice(_text.T("Picker.SoundOnce"), !sound.Repeat, sound.WithRepeat(false));
+      yield return Choice(_text.T("Picker.SoundRepeat"), sound.Repeat, sound.WithRepeat(true));
+      yield return Choice(_text.T("Picker.SoundEverywhere"), !sound.Near, sound.WithNear(false));
+      yield return Choice(_text.T("Picker.SoundNear"), sound.Near, sound.WithNear(true));
+    }
+
+    /// <summary>A choice label starting with this is drawn selected (the mark is not shown).</summary>
+    private const char SelectedMark = '\u0001';
 
     /// <summary>A shown warning's text, typed on its line (empty or the default text: the default).</summary>
     private void NoticeTextField(VisualElement line, RuleAction action) {
@@ -1717,11 +1765,12 @@ namespace BeaverLogic.UI {
           continue;
         }
         var p = pick;
-        var item = _skin.Button(label, () => {
+        var selected = label.Length > 0 && label[0] == SelectedMark;
+        var item = _skin.Button(selected ? label.Substring(1) : label, () => {
           p();
           ClosePicker();
           Render();
-        });
+        }, selected);
         item.style.width = 176;
         item.style.minHeight = 34;
         item.style.justifyContent = Justify.FlexStart;

@@ -84,6 +84,7 @@ namespace BeaverLogic.Logic {
     /// <summary>A powered workshop's power use (null elsewhere): ours alone, like the warning.</summary>
     private PowerUse _powerUse;
     private readonly BadgeMaker _badges;
+    private readonly NoticeSounds _sounds;
     private bool _blocking;
     private readonly Dictionary<string, IStateTarget> _targets = new();
     private readonly List<string> _available = new();
@@ -118,8 +119,10 @@ namespace BeaverLogic.Logic {
     public event EventHandler ProgramChanged;
 
     public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService,
-                         FireworkSpecService fireworks, DevModeManager devMode, BadgeMaker badges) {
+                         FireworkSpecService fireworks, DevModeManager devMode, BadgeMaker badges,
+                         NoticeSounds sounds) {
       _badges = badges;
+      _sounds = sounds;
       _fireworks = fireworks;
       _devMode = devMode;
       _loc = loc;
@@ -235,7 +238,7 @@ namespace BeaverLogic.Logic {
         Add(new WholeNumberTarget(Settings.PowerUse, 0, PowerUse.Full, 5, "%", "BeaverLogic.State.Percent",
             () => powerUse.Percent, powerUse.Set, _loc, 25, 50, 75, 100));
       }
-      _notice = new NoticeTarget(_loc, _badges);
+      _notice = new NoticeTarget(_loc, _badges, _sounds);
       Add(_notice);
       if (CanPause) {
         _available.Add(Settings.Works);
@@ -315,6 +318,7 @@ namespace BeaverLogic.Logic {
 
     public void DeleteEntity() {
       _logicService.Unregister(this);
+      _notice.Set(NoticeState.None);
     }
 
     /// <summary>Keeps what this building can do: actions on settings it has, a default for each.</summary>

@@ -38,15 +38,20 @@ namespace BeaverLogic.Logic {
 
     private readonly ILoc _loc;
     private readonly BadgeMaker _badges;
+    private readonly NoticeSounds _sounds;
+    /// <summary>The sound of the warning shown now, and when a sound was last played once.</summary>
+    private NoticeSound _sound = NoticeSound.None;
+    private float _lastOnce = float.MinValue;
     private readonly StateOption[] _options;
     private readonly Dictionary<string, StatusToggle> _toggles = new();
     private StatusSubject _subject;
     private StatusToggle _active;
     private string _current = NoticeState.None;
 
-    public NoticeTarget(ILoc loc, BadgeMaker badges) {
+    public NoticeTarget(ILoc loc, BadgeMaker badges, NoticeSounds sounds) {
       _loc = loc;
       _badges = badges;
+      _sounds = sounds;
       _options = new[] {
           new StateOption(NoticeState.None, loc.T("BeaverLogic.State.NoticeNone")),
           new StateOption(NoticeState.Icon, loc.T("BeaverLogic.State.NoticeIcon")),
@@ -65,7 +70,8 @@ namespace BeaverLogic.Logic {
     public string Label(string state) {
       var notice = NoticeState.Parse(state);
       var kind = _options.First(o => o.Id == notice.Kind).Label;
-      return notice.Shown && notice.Text.Length > 0 ? _loc.T("BeaverLogic.State.NoticeWithText", kind, notice.Text) : kind;
+      var label = notice.Shown && notice.Text.Length > 0 ? _loc.T("BeaverLogic.State.NoticeWithText", kind, notice.Text) : kind;
+      return notice.Shown && notice.Sound.Plays ? _loc.T("BeaverLogic.State.NoticeWithSound", label) : label;
     }
 
     public static string SpriteOf(NoticeState notice) =>
@@ -74,6 +80,7 @@ namespace BeaverLogic.Logic {
     public void Set(string id) {
       var notice = NoticeState.Parse(id);
       _current = notice.ToString();
+      PlaySound(notice.Shown ? notice.Sound : NoticeSound.None);
       var toggle = notice.Shown ? Toggle(notice) : null;
       if (toggle == _active) {
         return;
@@ -81,6 +88,30 @@ namespace BeaverLogic.Logic {
       _active?.Deactivate();
       _active = toggle;
       _active?.Activate();
+    }
+
+    /// <summary>
+    /// Plays a warning's sound when the warning starts (or its sound changes): once, at most every few seconds, or
+    /// repeated until the warning ends or changes. Nothing just after a load.
+    /// </summary>
+    private void PlaySound(NoticeSound sound) {
+      if (sound == _sound) {
+        return;
+      }
+      var emitter = _subject ? _subject.GameObject : null;
+      if (_sound.Repeat) {
+        _sounds.Stop(emitter, _sound.Id);
+      }
+      _sound = sound;
+      if (!sound.Plays) {
+        return;
+      }
+      if (sound.Repeat) {
+        _sounds.Start(emitter, sound);
+      } else if (!_sounds.Quiet && Time.unscaledTime - _lastOnce >= NoticeSounds.OnceGap) {
+        _lastOnce = Time.unscaledTime;
+        _sounds.Start(emitter, sound);
+      }
     }
 
     private StatusToggle Toggle(NoticeState notice) {

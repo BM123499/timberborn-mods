@@ -10,6 +10,9 @@ namespace BeaverLogic.Tests {
     [InlineData("alert|Hunger|Logs low: 50 | 40, again")]
     [InlineData("icon||Only a text")]
     [InlineData("icon|NoStorage|")]
+    [InlineData("alert|Hunger~once.all.Environment.Buildings.Speaker.Alarm|Low | food")]
+    [InlineData("icon|@circle.red.light.g:Plank~repeat.near.my%20alarm%7C~.wav|")]
+    [InlineData("icon|~once.near.Environment.Buildings.Speaker.Buzz|")]
     public void RoundTrip(string state) {
       Assert.Equal(state, NoticeState.Parse(state).ToString());
     }
@@ -37,6 +40,19 @@ namespace BeaverLogic.Tests {
       rules.Rules.Add(rule);
       var read = RuleText.Read(RuleText.Write(rules));
       Assert.Equal("alert|Hunger|50% = low, a|b", read.Rules[0].Actions[0].State);
+    }
+  
+    [Fact]
+    public void Sounds() {
+      var sound = new NoticeSound("my alarm|~.wav", true, true);
+      var state = NoticeState.Parse("alert|Hunger|Eat").WithSound(sound);
+      var read = NoticeState.Parse(state.ToString());
+      Assert.Equal(sound, read.Sound);
+      Assert.Equal("Hunger", read.Sprite);
+      Assert.Equal("Eat", read.Text);
+      Assert.False(NoticeState.Parse("alert|Hunger|Eat").Sound.Plays);
+      Assert.Equal("alert|Hunger|Eat", read.WithSound(NoticeSound.None).ToString());
+      Assert.False(NoticeState.Parse("icon|Hunger~garbage|").Sound.Plays);
     }
   }
 }

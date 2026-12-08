@@ -245,8 +245,17 @@ BeaverLogic.State.NoticeIcon,Icon,"Warning: a status and a floating icon"
 BeaverLogic.State.NoticeAlert,Icon and alert,"Warning: also in the game's alerts"
 BeaverLogic.Status.Notice,Flagged by its logic,Status text of the warning a rule shows
 BeaverLogic.Status.NoticeAlert,Flagged by its logic,Alert text of the warning a rule shows
+BeaverLogic.State.NoticeWithSound,"{0}, with sound",Warning state that plays a sound
 BeaverLogic.State.NoticeWithText,{0}: {1},"A warning with its own text, {0} = kind, {1} = text"
 BeaverLogic.Picker.NoticeIcon,Game icons,Warning picker section: the game's status icons
+BeaverLogic.Picker.NoticeSound,Sound,Warning picker section
+BeaverLogic.Picker.NoSound,No sound,Warning picker: silent
+BeaverLogic.Picker.OwnSounds,Your sounds,"Warning picker section: the player's own sound files, from the game's Sounds folder (as the speaker uses)"
+BeaverLogic.Picker.SoundPlays,The sound plays,Warning picker section: how the sound plays
+BeaverLogic.Picker.SoundOnce,Once,Warning sound: once each time the warning starts
+BeaverLogic.Picker.SoundRepeat,Repeat,Warning sound: again and again while the warning lasts
+BeaverLogic.Picker.SoundEverywhere,Everywhere,Warning sound: heard wherever the camera is
+BeaverLogic.Picker.SoundNear,Near the building,Warning sound: heard near the building
 BeaverLogic.Picker.NoticeText,Text,Warning picker section
 BeaverLogic.Picker.MakeIcon,Make an icon,Warning picker: build an icon from a shape and a symbol
 BeaverLogic.Picker.MakeIconButton,Make an icon…,Warning picker: opens the icon maker
