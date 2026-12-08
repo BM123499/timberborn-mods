@@ -61,5 +61,49 @@ namespace BeaverCurrents.Tests {
       }
       Assert.Equal(BedFriction.SteadySpeed(slope, h, n), q / h, 3);
     }
+
+    [Fact]
+    public void ANarrowChannelRunsAtItsHydraulicRadiusSpeed() {
+      // A 1-tile channel 1 m deep: walls 1 m high on both sides, R = 1 / 3, so (1/3)^(2/3) = 48% of the open speed.
+      const float slope = 0.004f, h = 1f, n = 0.03f, walls = 2f;
+      var q = 0f;
+      for (var step = 0; step < 40000; step++) {
+        q = BedFriction.Apply(q + F * slope, h, n, F, walls, n);
+      }
+      var expected = BedFriction.SteadySpeed(slope, h, n, walls, n);
+      Assert.InRange(q / h, expected * 0.999f, expected * 1.001f); // float rounding stops it ~1e-4 short
+      Assert.Equal(0.481f, expected / BedFriction.SteadySpeed(slope, h, n), 3);
+      var after = BedFriction.Apply(2f, h, n, F, walls, n);
+      Assert.Equal(2f - after, F * BedFriction.HeadLoss(after, h, n, walls, n), 4);
+    }
+
+    [Fact]
+    public void WallsTakeTheirOwnRoughness() {
+      const float slope = 0.004f, h = 1f, n = 0.025f;
+      var open = BedFriction.SteadySpeed(slope, h, n);
+      // Off: no wall slows the water, however high.
+      Assert.Equal(open, BedFriction.SteadySpeed(slope, h, n, 2f, 0f));
+      Assert.Equal(BedFriction.Apply(1.5f, h, n, F), BedFriction.Apply(1.5f, h, n, F, 2f, 0f), 6);
+      // Smoother walls slow a channel less than earth ones, rougher more.
+      var smooth = BedFriction.SteadySpeed(slope, h, n, 2f, 0.015f);
+      var earth = BedFriction.SteadySpeed(slope, h, n, 2f, 0.025f);
+      var rough = BedFriction.SteadySpeed(slope, h, n, 2f, 0.035f);
+      Assert.True(open > smooth && smooth > earth && earth > rough);
+      // Walls alone, with no bed friction, still slow it.
+      Assert.True(BedFriction.Apply(1.5f, h, 0f, F, 2f, n) < 1.5f);
+      Assert.Equal(n * n, BedFriction.Coefficient(n, 0f, n), 6);
+    }
+
+    [Fact]
+    public void AWallIsWhatTheNeighboursOpenSpaceDoesntCover() {
+      // Water from floor 3 up 0.8 m.
+      Assert.Equal(0f, BedFriction.WallHeight(0.8f, 3, 3, 20), 5);     // open ground at the same floor
+      Assert.Equal(0f, BedFriction.WallHeight(0.8f, 3, 1, 20), 5);     // a drop: lower ground
+      Assert.Equal(0.8f, BedFriction.WallHeight(0.8f, 3, 5, 20), 5); // a bank two blocks up
+      Assert.Equal(0.8f, BedFriction.WallHeight(0.8f, 3, 0, 0));    // solid to the top
+      Assert.Equal(2f, BedFriction.WallHeight(2.3f, 3, 5, 20), 5);   // a 2-block step under 2.3 m of water
+      Assert.Equal(0.5f, BedFriction.WallHeight(1.5f, 3, 3, 4), 5); // under a bridge: open only up to floor 4
+      Assert.Equal(0f, BedFriction.WallHeight(0f, 3, 5, 20));
+    }
   }
 }

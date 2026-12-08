@@ -31,6 +31,8 @@ namespace BeaverCurrents.Settings {
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = no friction.</summary>
     public float BedRoughness => _water.BedRoughnessValue;
+    /// <summary>Manning's n of the walls beside the water (s/m^(1/3)); 0 = they don't slow it.</summary>
+    public float WallRoughness => _water.WallRoughnessValue;
 
     /// <summary>The game's dev mode is on (Alt+Shift+Z): the settings for testing the mod show and act.</summary>
     public bool DevMode => _devMode.Enabled;

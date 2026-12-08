@@ -85,6 +85,9 @@ namespace BeaverCurrents.Settings {
     /// <summary>Manning's n of the river bed in thousandths (25 = 0.025); 0 = off.</summary>
     public readonly RangeIntModSetting BedRoughnessThousandths;
 
+    /// <summary>Manning's n of the walls beside the water in thousandths; 0 = off (Core/BedFriction).</summary>
+    public readonly RangeIntModSetting WallRoughnessThousandths;
+
     /// <summary>How much of the flow is carried along with the water, in % (0 = off, the game's water).</summary>
     public readonly RangeIntModSetting WaterMomentumPercent;
 
@@ -96,6 +99,13 @@ namespace BeaverCurrents.Settings {
           + "Deep water runs fast; a thin sheet barely moves.\n"
           + "15 = smooth, 25 = earth, 35 = natural river, 50 = rough and weedy.\n"
           + "0 = off (the game's water)."));
+      WallRoughnessThousandths = Slider("WallRoughnessThousandths", 25, 0, 60, Describe(
+          "Wall roughness (0.001)",
+          "Banks and walls beside the water hold it back too.\n"
+          + "At 25 like the bed, a 1-tile channel 1 m deep runs at about half the speed of a wide river;\n"
+          + "in a wide river only the water along the banks slows down.\n"
+          + "15 = smooth, 25 = earth, 35 = rough stone.\n"
+          + "0 = off (only the bed slows the water)."));
       // Its own key: under the old dev one ("WaterMomentumPercent") every save already holds the test default, 0.
       WaterMomentumPercent = Slider("WaterMomentum", 100, 0, 300, Describe(
           "Momentum (%)",
@@ -108,6 +118,9 @@ namespace BeaverCurrents.Settings {
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>
     public float BedRoughnessValue => Math.Max(0, BedRoughnessThousandths.Value) / 1000f;
+
+    /// <summary>Manning's n of the walls (s/m^(1/3)); 0 = off.</summary>
+    public float WallRoughnessValue => Math.Max(0, WallRoughnessThousandths.Value) / 1000f;
   }
 
   /// <summary>Water wheels: saved with each game; in the main menu, the defaults for new games.</summary>

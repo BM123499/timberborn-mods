@@ -12,6 +12,12 @@ namespace BeaverCurrents.Core {
   /// difference, solved implicitly so it can never reverse or overshoot the flow:
   ///   q = q* − F n² q² / h^(10/3)   →   q = 2 q* / (1 + √(1 + 4 a q*)),   a = F n² / h^(10/3).
   /// Steady, the level falls by exactly n² q² / h^(10/3) per face: Manning's loss.
+  ///
+  /// Walls: Manning's depth is the hydraulic radius, the water's cross-section over the edge it wets. Per tile (1 m
+  /// wide) with walls wetted to a total height w beside it, R = h / (1 + w); with their own roughness the channel's
+  /// n is Horton-Einstein's [(n_bed^1.5 + w n_wall^1.5) / (1 + w)]^(2/3), so the loss's n² becomes
+  /// K = (n_bed^1.5 + w n_wall^1.5)^(4/3). Same n for both: n² (1 + w)^(4/3); a 1-tile channel 1 m deep (w = 2)
+  /// keeps (1/3)^(2/3) = 48% of its speed. In a wider river only the tiles along the banks slow down.
   /// </summary>
   public static class BedFriction {
 
@@ -23,22 +29,55 @@ namespace BeaverCurrents.Core {
     /// <param name="depth">The depth of the moving water at the face (m).</param>
     /// <param name="roughness">Manning's n (s/m^(1/3)); 0 = no friction.</param>
     /// <param name="flowFactor">The game's flow per metre of level difference in one step.</param>
-    public static float Apply(float flow, float depth, float roughness, float flowFactor) {
-      if (!(flow > 0f) || !(roughness > 0f) || !(flowFactor > 0f)) {
+    /// <param name="walls">The height of wall the water wets beside it, both sides together (m per m of width).</param>
+    /// <param name="wallRoughness">Manning's n of the walls; 0 = they don't slow the water.</param>
+    public static float Apply(float flow, float depth, float roughness, float flowFactor, float walls = 0f,
+                              float wallRoughness = 0f) {
+      if (!(flow > 0f) || !(flowFactor > 0f)) {
         return flow;
       }
-      var a = flowFactor * roughness * roughness / DepthTerm(depth);
+      var k = Coefficient(roughness, walls, wallRoughness);
+      if (!(k > 0f)) {
+        return flow;
+      }
+      var a = flowFactor * k / DepthTerm(depth);
       return 2f * flow / (1f + MathF.Sqrt(1f + 4f * a * flow));
     }
 
-    /// <summary>The head the bed takes from water flowing at <paramref name="flow"/> over one face (m).</summary>
-    public static float HeadLoss(float flow, float depth, float roughness) =>
-        roughness * roughness * flow * flow / DepthTerm(depth);
+    /// <summary>The head the bed (and walls) take from water flowing at <paramref name="flow"/> over one face (m).</summary>
+    public static float HeadLoss(float flow, float depth, float roughness, float walls = 0f, float wallRoughness = 0f) =>
+        Coefficient(roughness, walls, wallRoughness) * flow * flow / DepthTerm(depth);
 
-    /// <summary>Manning's steady speed (m/s) on a slope (m per m).</summary>
-    public static float SteadySpeed(float slope, float depth, float roughness) {
+    /// <summary>Manning's steady speed (m/s) on a slope (m per m), bed and walls together.</summary>
+    public static float SteadySpeed(float slope, float depth, float roughness, float walls = 0f,
+                                    float wallRoughness = 0f) {
       var h = Math.Max(MinDepth, depth);
-      return (float) (Math.Pow(h, 2.0 / 3.0) * Math.Sqrt(Math.Max(0f, slope)) / roughness);
+      return (float) (Math.Pow(h, 2.0 / 3.0) * Math.Sqrt(Math.Max(0f, slope))
+                      / Math.Sqrt(Coefficient(roughness, walls, wallRoughness)));
+    }
+
+    /// <summary>
+    /// K = (n_bed^1.5 + w n_wall^1.5)^(4/3), the loss's n² with the walls (n_bed² without them; 0 = no friction).
+    /// </summary>
+    public static float Coefficient(float roughness, float walls, float wallRoughness) {
+      var bed = roughness > 0f ? roughness * MathF.Sqrt(roughness) : 0f;
+      var wall = walls > 0f && wallRoughness > 0f ? walls * wallRoughness * MathF.Sqrt(wallRoughness) : 0f;
+      var s = bed + wall;
+      return s > 0f ? s * MathF.Cbrt(s) : 0f;
+    }
+
+    /// <summary>
+    /// The wall beside water from <paramref name="floor"/> up <paramref name="depth"/> m: the part of that span
+    /// the neighbour's open space [<paramref name="openFrom"/>, <paramref name="openTo"/>) doesn't cover (m).
+    /// No open space (openTo ≤ openFrom): a wall as high as the water.
+    /// </summary>
+    public static float WallHeight(float depth, int floor, int openFrom, int openTo) {
+      if (!(depth > 0f)) {
+        return 0f;
+      }
+      var top = floor + depth;
+      var overlap = Math.Min(top, openTo) - Math.Max(floor, openFrom);
+      return overlap > 0f ? Math.Max(0f, depth - overlap) : depth;
     }
 
     /// <summary>h^(10/3) = h³ ∛h, with h at least <see cref="MinDepth"/> (once per face flow: no Math.Pow).</summary>

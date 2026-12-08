@@ -127,10 +127,14 @@ namespace BeaverCurrents.Patches {
         }
       }
       var roughness = BedFrictionState.Roughness;
-      if (roughness > 0f && __result > 0f) {
+      var wallRoughness = BedFrictionState.WallRoughness;
+      if ((roughness > 0f || wallRoughness > 0f) && __result > 0f) {
         var depth = BedFrictionState.FaceDepth(index3D, targetIndex3D);
         if (depth >= 0f) {
-          __result = BedFriction.Apply(__result, depth, roughness, factor);
+          var walls = wallRoughness > 0f
+              ? BedFrictionState.FaceWalls(origin, target, index3D, targetIndex3D, depth)
+              : 0f;
+          __result = BedFriction.Apply(__result, depth, roughness, factor, walls, wallRoughness);
         }
       }
     }
