@@ -30,15 +30,23 @@ namespace BeaverLogic.Logic {
         "Death", "WellbeingHighscore",
     };
 
+    private static readonly System.Reflection.FieldInfo IconLargeField = typeof(StatusInstance).GetField(
+        "<IconLarge>k__BackingField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    private static readonly System.Reflection.FieldInfo IconSmallField = typeof(StatusInstance).GetField(
+        "<IconSmall>k__BackingField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    private static bool _warned;
+
     private readonly ILoc _loc;
+    private readonly BadgeMaker _badges;
     private readonly StateOption[] _options;
     private readonly Dictionary<string, StatusToggle> _toggles = new();
     private StatusSubject _subject;
     private StatusToggle _active;
     private string _current = NoticeState.None;
 
-    public NoticeTarget(ILoc loc) {
+    public NoticeTarget(ILoc loc, BadgeMaker badges) {
       _loc = loc;
+      _badges = badges;
       _options = new[] {
           new StateOption(NoticeState.None, loc.T("BeaverLogic.State.NoticeNone")),
           new StateOption(NoticeState.Icon, loc.T("BeaverLogic.State.NoticeIcon")),
@@ -80,17 +88,50 @@ namespace BeaverLogic.Logic {
         return null;
       }
       var sprite = SpriteOf(notice);
-      var key = notice.Kind + "|" + sprite + "|" + notice.Text;
+      var badge = NoticeBadge.TryParse(notice.Sprite, out var b) ? b : (NoticeBadge?) null;
+      var key = notice.Kind + "|" + (badge?.ToString() ?? sprite) + "|" + notice.Text;
       if (!_toggles.TryGetValue(key, out var toggle)) {
         var text = notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.Notice");
         toggle = notice.Kind == NoticeState.Alert
             ? StatusToggle.CreatePriorityStatusWithAlertAndFloatingIcon(sprite, text,
                 notice.Text.Length > 0 ? notice.Text : _loc.T("BeaverLogic.Status.NoticeAlert"))
             : StatusToggle.CreateNormalStatusWithFloatingIcon(sprite, text);
-        _subject.RegisterStatus(toggle);
+        if (badge is { } made) {
+          RegisterWithIcon(toggle, _badges.Sprite(made));
+        } else {
+          _subject.RegisterStatus(toggle);
+        }
         _toggles[key] = toggle;
       }
       return toggle;
+    }
+
+    /// <summary>
+    /// Registers a status showing a made icon. The game loads a status's icon by name from its own assets, so the
+    /// status is made with the default icon and gets ours as soon as the game makes it (its <c>StatusToggled</c>,
+    /// raised while registering), before it is ever shown. The alert list's icon is taken earlier and stays the default.
+    /// </summary>
+    private void RegisterWithIcon(StatusToggle toggle, Sprite icon) {
+      StatusInstance made = null;
+      void Catch(object sender, StatusInstance instance) => made ??= instance;
+      _subject.StatusToggled += Catch;
+      try {
+        _subject.RegisterStatus(toggle);
+      } finally {
+        _subject.StatusToggled -= Catch;
+      }
+      if (made == null || icon == null) {
+        return;
+      }
+      if (IconLargeField == null || IconSmallField == null) {
+        if (!_warned) {
+          _warned = true;
+          Debug.LogWarning("[BeaverLogic] The game's status icons changed: made warning icons show the default icon.");
+        }
+        return;
+      }
+      IconLargeField.SetValue(made, icon);
+      IconSmallField.SetValue(made, icon);
     }
   }
 

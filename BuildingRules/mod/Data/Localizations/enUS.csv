@@ -246,8 +246,29 @@ BeaverLogic.State.NoticeAlert,Icon and alert,"Warning: also in the game's alerts
 BeaverLogic.Status.Notice,Flagged by its logic,Status text of the warning a rule shows
 BeaverLogic.Status.NoticeAlert,Flagged by its logic,Alert text of the warning a rule shows
 BeaverLogic.State.NoticeWithText,{0}: {1},"A warning with its own text, {0} = kind, {1} = text"
-BeaverLogic.Picker.NoticeIcon,Icon,Warning picker section: the game's status icons
+BeaverLogic.Picker.NoticeIcon,Game icons,Warning picker section: the game's status icons
 BeaverLogic.Picker.NoticeText,Text,Warning picker section
+BeaverLogic.Picker.MakeIcon,Make an icon,Warning picker: build an icon from a shape and a symbol
+BeaverLogic.Picker.MakeIconButton,Make an icon…,Warning picker: opens the icon maker
+BeaverLogic.Picker.Accept,Accept,Icon maker: close it (picks already apply)
+BeaverLogic.Picker.OwnIcon,Your own icon,Warning picker section: the icon maker
+BeaverLogic.Badge.Shape,Shape,Icon maker section
+BeaverLogic.Badge.Ring,Ring,Icon maker section: the ring's colour
+BeaverLogic.Badge.Centre,Centre,Icon maker section: the centre under the symbol
+BeaverLogic.Badge.Symbol,Symbol,Icon maker section
+BeaverLogic.Badge.NoSymbol,No symbol,Icon maker: nothing on the badge
+BeaverLogic.Badge.circle,Circle,Icon shape
+BeaverLogic.Badge.square,Square,Icon shape
+BeaverLogic.Badge.diamond,Diamond,Icon shape
+BeaverLogic.Badge.red,Red,Ring colour
+BeaverLogic.Badge.orange,Orange,Ring colour
+BeaverLogic.Badge.yellow,Yellow,Ring colour
+BeaverLogic.Badge.green,Green,Ring colour
+BeaverLogic.Badge.blue,Blue,Ring colour
+BeaverLogic.Badge.purple,Purple,Ring colour
+BeaverLogic.Badge.grey,Grey,Ring colour
+BeaverLogic.Badge.light,Light,Icon centre colour
+BeaverLogic.Badge.dark,Dark,Icon centre colour
 BeaverLogic.Picker.EditText,Change the text…,Opens a text box
 BeaverLogic.Picker.DefaultText,Default text,"Drops the warning's own text (""Flagged by its logic"")"
 BeaverLogic.Picker.NoticeTextMessage,The warning's text:,Message of the text box

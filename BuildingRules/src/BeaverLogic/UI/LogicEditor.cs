@@ -51,6 +51,7 @@ namespace BeaverLogic.UI {
     private readonly IGoodService _goods;
     private readonly GoodDescriber _goodDescriber;
     private readonly GoodsGroupSpecService _goodGroups;
+    private readonly BadgeMaker _badges;
     private readonly StatusSpriteLoader _statusSprites;
     private readonly InputBoxShower _inputBox;
     private readonly InputBlocker _inputBlocker;
@@ -80,7 +81,8 @@ namespace BeaverLogic.UI {
     public LogicEditor(PanelStack panelStack, VisualElementLoader loader, Skin skin, BlockText text,
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
                        InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder,
-                       GoodsGroupSpecService goodGroups) {
+                       GoodsGroupSpecService goodGroups, BadgeMaker badges) {
+      _badges = badges;
       _goodGroups = goodGroups;
       _districtFinder = districtFinder;
       _inputBlocker = inputBlocker;
@@ -592,6 +594,10 @@ namespace BeaverLogic.UI {
       var icon = ActionIcon(action, 18);
       if (icon != null) {
         icon.style.flexShrink = 0;
+        if (action.Setting == Settings.Notice && NoticeBadge.IsBadge(NoticeState.Parse(action.State).Sprite)) {
+          icon.tooltip = _text.T("Picker.MakeIcon");
+          icon.RegisterCallback<ClickEvent>(_ => OpenBadgePicker(action));
+        }
         Layout.Add(line, icon);
       }
       Layout.Add(line, Skin.Text(SettingName(action.Setting), Skin.Normal, Skin.Bold)).style.flexShrink = 0;
@@ -605,6 +611,9 @@ namespace BeaverLogic.UI {
         var state = Layout.Add(line, Choice(_building.StateLabel(action.Setting, action.State), SettingName(action.Setting),
             () => StateChoices(action), amber: true));
         state.style.flexShrink = 1;
+        if (action.Setting == Settings.Notice && NoticeState.Parse(action.State).Shown) {
+          NoticeTextField(line, action);
+        }
       }
       if (overruledBy != null) {
         line.style.opacity = 0.55f;
@@ -660,6 +669,9 @@ namespace BeaverLogic.UI {
         var state = notice.WithKind(kind).ToString();
         yield return (option.Label, ActionIcon(new RuleAction(Settings.Notice, state), 24), () => action.State = state);
       }
+      yield return (_text.T("Picker.OwnIcon"), null, null);
+      var made = NoticeBadge.TryParse(notice.Sprite, out var current) ? current : NoticeBadge.Default;
+      yield return (_text.T("Picker.MakeIconButton"), BadgeIcon(made), () => Later(() => OpenBadgePicker(action)));
       yield return (_text.T("Picker.NoticeIcon"), null, null);
       foreach (var name in NoticeTarget.Sprites) {
         var sprite = StatusSprite(name);
@@ -674,6 +686,79 @@ namespace BeaverLogic.UI {
       yield return (_text.T("Picker.EditText"), null, () => EditNoticeText(action));
       if (notice.Text.Length > 0) {
         yield return (_text.T("Picker.DefaultText"), null, () => action.State = notice.WithText("").ToString());
+      }
+    }
+
+    /// <summary>A shown warning's text, typed on its line (empty or the default text: the default).</summary>
+    private void NoticeTextField(VisualElement line, RuleAction action) {
+      var notice = NoticeState.Parse(action.State);
+      var fallback = _text.T("Status.Notice");
+      var field = Layout.Add(line, InputField(notice.Text.Length > 0 ? notice.Text : fallback, text => {
+        text = (text ?? "").Trim();
+        action.State = NoticeState.Parse(action.State).WithText(text == fallback ? "" : text).ToString();
+      }, NoticeTextLimit, 140, false));
+      field.style.flexGrow = 1;
+      field.style.flexShrink = 1;
+      field.tooltip = _text.T("Picker.NoticeTextMessage");
+    }
+
+    /// <summary>Runs after the current click is handled (the picker that sent it closed, the editor redrawn).</summary>
+    private void Later(Action action) => _root.schedule.Execute(action);
+
+    private VisualElement BadgeIcon(NoticeBadge badge) => Icon(_badges.Sprite(badge, BadgeMaker.Preview));
+
+    /// <summary>
+    /// Making a warning icon: shape, ring colour, centre, then the symbol (none, a game status icon's centre, a good),
+    /// each shown as the icon it would make. A pick keeps the picker open on the new icon; Accept closes it.
+    /// </summary>
+    private void OpenBadgePicker(RuleAction action) =>
+        OpenPicker(_text.T("Picker.MakeIcon"), BadgeChoices(action), _text.T("Picker.Accept"));
+
+    private IEnumerable<(string, VisualElement, Action)> BadgeChoices(RuleAction action) {
+      var notice = NoticeState.Parse(action.State);
+      var shown = notice.Shown ? notice : notice.WithKind(NoticeState.Icon);
+      var badge = NoticeBadge.TryParse(notice.Sprite, out var b) ? b : NoticeBadge.Default;
+      (string, VisualElement, Action) Choice(string label, NoticeBadge next) => (label, BadgeIcon(next), () => {
+        action.State = shown.WithSprite(next.ToString()).ToString();
+        Later(() => OpenBadgePicker(action));
+      });
+      yield return (_text.T("Badge.Shape"), null, null);
+      foreach (var shape in NoticeBadge.Shapes) {
+        yield return Choice(_text.T("Badge." + shape), badge.WithShape(shape));
+      }
+      yield return (_text.T("Badge.Ring"), null, null);
+      foreach (var ring in NoticeBadge.Rings) {
+        yield return Choice(_text.T("Badge." + ring), badge.WithRing(ring));
+      }
+      yield return (_text.T("Badge.Centre"), null, null);
+      foreach (var centre in NoticeBadge.Centres) {
+        yield return Choice(_text.T("Badge." + centre), badge.WithCentre(centre));
+      }
+      yield return (_text.T("Badge.Symbol"), null, null);
+      yield return Choice(_text.T("Badge.NoSymbol"), badge.WithSymbol(""));
+      foreach (var name in NoticeTarget.Sprites) {
+        if (StatusSprite(name) != null) {
+          yield return Choice(_text.T("Sprite." + name), badge.WithSymbol(NoticeBadge.StatusSymbol + name));
+        }
+      }
+      var listed = new HashSet<string>();
+      foreach (var group in _goodGroups.GoodGroupSpecs) {
+        var goods = _goods.GetGoodsForGroup(group.Id).Select(id => _goods.GetGood(id)).OrderBy(g => g.GoodOrder).ToList();
+        if (goods.Count == 0) {
+          continue;
+        }
+        yield return (group.DisplayName.Value, null, null);
+        foreach (var good in goods) {
+          listed.Add(good.Id);
+          yield return Choice(good.PluralDisplayName.Value, badge.WithSymbol(NoticeBadge.GoodSymbol + good.Id));
+        }
+      }
+      var rest = _goods.Goods.Where(id => !listed.Contains(id)).ToList();
+      if (rest.Count > 0) {
+        yield return (_text.T("Picker.OtherGoods"), null, null);
+      }
+      foreach (var id in rest) {
+        yield return Choice(_goods.GetGood(id).PluralDisplayName.Value, badge.WithSymbol(NoticeBadge.GoodSymbol + id));
       }
     }
 
@@ -737,7 +822,9 @@ namespace BeaverLogic.UI {
       }
       if (action.Setting == Settings.Notice) {
         var notice = NoticeState.Parse(action.State);
-        var sprite = StatusSprite(NoticeTarget.SpriteOf(notice));
+        var sprite = NoticeBadge.TryParse(notice.Sprite, out var badge)
+            ? _badges.Sprite(badge, BadgeMaker.Preview)
+            : StatusSprite(NoticeTarget.SpriteOf(notice));
         if (sprite == null) {
           return null;
         }
@@ -1317,12 +1404,15 @@ namespace BeaverLogic.UI {
       return row;
     }
 
-    private TextField NumberField(string value, Action<string> typed) {
-      var field = new TextField { value = value, isDelayed = true, maxLength = 16 };
+    private TextField NumberField(string value, Action<string> typed) => InputField(value, typed, 16, 56, true);
+
+    /// <summary>A typed value in the game's input box: applied on Enter or when it loses focus, then redrawn.</summary>
+    private TextField InputField(string value, Action<string> typed, int maxLength, float minWidth, bool centred) {
+      var field = new TextField { value = value, isDelayed = true, maxLength = maxLength };
       field.AddToClassList(Skin.Normal);
       field.AddToClassList(Skin.Bold);
       field.style.marginLeft = field.style.marginRight = field.style.marginTop = field.style.marginBottom = 0;
-      field.style.minWidth = 56;
+      field.style.minWidth = minWidth;
       _skin.Input(field);
       Skin.Padding(field, 2, 6);
       var input = field.Q(className: TextField.inputUssClassName);
@@ -1332,7 +1422,7 @@ namespace BeaverLogic.UI {
         input.style.borderLeftWidth = input.style.borderRightWidth = 0;
         input.style.borderTopWidth = input.style.borderBottomWidth = 0;
         input.style.color = Color.white;
-        input.style.unityTextAlign = TextAnchor.MiddleCenter;
+        input.style.unityTextAlign = centred ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
         input.style.paddingLeft = input.style.paddingRight = 0;
         input.style.paddingTop = input.style.paddingBottom = 0;
         input.style.marginLeft = input.style.marginRight = input.style.marginTop = input.style.marginBottom = 0;
@@ -1556,7 +1646,12 @@ namespace BeaverLogic.UI {
       _root.Add(layer);
     }
 
-    private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices) {
+    /// <summary>
+    /// The picker window. With <paramref name="accept"/> (the icon maker, whose picks apply at once and keep it open):
+    /// an Accept button under the list closes it, in place of the ✕.
+    /// </summary>
+    private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
+                            string accept = null) {
       ClosePicker();
       _picker = new VisualElement();
       _picker.style.position = Position.Absolute;
@@ -1564,6 +1659,7 @@ namespace BeaverLogic.UI {
       _picker.style.backgroundColor = new Color(0, 0, 0, 0.45f);
       _picker.style.alignItems = Align.Center;
       _picker.style.justifyContent = Justify.Center;
+      _picker.style.paddingTop = 36;
       _picker.RegisterCallback<PointerDownEvent>(e => {
         if (e.target == _picker) {
           ClosePicker();
@@ -1573,7 +1669,8 @@ namespace BeaverLogic.UI {
       var box = Layout.Column();
       // PickerColumns columns of 176 + 6 margin, the frame's padding, and the scroll bar.
       box.style.width = PickerColumns * 182 + 2 * 26 + 24;
-      box.style.maxHeight = 620;
+      // Short enough that the title ribbon, above the frame, stays inside the editor window.
+      box.style.maxHeight = 540;
       _skin.Dialog(box);
       Skin.Padding(box, 22, 26);
       _picker.Add(box);
@@ -1598,8 +1695,15 @@ namespace BeaverLogic.UI {
       scroll.style.marginTop = 14;
       Skin.ThinScroller(scroll, ScrollerWidth);
       box.Add(scroll);
-      // Added last: drawn over the list and first to get the clicks.
-      box.Add(close);
+      if (accept != null) {
+        var footer = Layout.Add(box, Layout.Row(0));
+        footer.style.justifyContent = Justify.FlexEnd;
+        footer.style.marginTop = 10;
+        Layout.Add(footer, _skin.Button(accept, ClosePicker, selected: true));
+      } else {
+        // Added last: drawn over the list and first to get the clicks.
+        box.Add(close);
+      }
       var grid = new VisualElement();
       grid.style.flexDirection = FlexDirection.Row;
       grid.style.flexWrap = Wrap.Wrap;
