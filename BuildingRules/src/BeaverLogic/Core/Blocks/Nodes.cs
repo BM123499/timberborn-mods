@@ -102,6 +102,9 @@ namespace BeaverLogic.Core.Blocks {
     /// 0..100 %, as the game's wellbeing window counts it.
     /// </summary>
     DistrictNeed,
+    /// <summary>How much of the power its network needs it gets, 0..100 % (batteries included), as the game slows
+    /// powered buildings by.</summary>
+    PowerMet,
   }
 
   /// <summary>The measures about a district: they read the building's district, or all of them together.</summary>

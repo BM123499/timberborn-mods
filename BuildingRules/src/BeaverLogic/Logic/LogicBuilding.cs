@@ -81,6 +81,8 @@ namespace BeaverLogic.Logic {
     private AutoEmptiableBlockerToggle _emptiableToggle;
     private StatusToggle _pausedStatus;
     private NoticeTarget _notice;
+    /// <summary>A powered workshop's power use (null elsewhere): ours alone, like the warning.</summary>
+    private PowerUse _powerUse;
     private bool _blocking;
     private readonly Dictionary<string, IStateTarget> _targets = new();
     private readonly List<string> _available = new();
@@ -226,6 +228,11 @@ namespace BeaverLogic.Logic {
         _devOnly.Add(Settings.Detonate);
         _devOnly.Add(Settings.CoreRadius);
       }
+      if (GetComponent<PowerUse>() is { } powerUse && powerUse && powerUse.Applies) {
+        _powerUse = powerUse;
+        Add(new WholeNumberTarget(Settings.PowerUse, 0, PowerUse.Full, 5, "%", "BeaverLogic.State.Percent",
+            () => powerUse.Percent, powerUse.Set, _loc, 25, 50, 75, 100));
+      }
       _notice = new NoticeTarget(_loc);
       Add(_notice);
       if (CanPause) {
@@ -301,6 +308,7 @@ namespace BeaverLogic.Logic {
       _logicService.Unregister(this);
       SetBlocked(false);
       _notice.Set(NoticeState.None);
+      SetPowerUse(null);
     }
 
     public void DeleteEntity() {
@@ -349,23 +357,28 @@ namespace BeaverLogic.Logic {
         Last = null;
         SetBlocked(false);
         _notice.Set(NoticeState.None);
+        SetPowerUse(null);
         return;
       }
       Last = RuleEvaluator.Evaluate(Rules, Readings);
       var blocked = false;
       var stopped = false;
       var notice = NoticeState.None;
+      string powerUse = null;
       foreach (var pair in Last.Results) {
         if (pair.Key == Settings.Works) {
           blocked = CanPause && pair.Value.State == Settings.Pause;
         } else if (pair.Key == Settings.Notice) {
           notice = pair.Value.State;  // ours alone: the player can't change it, so it never stops
+        } else if (pair.Key == Settings.PowerUse) {
+          powerUse = pair.Value.State;  // ours alone too
         } else {
           stopped |= Apply(pair.Key, pair.Value.State);
         }
       }
       SetBlocked(blocked);
       _notice.Set(notice);
+      SetPowerUse(powerUse);
       if (stopped) {
         ProgramChanged?.Invoke(this, EventArgs.Empty);
       }
@@ -394,6 +407,14 @@ namespace BeaverLogic.Logic {
       }
       run.LastSet = target.Current ?? state;
       return false;
+    }
+
+    /// <summary>The power use a rule sets; full when none does or the logic is off (the game has no setting for it).</summary>
+    private void SetPowerUse(string state) {
+      if (_powerUse) {
+        _powerUse.Set(state != null && int.TryParse(state, System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var percent) ? percent : PowerUse.Full);
+      }
     }
 
     private void SetBlocked(bool blocked) {

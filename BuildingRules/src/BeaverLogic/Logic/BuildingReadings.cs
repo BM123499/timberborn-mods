@@ -161,6 +161,7 @@ namespace BeaverLogic.Logic {
         case Measure.PowerSupply:
         case Measure.PowerDemand:
         case Measure.BatteryCharge:
+        case Measure.PowerMet:
           return Power(measure);
         case Measure.DistrictBeavers:
         case Measure.DistrictBots:
@@ -205,6 +206,7 @@ namespace BeaverLogic.Logic {
       return measure switch {
         Measure.PowerSupply => graph.PowerSupply,
         Measure.PowerDemand => graph.PowerDemand,
+        Measure.PowerMet => graph.PowerEfficiency * 100f,
         _ => graph.BatteryCapacity > 0 ? graph.BatteryChargeLevel * 100f : null,
       };
     }

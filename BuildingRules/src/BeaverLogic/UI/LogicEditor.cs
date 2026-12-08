@@ -351,6 +351,7 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.BatteryCharge), () => new MeasureCondition(Measure.BatteryCharge, "", Direction.Below, 20, 60));
         yield return (_text.MeasureName(Measure.PowerSupply), () => new MeasureCondition(Measure.PowerSupply, "", Direction.Below, 100));
         yield return (_text.MeasureName(Measure.PowerDemand), () => new MeasureCondition(Measure.PowerDemand, "", Direction.Above, 100));
+        yield return (_text.MeasureName(Measure.PowerMet), () => new MeasureCondition(Measure.PowerMet, "", Direction.Below, 100));
       }
       yield return (_text.T("Picker.Time"), null);
       yield return (_text.T("Palette.Season"), () => new SeasonCondition(Season.Temperate));
@@ -1232,7 +1233,7 @@ namespace BeaverLogic.UI {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.DistrictNeed => 5f,
       Measure.WaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,
-      Measure.BatteryCharge => 5f,
+      Measure.BatteryCharge or Measure.PowerMet => 5f,
       Measure.PowerSupply or Measure.PowerDemand => 10f,
       Measure.SciencePoints => 100f,
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
@@ -1245,7 +1246,8 @@ namespace BeaverLogic.UI {
     private static float Min(Measure measure) => measure == Measure.DistrictNet ? -Max(measure) : 0f;
 
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
-      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed => 100f,
+      Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed
+          or Measure.PowerMet => 100f,
       Measure.Workers => 20f,
       Measure.Visitors => 50f,
       Measure.DistrictWellbeing => 100f,

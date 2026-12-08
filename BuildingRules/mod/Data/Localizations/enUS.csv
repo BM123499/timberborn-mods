@@ -173,6 +173,7 @@ BeaverLogic.Picker.RemoveAction,Remove this action,"Last button of an action's p
 BeaverLogic.Measure.PowerSupply,Power made,"Condition: power the building's network makes, hp"
 BeaverLogic.Measure.PowerDemand,Power needed,"Condition: power the building's network needs, hp"
 BeaverLogic.Measure.BatteryCharge,Batteries charged,"Condition: how full the network's batteries are"
+BeaverLogic.Measure.PowerMet,Power met,"Condition: share of the power the building's network needs that it gets (batteries included); below 100 % its buildings slow down"
 BeaverLogic.Measure.DistrictBeavers,Beavers,Condition: adults and kits in the district
 BeaverLogic.Measure.DistrictBots,Bots,Condition
 BeaverLogic.Measure.DistrictBeds,Beds,Condition: beds in the district's homes
@@ -190,6 +191,7 @@ BeaverLogic.Picker.Need,Pick a need,
 BeaverLogic.Unit.PowerSupply,hp,
 BeaverLogic.Unit.PowerDemand,hp,
 BeaverLogic.Unit.BatteryCharge,%,
+BeaverLogic.Unit.PowerMet,%,
 BeaverLogic.State.MissingInputs,Missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
 BeaverLogic.State.OutputFull,Output full,This building's state: no room for its products
 BeaverLogic.State.NoPower,No power,This building's state: needs power and has none
@@ -219,6 +221,8 @@ BeaverLogic.Setting.pumpdepth,Pipe depth,A pump's depth limit
 BeaverLogic.Setting.lever,Lever,
 BeaverLogic.Setting.planting,Plant first,A farmhouse's or forester's planting priority
 BeaverLogic.Setting.gathering,Gather first,A gatherer flag's priority
+BeaverLogic.Setting.poweruse,Power use,"A powered workshop's power use: it draws that share of its power and works at most that fast"
+BeaverLogic.State.Percent,{0} %,A percentage
 BeaverLogic.Setting.notice,Warning,A warning sign on the building
 BeaverLogic.State.Accept,Accept,"Storage mode, like the game's"
 BeaverLogic.State.Obtain,Obtain,"Storage mode, like the game's"

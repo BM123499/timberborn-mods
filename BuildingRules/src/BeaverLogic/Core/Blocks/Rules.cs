@@ -30,6 +30,8 @@ namespace BeaverLogic.Core.Blocks {
     public const string Gathering = "gathering";
     /// <summary>A warning on the building: none, an icon, or an icon and an alert.</summary>
     public const string Notice = "notice";
+    /// <summary>A powered workshop's power use, 0..100 % (it works at most that fast); ours alone, like the warning.</summary>
+    public const string PowerUse = "poweruse";
     /// <summary>A district's import of a good (off / auto / forced): "import/Water", one setting per good.</summary>
     public const string Import = "import";
     /// <summary>A district's export of a good: the fill rate over which it exports, or none; "export/Water".</summary>
@@ -52,7 +54,7 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, Gate, Floodgate, FillValve, Valve, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Planting, Gathering, StoredGood, Firework, FireworkMode,
+        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Planting, Gathering, StoredGood, Firework, FireworkMode,
         FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, WorkerType, Workers, Priority,
         Haulers, Emptying, Notice,
     };

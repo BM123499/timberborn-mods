@@ -27,6 +27,7 @@ namespace BeaverLogic {
       Bind<ReadingServices>().AsSingleton();
       Bind<LogicService>().AsSingleton();
       Bind<LogicBuilding>().AsTransient();
+      Bind<PowerUse>().AsTransient();
       Bind<BlockText>().AsSingleton();
       Bind<Skin>().AsSingleton();
       Bind<LogicEditor>().AsSingleton();
@@ -58,6 +59,8 @@ namespace BeaverLogic {
       builder.AddDecorator<FireworkLauncher, LogicBuilding>();
       builder.AddDecorator<Dynamite, LogicBuilding>();
       builder.AddDecorator<UnstableCore, LogicBuilding>();
+      // Workshops' power use (every workshop has the switch; only powered ones use it).
+      builder.AddDecorator<WorkplacePowerConsumptionSwitch, PowerUse>();
       return builder.Build();
     }
 
