@@ -73,9 +73,10 @@ namespace BeaverLogic.UI {
       return good == null ? T("Setting." + setting) : T("Setting." + Settings.Base(setting), GoodName(good));
     }
 
-    public string GoodName(string good) {
+    /// <summary>A good's name; no good: "its products", or "everything" for what's ready to collect.</summary>
+    public string GoodName(string good, Measure measure = Measure.OutputStock) {
       if (string.IsNullOrEmpty(good)) {
-        return T("Good.Products");
+        return T(measure == Measure.ReadyToCollect ? "Good.AllReady" : "Good.Products");
       }
       var spec = _goods.GetGoodOrNull(good);
       return spec != null ? spec.PluralDisplayName.Value : good;
@@ -100,13 +101,14 @@ namespace BeaverLogic.UI {
 
     public static bool HasGood(Measure measure) =>
         measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock
-            or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet;
+            or Measure.ReadyToCollect or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet;
 
     /// <summary>Counts: whole numbers with no unit.</summary>
     public static bool IsCount(Measure measure) =>
         measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.DistrictBeavers
             or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
-            or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing;
+            or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing
+            or Measure.ReadyToCollect;
 
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
     public string Unit(Measure measure) => IsCount(measure) ? "" : " " + T("Unit." + WaterMeasures.Base(measure));
@@ -146,7 +148,7 @@ namespace BeaverLogic.UI {
         case Group g:
           return GroupTitle(g.Kind);
         case MeasureCondition m: {
-          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good))
+          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good, m.Measure))
               : m.Measure == Measure.DistrictNeed ? T("Leaf.MeasureGood", MeasureName(m.Measure), NeedName(m.Good))
               : MeasureName(m.Measure, water);
           if (DistrictMeasures.IsDistrict(m.Measure)) {

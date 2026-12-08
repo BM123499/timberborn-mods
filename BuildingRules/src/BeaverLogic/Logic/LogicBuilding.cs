@@ -277,7 +277,8 @@ namespace BeaverLogic.Logic {
 
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
           GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),
-          StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>());
+          StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>(),
+          YieldCounter.For(this, _services.Blocks));
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;

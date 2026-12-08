@@ -54,6 +54,20 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void ReadyToCollectRoundTrip() {
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.All,
+          new MeasureCondition(Measure.ReadyToCollect, "Blueberry", Direction.Below, 20, 40),
+          new MeasureCondition(Measure.ReadyToCollect, "", Direction.Above, 5)));
+      var text = ProgramText.Write(program);
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+      var read = ProgramText.Read(text).AllNodes().OfType<MeasureCondition>().ToList();
+      Assert.Equal(Measure.ReadyToCollect, read[0].Measure);
+      Assert.Equal("Blueberry", read[0].Good);
+      Assert.Equal(40f, read[0].Restart);
+      Assert.Equal("", read[1].Good);
+    }
+
+    [Fact]
     public void NewBlocksRoundTrip() {
       var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
           new BuildingStateCondition(BuildingState.OutputFull),

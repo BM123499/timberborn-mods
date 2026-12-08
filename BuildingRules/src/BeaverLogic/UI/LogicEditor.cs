@@ -294,7 +294,8 @@ namespace BeaverLogic.UI {
     private IEnumerable<(string, Func<Node>)> ConditionFactories() {
       var readings = _building.Readings;
       var good = DefaultGood();
-      if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply) {
+      if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply
+          || readings.Yields != null) {
         yield return (_text.T("Picker.ThisBuilding"), null);
       }
       if (readings.HasRecipes) {
@@ -303,6 +304,11 @@ namespace BeaverLogic.UI {
         yield return (_text.T("State.OutputFull"), () => new BuildingStateCondition(BuildingState.OutputFull));
         yield return (_text.MeasureName(Measure.OutputStock), () => new MeasureCondition(Measure.OutputStock, "", Direction.Below, 20));
         yield return (_text.MeasureName(Measure.InputStock), () => new MeasureCondition(Measure.InputStock, good, Direction.Above, 0));
+      }
+      if (readings.Yields is { } yields) {
+        var first = yields.Goods.FirstOrDefault(g => _goods.HasGood(g)) ?? "";
+        yield return (_text.MeasureName(Measure.ReadyToCollect),
+            () => new MeasureCondition(Measure.ReadyToCollect, first, Direction.Below, 20));
       }
       if (readings.UsesPower) {
         yield return (_text.T("State.NoPower"), () => new BuildingStateCondition(BuildingState.NoPower));
@@ -1377,7 +1383,7 @@ namespace BeaverLogic.UI {
     private static float Step(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictStock => 10f,
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => 1f,
-      Measure.OutputStock or Measure.InputStock => 1f,
+      Measure.OutputStock or Measure.InputStock or Measure.ReadyToCollect => 1f,
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.DistrictNeed => 5f,
       Measure.WaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,
@@ -1537,7 +1543,7 @@ namespace BeaverLogic.UI {
     }
 
     private VisualElement GoodChip(MeasureCondition m) {
-      var chip = _skin.Button(_text.GoodName(m.Good), () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
+      var chip = _skin.Button(_text.GoodName(m.Good, m.Measure), () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
       if (!string.IsNullOrEmpty(m.Good) && _goods.HasGood(m.Good)) {
         chip.SetIcon(_goodDescriber.GetIcon(m.Good), 18);
       }
@@ -1549,6 +1555,16 @@ namespace BeaverLogic.UI {
     /// that matter for its input and output conditions), then every other good. A null action is a caption.
     /// </summary>
     private IEnumerable<(string, VisualElement, Action)> GoodChoices(MeasureCondition m) {
+      if (m.Measure == Measure.ReadyToCollect && _building.Readings.Yields is { } yields) {
+        // Only what this building collects: everything together, then each good.
+        yield return (_text.T("Picker.ThisBuilding"), null, null);
+        yield return (_text.T("Good.AllReady"), null, () => m.Good = "");
+        foreach (var id in yields.Goods.Where(g => _goods.HasGood(g))) {
+          var good = id;
+          yield return (_goods.GetGood(id).PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = good);
+        }
+        yield break;
+      }
       var own = new List<string>();
       var manufactory = _building.GetComponent<Timberborn.Workshops.Manufactory>();
       if (manufactory) {

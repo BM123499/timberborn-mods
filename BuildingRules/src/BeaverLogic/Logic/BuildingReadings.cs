@@ -41,13 +41,15 @@ namespace BeaverLogic.Logic {
     public readonly WellbeingService Wellbeing;
     /// <summary>The whole settlement's daily samples (the game's statistics window).</summary>
     public readonly GlobalGoodSamplingRegistry GlobalSamples;
+    public readonly IBlockService Blocks;
 
     public ReadingServices(ResourceCountingService resourceCounting, IGoodService goods, WeatherService weather,
                            HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
                            IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
                            ScienceService science, DistrictCenterRegistry districts,
                            GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder,
-                           WellbeingService wellbeing) {
+                           WellbeingService wellbeing, IBlockService blocks) {
+      Blocks = blocks;
       Wellbeing = wellbeing;
       Districts = districts;
       DistrictFinder = districtFinder;
@@ -78,6 +80,7 @@ namespace BeaverLogic.Logic {
     /// <summary>Attractions: their places (null on other buildings, whose Enterable holds workers or residents).</summary>
     private readonly Enterable _visited;
     private readonly GoodConsumingBuilding _consuming;
+    private readonly YieldCounter _yields;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
     private const string BeaverWorkerType = "Beaver";
@@ -86,7 +89,9 @@ namespace BeaverLogic.Logic {
                             Manufactory manufactory, Automatable automatable, MechanicalNode mechanicalNode,
                             Workplace workplace,
                             WaterSpots water, System.Func<string, string> stateOf, Attraction attraction = null,
-                            Enterable enterable = null, GoodConsumingBuilding consuming = null) {
+                            Enterable enterable = null, GoodConsumingBuilding consuming = null,
+                            YieldCounter yields = null) {
+      _yields = yields;
       _visited = attraction && enterable ? enterable : null;
       _consuming = consuming ? consuming : null;
       _s = services;
@@ -112,6 +117,8 @@ namespace BeaverLogic.Logic {
     public bool HasVisitors => _visited;
     /// <summary>Uses goods (the Agora, a sauna…): has a supply that runs out.</summary>
     public bool HasSupply => _consuming;
+    /// <summary>Collects from plants in a range (a gatherer's flag, a farmhouse): what's ready there.</summary>
+    public YieldCounter Yields => _yields;
 
     public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
@@ -192,6 +199,8 @@ namespace BeaverLogic.Logic {
         }
         case Measure.SciencePoints:
           return _s.Science.SciencePoints;
+        case Measure.ReadyToCollect:
+          return _yields?.Ready(good);
         default:
           return null;
       }

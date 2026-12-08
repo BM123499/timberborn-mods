@@ -105,6 +105,11 @@ namespace BeaverLogic.Core.Blocks {
     /// <summary>How much of the power its network needs it gets, 0..100 % (batteries included), as the game slows
     /// powered buildings by.</summary>
     PowerMet,
+    /// <summary>
+    /// Units of a good ready on the plants in this building's range that it may collect (a gatherer's flag, a
+    /// farmhouse), including plants a beaver is already heading to; no good: all its goods together.
+    /// </summary>
+    ReadyToCollect,
   }
 
   /// <summary>The measures about a district: they read the building's district, or all of them together.</summary>

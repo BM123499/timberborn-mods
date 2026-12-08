@@ -333,3 +333,5 @@ BeaverLogic.Setting.districtworkertype,New workplaces get,A district centre's de
 BeaverLogic.Setting.regulator,Water source,A water source regulator: open or closed
 BeaverLogic.Setting.waterstrength,Water source strength,A water source's strength (dev mode only)
 BeaverLogic.State.Strength,{0},A water source's strength
+BeaverLogic.Measure.ReadyToCollect,Ready to collect,"Condition: units of a good ready on the plants in this building's range (a gatherer's flag, a farmhouse)"
+BeaverLogic.Good.AllReady,everything,Ready to collect with no good chosen: all the building's goods together
