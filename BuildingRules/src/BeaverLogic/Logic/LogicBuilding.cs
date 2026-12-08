@@ -33,6 +33,8 @@ using Timberborn.Localization;
 using Timberborn.Persistence;
 using Timberborn.StatusSystem;
 using Timberborn.WaterBuildings;
+using Timberborn.WaterSourceSystem;
+using Timberborn.Fields;
 using Timberborn.Workshops;
 using Timberborn.WorkSystem;
 using Timberborn.WorldPersistence;
@@ -73,6 +75,9 @@ namespace BeaverLogic.Logic {
     private readonly LogicService _logicService;
     private readonly FireworkSpecService _fireworks;
     private readonly DevModeManager _devMode;
+    private readonly WaterStrengthService _waterStrengths;
+    /// <summary>A map's water source (not a building): its logic is shown and edited only in dev mode.</summary>
+    private bool _devOnlyEntity;
 
     private BlockObject _blockObject;
     private BlockableObject _blockableObject;
@@ -106,6 +111,9 @@ namespace BeaverLogic.Logic {
 
     public bool HasSettings => _available.Count > 0;
 
+    /// <summary>Shown in the panel now: a water source's logic only in dev mode (its rules still run).</summary>
+    public bool Shown => HasSettings && (!_devOnlyEntity || _devMode.Enabled);
+
     /// <summary>
     /// A setting players can't change outside dev mode (an unstable core's detonation and radius, as in the game's own
     /// panel): not offered in the editor, and its actions are shown but locked. Rules already holding it still run.
@@ -120,7 +128,8 @@ namespace BeaverLogic.Logic {
 
     public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService,
                          FireworkSpecService fireworks, DevModeManager devMode, BadgeMaker badges,
-                         NoticeSounds sounds) {
+                         NoticeSounds sounds, WaterStrengthService waterStrengths) {
+      _waterStrengths = waterStrengths;
       _badges = badges;
       _sounds = sounds;
       _fireworks = fireworks;
@@ -192,6 +201,22 @@ namespace BeaverLogic.Logic {
       }
       if (GetComponent<WaterInputPipeCoordinates>() is { } pipe && pipe && GetComponent<WaterInputPipeSpec>() is { } pipeSpec) {
         Add(new PumpDepthTarget(pipe, pipeSpec, _loc));
+      }
+      if (GetComponent<WaterSourceRegulator>() is { } regulator && regulator) {
+        Add(new RegulatorTarget(regulator, _loc));
+      }
+      // A water source of the map: dev mode only, as in the game's panel (its strength; contamination is left out:
+      // the game doesn't save it and badtide rewrites it every tick).
+      if (GetComponent<WaterSource>() is { } source && source) {
+        Add(new WaterStrengthTarget(source, _waterStrengths, _loc));
+        _devOnly.Add(Settings.WaterStrength);
+        _devOnlyEntity = true;
+      }
+      if (GetComponent<FarmHouse>() is { } farmHouse && farmHouse) {
+        Add(new FarmWorkTarget(farmHouse, _loc));
+      }
+      if (GetComponent<DistrictDefaultWorkerType>() is { } districtWorkerType && districtWorkerType) {
+        Add(new DistrictWorkerTypeTarget(districtWorkerType, _loc));
       }
       if (GetComponent<PlantablePrioritizer>() is { } planting && planting
           && GetComponent<PlanterBuilding>() is { } planter && planter) {

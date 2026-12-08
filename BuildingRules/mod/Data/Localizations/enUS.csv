@@ -326,3 +326,10 @@ BeaverLogic.State.Degrees,{0}°,"An angle, {0} = degrees"
 BeaverLogic.State.Meters,{0} m,"A distance, {0} = metres"
 BeaverLogic.State.Wait,Wait,Dynamite or an unstable core: not detonated
 BeaverLogic.State.Detonate,Detonate,Dynamite or an unstable core
+BeaverLogic.Setting.farmwork,Farm work,A farmhouse: planting or harvesting first
+BeaverLogic.State.PlantingFirst,Planting first,Farm work state
+BeaverLogic.State.HarvestingFirst,Harvesting first,Farm work state
+BeaverLogic.Setting.districtworkertype,New workplaces get,A district centre's default worker type for workplaces built from now on
+BeaverLogic.Setting.regulator,Water source,A water source regulator: open or closed
+BeaverLogic.Setting.waterstrength,Water source strength,A water source's strength (dev mode only)
+BeaverLogic.State.Strength,{0},A water source's strength

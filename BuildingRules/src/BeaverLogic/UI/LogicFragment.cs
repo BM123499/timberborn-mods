@@ -96,7 +96,7 @@ namespace BeaverLogic.UI {
     }
 
     public void UpdateFragment() {
-      if (!_building || !_building.IsFinished || !_building.HasSettings) {
+      if (!_building || !_building.IsFinished || !_building.Shown) {
         _root.ToggleDisplayStyle(false);
         return;
       }

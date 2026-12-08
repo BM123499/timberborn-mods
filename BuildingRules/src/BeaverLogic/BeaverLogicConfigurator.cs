@@ -7,6 +7,7 @@ using Timberborn.Explosions;
 using Timberborn.FireworkSystem;
 using Timberborn.InventorySystem;
 using Timberborn.AutomationBuildings;
+using Timberborn.WaterSourceSystem;
 using Timberborn.Buildings;
 using Timberborn.Emptying;
 using Timberborn.EntityPanelSystem;
@@ -61,6 +62,8 @@ namespace BeaverLogic {
       builder.AddDecorator<FireworkLauncher, LogicBuilding>();
       builder.AddDecorator<Dynamite, LogicBuilding>();
       builder.AddDecorator<UnstableCore, LogicBuilding>();
+      builder.AddDecorator<WaterSourceRegulator, LogicBuilding>();
+      builder.AddDecorator<WaterSource, LogicBuilding>();
       // Workshops' power use (every workshop has the switch; only powered ones use it).
       builder.AddDecorator<WorkplacePowerConsumptionSwitch, PowerUse>();
       return builder.Build();

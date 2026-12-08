@@ -28,6 +28,14 @@ namespace BeaverLogic.Core.Blocks {
     public const string Lever = "lever";
     public const string Planting = "planting";
     public const string Gathering = "gathering";
+    /// <summary>A farmhouse: planting first or harvesting first.</summary>
+    public const string FarmWork = "farmwork";
+    /// <summary>A district centre's default worker type (beavers or bots) for the workplaces built in it.</summary>
+    public const string DistrictWorkerType = "districtworkertype";
+    /// <summary>A water source regulator: open or closed.</summary>
+    public const string Regulator = "regulator";
+    /// <summary>A water source's strength (dev mode only, as in the game).</summary>
+    public const string WaterStrength = "waterstrength";
     /// <summary>A warning on the building: none, an icon, or an icon and an alert.</summary>
     public const string Notice = "notice";
     /// <summary>A powered workshop's power use, 0..100 % (it works at most that fast); ours alone, like the warning.</summary>
@@ -54,8 +62,8 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Planting, Gathering, StoredGood, Firework, FireworkMode,
-        FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, WorkerType, Workers, Priority,
+        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
+        FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, DistrictWorkerType, WorkerType, Workers, Priority,
         Haulers, Emptying, Notice,
     };
 

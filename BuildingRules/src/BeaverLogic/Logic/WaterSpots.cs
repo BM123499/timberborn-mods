@@ -7,6 +7,7 @@ using Timberborn.BlockSystem;
 using Timberborn.Coordinates;
 using Timberborn.PowerGeneration;
 using Timberborn.WaterBuildings;
+using Timberborn.WaterSourceSystem;
 using UnityEngine;
 
 namespace BeaverLogic.Logic {
@@ -14,6 +15,7 @@ namespace BeaverLogic.Logic {
   /// <summary>
   /// Where a building reads the water: an intake spot (the measures <see cref="Measure.WaterDepth"/> …) and an outlet
   /// spot (<see cref="Measure.OutletDepth"/> …), either missing. Null for buildings that don't touch water (a bakery).
+  /// Water sources and their regulators read the source's tiles.
   /// Cells are read each time: pipes and placement can change.
   /// </summary>
   public sealed class WaterSpots {
@@ -62,6 +64,22 @@ namespace BeaverLogic.Logic {
             Naming = WaterNaming.IntakeOutlet,
             Intake = () => new[] { blockObject.Coordinates },
             Outlet = () => new[] { blockObject.Coordinates + Forward(blockObject) },
+        };
+      }
+      if (building.GetComponent<WaterSourceRegulator>() is { } regulator && regulator) {
+        // The source under it, else its own tiles (the source is found when the regulator initializes).
+        var under = building.GetComponent<UnderlyingWaterSource>();
+        return new WaterSpots {
+            Naming = WaterNaming.Single,
+            Intake = () => under && under.WaterSource is { } s && s && !s.Coordinates.IsDefault
+                ? (IEnumerable<Vector3Int>) s.Coordinates : Footprint(blockObject),
+        };
+      }
+      if (building.GetComponent<WaterSource>() is { } source && source) {
+        // A map's water source: the tiles it adds water to.
+        return new WaterSpots {
+            Naming = WaterNaming.Single,
+            Intake = () => source.Coordinates.IsDefault ? Footprint(blockObject) : source.Coordinates,
         };
       }
       return null;

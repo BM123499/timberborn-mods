@@ -924,7 +924,10 @@ namespace BeaverLogic.UI {
       }
       var (path, faded) = action.Setting switch {
         Settings.Works => ("pause-button-paused-bare", false),
-        Settings.Gate => (action.State == GateTarget.Open ? "ico-gate-open" : "ico-gate-closed", false),
+        Settings.Gate or Settings.Regulator =>
+            (action.State == GateTarget.Open ? "ico-gate-open" : "ico-gate-closed", false),
+        Settings.FarmWork => (action.State == FarmWorkTarget.Planting ? "ico-planting" : "ico-harvesting", false),
+        Settings.DistrictWorkerType => (action.State == WorkerTypeTarget.Bot ? "ico-bot" : "ico-beavers", false),
         Settings.Workers => ("ico-workers", false),
         Settings.WorkerType => (action.State == WorkerTypeTarget.Bot ? "ico-bot" : "ico-beavers", false),
         Settings.Haulers => ("prioritize-hauling", action.State != HaulersTarget.On),
