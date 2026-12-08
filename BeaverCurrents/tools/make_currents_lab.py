@@ -12,7 +12,9 @@ east edge (the game removes water there), so they settle into steady currents:
   - an overlay showcase (south, y 60-125): a river with a 2 m waterfall, a lake with an inlet and an outlet,
     and a still pond.
   - water structures (north, y 196-247): dams, a staircase of floodgates at fractional heights, a weir (levee),
-    a cascade of waterfalls off a plateau, a narrows, two bends, and a wheel below a waterfall.
+    a cascade of waterfalls off a plateau, a narrows, two bends, a wheel 6 tiles below a waterfall and one at its foot.
+  - waterfall momentum (south, y 2-54): two pools fed by the same inlet, one over a 2 m step, one on the pool's floor.
+  - wall friction (y 128-143): the same flow per metre in 1, 3 and 8 wide channels.
 Stream gauges sit before and after the wheels. Water wheels: WaterWheel.Folktails (3 x 2 x 3, water tiles = its
 middle column, water expected along x), placed finished on the channel floor. Keeps the district centre and
 beavers of the base save; everything else is rebuilt. The save requires only Harmony, Mod Settings and Beaver Currents.
@@ -358,6 +360,45 @@ gauge(185, 246, "O above the fall")
 faction_wheel(196, 246, "O")
 gauge(210, 246, "O after the wheel")
 labels.append("O. Wheel below a 2 m waterfall: y 246-247, fall at x 190")
+
+# P. A wheel right at the foot of a fall: 2 m fall at x 190, the wheel's water tiles 1 tile past it (where the fall's
+# momentum makes the water run fast; compare with O, 6 tiles down).
+channel(X0, 189, 250, 251, G - 1, 0.3)
+channel(190, X - 1, 250, 251, FLOOR, 0.4)
+sources(X0, (250, 251), LANE_STRENGTH)
+gauge(185, 250, "P above the fall")
+faction_wheel(190, 250, "P")
+gauge(210, 250, "P after the wheel")
+labels.append("P. Wheel at the foot of a 2 m waterfall: y 250-251, fall at x 190, wheel x 190-192")
+
+# ---- Waterfall momentum and wall friction (south, y 2-54 and y 128-146) ---------------------------------------------
+def pool_with_inlet(y0, inlet_floor, name):
+    """A 3-wide inlet from X0 into a pool x 180-214 (25 across, 3 deep) whose outlet (2 deep) drains to the east
+    edge: the pool settles about 1 m deep. Gauges along the inlet's axis and off it."""
+    yc = y0 + 12
+    channel(X0, 179, yc - 1, yc + 1, inlet_floor, 0.3)
+    channel(180, 214, y0, y0 + 24, G - 3, 1.0)
+    channel(215, X - 1, yc - 1, yc + 1, G - 2, 0.3)
+    sources(X0, (yc - 1, yc, yc + 1), LANE_STRENGTH)
+    for x in (183, 190, 200, 210):
+        gauge(x, yc, f"{name} on the jet's axis, x {x}")
+    gauge(190, yc - 8, f"{name} off the axis (x 190, 8 tiles aside)")
+    labels.append(f"{name}: inlet y {yc - 1}-{yc + 1} on floor {inlet_floor}, pool x 180-214, y {y0}-{y0 + 24}")
+
+
+# Q. Over a 2 m fall: the inlet runs on the ground 1 deep and falls into the pool (its jet should reach about twice
+# as far as before waterfall momentum). R. The same pool fed on its own floor, no fall.
+pool_with_inlet(2, G - 1, "Q. Inlet falling 2 m into a pool")
+pool_with_inlet(30, G - 3, "R. Same pool, inlet without a fall")
+
+# S. Wall friction: the same flow per metre of width (one source of 1.0 per tile) in 1, 3 and 8 wide channels, 3 deep.
+# Wall roughness 0: all three run alike. At 25: the 1-wide one is deeper and slower, the 8-wide one's middle barely
+# changes.
+for y, width in ((128, 1), (131, 3), (136, 8)):
+    lane(y, f"S. Wall friction, {width} wide", LANE_STRENGTH, width=width)
+    gauge(200, y + width // 2, f"S {width} wide, middle (x 200)")
+    if width > 1:
+        gauge(200, y, f"S {width} wide, at the bank (x 200)")
 
 # Goods only the other faction has (the game's GoodCollectionSpec "Folktails" / "IronTeeth", minus the shared ones).
 OTHER_FACTION_GOODS = {

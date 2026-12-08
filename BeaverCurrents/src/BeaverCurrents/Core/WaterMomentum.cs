@@ -178,6 +178,33 @@ namespace BeaverCurrents.Core {
                   Lerp(flows.FlowY(c + stride), flows.FlowY(c + stride + 1), fx), fy);
     }
 
+    /// <summary>The fastest a falling stream hits the water below (m/s): a ~3 m fall from a fast brink.</summary>
+    public const float MaxFallSpeed = 8f;
+
+    /// <summary>
+    /// The flow carried out of the foot of a fall (m³/s per metre, ≥ 0), along the fall's direction. Faces between
+    /// different floors keep the game's flow, and the trace from the foot would carry on only the falling flow
+    /// <paramref name="fallFlow"/>, as if the water had stopped at the edge. Real water hits the pool at its speed at
+    /// the brink plus the fall to the pool's surface (v² = v_brink² + 2 g drop: Rand's toe speed below a drop) and
+    /// keeps that momentum: q v enters each second, so the face carries the flow whose own momentum flux at the
+    /// landing tile's depth matches it, √(q v h). Scaled like the rest of momentum by the gravity share; then bed
+    /// friction and the levels slow it. The landing tile's own depth (not the deeper side of the face) limits it: as
+    /// the jet thins that tile, it carries less, so the tile settles near the cushion of water real falls keep under
+    /// the falling sheet (1 m drop, q 1: 0.54 m, Rand's pool depth ~0.56 m; with the face's depth it drained to 0.37 m)
+    /// while a jet into a pool reaches about as far (tools/waterfall_proto.js).
+    /// <paramref name="brinkDepth"/>: the water's depth on the higher tile; <paramref name="dropToSurface"/>: its level
+    /// above the pool's (m; ≤ 0 = drowned, nothing); <paramref name="footDepth"/>: the landing tile's depth (m).
+    /// </summary>
+    public static float FallCarried(float fallFlow, float brinkDepth, float dropToSurface, float footDepth) {
+      if (!(fallFlow > 0f) || !(dropToSurface > 0f) || !(footDepth > 0f)) {
+        return 0f;
+      }
+      var brinkSpeed = fallFlow / Math.Max(MinCellDepth, brinkDepth);
+      var speed = Math.Min(MaxFallSpeed, (float) Math.Sqrt(brinkSpeed * brinkSpeed + 2f * Gravity * dropToSurface));
+      var carried = (float) Math.Sqrt(fallFlow * speed * Math.Max(MinCellDepth, footDepth));
+      return Math.Min(MaxSpeed * footDepth, carried);
+    }
+
     /// <summary>The upstream sample if it doesn't reverse the face's last flow, else nothing.</summary>
     private static float Keep(float sample, float last) => sample * last >= 0f ? sample : 0f;
 

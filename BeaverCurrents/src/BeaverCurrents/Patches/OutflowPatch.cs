@@ -4,6 +4,7 @@ using System.Threading;
 using BeaverCurrents.Core;
 using BeaverCurrents.Water;
 using HarmonyLib;
+using Timberborn.WaterSystem;
 
 namespace BeaverCurrents.Patches {
   /// <summary>
@@ -13,7 +14,8 @@ namespace BeaverCurrents.Patches {
   /// 1. Momentum (Core/WaterMomentum, setting "Momentum", 100% by default): the flow carried over from the last step
   ///    is the one found upstream instead of this face's own. Only between base-level columns on the same floor, with
   ///    water on both sides, no pressure and no height limit (floodgates and dams keep the game's rules). On the same
-  ///    faces, sideways mixing trades momentum with the parallel faces beside it (jets widen, wakes fill in).
+  ///    faces, sideways mixing trades momentum with the parallel faces beside it (jets widen, wakes fill in). The face
+  ///    leaving the foot of a fall carries the falling water's momentum on (the fall's own face keeps the game's flow).
   /// 2. Water wheels hold the water back by their Betz head loss (Core/WheelBetz): a flow along a wheel's axis, out
   ///    of or into one of its footprint tiles, loses FlowFactor x the head loss per face. Steady, the water backs up
   ///    before the wheel by exactly the head loss. Sideways faces stay free: water goes around a narrow wheel.
@@ -71,6 +73,7 @@ namespace BeaverCurrents.Patches {
       var flows = WaterMomentumState.LastFlows.Capture(stride);
       var own = flows.LastOutflow(origin, direction);
       if (own < 0f || !(dt > 0f) || origin >= flows.ColumnCount || target >= flows.ColumnCount) {
+        Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
         return;
       }
       ref readonly var a = ref flows.Column(origin);
@@ -83,6 +86,7 @@ namespace BeaverCurrents.Patches {
       if (a.Floor != b.Floor || a.Overflow > 0f || b.Overflow > 0f || ha < MomentumSideDepth || hb < MomentumSideDepth
           || face < MomentumFaceDepth
           || WaterMomentumState.HeightLimited(target, a.Floor, (int) Math.Ceiling(a.Floor + ha))) {
+        Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
         return;
       }
       // WaterMomentum names a face by the cell on its low side and signs its flow along +x / +y.
@@ -95,9 +99,45 @@ namespace BeaverCurrents.Patches {
       var mixing = alongX
           ? WaterMomentum.MixingX(flows, low, stride, face, dt)
           : WaterMomentum.MixingY(flows, low, stride, face, dt);
+      var fall = FallInto(flows, origin, target, direction, in a);
+      var byFall = fall > 0f && (towardsPlus ? fall > carried : -fall < carried);
+      if (byFall) {
+        carried = towardsPlus ? fall : -fall;
+      }
       var share = WaterMomentum.GravityShare(face, WheelDragMap.FlowFactor, dt);
-      result += WaterMomentum.Correction(carried, towardsPlus, own, strength * share)
-                + WaterMomentum.MixingChange(mixing, towardsPlus, strength);
+      var change = WaterMomentum.Correction(carried, towardsPlus, own, strength * share)
+                   + WaterMomentum.MixingChange(mixing, towardsPlus, strength);
+      result += change;
+      Probe(origin, direction, change, byFall ? MomentumProbe.Fall : MomentumProbe.Applied);
+    }
+
+    /// <summary>Records what momentum did to the face, only while the momentum overlay is shown.</summary>
+    private static void Probe(int origin, int direction, float change, byte kind) {
+      if (MomentumProbe.On) {
+        MomentumProbe.Write(origin, direction, change, kind);
+      }
+    }
+
+    /// <summary>
+    /// When the origin is the foot of a fall in this face's direction (the tile behind it stands on a higher floor
+    /// and poured into it last step), the flow its momentum carries on (Core/WaterMomentum.FallCarried); else 0.
+    /// </summary>
+    private static float FallInto(in WaterMomentumState.LastFlows flows, int origin, int target, int direction,
+                                  in ReadOnlyWaterColumn foot) {
+      var behind = origin - (target - origin);
+      if (behind < 0 || behind >= flows.ColumnCount) {
+        return 0f;
+      }
+      ref readonly var brink = ref flows.Column(behind);
+      if (brink.Floor <= foot.Floor || brink.Overflow > 0f) {
+        return 0f;
+      }
+      var fallFlow = flows.LastOutflow(behind, direction);
+      if (!(fallFlow > 0f)) {
+        return 0f;
+      }
+      var drop = brink.Floor + brink.WaterDepth - (foot.Floor + foot.WaterDepth);
+      return WaterMomentum.FallCarried(fallFlow, brink.WaterDepth, drop, foot.WaterDepth);
     }
 
     private static void DragAndFriction(int index3D, int origin, int target, int targetIndex3D, ref float __result) {

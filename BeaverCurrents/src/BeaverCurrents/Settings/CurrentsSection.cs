@@ -112,7 +112,8 @@ namespace BeaverCurrents.Settings {
           "Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank.\n"
           + "100 = like real water; more exaggerates it.\n"
           + "0 = off (the game's water).\n"
-          + "Floodgates, dams, waterfalls and water under bridges keep the game's rules."));
+          + "Water falling off a ledge keeps its speed into the water below.\n"
+          + "Floodgates, dams and water under bridges keep the game's rules."));
     }
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>
