@@ -1,0 +1,7 @@
+First release (version 1.0.0, same as on the Steam Workshop).
+- Local wind: the air flows in 3D around terrain, buildings and trees, with smooth weather changes and gusts.
+- Windmills draw power from the wind on every tile of their rotor, growing with the wind speed cubed; a rotor slows the air behind it.
+- Smog from industry drifts with the wind, pools in calm hollows, and is taken in by plants and water.
+- Fresh air need: beavers outdoors in smog lose wellbeing.
+- Weather station shows the local wind (m/s and direction) and smog (µg/m³).
+- New buildings: Fan and Tall Chimney.
