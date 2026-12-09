@@ -193,10 +193,15 @@ namespace BeaverCurrents.Core {
     /// the falling sheet (1 m drop, q 1: 0.54 m, Rand's pool depth ~0.56 m; with the face's depth it drained to 0.37 m)
     /// while a jet into a pool reaches about as far (tools/waterfall_proto.js).
     /// <paramref name="brinkDepth"/>: the water's depth on the higher tile; <paramref name="dropToSurface"/>: its level
-    /// above the pool's (m; ≤ 0 = drowned, nothing); <paramref name="footDepth"/>: the landing tile's depth (m).
+    /// above the pool's (m; ≤ 0, nothing); <paramref name="footDepth"/>: the landing tile's depth (m);
+    /// <paramref name="lipAbovePool"/>: the higher tile's floor above the pool's surface (m). At or below 0 the step is
+    /// drowned: the water flows over a submerged ledge, nothing falls, nothing. Without this test a still pond over a
+    /// submerged ledge spun up a whirlpool: a millimetre's level difference made a tiny flow whose √(q v h) is many
+    /// times q, so the current it drove kept the levels apart and fed itself.
     /// </summary>
-    public static float FallCarried(float fallFlow, float brinkDepth, float dropToSurface, float footDepth) {
-      if (!(fallFlow > 0f) || !(dropToSurface > 0f) || !(footDepth > 0f)) {
+    public static float FallCarried(float fallFlow, float brinkDepth, float dropToSurface, float footDepth,
+                                    float lipAbovePool) {
+      if (!(fallFlow > 0f) || !(dropToSurface > 0f) || !(footDepth > 0f) || !(lipAbovePool > 0f)) {
         return 0f;
       }
       var brinkSpeed = fallFlow / Math.Max(MinCellDepth, brinkDepth);

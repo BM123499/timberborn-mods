@@ -102,17 +102,23 @@ namespace BeaverCurrents.Tests {
     public void AFallCarriesTheMomentumItHitsThePoolWith() {
       // 1 m³/s over a 0.35 m brink (2.86 m/s), 0.5 m down to the pool's surface: 4.3 m/s, at 1 m deep √(1 x 4.3 x 1).
       var speed = (float) Math.Sqrt(2.857f * 2.857f + 2f * 9.81f * 0.5f);
-      Assert.Equal((float) Math.Sqrt(speed), WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f), 3);
+      Assert.Equal((float) Math.Sqrt(speed), WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f, 0.15f), 3);
       // Rand's toe below a 1 m drop (q 1, critical brink 0.47 m): ~4.9 m/s.
-      Assert.InRange(WaterMomentum.FallCarried(1f, 0.47f, 1f, 1f), 2.1f, 2.3f);
+      Assert.InRange(WaterMomentum.FallCarried(1f, 0.47f, 1f, 1f, 0.53f), 2.1f, 2.3f);
       // A high fall hits at most 8 m/s; a shallow face carries at most 4 m/s.
-      Assert.Equal((float) Math.Sqrt(8f), WaterMomentum.FallCarried(1f, 0.35f, 10f, 1f), 3);
-      Assert.Equal(4f * 0.2f, WaterMomentum.FallCarried(1f, 0.35f, 10f, 0.2f), 5);
+      Assert.Equal((float) Math.Sqrt(8f), WaterMomentum.FallCarried(1f, 0.35f, 10f, 1f, 9.65f), 3);
+      Assert.Equal(4f * 0.2f, WaterMomentum.FallCarried(1f, 0.35f, 10f, 0.2f, 9.65f), 5);
       // Drowned (the pool at or above the brink), no flow, no water: nothing.
-      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, 0f, 1f));
-      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, -0.2f, 1f));
-      Assert.Equal(0f, WaterMomentum.FallCarried(0f, 0.35f, 1f, 1f));
-      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, 1f, 0f));
+      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, 0f, 1f, -0.35f));
+      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, -0.2f, 1f, -0.55f));
+      Assert.Equal(0f, WaterMomentum.FallCarried(0f, 0.35f, 1f, 1f, 0.65f));
+      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, 1f, 0f, 0.65f));
+      // A submerged ledge in a still pond (a 1 mm level difference over a ledge 0.5 m under the surface): it would
+      // carry ~20x the flow that crossed it; drowned, nothing.
+      Assert.True(WaterMomentum.FallCarried(0.001f, 1f, 0.001f, 2f, 0.5f) > 0.01f);
+      Assert.Equal(0f, WaterMomentum.FallCarried(0.001f, 1f, 0.001f, 2f, -0.5f));
+      // The pool exactly at the lip: drowned.
+      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, 0.35f, 1f, 0f));
     }
 
     [Fact]

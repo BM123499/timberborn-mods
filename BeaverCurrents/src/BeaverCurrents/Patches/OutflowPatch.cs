@@ -145,8 +145,9 @@ namespace BeaverCurrents.Patches {
       if (!(fallFlow > 0f)) {
         return 0f;
       }
-      var drop = brink.Floor + brink.WaterDepth - (foot.Floor + foot.WaterDepth);
-      return WaterMomentum.FallCarried(fallFlow, brink.WaterDepth, drop, foot.WaterDepth);
+      var pool = foot.Floor + foot.WaterDepth;
+      return WaterMomentum.FallCarried(fallFlow, brink.WaterDepth, brink.Floor + brink.WaterDepth - pool,
+                                       foot.WaterDepth, brink.Floor - pool);
     }
 
     private static void DragAndFriction(int index3D, int origin, int target, int targetIndex3D, ref float __result) {
