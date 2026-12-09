@@ -30,6 +30,8 @@ namespace BeaverCurrents.Tests {
       public float FlowX(int cell) => At(Qx, cell);
       public float FlowY(int cell) => At(Qy, cell);
       public float Depth(int cell) => At(Depths, cell);
+      public float MixingDepth(int cell, int neighbour, int next) =>
+          Math.Min(Math.Min(Depth(cell), Depth(cell + next)), Math.Min(Depth(neighbour), Depth(neighbour + next)));
     }
 
     private static int Cell(int i, int j) => i + j * W;
@@ -176,13 +178,23 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(0f, WaterMomentum.MixingX(dry, Cell(10, 10), W, 0.05f, Dt));
     }
 
+    [Theory]
+    [InlineData(0.999f, 0f, -0.048f, 0.951f, 0f)]
+    [InlineData(0f, 0.999f, 0.048f, 0f, 0.951f)]
+    [InlineData(0f, 0f, 0.048f, 0.048f, 0f)]
+    [InlineData(0.03f, 0f, -0.048f, 0f, 0.018f)]
+    public void MixingChangesTheSignedFlowOnce(float forward, float reverse, float mixing,
+                                               float expectedForward, float expectedReverse) {
+      Assert.Equal(expectedForward, forward + WaterMomentum.MixingChange(mixing, true, 1f, forward, reverse), 5);
+      Assert.Equal(expectedReverse, reverse + WaterMomentum.MixingChange(mixing, false, 1f, reverse, forward), 5);
+      Assert.Equal(0f, WaterMomentum.MixingChange(mixing, true, 0f, forward, reverse));
+    }
+
     [Fact]
-    public void MixingFollowsTheOutflowsDirectionAndTheSetting() {
-      Assert.Equal(0.1f, WaterMomentum.MixingChange(0.1f, true, 1f), 5);
-      Assert.Equal(-0.1f, WaterMomentum.MixingChange(0.1f, false, 1f), 5);
-      Assert.Equal(0.05f, WaterMomentum.MixingChange(0.1f, true, 0.5f), 5);
-      Assert.Equal(0.1f, WaterMomentum.MixingChange(0.1f, true, 3f), 5);
-      Assert.Equal(0f, WaterMomentum.MixingChange(0.1f, true, 0f));
+    public void SidewaysExchangeNeedsOverlappingWater() {
+      Assert.Equal(0f, WaterMomentum.SharedWaterDepth(0f, 2f, 3f, 4f));
+      Assert.Equal(0.5f, WaterMomentum.SharedWaterDepth(0f, 1.5f, 1f, 2f));
+      Assert.Equal(0.136f, StillWater.BalancedNetFlow(0.2f, 0.08f, 0.8f), 5);
     }
 
     [Fact]

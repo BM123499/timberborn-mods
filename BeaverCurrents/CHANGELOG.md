@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Sideways momentum mixing now uses only the water span shared by neighbouring channels and changes the net
+  flow once. It no longer creates opposing outflows or transfers momentum through a wall between water levels.
+- Water wheels calculate resistance separately for each lane across their width, so a faster lane is held back
+  more than a slower one. Water below the wheel's minimum operating flow gives neither power nor drag.
+- A stopped or blocked wheel no longer counts as available power when its network sets wheel demand.
+- The contamination overlay classifies still water using the game's balanced flows; its dots and rings use
+  fewer mesh vertices.
 - Wall friction counts all the open water beside a channel: a solid band with water above and below it
   is no longer taken for a wall as high as the water.
 - A current spreads into perfectly still water beside it too (it skipped water whose flow was exactly 0).

@@ -13,6 +13,9 @@ namespace BeaverCurrents.Core {
     float FlowY(int cell);
     /// <summary>The water depth of a cell (m).</summary>
     float Depth(int cell);
+
+    /// <summary>Wetted height shared by the two parallel faces named by their low cells.</summary>
+    float MixingDepth(int cell, int neighbour, int next);
   }
 
   /// <summary>
@@ -125,7 +128,7 @@ namespace BeaverCurrents.Core {
     /// <summary>
     /// Sideways mixing of an x face (towards +x, m³/s per metre gained this step): turbulence trades momentum with the
     /// parallel x faces beside it (±y), so fast water drags slow water along and is slowed by it. A jet widens and its
-    /// core slows, the edge of a wake fills in. Each pair trades k x min(depths) x (their speed difference),
+    /// core slows, the edge of a wake fills in. Each pair trades k x shared wetted height x (their speed difference),
     /// k = <see cref="MixingConstant"/>² x |speed difference| x dt, at most <see cref="MaxMixing"/>: what one face
     /// gains, the other loses. A dry or wall face beside it trades nothing (the bed friction brakes the current, not
     /// the bank).
@@ -143,8 +146,10 @@ namespace BeaverCurrents.Core {
         return 0f;
       }
       var u = Clamp(q / faceDepth);
-      return MixWith(u, faceDepth, flows.FlowX(cell - stride), FaceDepth(flows, cell - stride, 1), dt)
-             + MixWith(u, faceDepth, flows.FlowX(cell + stride), FaceDepth(flows, cell + stride, 1), dt);
+      return MixWith(u, flows.FlowX(cell - stride), FaceDepth(flows, cell - stride, 1),
+                     flows.MixingDepth(cell, cell - stride, 1), dt)
+             + MixWith(u, flows.FlowX(cell + stride), FaceDepth(flows, cell + stride, 1),
+                       flows.MixingDepth(cell, cell + stride, 1), dt);
     }
 
     private static float MixY<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt)
@@ -153,8 +158,10 @@ namespace BeaverCurrents.Core {
         return 0f;
       }
       var v = Clamp(q / faceDepth);
-      return MixWith(v, faceDepth, flows.FlowY(cell - 1), FaceDepth(flows, cell - 1, stride), dt)
-             + MixWith(v, faceDepth, flows.FlowY(cell + 1), FaceDepth(flows, cell + 1, stride), dt);
+      return MixWith(v, flows.FlowY(cell - 1), FaceDepth(flows, cell - 1, stride),
+                     flows.MixingDepth(cell, cell - 1, stride), dt)
+             + MixWith(v, flows.FlowY(cell + 1), FaceDepth(flows, cell + 1, stride),
+                       flows.MixingDepth(cell, cell + 1, stride), dt);
     }
 
     /// <summary>
@@ -162,17 +169,24 @@ namespace BeaverCurrents.Core {
     /// <paramref name="towardsPlus"/>: this outflow goes that way. Scaled by the momentum setting, at most 1: more
     /// momentum carries jets farther, but mixes no harder than real water.
     /// </summary>
-    public static float MixingChange(float mixing, bool towardsPlus, float strength) =>
-        (towardsPlus ? mixing : -mixing) * Math.Max(0f, Math.Min(1f, strength));
+    public static float MixingChange(float mixing, bool towardsPlus, float strength, float outward, float inward) {
+      var net = Math.Max(0f, outward) - Math.Max(0f, inward);
+      var change = (towardsPlus ? mixing : -mixing) * Math.Max(0f, Math.Min(1f, strength));
+      return Math.Max(0f, net + change) - Math.Max(0f, net);
+    }
+
+    /// <summary>The water span common to two open channels, in metres.</summary>
+    public static float SharedWaterDepth(float lowerFloor, float lowerSurface, float upperFloor, float upperSurface) =>
+        Math.Max(0f, Math.Min(lowerSurface, upperSurface) - Math.Max(lowerFloor, upperFloor));
 
     /// <summary>The flow a face of speed <paramref name="u"/> and depth <paramref name="h"/> gains from a neighbour.</summary>
-    private static float MixWith(float u, float h, float neighbourFlow, float neighbourDepth, float dt) {
-      if (!(neighbourDepth >= MinMixingDepth)) {
+    private static float MixWith(float u, float neighbourFlow, float neighbourDepth, float sharedDepth, float dt) {
+      if (!(sharedDepth > 0f) || !(neighbourDepth >= MinMixingDepth)) {
         return 0f;
       }
       var du = Clamp(neighbourFlow / neighbourDepth) - u;
       var k = Math.Min(MaxMixing, MixingConstant * MixingConstant * Math.Abs(du) * dt);
-      return k * Math.Min(h, neighbourDepth) * du;
+      return k * sharedDepth * du;
     }
 
     /// <summary>The water's depth at the face between a cell and the next one (+1 for x, +stride for y): the deeper side.</summary>

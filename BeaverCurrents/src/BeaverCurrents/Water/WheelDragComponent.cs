@@ -18,10 +18,8 @@ namespace BeaverCurrents.Water {
   /// Added to every water wheel (decorator on the game's WaterPoweredGenerator); makes the wheel hold the water back.
   /// Each tick, while the wheel is built:
   /// 1. reads the water on the wheel's tiles (the game's own list, so it follows orientation and moves);
-  /// 2. turns its speed into the wheel's Betz head loss (<see cref="WheelBetz.HeadLoss"/>) at the "Loading"
-  ///    setting, on the share of the water the paddles reach (half the building's height);
-  /// 3. scales it by <see cref="LoadShare"/> (at the torque limit the wheel takes less, and holds back less) and by
-  ///    <see cref="DemandShare"/> (it takes only the power its network uses);
+  /// 2. computes Betz head loss for each water lane from its own speed and paddle immersion;
+  /// 3. scales each lane's loss by its torque limit and by <see cref="DemandShare"/>;
   /// 4. adds it, split over the faces into, through and out of its 3-tile footprint along the wheel's water, to
   ///    <see cref="WheelDragMap"/>, on top of other wheels' shares (it changes only its own share, and takes it back
   ///    when it moves or goes).
@@ -37,13 +35,16 @@ namespace BeaverCurrents.Water {
     private readonly IThreadSafeWaterMap _waterMap;
     private readonly WheelDemandService _demand;
     private readonly List<Vector3Int> _grounded = new();
-    private readonly List<Vector3Int> _footprint = new();
-    private readonly List<Vector3Int> _faces = new();
+    private readonly List<Lane> _lanes = new();
     private byte _axis;
 
-    /// <summary>The head loss per face this wheel has added to the map (m), and whether it has joined it.</summary>
-    private float _applied;
-    private bool _joined;
+    private sealed class Lane {
+      public readonly List<Vector3Int> Samples = new();
+      public readonly List<Vector3Int> Footprint = new();
+      public readonly List<Vector3Int> Faces = new();
+      public float Applied;
+      public bool Joined;
+    }
     private Vector2 _direction;
     private WaterPoweredGenerator _generator;
     private MechanicalNode _node;
@@ -150,6 +151,7 @@ namespace BeaverCurrents.Water {
     public override void Tick() {
       var cells = _generator != null ? WaterWheelFields.GroundedCoordinates(_generator) : null;
       if (cells == null || cells.Count == 0) {
+        ClearCells();
         return;
       }
       var direction = WaterWheelFields.ExpectedWaterDirection(_generator);
@@ -160,43 +162,19 @@ namespace BeaverCurrents.Water {
         BuildFootprint();
       }
       MeasureWater();
-      var target = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded)
-          ? WheelBetz.HeadLoss(_settings.WheelInduction, Speed, WetShare) * LoadShare * DemandShare
-          : 0f;
-      HeadLoss = target > 0f ? WheelBetz.Smooth(HeadLoss, target) : 0f;
-      Apply(HeadLoss / WheelBetz.Faces);
     }
 
-    /// <summary>Brings this wheel's share on its faces and footprint tiles to <paramref name="perFace"/> (m).</summary>
-    private void Apply(float perFace) {
-      var joins = _joined ? 0 : 1;
-      var delta = perFace - _applied;
+    /// <summary>Updates the loss for one lane on its footprint and the faces along it.</summary>
+    private void Apply(Lane lane, float delta, int joins) {
       if (joins == 0 && delta == 0f) {
         return;
       }
-      foreach (var face in _faces) {
+      foreach (var face in lane.Faces) {
         _map.AddFace(face, _axis, delta, joins);
       }
-      foreach (var cell in _footprint) {
+      foreach (var cell in lane.Footprint) {
         _map.AddTile(cell, delta, joins);
       }
-      _applied = perFace;
-      _joined = true;
-    }
-
-    /// <summary>Takes this wheel's share back off the map.</summary>
-    private void Leave() {
-      if (!_joined) {
-        return;
-      }
-      foreach (var face in _faces) {
-        _map.AddFace(face, _axis, -_applied, -1);
-      }
-      foreach (var cell in _footprint) {
-        _map.AddTile(cell, -_applied, -1);
-      }
-      _applied = 0f;
-      _joined = false;
     }
 
     /// <summary>
@@ -224,13 +202,22 @@ namespace BeaverCurrents.Water {
           ? new Vector3Int(1, 0, 0)
           : new Vector3Int(0, 1, 0);
       foreach (var cell in _grounded) {
-        AddOnce(_footprint, cell - step);
-        AddOnce(_footprint, cell);
-        AddOnce(_footprint, cell + step);
+        var lane = _lanes.Find(l => l.Samples[0].z == cell.z &&
+                                    (_axis == WheelDragMap.AxisX ? l.Samples[0].y == cell.y : l.Samples[0].x == cell.x));
+        if (lane == null) {
+          lane = new Lane();
+          _lanes.Add(lane);
+        }
+        lane.Samples.Add(cell);
+        AddOnce(lane.Footprint, cell - step);
+        AddOnce(lane.Footprint, cell);
+        AddOnce(lane.Footprint, cell + step);
       }
-      foreach (var tile in _footprint) {
-        AddOnce(_faces, tile - step);
-        AddOnce(_faces, tile);
+      foreach (var lane in _lanes) {
+        foreach (var tile in lane.Footprint) {
+          AddOnce(lane.Faces, tile - step);
+          AddOnce(lane.Faces, tile);
+        }
       }
     }
 
@@ -249,25 +236,53 @@ namespace BeaverCurrents.Water {
       var fullPowerCurrent = _settings.FullPowerCurrent;
       var torqueLimit = _settings.TorqueLimit;
       var induction = _settings.WheelInduction;
-      var alongX = _direction.x != 0f;
-      foreach (var cell in _grounded) {
-        if (!_waterMap.CellIsUnderwater(cell) || !_waterMap.TryGetColumnFloor(cell, out var floor)) {
-          continue;
+      var alongX = _axis == WheelDragMap.AxisX;
+      var realistic = _settings.RealisticPowerOn;
+      var dragOn = _settings.WheelDragOn && !(_floodable != null && _floodable.IsFlooded);
+      var minFlow = MinRequiredOutflow;
+      var totalLoss = 0f;
+      foreach (var lane in _lanes) {
+        var laneLoss = 0f;
+        foreach (var cell in lane.Samples) {
+          if (!_waterMap.CellIsUnderwater(cell) || !_waterMap.TryGetColumnFloor(cell, out var floor)) {
+            continue;
+          }
+          var vector = _waterMap.WaterFlowDirection(cell);
+          var flow = alongX ? vector.x : vector.y;
+          var depth = _waterMap.WaterDepth(cell);
+          var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z, _paddleHeight);
+          var cellSpeed = WheelBetz.Speed(flow, depth);
+          var cellMiddle = WheelBetz.PaddleWetMiddle(floor, depth, cell.z, _paddleHeight);
+          var wetShare = WheelBetz.WetShare(cellWet, depth);
+          speed += cellSpeed;
+          wet += cellWet;
+          share += wetShare;
+          rate += WheelBetz.TurningRate(cellSpeed, cellMiddle, _radius);
+          if (Math.Abs(flow) <= minFlow) {
+            continue;
+          }
+          var loadShare = 1f;
+          if (realistic) {
+            WheelBetz.TilePower(cellSpeed, cellWet, cellMiddle, _radius, fullPowerCurrent, torqueLimit,
+                                dragOn, out var cellFull, out var cellCapped, induction);
+            full += cellFull;
+            capped += cellCapped;
+            if (cellFull > 0f) {
+              loadShare = cellCapped / cellFull;
+            }
+          }
+          if (dragOn) {
+            laneLoss += WheelBetz.HeadLoss(induction, cellSpeed, wetShare) * loadShare * DemandShare;
+          }
         }
-        var flow = _waterMap.WaterFlowDirection(cell);
-        var depth = _waterMap.WaterDepth(cell);
-        var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z, _paddleHeight);
-        var cellSpeed = WheelBetz.Speed(alongX ? flow.x : flow.y, depth);
-        var cellMiddle = WheelBetz.PaddleWetMiddle(floor, depth, cell.z, _paddleHeight);
-        WheelBetz.TilePower(cellSpeed, cellWet, cellMiddle, _radius, fullPowerCurrent, torqueLimit,
-                            heldBack: true, out var cellFull, out var cellCapped, induction);
-        speed += cellSpeed;
-        wet += cellWet;
-        full += cellFull;
-        capped += cellCapped;
-        rate += WheelBetz.TurningRate(cellSpeed, cellMiddle, _radius);
-        share += WheelBetz.WetShare(cellWet, depth);
+        var target = laneLoss > 0f ? laneLoss / lane.Samples.Count / lane.Faces.Count : 0f;
+        var perFace = target > 0f ? WheelBetz.Smooth(lane.Applied, target) : 0f;
+        Apply(lane, perFace - lane.Applied, lane.Joined ? 0 : 1);
+        lane.Applied = perFace;
+        lane.Joined = true;
+        totalLoss += perFace * lane.Faces.Count * lane.Samples.Count;
       }
+      HeadLoss = totalLoss / _grounded.Count;
       Speed = speed / _grounded.Count;
       WetHeight = wet / _grounded.Count;
       WetShare = share / _grounded.Count;
@@ -288,10 +303,13 @@ namespace BeaverCurrents.Water {
     }
 
     private void ClearCells() {
-      Leave();
+      foreach (var lane in _lanes) {
+        if (lane.Joined) {
+          Apply(lane, -lane.Applied, -1);
+        }
+      }
+      _lanes.Clear();
       _grounded.Clear();
-      _footprint.Clear();
-      _faces.Clear();
       HeadLoss = 0f;
       Speed = 0f;
       WetHeight = 0f;

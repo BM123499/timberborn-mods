@@ -42,7 +42,7 @@ namespace BeaverCurrents.Water {
       var given = 0;
       foreach (var node in graph.Generators) {
         var wheel = node.GetComponent<WheelDragComponent>();
-        if (wheel != null) {
+        if (wheel != null && node.Active) {
           _available.Add(wheel.AvailableOutput);
           _minimum.Add(wheel.MinimumShare);
           given += node.Actuals.PowerOutput;

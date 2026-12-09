@@ -11,7 +11,7 @@ namespace BeaverCurrents.Core {
   /// In the game's water the wheel is a head loss: the thrust on it, Ct x 1/2 rho U^2 per m², is a drop of
   /// Ct U^2 / 2g = 4a / (1 - a) x v^2 / 2g in the water level across it (v = U(1 - a), the speed read on its
   /// tiles; <see cref="HeadLoss"/>). It is taken from the level push of the game's face flows along the wheel's
-  /// water direction, split over the <see cref="Faces"/> faces into, through and out of its 3-tile footprint.
+  /// water direction, split over the faces into, through and out of each lane's footprint.
   /// The game's steady flow then backs up by exactly that drop (checked with tools/wheel_betz_1d.js).
   /// The wheel's power follows the same P (<see cref="PowerFraction"/>), as a capped cube rule: P grows with the
   /// height of water on its paddles too (A = wet height x width). The paddles reach half the building's height,
@@ -33,9 +33,6 @@ namespace BeaverCurrents.Core {
 
     /// <summary>The Betz limit, Cp at a = 1/3.</summary>
     public const float BetzLimit = 16f / 27f;
-
-    /// <summary>Faces along the flow that share a wheel's head loss: into, through (2) and out of 3 tiles.</summary>
-    public const int Faces = 4;
 
     /// <summary>Gravity (m/s²).</summary>
     public const float Gravity = 9.81f;

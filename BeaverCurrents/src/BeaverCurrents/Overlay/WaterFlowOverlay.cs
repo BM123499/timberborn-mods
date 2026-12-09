@@ -474,13 +474,13 @@ namespace BeaverCurrents.Overlay {
       var stride = _mapIndexService.Stride;
       System.Span<float> flows = stackalloc float[4];
       System.Span<float> gaps = stackalloc float[4];
-      flows[0] = record.FlowX(index);
+      flows[0] = BalancedEdge(in record, index, index + 1, WaterMomentumState.Right);
       gaps[0] = LevelGap(counts, columns, index + 1, level);
-      flows[1] = record.FlowX(index - 1);
+      flows[1] = BalancedEdge(in record, index, index - 1, WaterMomentumState.Left);
       gaps[1] = LevelGap(counts, columns, index - 1, level);
-      flows[2] = record.FlowY(index);
+      flows[2] = BalancedEdge(in record, index, index + stride, WaterMomentumState.Top);
       gaps[2] = LevelGap(counts, columns, index + stride, level);
-      flows[3] = record.FlowY(index - stride);
+      flows[3] = BalancedEdge(in record, index, index - stride, WaterMomentumState.Bottom);
       gaps[3] = LevelGap(counts, columns, index - stride, level);
       var kind = StillWater.Classify(flows, gaps);
       if (kind == StillWater.Kind.Stuck
@@ -489,6 +489,12 @@ namespace BeaverCurrents.Overlay {
         return StillWater.Kind.Mixing;
       }
       return kind;
+    }
+
+    private static float BalancedEdge(in WaterMomentumState.LastFlows record, int origin, int target, int direction) {
+      var outward = Mathf.Max(0f, record.LastOutflow(origin, direction));
+      var inward = Mathf.Max(0f, record.LastOutflow(target, WaterMomentumState.Opposite(direction)));
+      return StillWater.BalancedNetFlow(outward, inward, WaterMomentumState.BalancingScaler);
     }
 
     /// <summary>True when a tile holds more than one water column (its upper ones' flows aren't recorded).</summary>
@@ -513,36 +519,46 @@ namespace BeaverCurrents.Overlay {
     private void AddStillMark(float cx, float cy, float z, bool stuck) {
       const float outer = 0.16f, inner = 0.09f;
       var c = new Vector2(cx, cy);
+      var first = _vertices.Count;
+      if (!stuck) {
+        AddMarkVertex(c, z);
+      }
       for (var i = 0; i < MarkSides; i++) {
-        var d0 = MarkCircle[i];
-        var d1 = MarkCircle[i + 1];
-        // Wound like the tiles (clockwise on the grid), so the same faces show.
+        AddMarkVertex(c + MarkCircle[i] * inner, z);
         if (stuck) {
-          AddQuad(At(c + d1 * inner, z), At(c + d1 * outer, z), At(c + d0 * outer, z), At(c + d0 * inner, z),
-                  ArrowColor);
+          AddMarkVertex(c + MarkCircle[i] * outer, z);
+        }
+      }
+      for (var i = 0; i < MarkSides; i++) {
+        var next = (i + 1) % MarkSides;
+        if (stuck) {
+          var a = first + 2 * i;
+          var b = first + 2 * next;
+          _triangles.Add(b);
+          _triangles.Add(b + 1);
+          _triangles.Add(a + 1);
+          _triangles.Add(b);
+          _triangles.Add(a + 1);
+          _triangles.Add(a);
         } else {
-          var first = _vertices.Count;
-          _vertices.Add(Grid(At(c, z)));
-          _vertices.Add(Grid(At(c + d1 * inner, z)));
-          _vertices.Add(Grid(At(c + d0 * inner, z)));
-          for (var k = 0; k < 3; k++) {
-            _colors.Add(ArrowColor);
-          }
           _triangles.Add(first);
-          _triangles.Add(first + 1);
-          _triangles.Add(first + 2);
+          _triangles.Add(first + 1 + next);
+          _triangles.Add(first + 1 + i);
         }
       }
     }
 
-    private const int MarkSides = 8;
+    private void AddMarkVertex(Vector2 position, float z) {
+      _vertices.Add(Grid(At(position, z)));
+      _colors.Add(ArrowColor);
+    }
 
-    /// <summary>The still marks' octagon: unit vectors at its corners, the first repeated at the end.</summary>
+    private const int MarkSides = 8;
     private static readonly Vector2[] MarkCircle = MakeCircle(MarkSides);
 
     private static Vector2[] MakeCircle(int sides) {
-      var points = new Vector2[sides + 1];
-      for (var i = 0; i <= sides; i++) {
+      var points = new Vector2[sides];
+      for (var i = 0; i < sides; i++) {
         var a = i * Mathf.PI * 2f / sides;
         points[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
       }

@@ -36,7 +36,7 @@ namespace BeaverCurrents.Patches {
     internal static float LastBefore, LastAfter, LastLoss;
 
     /// <summary>The faces momentum works on need this much water at the face, and on each side (m).</summary>
-    private const float MomentumFaceDepth = 0.1f, MomentumSideDepth = 0.05f;
+    private const float MomentumFaceDepth = WaterMomentum.MinMixingDepth;
 
     private static bool Prepare() => Target != null;
 
@@ -81,8 +81,8 @@ namespace BeaverCurrents.Patches {
       // Left to the game: a step in the floor (a waterfall or a ledge), water under pressure (Overflow), too little
       // water to carry a current, a one-way limit that blocks the face, and a floodgate or dam on the target (a
       // height limit across the water's levels).
-      if (a.Floor != b.Floor || a.Overflow > 0f || b.Overflow > 0f || ha < MomentumSideDepth || hb < MomentumSideDepth
-          || face < MomentumFaceDepth
+      if (a.Floor != b.Floor || a.Overflow > 0f || b.Overflow > 0f || ha < WaterMomentum.MinCellDepth
+          || hb < WaterMomentum.MinCellDepth || face < MomentumFaceDepth
           || WaterMomentumState.DirectionBlocked(origin, target, a.Floor, b.Floor)
           || WaterMomentumState.HeightLimited(target, a.Floor, (int) Math.Ceiling(a.Floor + ha))) {
         Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
@@ -101,25 +101,45 @@ namespace BeaverCurrents.Patches {
         }
         WaterMomentumState.StoreFace(alongX, low, step, carried, mixing);
       }
-      var fall = FallInto(flows, origin, target, direction, in a);
-      var byFall = fall > 0f && (towardsPlus ? fall > carried : -fall < carried);
+      var blend = strength * WaterMomentum.GravityShare(face, WheelDragMap.FlowFactor, dt);
+      var original = result;
+      var reverseDirection = WaterMomentumState.Opposite(direction);
+      var back = flows.LastOutflow(target, reverseDirection);
+      var ownCarry = GameCarried(own, back);
+      result += Advection(in flows, origin, target, direction, in a, carried, towardsPlus, blend, ownCarry, out var byFall);
+
+      if (mixing != 0f && back >= 0f) {
+        // On an unrestricted, wet, level-floor face the two vanilla slope terms cancel.
+        // Reconstruct the reverse candidate so both calls split the same change in net flow.
+        var reverseAllowed = !WaterMomentumState.DirectionBlocked(target, origin, b.Floor, a.Floor)
+            && !WaterMomentumState.HeightLimited(origin, b.Floor, (int) Math.Ceiling(b.Floor + hb));
+        if (reverseAllowed) {
+          var backCarry = GameCarried(back, own);
+          var reverse = WaterMomentum.Carry * (ownCarry + backCarry) - original;
+          reverse += Advection(in flows, target, origin, reverseDirection, in b, carried, !towardsPlus, blend,
+                               backCarry, out _);
+          result = Math.Max(0f, result) + WaterMomentum.MixingChange(mixing, towardsPlus, strength, result, reverse);
+        }
+      }
+      Probe(origin, direction, result - original, byFall ? MomentumProbe.Fall : MomentumProbe.Applied);
+    }
+
+    private static float Advection(in WaterMomentumState.LastFlows flows, int origin, int target, int direction,
+                                   in ReadOnlyWaterColumn column, float carried, bool towardsPlus, float blend,
+                                   float ownCarry, out bool byFall) {
+      var fall = FallInto(flows, origin, target, direction, in column);
+      byFall = fall > 0f && (towardsPlus ? fall > carried : -fall < carried);
       if (byFall) {
         carried = towardsPlus ? fall : -fall;
       }
-      var share = WaterMomentum.GravityShare(face, WheelDragMap.FlowFactor, dt);
-      var change = WaterMomentum.Correction(carried, towardsPlus, GameCarried(in flows, own, target, direction),
-                                            strength * share)
-                   + WaterMomentum.MixingChange(mixing, towardsPlus, strength);
-      result += change;
-      Probe(origin, direction, change, byFall ? MomentumProbe.Fall : MomentumProbe.Applied);
+      return WaterMomentum.Correction(carried, towardsPlus, ownCarry, blend);
     }
 
     /// <summary>
     /// The flow the game carries over on this face (its stored outflow): the accepted outflow less the balancing
     /// share of the accepted flow back across the same face (WaterParametersUpdateTask), never below 0.
     /// </summary>
-    private static float GameCarried(in WaterMomentumState.LastFlows flows, float own, int target, int direction) {
-      var back = flows.LastOutflow(target, WaterMomentumState.Opposite(direction));
+    private static float GameCarried(float own, float back) {
       var carried = back > 0f ? own - WaterMomentumState.BalancingScaler * back : own;
       return carried > 0f ? carried : 0f;
     }

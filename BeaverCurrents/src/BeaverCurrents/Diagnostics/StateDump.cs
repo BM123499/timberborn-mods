@@ -128,7 +128,7 @@ namespace BeaverCurrents.Diagnostics {
       sb.AppendLine(n > 0f
           ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
             + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "
-            + $"steady speed in 1 m on a 1:1000 slope {F(Core.BedFriction.SteadySpeed(0.001f, 1f, n))} m/s"
+            + $"Manning-only speed in 1 m on a 1:1000 slope {F(Core.BedFriction.SteadySpeed(0.001f, 1f, n))} m/s"
           : "bed friction: off");
       sb.AppendLine(WaterMomentumState.Strength > 0f
           ? $"water momentum: {_settings.WaterMomentumPercent}%, water step {WaterMomentumState.Step}, dt "

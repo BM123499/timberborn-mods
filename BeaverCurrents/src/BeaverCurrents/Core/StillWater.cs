@@ -13,6 +13,10 @@ namespace BeaverCurrents.Core {
     public const float MixingFlowLimit = 0.125f;
     public const float MixingLevelLimit = 0.1f;
 
+    /// <summary>The net flow the game's contamination step reads after opposing outflows are balanced.</summary>
+    public static float BalancedNetFlow(float outward, float inward, float balancing) =>
+        Math.Max(0f, outward - balancing * inward) - Math.Max(0f, inward - balancing * outward);
+
     public enum Kind {
       /// <summary>
       /// A current: some edge carries a net flow of <see cref="MixingFlowLimit"/> or more, or only carries (a slow

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <ModSettingsDir>$(WorkshopDir)\3283831040\version-1.1\Scripts</ModSettingsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BeaverCurrents\BeaverCurrents.csproj" AdditionalProperties="Deploy=false" />
+    <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.Common.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.Core.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.CoreUI.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.CommonUI.dll" Private="false" />
+  </ItemGroup>
+</Project>

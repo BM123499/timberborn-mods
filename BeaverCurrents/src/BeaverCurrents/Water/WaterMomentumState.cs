@@ -280,6 +280,26 @@ namespace BeaverCurrents.Water {
 
       public float FlowY(int cell) => Out(cell, Top) - Out(cell + _stride, Bottom);
 
+      public float MixingDepth(int cell, int neighbour, int next) {
+        if (neighbour < 0 || neighbour + next >= ColumnCount || cell < 0 || cell + next >= ColumnCount) {
+          return 0f;
+        }
+        ref readonly var a = ref _columns[cell];
+        ref readonly var b = ref _columns[cell + next];
+        ref readonly var c = ref _columns[neighbour];
+        ref readonly var d = ref _columns[neighbour + next];
+        if (a.Floor != b.Floor || c.Floor != d.Floor || a.Overflow > 0f || b.Overflow > 0f
+            || c.Overflow > 0f || d.Overflow > 0f
+            || a.WaterDepth < WaterMomentum.MinCellDepth || b.WaterDepth < WaterMomentum.MinCellDepth
+            || c.WaterDepth < WaterMomentum.MinCellDepth || d.WaterDepth < WaterMomentum.MinCellDepth) {
+          return 0f;
+        }
+        return WaterMomentum.SharedWaterDepth(a.Floor, Math.Min(Surface(in a), Surface(in b)),
+                                              c.Floor, Math.Min(Surface(in c), Surface(in d)));
+      }
+
+      private static float Surface(in ReadOnlyWaterColumn c) => Math.Min(c.Ceiling, c.Floor + c.WaterDepth);
+
       public float Depth(int cell) {
         if (cell < 0 || cell >= ColumnCount) {
           return 0f;
