@@ -464,6 +464,9 @@ namespace BeaverCurrents.Overlay {
     /// <summary>
     /// How contamination leaves a base-level tile, from last step's accepted flows (the ones the game's contamination
     /// step reads): its four edges' net flows and the surface gaps to wet neighbours. Current when not recorded.
+    /// Only base-level flows are recorded: a flow to or from a neighbour's upper water column (under a platform, a
+    /// cave) goes through the game's directed flows instead and reads as 0 here, so beside such a neighbour a tile is
+    /// never called stuck (it may well move): mixing at most.
     /// </summary>
     private StillWater.Kind Stillness(in WaterMomentumState.LastFlows record, int index, float level) {
       if (record.LastOutflow(index, WaterMomentumState.Right) < 0f) {
@@ -480,8 +483,17 @@ namespace BeaverCurrents.Overlay {
       gaps[2] = LevelGap(index + stride, level);
       flows[3] = record.FlowY(index - stride);
       gaps[3] = LevelGap(index - stride, level);
-      return StillWater.Classify(flows, gaps);
+      var kind = StillWater.Classify(flows, gaps);
+      if (kind == StillWater.Kind.Stuck
+          && (Layered(index + 1) || Layered(index - 1) || Layered(index + stride) || Layered(index - stride))) {
+        return StillWater.Kind.Mixing;
+      }
+      return kind;
     }
+
+    /// <summary>True when a tile holds more than one water column (its upper ones' flows aren't recorded).</summary>
+    private bool Layered(int index) =>
+        (uint) index < (uint) _mapIndexService.MaxIndex && _waterMap.ColumnCount(index) > 1;
 
     /// <summary>A neighbour's base-level surface minus <paramref name="level"/>; NaN when it holds no water.</summary>
     private float LevelGap(int neighbour, float level) {

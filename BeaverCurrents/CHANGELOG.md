@@ -5,6 +5,8 @@
   is no longer taken for a wall as high as the water.
 - A current spreads into perfectly still water beside it too (it skipped water whose flow was exactly 0).
 - A waterfall's push fades out smoothly as the pool below rises to its lip, instead of stopping at once.
+- The contamination overlay no longer marks water as stuck beside layered water (under a platform, in a cave):
+  the flows into the upper layer weren't seen.
 
 ## 1.2.0 (2026-12-09)
 - Water momentum mixes sideways: a fast current drags the still water beside it along and slows down itself.
