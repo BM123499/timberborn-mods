@@ -188,4 +188,42 @@ namespace BeaverCurrents.Overlay {
 
     protected override string IconFile => "ContaminationOverlay.png";
   }
+
+  /// <summary>The water power overlay's toggle: an eye, waves and a lightning bolt; key "ToggleWaterPowerOverlay".</summary>
+  internal class PowerOverlayButton : OverlayModeButton {
+
+    public PowerOverlayButton(WaterFlowOverlay overlay, VisualElementLoader visualElementLoader, UILayout uiLayout,
+                              ITooltipRegistrar tooltipRegistrar, BindableToggleFactory bindableToggleFactory,
+                              KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus)
+        : base(overlay, visualElementLoader, uiLayout, tooltipRegistrar, bindableToggleFactory,
+               keyBindingTooltipFactory, eventBus) {
+    }
+
+    protected override WaterOverlayMode Mode => WaterOverlayMode.Power;
+    protected override string BindingKey => "ToggleWaterPowerOverlay";
+    protected override string ShowLocKey => "BeaverCurrents.PowerOverlay.Show";
+    protected override string HideLocKey => "BeaverCurrents.PowerOverlay.Hide";
+    protected override int Order => 6;
+
+    protected override string IconFile => "PowerOverlay.png";
+  }
+
+  /// <summary>The momentum overlay's toggle: an eye, a swirl and waves; key "ToggleWaterMomentumOverlay".</summary>
+  internal class MomentumOverlayButton : OverlayModeButton {
+
+    public MomentumOverlayButton(WaterFlowOverlay overlay, VisualElementLoader visualElementLoader, UILayout uiLayout,
+                                 ITooltipRegistrar tooltipRegistrar, BindableToggleFactory bindableToggleFactory,
+                                 KeyBindingTooltipFactory keyBindingTooltipFactory, EventBus eventBus)
+        : base(overlay, visualElementLoader, uiLayout, tooltipRegistrar, bindableToggleFactory,
+               keyBindingTooltipFactory, eventBus) {
+    }
+
+    protected override WaterOverlayMode Mode => WaterOverlayMode.Momentum;
+    protected override string BindingKey => "ToggleWaterMomentumOverlay";
+    protected override string ShowLocKey => "BeaverCurrents.MomentumOverlay.Show";
+    protected override string HideLocKey => "BeaverCurrents.MomentumOverlay.Hide";
+    protected override int Order => 7;
+
+    protected override string IconFile => "MomentumOverlay.png";
+  }
 }

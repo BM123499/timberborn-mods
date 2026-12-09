@@ -186,7 +186,8 @@ namespace BeaverCurrents.Settings {
     private static readonly string[] RefreshLabels =
         { "every frame", "0.1 s", "0.2 s", "0.3 s", "0.5 s", "1 s", "2 s", "3 s" };
 
-    public readonly RangeIntModSetting OverlayFullScaleTenths, DepthFullScaleTenths, OverlayOpacityPercent;
+    public readonly RangeIntModSetting OverlayFullScaleTenths, DepthFullScaleTenths, PowerFullScaleKilowatts,
+        OverlayOpacityPercent;
     public readonly StepSliderModSetting OverlayRefresh;
     public readonly ModSetting<bool> WriteDiagnostics;
 
@@ -200,6 +201,11 @@ namespace BeaverCurrents.Settings {
           "Depth: top colour at (0.1 m)",
           "Water this deep or deeper gets the last colour (violet), in 8 equal steps.\n"
           + "20 = 2 m, one colour per 0.25 m."));
+      PowerFullScaleKilowatts = Slider("PowerFullScaleKilowatts", 10, 1, 50, Describe(
+          "Water power: top colour at (kW)",
+          "Water carrying this much power or more through a tile gets the top colour (yellow).\n"
+          + "The power of the moving water, ½ x density x speed³ x depth per metre of width:\n"
+          + "2.5 m/s in 0.5 m of water carries 3.9 kW."));
       OverlayOpacityPercent = Slider("OverlayOpacityPercent", 70, 20, 100, Describe(
           "Opacity (%)", "How strongly the overlay covers the water."));
       OverlayRefresh = Steps("OverlayRefreshStep", 3, RefreshLabels, Describe(

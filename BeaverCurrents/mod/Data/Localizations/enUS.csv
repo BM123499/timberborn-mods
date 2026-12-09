@@ -2,12 +2,18 @@ ID,Text,Comment
 KeyBinding.ToggleWaterFlowOverlay,Show / hide water flow,Beaver Currents key binding: the water flow overlay
 KeyBinding.ToggleWaterDepthOverlay,Show / hide water depth,Beaver Currents key binding: the water depth overlay
 KeyBinding.ToggleWaterContaminationOverlay,Show / hide water contamination,Beaver Currents key binding: the water contamination overlay
+KeyBinding.ToggleWaterPowerOverlay,Show / hide water power,Beaver Currents key binding: the water power overlay
+KeyBinding.ToggleWaterMomentumOverlay,Show / hide water momentum,Beaver Currents key binding: the momentum overlay
 BeaverCurrents.FlowOverlay.Show,Show water flow,Beaver Currents top-right toggle tooltip
 BeaverCurrents.FlowOverlay.Hide,Hide water flow,Beaver Currents top-right toggle tooltip
 BeaverCurrents.DepthOverlay.Show,Show water depth,Beaver Currents top-right toggle tooltip
 BeaverCurrents.DepthOverlay.Hide,Hide water depth,Beaver Currents top-right toggle tooltip
 BeaverCurrents.ContaminationOverlay.Show,Show water contamination,Beaver Currents top-right toggle tooltip
 BeaverCurrents.ContaminationOverlay.Hide,Hide water contamination,Beaver Currents top-right toggle tooltip
+BeaverCurrents.PowerOverlay.Show,Show water power,Beaver Currents top-right toggle tooltip
+BeaverCurrents.PowerOverlay.Hide,Hide water power,Beaver Currents top-right toggle tooltip
+BeaverCurrents.MomentumOverlay.Show,Show water momentum (where the current carries on or is held back),Beaver Currents top-right toggle tooltip
+BeaverCurrents.MomentumOverlay.Hide,Hide water momentum,Beaver Currents top-right toggle tooltip
 BeaverCurrents.Settings.Water.NewGames,Water · new games,Beaver Currents settings section header (main menu)
 BeaverCurrents.Settings.Water.ThisSave,Water · this save,Beaver Currents settings section header (in game)
 BeaverCurrents.Settings.WaterWheels.NewGames,Water wheels · new games,Beaver Currents settings section header (main menu)

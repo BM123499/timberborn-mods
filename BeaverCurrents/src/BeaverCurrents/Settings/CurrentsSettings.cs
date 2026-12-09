@@ -58,6 +58,7 @@ namespace BeaverCurrents.Settings {
 
     public float OverlayFullScale => _overlay.OverlayFullScaleTenths.Value / 10f;
     public float DepthFullScale => _overlay.DepthFullScaleTenths.Value / 10f;
+    public float PowerFullScale => _overlay.PowerFullScaleKilowatts.Value;
     public int OverlayOpacityPercent => _overlay.OverlayOpacityPercent.Value;
     public float OverlayOpacity => OverlayOpacityPercent / 100f;
     public float OverlayRefreshInterval => _overlay.OverlayRefreshSeconds;

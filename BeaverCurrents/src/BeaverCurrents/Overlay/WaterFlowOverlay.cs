@@ -3,7 +3,6 @@ using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
 using BeaverCurrents.Water;
 using Timberborn.Coordinates;
-using Timberborn.Debugging;
 using Timberborn.LevelVisibilitySystem;
 using Timberborn.MapIndexSystem;
 using Timberborn.SingletonSystem;
@@ -14,7 +13,7 @@ using UnityEngine.Rendering;
 
 namespace BeaverCurrents.Overlay {
   /// <summary>What the water overlay shows.</summary>
-  public enum WaterOverlayMode { Off, Flow, Depth, Contamination, Momentum }
+  public enum WaterOverlayMode { Off, Flow, Depth, Contamination, Momentum, Power }
 
   /// <summary>
   /// The water overlay, a coloured tile on every water surface, in one of two modes:
@@ -25,7 +24,10 @@ namespace BeaverCurrents.Overlay {
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
   /// - Contamination: by the water's contamination, clean below 1%, then bands of 10% (<see cref="ContaminationScale"/>):
   ///   pale yellow, ochre, brown, dark plum (badwater); white arrows along the current show where it goes.
-  /// - Momentum (dev mode only, Alt+J): what momentum changed this step (<see cref="MomentumProbe"/>), per tile the sum
+  /// - Power: by the power the moving water carries through the tile (<see cref="WaterPower"/>, ½ ρ v³ h per metre of
+  ///   width, kW), up to the "Water power: top colour at" setting: dark violet, magenta, red, orange, yellow; flow
+  ///   arrows on top. The water's power, not a wheel's: a wheel takes part of it and slows the water as it does.
+  /// - Momentum: what momentum changed this step (<see cref="MomentumProbe"/>), per tile the sum
   ///   of its outflows' changes: orange where it carries the current on (more flow along it), blue where it holds it
   ///   back, faint where it changes little, grey where the faces are left to the game (falls, gates, pressure, shallow
   ///   or above the base level); arrows show the push, cyan frames the foot of a fall carrying its momentum on.
@@ -78,6 +80,10 @@ namespace BeaverCurrents.Overlay {
     private static readonly Color MomentumBrakes = new(0.15f, 0.40f, 0.95f);
     private static readonly Color32 MomentumLeftToGame = new(70, 70, 70, 200);
     private static readonly Color32 FallFrame = new(40, 230, 255, 255);
+    private static readonly Color[] PowerRamp = {
+        new(0.12f, 0.05f, 0.30f), new(0.55f, 0.10f, 0.55f), new(0.90f, 0.25f, 0.20f), new(0.98f, 0.60f, 0.10f),
+        new(1.00f, 0.92f, 0.25f),
+    };
 
     /// <summary>The momentum overlay's top colour, as a share of the flow overlay's full scale (0.2 m³/s at 2).</summary>
     private const float MomentumScaleShare = 0.1f;
@@ -89,7 +95,6 @@ namespace BeaverCurrents.Overlay {
     private readonly CurrentsSettings _settings;
     private readonly WaterOpacityToggle _waterOpacityToggle;
     private readonly IFlowLimiterService _flowLimiterService;
-    private readonly DevModeManager _devMode;
 
     private readonly List<Vector3> _vertices = new();
     private readonly List<Color32> _colors = new();
@@ -105,12 +110,12 @@ namespace BeaverCurrents.Overlay {
     private float _lastRedraw;
     private bool _drawnPaused;
     private int _drawnLevel = int.MinValue;
-    private float _drawnFlowScale, _drawnDepthScale, _drawnOpacity;
+    private float _drawnFlowScale, _drawnDepthScale, _drawnPowerScale, _drawnOpacity;
 
     public WaterFlowOverlay(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService,
                             ILevelVisibilityService levelVisibilityService, WheelDragMap wheelDragMap,
                             CurrentsSettings settings, WaterOpacityService waterOpacityService,
-                            IFlowLimiterService flowLimiterService, DevModeManager devMode) {
+                            IFlowLimiterService flowLimiterService) {
       _waterMap = waterMap;
       _mapIndexService = mapIndexService;
       _levelVisibilityService = levelVisibilityService;
@@ -118,7 +123,6 @@ namespace BeaverCurrents.Overlay {
       _settings = settings;
       _waterOpacityToggle = waterOpacityService.GetWaterOpacityToggle();
       _flowLimiterService = flowLimiterService;
-      _devMode = devMode;
     }
 
     /// <summary>For the diagnostic dump: what the last rebuild drew, and the Unity objects' state.</summary>
@@ -167,7 +171,6 @@ namespace BeaverCurrents.Overlay {
     }
 
     public void UpdateSingleton() {
-      DevKeys();
       if (!Visible) {
         return;
       }
@@ -182,6 +185,7 @@ namespace BeaverCurrents.Overlay {
       _drawnLevel = level;
       _drawnFlowScale = _settings.OverlayFullScale;
       _drawnDepthScale = _settings.DepthFullScale;
+      _drawnPowerScale = _settings.PowerFullScale;
       _drawnOpacity = _settings.OverlayOpacity;
       if (!EnsureObjects()) {
         return;
@@ -199,22 +203,8 @@ namespace BeaverCurrents.Overlay {
         return Time.unscaledTime - _lastRedraw >= _settings.OverlayRefreshInterval;
       }
       return !_drawnPaused || _drawnFlowScale != _settings.OverlayFullScale
-             || _drawnDepthScale != _settings.DepthFullScale || _drawnOpacity != _settings.OverlayOpacity;
-    }
-
-    /// <summary>Alt+J toggles the momentum overlay, only in the game's dev mode (a tool for checking the mod).</summary>
-    private void DevKeys() {
-      if (!_devMode.Enabled) {
-        if (_mode == WaterOverlayMode.Momentum) {
-          Mode = WaterOverlayMode.Off;
-        }
-        return;
-      }
-      var keyboard = UnityEngine.InputSystem.Keyboard.current;
-      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
-          && !keyboard.shiftKey.isPressed && !keyboard.ctrlKey.isPressed && keyboard.jKey.wasPressedThisFrame) {
-        Toggle(WaterOverlayMode.Momentum, _mode != WaterOverlayMode.Momentum);
-      }
+             || _drawnDepthScale != _settings.DepthFullScale || _drawnPowerScale != _settings.PowerFullScale
+             || _drawnOpacity != _settings.OverlayOpacity;
     }
 
     public void Unload() {
@@ -240,8 +230,8 @@ namespace BeaverCurrents.Overlay {
       var fullScale = _settings.OverlayFullScale;
       var depthScale = _settings.DepthFullScale;
       var depthMode = _mode == WaterOverlayMode.Depth;
-      var contaminationMode = _mode == WaterOverlayMode.Contamination;
       var momentumMode = _mode == WaterOverlayMode.Momentum;
+      var powerScale = _settings.PowerFullScale;
       var momentumScale = fullScale * MomentumScaleShare;
       var columns = _waterMap.WaterColumns;
       var opacity = _settings.OverlayOpacity;
@@ -270,10 +260,22 @@ namespace BeaverCurrents.Overlay {
               AddMomentum(x, y, surface, index2D, index3D, flow, momentumScale, opacity);
               continue;
             }
-            AddTile(x, y, surface + SurfaceLift,
-                    depthMode ? DepthColor(depth, depthScale, opacity)
-                    : contaminationMode ? ContaminationColor(columns[index3D].Contamination, opacity)
-                    : TileColor(strength, fullScale, opacity));
+            Color32 color;
+            switch (_mode) {
+              case WaterOverlayMode.Depth:
+                color = DepthColor(depth, depthScale, opacity);
+                break;
+              case WaterOverlayMode.Contamination:
+                color = ContaminationColor(columns[index3D].Contamination, opacity);
+                break;
+              case WaterOverlayMode.Power:
+                color = PowerColor(WaterPower.Kilowatts(strength, depth), powerScale, opacity);
+                break;
+              default:
+                color = TileColor(strength, fullScale, opacity);
+                break;
+            }
+            AddTile(x, y, surface + SurfaceLift, color);
             var loss = _wheelDragMap.LossAt(index2D);
             if (loss > 0f) {
               AddFrame(x, y, surface + ArrowLift, FrameColor(loss));
@@ -354,6 +356,20 @@ namespace BeaverCurrents.Overlay {
       if (arrow >= 0.05f) {
         AddArrow(x + 0.5f, y + 0.5f, surface + ArrowLift, push / size, 0.25f + 0.6f * arrow);
       }
+    }
+
+    private static Color Ramp(Color[] ramp, float position) {
+      var t = Mathf.Clamp01(position) * (ramp.Length - 1);
+      var i = Mathf.Min(ramp.Length - 2, (int) t);
+      return Color.Lerp(ramp[i], ramp[i + 1], t - i);
+    }
+
+    /// <summary>Water power: faint where nearly none (under 1% of the top colour's), then dark violet to yellow.</summary>
+    private static Color32 PowerColor(float kilowatts, float fullScale, float opacity) {
+      var t = WaterPower.Position(kilowatts, fullScale);
+      var c = Ramp(PowerRamp, t);
+      c.a = opacity * (t < 0.1f ? StillAlphaShare : 1f);
+      return c;
     }
 
     private static Color32 DepthColor(float depth, float fullScale, float opacity) {
