@@ -20,6 +20,7 @@ namespace TimberProfiler {
     private long _last;
     private long _focusLostAt;
     private long _unfocusedTicks;
+    private long _unfocusedFrames;
     private GameObject _focusWatcher;
     private long _ticks;
     private long _frames;
@@ -76,7 +77,7 @@ namespace TimberProfiler {
     public void LateUpdateSingleton() {
       if (!IsRecording) return;
       var now = Stopwatch.GetTimestamp();
-      if (_focusLostAt != 0 || !Application.isFocused) return;
+      if (_focusLostAt != 0) _unfocusedFrames++;
       if (_last == 0) {
         _last = now;
         return;
@@ -99,16 +100,18 @@ namespace TimberProfiler {
       var now = Stopwatch.GetTimestamp();
       if (!focused && _focusLostAt == 0) {
         _focusLostAt = now;
-        _last = 0;
+        _unfocusedFrames = 0;
       } else if (focused && _focusLostAt != 0) {
-        _unfocusedTicks += now - _focusLostAt;
+        if (_unfocusedFrames == 0) {
+          _unfocusedTicks += now - _focusLostAt;
+          _last = 0;
+        }
         _focusLostAt = 0;
-        _last = 0;
       }
     }
 
     private double ActiveSeconds(long now) {
-      var inactive = _unfocusedTicks + (_focusLostAt == 0 ? 0 : now - _focusLostAt);
+      var inactive = _unfocusedTicks + (_focusLostAt != 0 && _unfocusedFrames == 0 ? now - _focusLostAt : 0);
       return Math.Max(0, (now - _start - inactive) / (double)Stopwatch.Frequency);
     }
 
@@ -133,7 +136,7 @@ namespace TimberProfiler {
         _start = _last = Stopwatch.GetTimestamp();
         _unfocusedTicks = 0;
         _focusLostAt = Application.isFocused ? 0 : _start;
-        if (_focusLostAt != 0) _last = 0;
+        _unfocusedFrames = 0;
         IsRecording = true;
         Debug.Log("[TimberProfiler] Recording started, " + Probes.Slots.Count + " methods hooked");
       } catch (Exception e) {
@@ -148,7 +151,7 @@ namespace TimberProfiler {
       Probes.Uninstall();
       var report = new StringBuilder();
       report.AppendLine("TIMBER PROFILER");
-      report.AppendLine("Focused duration: " + seconds.ToString("F1") + " s (time away from the game excluded)");
+      report.AppendLine("Recorded duration: " + seconds.ToString("F1") + " s (unfocused pauses excluded)");
       report.AppendLine("Frames: " + _frames + ", average: " + (_frames == 0 ? 0 : _frameMs / _frames).ToString("F3") + " ms");
       report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2"));
       report.AppendLine("Enabled mods:");
