@@ -2,8 +2,8 @@ using System;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// What momentum did to each face in the last water steps, for the momentum overlay (dev mode, Alt+J;
-  /// <see cref="Overlay.WaterFlowOverlay"/>). Written by <see cref="Patches.OutflowPatch"/> on the water threads only
+  /// What momentum did to each face in the last water steps, for the momentum overlay
+  /// (<see cref="Overlay.WaterFlowOverlay"/>). Written by <see cref="Patches.OutflowPatch"/> on the water threads only
   /// while <see cref="On"/>: nothing is recorded otherwise. Same layout and rules as the flow record
   /// (<see cref="WaterMomentumState"/>): 2D column index x 4 directions, each call writes only its own entries, each
   /// entry carries the step that wrote it. Read on the main thread without locks: a dev view, a torn read is harmless.

@@ -35,8 +35,7 @@ namespace BeaverCurrents.Overlay {
   /// One mesh, rebuilt while shown as often as the "Refresh" overlay setting says (default 0.3 s); water above the
   /// game's layer cut is left out. While the game is paused nothing moves: it is rebuilt only when the layer cut,
   /// the mode or a drawn setting changes.
-  /// Toggled by <see cref="FlowOverlayButton"/>, <see cref="DepthOverlayButton"/> and
-  /// <see cref="ContaminationOverlayButton"/> (one mode at a time). While
+  /// Shown, hidden and cycled by <see cref="OverlayModeButton"/> (one mode at a time). While
   /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water
   /// stays transparent while any toggle asks for it, so the player's button keeps working).
   /// </summary>

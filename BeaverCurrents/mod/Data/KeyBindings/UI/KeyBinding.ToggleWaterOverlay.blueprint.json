@@ -1,15 +1,15 @@
 {
   "KeyBindingSpec": {
-    "Id": "ToggleWaterMomentumOverlay",
+    "Id": "ToggleWaterOverlay",
     "GroupId": "UI",
-    "LocKey": "KeyBinding.ToggleWaterMomentumOverlay",
-    "Order": 56,
+    "LocKey": "KeyBinding.ToggleWaterOverlay",
+    "Order": 52,
     "AllowOtherModifiers": false,
     "DevModeOnly": false
   },
   "PrimaryInputBindingSpec": {
     "Path": "/Keyboard/j",
-    "InputModifiers": "Alt",
+    "InputModifiers": "None",
     "Unchangeable": false
   }
 }
