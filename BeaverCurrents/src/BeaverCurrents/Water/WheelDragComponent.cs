@@ -52,6 +52,24 @@ namespace BeaverCurrents.Water {
     private FloodableObject _floodable;
     private float _paddleHeight = WheelBetz.DefaultPaddleHeight;
     private float _radius = WheelBetz.RadiusFor(3);
+    private float _minOutflow;
+    private bool _minOutflowKnown;
+
+    /// <summary>How high the paddles reach above the wheel's base (m), from the building's height.</summary>
+    internal float PaddleHeight => _paddleHeight;
+
+    /// <summary>The wheel's radius (m), from the building's height.</summary>
+    internal float Radius => _radius;
+
+    /// <summary>The game's minimum flow for a wheel tile (m³/s per metre), read once (by reflection) and kept.</summary>
+    internal float MinRequiredOutflow {
+      get {
+        if (!_minOutflowKnown && _generator != null) {
+          _minOutflowKnown = WaterWheelFields.TryGetMinRequiredOutflow(_generator, out _minOutflow);
+        }
+        return _minOutflow;
+      }
+    }
 
     /// <summary>Speed of the water on the wheel's tiles (m/s), last tick.</summary>
     public float Speed { get; private set; }
@@ -228,6 +246,10 @@ namespace BeaverCurrents.Water {
     /// </summary>
     private void MeasureWater() {
       float speed = 0f, wet = 0f, share = 0f, full = 0f, capped = 0f, rate = 0f;
+      var fullPowerCurrent = _settings.FullPowerCurrent;
+      var torqueLimit = _settings.TorqueLimit;
+      var induction = _settings.WheelInduction;
+      var alongX = _direction.x != 0f;
       foreach (var cell in _grounded) {
         if (!_waterMap.CellIsUnderwater(cell) || !_waterMap.TryGetColumnFloor(cell, out var floor)) {
           continue;
@@ -235,10 +257,10 @@ namespace BeaverCurrents.Water {
         var flow = _waterMap.WaterFlowDirection(cell);
         var depth = _waterMap.WaterDepth(cell);
         var cellWet = WheelBetz.PaddleWetHeight(floor, depth, cell.z, _paddleHeight);
-        var cellSpeed = WheelBetz.Speed(_direction.x != 0f ? flow.x : flow.y, depth);
+        var cellSpeed = WheelBetz.Speed(alongX ? flow.x : flow.y, depth);
         var cellMiddle = WheelBetz.PaddleWetMiddle(floor, depth, cell.z, _paddleHeight);
-        WheelBetz.TilePower(cellSpeed, cellWet, cellMiddle, _radius, _settings.FullPowerCurrent, _settings.TorqueLimit,
-                            heldBack: true, out var cellFull, out var cellCapped, _settings.WheelInduction);
+        WheelBetz.TilePower(cellSpeed, cellWet, cellMiddle, _radius, fullPowerCurrent, torqueLimit,
+                            heldBack: true, out var cellFull, out var cellCapped, induction);
         speed += cellSpeed;
         wet += cellWet;
         full += cellFull;

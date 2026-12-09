@@ -185,6 +185,24 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(0f, WaterMomentum.MixingChange(0.1f, true, 0f));
     }
 
+    [Fact]
+    public void AFaceTracesAndMixesAsTheSeparateCalls() {
+      // A swirl with a jet in it: every face has its own trace and its own mixing.
+      var g = new Grid((i, j) => (j == 10 ? 2.5f : 0.3f) + 0.05f * i - 0.02f * j,
+                       (i, j) => 0.4f * MathF.Sin(i * 0.7f) - 0.1f * j, 0.8f);
+      for (var j = 3; j < H - 3; j++) {
+        for (var i = 3; i < W - 3; i++) {
+          var c = Cell(i, j);
+          WaterMomentum.FaceX(g, c, W, 0.8f, Dt, out var carriedX, out var mixingX);
+          Assert.Equal(WaterMomentum.CarriedX(g, c, W, 0.8f, Dt), carriedX);
+          Assert.Equal(WaterMomentum.MixingX(g, c, W, 0.8f, Dt), mixingX);
+          WaterMomentum.FaceY(g, c, W, 0.8f, Dt, out var carriedY, out var mixingY);
+          Assert.Equal(WaterMomentum.CarriedY(g, c, W, 0.8f, Dt), carriedY);
+          Assert.Equal(WaterMomentum.MixingY(g, c, W, 0.8f, Dt), mixingY);
+        }
+      }
+    }
+
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
   }
 }

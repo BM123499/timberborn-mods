@@ -13,16 +13,41 @@ namespace BeaverCurrents.Water {
   /// What the water threads need for momentum (<see cref="WaterMomentum"/>, applied in
   /// <see cref="Patches.OutflowPatch"/>): the last water step's flows, the setting and the map's sizes.
   ///
-  /// The game's stored flows are internal, so <see cref="Patches.AcceptedFlowsPatch"/> records the four outflows of
-  /// every base-level column as the game accepted them (after its valve and available-water caps, ≥ 0), by 2D column
-  /// index x 4 directions like the game (bottom −stride, left −1, top
-  /// +stride, right +1). Two buffers: one written during a water step, the other read; they swap at the start of
-  /// each step (<see cref="Patches.ClearBuffersPatch"/>). Each entry carries the step that wrote it, so a column the
-  /// game skipped (no water) reads as 0. Each call writes only its own entries: no locks, no shared counters.
+  /// <b>The flow record.</b> The game keeps its flows internal, so <see cref="Patches.AcceptedFlowsPatch"/> records
+  /// every base-level column's four outflows as the game accepted them (≥ 0), one <see cref="ColumnFlows"/> per 2D
+  /// column index. Directions are the game's: bottom (−stride), left (−1), top (+stride), right (+1).
+  /// There are two buffers. During a water step the water threads write one and read the other (last step's). At
+  /// the start of each step (<see cref="Patches.ClearBuffersPatch"/>, which the game runs alone between its
+  /// parallel tasks) they swap and the step number goes up. Each entry carries the step that wrote it, so a column
+  /// the game skipped last step (no water) reads as unrecorded rather than with older flows. Each call writes only
+  /// its own column: no locks.
+  ///
+  /// <b>The face cache.</b> The game asks for a face's flow from both sides (A→B, then B→A, maybe on two threads).
+  /// The upstream trace and the mixing of a face don't depend on the side, so the first caller stores them with
+  /// the step (<see cref="StoreFace"/>) and the second reuses them (<see cref="TryFace"/>). The values are written
+  /// before the step that publishes them (Volatile.Write / Volatile.Read). Two threads racing both compute the same
+  /// values from the same read-only inputs, so whichever write wins is right.
   /// </summary>
   public class WaterMomentumState : ILoadableSingleton, ITickableSingleton, IUnloadableSingleton {
 
     public const int Bottom = 0, Left = 1, Top = 2, Right = 3;
+
+    /// <summary>A column's accepted outflows (m³/s per metre, ≥ 0) and the water step that recorded them.</summary>
+    internal struct ColumnFlows {
+      public int Step;
+      public float Bottom, Left, Top, Right;
+
+      public readonly float Get(int direction) =>
+          direction == WaterMomentumState.Bottom ? Bottom
+          : direction == WaterMomentumState.Left ? Left
+          : direction == WaterMomentumState.Top ? Top : Right;
+    }
+
+    /// <summary>A face's upstream trace and mixing (signed along +x / +y), and the water step they belong to.</summary>
+    private struct FaceMomentum {
+      public int Step;
+      public float Carried, Mixing;
+    }
 
     /// <summary>Water momentum (0 = off, 1 = real, scaled by <see cref="WaterMomentum.GravityShare"/>; up to 3).</summary>
     public static volatile float Strength;
@@ -36,7 +61,7 @@ namespace BeaverCurrents.Water {
     /// <summary>The 2D column stride (cells per map row, margins included), 0 outside a game.</summary>
     public static volatile int Stride;
 
-    /// <summary>The game's height limits (floodgates, dams) by 3D cell index, and the 3D stride.</summary>
+    /// <summary>The game's height limits (floodgates, dams) by 3D cell index.</summary>
     public static ReadOnlyArray<float> HeightLimits;
 
     /// <summary>
@@ -45,6 +70,7 @@ namespace BeaverCurrents.Water {
     /// </summary>
     public static ReadOnlyArray<int> LimitedDirections;
 
+    /// <summary>The 3D stride: a cell's index one block higher is index + VerticalStride.</summary>
     public static volatile int VerticalStride;
 
     /// <summary>
@@ -56,8 +82,8 @@ namespace BeaverCurrents.Water {
     /// <summary>The water step being run (bumped when the buffers swap); entries written in it carry this number.</summary>
     public static int Step => _step;
 
-    private static volatile float[] _write = Array.Empty<float>(), _read = Array.Empty<float>();
-    private static volatile int[] _writeStep = Array.Empty<int>(), _readStep = Array.Empty<int>();
+    private static volatile ColumnFlows[] _write = Array.Empty<ColumnFlows>(), _read = Array.Empty<ColumnFlows>();
+    private static volatile FaceMomentum[] _facesX = Array.Empty<FaceMomentum>(), _facesY = Array.Empty<FaceMomentum>();
     private static int _step;
 
     private readonly MapIndexService _mapIndexService;
@@ -72,12 +98,12 @@ namespace BeaverCurrents.Water {
     }
 
     public void Load() {
-      var size = _mapIndexService.MaxIndex * 4;
-      _readStep = new int[size];
-      _read = new float[size];
-      _writeStep = new int[size];
-      _write = new float[size];
-      // New arrays carry step 0: start past it, so nothing reads as recorded before the first real step.
+      var size = _mapIndexService.MaxIndex;
+      _read = new ColumnFlows[size];
+      _write = new ColumnFlows[size];
+      _facesX = new FaceMomentum[size];
+      _facesY = new FaceMomentum[size];
+      // New entries carry step 0: start past it, so nothing reads as recorded before the first real step.
       Interlocked.Exchange(ref _step, 2);
       VerticalStride = _mapIndexService.VerticalStride;
       Stride = _mapIndexService.Stride;
@@ -90,41 +116,61 @@ namespace BeaverCurrents.Water {
       Strength = _settings.WaterMomentum;
     }
 
-    // Arrays are kept on unload: a water step still running never sees a missing one.
+    // The arrays are kept on unload: a water step still running never sees a missing one.
     public void Unload() {
       Strength = 0f;
       Stride = 0;
     }
 
-    /// <summary>
-    /// Start of a water step (before the game computes its flows): what was written becomes what is read.
-    /// Runs alone between the game's water tasks.
-    /// </summary>
+    /// <summary>Start of a water step (alone between the game's water tasks): what was written becomes what is read.</summary>
     internal static void NextStep() {
       var read = _read;
-      var readStep = _readStep;
       _read = _write;
-      _readStep = _writeStep;
       _write = read;
-      _writeStep = readStep;
       Interlocked.Increment(ref _step);
     }
 
     /// <summary>Records a base-level column's four accepted outflows this step (water threads).</summary>
     internal static void Record(int cell, float bottom, float left, float top, float right) {
       var write = _write;
-      var writeStep = _writeStep;
-      var i = cell * 4;
-      if (i >= 0 && i + 3 < write.Length && write.Length == writeStep.Length) {
-        var step = _step;
-        write[i + Bottom] = bottom > 0f ? bottom : 0f;
-        write[i + Left] = left > 0f ? left : 0f;
-        write[i + Top] = top > 0f ? top : 0f;
-        write[i + Right] = right > 0f ? right : 0f;
-        writeStep[i + Bottom] = step;
-        writeStep[i + Left] = step;
-        writeStep[i + Top] = step;
-        writeStep[i + Right] = step;
+      if ((uint) cell >= (uint) write.Length) {
+        return;
+      }
+      ref var entry = ref write[cell];
+      entry.Bottom = bottom > 0f ? bottom : 0f;
+      entry.Left = left > 0f ? left : 0f;
+      entry.Top = top > 0f ? top : 0f;
+      entry.Right = right > 0f ? right : 0f;
+      entry.Step = _step;
+    }
+
+    /// <summary>
+    /// A face's trace and mixing stored this step by the call from its other side (<paramref name="low"/>: the
+    /// face's low cell; <paramref name="step"/>: <see cref="LastFlows.Step"/>); false when not there yet.
+    /// </summary>
+    internal static bool TryFace(bool alongX, int low, int step, out float carried, out float mixing) {
+      var faces = alongX ? _facesX : _facesY;
+      if ((uint) low < (uint) faces.Length) {
+        ref var face = ref faces[low];
+        if (Volatile.Read(ref face.Step) == step) {
+          carried = face.Carried;
+          mixing = face.Mixing;
+          return true;
+        }
+      }
+      carried = 0f;
+      mixing = 0f;
+      return false;
+    }
+
+    /// <summary>Stores a face's trace and mixing for the call from its other side (values first, then the step).</summary>
+    internal static void StoreFace(bool alongX, int low, int step, float carried, float mixing) {
+      var faces = alongX ? _facesX : _facesY;
+      if ((uint) low < (uint) faces.Length) {
+        ref var face = ref faces[low];
+        face.Carried = carried;
+        face.Mixing = mixing;
+        Volatile.Write(ref face.Step, step);
       }
     }
 
@@ -182,12 +228,11 @@ namespace BeaverCurrents.Water {
 
     /// <summary>
     /// The last step's flows and this tick's water columns, as <see cref="WaterMomentum"/> reads them. Taken once per
-    /// face (<see cref="Capture"/>): the shared buffers are loaded once, not on each of the ~30 reads of a trace.
+    /// face (<see cref="Capture"/>): the shared fields are loaded once, not on each of the ~30 reads of a trace.
     /// </summary>
     internal readonly struct LastFlows : IFaceFlows {
 
-      private readonly float[] _flows;
-      private readonly int[] _steps;
+      private readonly ColumnFlows[] _flows;
       private readonly int _lastStep;
       private readonly ReadOnlyArray<ReadOnlyWaterColumn> _columns;
       private readonly int _stride;
@@ -195,10 +240,9 @@ namespace BeaverCurrents.Water {
       /// <summary>How many water columns <see cref="Column"/> knows (0 before the first tick).</summary>
       public readonly int ColumnCount;
 
-      private LastFlows(float[] flows, int[] steps, int lastStep, ReadOnlyArray<ReadOnlyWaterColumn> columns,
+      private LastFlows(ColumnFlows[] flows, int lastStep, ReadOnlyArray<ReadOnlyWaterColumn> columns,
                         int columnCount, int stride) {
         _flows = flows;
-        _steps = steps;
         _lastStep = lastStep;
         _columns = columns;
         ColumnCount = columnCount;
@@ -207,22 +251,21 @@ namespace BeaverCurrents.Water {
 
       /// <summary>The record as it stands (water threads; the buffers only swap between the game's water tasks).</summary>
       public static LastFlows Capture(int stride) {
-        var flows = _read;
-        var steps = _readStep;
-        if (flows.Length != steps.Length) {  // mid-load: read nothing
-          flows = Array.Empty<float>();
-          steps = Array.Empty<int>();
-        }
-        // The count first, then the array (written in the other order, see BedFrictionState.Unload).
+        // The count first, then the array (BedFrictionState publishes them the other way round).
         var count = BedFrictionState.ColumnCount;
-        return new LastFlows(flows, steps, _step - 1, BedFrictionState.Columns, count, stride);
+        return new LastFlows(_read, _step - 1, BedFrictionState.Columns, count, stride);
       }
+
+      /// <summary>The water step being run (the one this record is read in).</summary>
+      public int Step => _lastStep + 1;
 
       /// <summary>A column's outflow in one direction last step (≥ 0), or -1 when it wasn't recorded then.</summary>
       public float LastOutflow(int cell, int direction) {
-        var i = cell * 4 + direction;
-        // An entry counts only if written during the last step; older ones belong to a column the game skipped.
-        return (uint) i < (uint) _flows.Length && _steps[i] == _lastStep ? _flows[i] : -1f;
+        if ((uint) cell >= (uint) _flows.Length) {
+          return -1f;
+        }
+        ref readonly var entry = ref _flows[cell];
+        return entry.Step == _lastStep ? entry.Get(direction) : -1f;
       }
 
       /// <summary>A base-level water column by its 2D index (check against <see cref="ColumnCount"/> first).</summary>

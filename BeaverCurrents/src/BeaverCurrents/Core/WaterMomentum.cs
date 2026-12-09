@@ -16,14 +16,13 @@ namespace BeaverCurrents.Core {
   }
 
   /// <summary>
-  /// Momentum for the game's water (the advection term of the shallow-water equations, semi-Lagrangian). The game
-  /// sets each face's flow to 0.999 x its own last flow + F x the level difference, so water only feels the slope at
-  /// each face and spreads out wherever it can. With momentum the flow carried over is the one found upstream: the
-  /// face's position traced back along the current for one water step (its speed across the face from its own flow
-  /// and depth, along it from the two cells beside it), sampled bilinearly from the faces of the same direction
-  /// around it. Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank, still
-  /// water forms behind an island (docs/momentum.html). The sample never reverses a face (a different sign carries
-  /// nothing), and speeds are capped, so the trace stays within two tiles.
+  /// Momentum for the game's water: the advection term of the shallow-water equations, semi-Lagrangian
+  /// (docs/momentum.html). The game sets each face's flow to 0.999 x its own last flow + F x the level difference,
+  /// so water only feels the slope at each face and spreads out wherever it can. With momentum the flow carried
+  /// over is the one found upstream: the face traced back along the current for one water step, sampled from the
+  /// faces of the same direction around that point. Moving water keeps going: a jet crosses a lake, a bend throws
+  /// the current to the outer bank, still water forms behind an island. A sample of the other sign carries
+  /// nothing (a face is never reversed), and speeds are capped, so the trace stays within two tiles.
   /// </summary>
   public static class WaterMomentum {
 
@@ -43,8 +42,8 @@ namespace BeaverCurrents.Core {
     /// The share of full momentum that matches the game's weak slope push (0..1). Each step the game adds
     /// F x the level difference to a face's flow (F = <paramref name="flowFactor"/>, 0.675); real water at depth h
     /// gets g h dt x the level difference (2.9 h at dt 0.3 s). Momentum is scaled by the ratio, F / (g h dt), at most
-    /// 1 (0.23 at 1 m deep, 0.46 at 0.5 m), so the water needs about the real head to speed up (v²/2g) instead of
-    /// ~4-5x it, which flooded channel heads at full momentum. Jets, bends and wakes stay (docs/momentum.html).
+    /// 1 (0.23 at 1 m deep, 0.46 at 0.5 m), so the water needs about the real head (v²/2g) to speed up. Unscaled,
+    /// it needed ~4-5x that and flooded channel heads.
     /// </summary>
     public static float GravityShare(float faceDepth, float flowFactor, float dt) {
       var real = Gravity * Math.Max(MinCellDepth, faceDepth) * dt;
@@ -52,24 +51,51 @@ namespace BeaverCurrents.Core {
     }
 
     /// <summary>
+    /// An x face's upstream flow (<see cref="CarriedX{T}"/>) and sideways mixing (<see cref="MixingX{T}"/>) together,
+    /// reading the face's own flow once. Both are signed along +x and don't depend on which side asks.
+    /// </summary>
+    public static void FaceX<T>(in T flows, int cell, int stride, float faceDepth, float dt, out float carried,
+                                out float mixing) where T : IFaceFlows {
+      var q = flows.FlowX(cell);
+      carried = TraceX(flows, cell, stride, q, faceDepth, dt);
+      mixing = MixX(flows, cell, stride, q, faceDepth, dt);
+    }
+
+    /// <summary>A y face's upstream flow and sideways mixing together; as <see cref="FaceX{T}"/>.</summary>
+    public static void FaceY<T>(in T flows, int cell, int stride, float faceDepth, float dt, out float carried,
+                                out float mixing) where T : IFaceFlows {
+      var q = flows.FlowY(cell);
+      carried = TraceY(flows, cell, stride, q, faceDepth, dt);
+      mixing = MixY(flows, cell, stride, q, faceDepth, dt);
+    }
+
+    /// <summary>
     /// The flow carried over to an x face (towards +x) from upstream. <paramref name="cell"/>: the face's low cell;
     /// <paramref name="faceDepth"/>: the water's depth at the face (m); <paramref name="dt"/>: the water step (s).
     /// </summary>
-    public static float CarriedX<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
-      var q = flows.FlowX(cell);
-      var u = Clamp(q / Math.Max(MinCellDepth, faceDepth));
-      var v = Clamp((CellSpeedY(flows, cell, stride) + CellSpeedY(flows, cell + 1, stride)) / 2f);
-      var sample = SampleX(flows, cell, stride, -u * dt, -v * dt);
-      return Keep(sample, q);
-    }
+    public static float CarriedX<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows =>
+        TraceX(flows, cell, stride, flows.FlowX(cell), faceDepth, dt);
 
     /// <summary>The flow carried over to a y face (towards +y) from upstream; as <see cref="CarriedX{T}"/>.</summary>
-    public static float CarriedY<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
-      var q = flows.FlowY(cell);
+    public static float CarriedY<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows =>
+        TraceY(flows, cell, stride, flows.FlowY(cell), faceDepth, dt);
+
+    // The trace. Tiles are 1 m, so a speed (m/s) x dt (s) is an offset in tiles: the water now at the face was
+    // (-u dt, -v dt) tiles away one step ago. Along the face's own direction the speed is its flow over its depth;
+    // across it, the mean of the two cells beside the face. The flow there is sampled bilinearly from the four
+    // faces of the same direction around that point (SampleX / SampleY).
+    private static float TraceX<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt)
+        where T : IFaceFlows {
+      var u = Clamp(q / Math.Max(MinCellDepth, faceDepth));
+      var v = Clamp((CellSpeedY(flows, cell, stride) + CellSpeedY(flows, cell + 1, stride)) / 2f);
+      return Keep(SampleX(flows, cell, stride, -u * dt, -v * dt), q);
+    }
+
+    private static float TraceY<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt)
+        where T : IFaceFlows {
       var v = Clamp(q / Math.Max(MinCellDepth, faceDepth));
       var u = Clamp((CellSpeedX(flows, cell) + CellSpeedX(flows, cell + stride)) / 2f);
-      var sample = SampleY(flows, cell, stride, -u * dt, -v * dt);
-      return Keep(sample, q);
+      return Keep(SampleY(flows, cell, stride, -u * dt, -v * dt), q);
     }
 
     /// <summary>
@@ -85,8 +111,8 @@ namespace BeaverCurrents.Core {
 
     /// <summary>
     /// Strength of the sideways mixing (a Smagorinsky-type constant over 1-tile cells): a face's eddy viscosity is
-    /// C² x the speed difference to its neighbour (m²/s per m/s). 0.4 makes a jet into still water widen by 0.1 tile
-    /// per tile travelled, as real plane jets do (the game's water alone gives ~0.06); a uniform current is unchanged.
+    /// C² x the speed difference to its neighbour (m²/s per m/s). 0.4 makes a jet into still water widen as real
+    /// plane jets do (half-width +0.1 tile per tile travelled); a uniform current is unchanged.
     /// </summary>
     public const float MixingConstant = 0.4f;
 
@@ -99,26 +125,34 @@ namespace BeaverCurrents.Core {
     /// <summary>
     /// Sideways mixing of an x face (towards +x, m³/s per metre gained this step): turbulence trades momentum with the
     /// parallel x faces beside it (±y), so fast water drags slow water along and is slowed by it. A jet widens and its
-    /// core slows, the edge of a wake fills in, a current's sharp edge softens. Each pair trades
-    /// k x min(depths) x (their speed difference), k = <see cref="MixingConstant"/>² x |speed difference| x dt, at most
-    /// <see cref="MaxMixing"/>: what one face gains, the other loses. A dry or wall face beside it trades nothing (a
-    /// bank doesn't brake the current; the bed friction does).
+    /// core slows, the edge of a wake fills in. Each pair trades k x min(depths) x (their speed difference),
+    /// k = <see cref="MixingConstant"/>² x |speed difference| x dt, at most <see cref="MaxMixing"/>: what one face
+    /// gains, the other loses. A dry or wall face beside it trades nothing (the bed friction brakes the current, not
+    /// the bank).
     /// </summary>
-    public static float MixingX<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
+    public static float MixingX<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows =>
+        MixX(flows, cell, stride, flows.FlowX(cell), faceDepth, dt);
+
+    /// <summary>Sideways mixing of a y face (towards +y) with the y faces beside it (±x); as <see cref="MixingX{T}"/>.</summary>
+    public static float MixingY<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows =>
+        MixY(flows, cell, stride, flows.FlowY(cell), faceDepth, dt);
+
+    private static float MixX<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt)
+        where T : IFaceFlows {
       if (!(faceDepth >= MinMixingDepth) || !(dt > 0f)) {
         return 0f;
       }
-      var u = Clamp(flows.FlowX(cell) / faceDepth);
+      var u = Clamp(q / faceDepth);
       return MixWith(u, faceDepth, flows.FlowX(cell - stride), FaceDepth(flows, cell - stride, 1), dt)
              + MixWith(u, faceDepth, flows.FlowX(cell + stride), FaceDepth(flows, cell + stride, 1), dt);
     }
 
-    /// <summary>Sideways mixing of a y face (towards +y) with the y faces beside it (±x); as <see cref="MixingX{T}"/>.</summary>
-    public static float MixingY<T>(in T flows, int cell, int stride, float faceDepth, float dt) where T : IFaceFlows {
+    private static float MixY<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt)
+        where T : IFaceFlows {
       if (!(faceDepth >= MinMixingDepth) || !(dt > 0f)) {
         return 0f;
       }
-      var v = Clamp(flows.FlowY(cell) / faceDepth);
+      var v = Clamp(q / faceDepth);
       return MixWith(v, faceDepth, flows.FlowY(cell - 1), FaceDepth(flows, cell - 1, stride), dt)
              + MixWith(v, faceDepth, flows.FlowY(cell + 1), FaceDepth(flows, cell + 1, stride), dt);
     }
@@ -179,9 +213,9 @@ namespace BeaverCurrents.Core {
     }
 
     /// <summary>
-    /// The lip height over which a fall's carried flow fades in (m): from 0 at a drowned ledge to full at this height.
-    /// 0.05 keeps a 1 m fall's jet into a pool (its foot settles ~0.13 m below the lip: tools/waterfall_proto.js,
-    /// FOOT=1); 0.1 already lost it (the foot filled to the lip).
+    /// The lip height over which a fall's carried flow fades in (m): 0 at a drowned ledge, full at this height, so a
+    /// pool rising to the lip loses the fall's push smoothly. Longer fades let the foot fill up to the lip and lose
+    /// the jet.
     /// </summary>
     public const float FallFadeIn = 0.05f;
 
@@ -189,23 +223,17 @@ namespace BeaverCurrents.Core {
     public const float MaxFallSpeed = 8f;
 
     /// <summary>
-    /// The flow carried out of the foot of a fall (m³/s per metre, ≥ 0), along the fall's direction. Faces between
-    /// different floors keep the game's flow, and the trace from the foot would carry on only the falling flow
-    /// <paramref name="fallFlow"/>, as if the water had stopped at the edge. Real water hits the pool at its speed at
-    /// the brink plus the fall to the pool's surface (v² = v_brink² + 2 g drop: Rand's toe speed below a drop) and
-    /// keeps that momentum: q v enters each second, so the face carries the flow whose own momentum flux at the
-    /// landing tile's depth matches it, √(q v h). Scaled like the rest of momentum by the gravity share; then bed
-    /// friction and the levels slow it. The landing tile's own depth (not the deeper side of the face) limits it: as
-    /// the jet thins that tile, it carries less, so the tile settles near the cushion of water real falls keep under
-    /// the falling sheet (1 m drop, q 1: 0.54 m, Rand's pool depth ~0.56 m; with the face's depth it drained to 0.37 m)
-    /// while a jet into a pool reaches about as far (tools/waterfall_proto.js).
+    /// The flow carried out of the foot of a fall, along the fall (m³/s per metre, ≥ 0). Faces between floors keep
+    /// the game's flow, so the trace alone would carry on only the falling flow <paramref name="fallFlow"/>, as if
+    /// the water had stopped at the edge. Real water lands at v = √(v_brink² + 2 g drop) (Rand's toe speed) and keeps
+    /// its momentum flux q v: the face carries the flow with that flux at the landing tile's depth h, √(q v h), at
+    /// most <see cref="MaxSpeed"/> x h. The landing tile's own depth (not the face's deeper side) keeps a cushion of
+    /// water under the falling sheet, as real falls do.
+    /// A drowned ledge (<paramref name="lipAbovePool"/> ≤ 0: the pool at or above the higher tile's floor) carries
+    /// nothing: there a tiny level difference makes a flow whose √(q v h) is many times q, and a still pond spins
+    /// itself into a whirlpool. Above the lip the carried flow fades in over <see cref="FallFadeIn"/>.
     /// <paramref name="brinkDepth"/>: the water's depth on the higher tile; <paramref name="dropToSurface"/>: its level
-    /// above the pool's (m; ≤ 0, nothing); <paramref name="footDepth"/>: the landing tile's depth (m);
-    /// <paramref name="lipAbovePool"/>: the higher tile's floor above the pool's surface (m). At or below 0 the step is
-    /// drowned: the water flows over a submerged ledge, nothing falls, nothing. Without this test a still pond over a
-    /// submerged ledge spun up a whirlpool: a millimetre's level difference made a tiny flow whose √(q v h) is many
-    /// times q, so the current it drove kept the levels apart and fed itself. Above 0 the carried flow fades in over
-    /// <see cref="FallFadeIn"/>, so a pool rising to the lip loses the fall's push smoothly, not all at once.
+    /// above the pool's (m; ≤ 0, nothing); <paramref name="footDepth"/>: the landing tile's depth (m).
     /// </summary>
     public static float FallCarried(float fallFlow, float brinkDepth, float dropToSurface, float footDepth,
                                     float lipAbovePool) {

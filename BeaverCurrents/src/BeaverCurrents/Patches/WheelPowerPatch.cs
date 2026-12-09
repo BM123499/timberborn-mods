@@ -46,11 +46,23 @@ namespace BeaverCurrents.Patches {
         return;
       }
       var direction = WaterWheelFields.ExpectedWaterDirection(__instance);
-      var minFlow = WaterWheelFields.MinRequiredOutflow(__instance);
       var heldBack = settings.WheelDragOn;
-      var spec = __instance.GetComponent<BlockObjectSpec>();
-      var paddles = spec != null ? WheelBetz.PaddleHeightFor(spec.Size.z) : WheelBetz.DefaultPaddleHeight;
-      var radius = WheelBetz.RadiusFor(spec != null ? spec.Size.z : 3);
+      // The wheel's sizes and minimum flow, kept by its drag component (the game's spec is read by reflection).
+      float minFlow, paddles, radius;
+      var wheel = __instance.GetComponent<WheelDragComponent>();
+      if (wheel != null) {
+        minFlow = wheel.MinRequiredOutflow;
+        paddles = wheel.PaddleHeight;
+        radius = wheel.Radius;
+      } else {
+        minFlow = WaterWheelFields.MinRequiredOutflow(__instance);
+        var spec = __instance.GetComponent<BlockObjectSpec>();
+        paddles = spec != null ? WheelBetz.PaddleHeightFor(spec.Size.z) : WheelBetz.DefaultPaddleHeight;
+        radius = WheelBetz.RadiusFor(spec != null ? spec.Size.z : 3);
+      }
+      var fullPowerCurrent = settings.FullPowerCurrent;
+      var torqueLimit = settings.TorqueLimit;
+      var induction = settings.WheelInduction;
       var sum = 0f;
       foreach (var cell in cells) {
         if (!waterMap.CellIsUnderwater(cell) || !waterMap.TryGetColumnFloor(cell, out var floor)) {
@@ -66,8 +78,7 @@ namespace BeaverCurrents.Patches {
         var speed = WheelBetz.Speed(flow, depth);
         WheelBetz.TilePower(speed, WheelBetz.PaddleWetHeight(floor, depth, cell.z, paddles),
                             WheelBetz.PaddleWetMiddle(floor, depth, cell.z, paddles), radius,
-                            settings.FullPowerCurrent, settings.TorqueLimit, heldBack, out _, out var capped,
-                            settings.WheelInduction);
+                            fullPowerCurrent, torqueLimit, heldBack, out _, out var capped, induction);
         sum += Math.Sign(flow) * capped;
       }
       __result = sum / cells.Count;

@@ -27,13 +27,15 @@ namespace BeaverCurrents.Diagnostics {
   /// default), every <see cref="Interval"/> seconds it writes, next to Player.log:
   ///   - BeaverCurrents_dump.txt: the state now: settings, the outflow patch (applied, flows the wheels changed), the
   ///     drag map, the overlay and its buttons, every water wheel (tiles, resistance, rotation, power network,
-  ///     flooded, blocked), every stream gauge, and the depth/flow along x through each wheel's row;
+  ///     flooded, blocked), every stream gauge, the water tick's time, and the depth/flow along x through each
+  ///     wheel's row;
   ///   - BeaverCurrents_history.csv: one line per dump for the settings and each wheel and gauge, appended (started
   ///     afresh by the first dump of each game load). Columns a..h by kind:
   ///     settings: bed roughness n, full power current, torque limit %, drag on, realistic power on, time scale,
   ///     loading %, momentum %;
   ///     wheel: rotation, head loss, network supply, network demand, flooded, speed, wet height, load share;
-  ///     gauge: water level, current.
+  ///     gauge: water level, current;
+  ///     water: the water tick's mean ms, longest ms, ticks timed (<see cref="WaterStepTimer"/>).
   /// Errors go to the log as "[BeaverCurrents] dump failed".
   /// </summary>
   internal class StateDump : ILoadableSingleton, IUpdatableSingleton {
@@ -69,11 +71,6 @@ namespace BeaverCurrents.Diagnostics {
 
     public void Load() {
       _folder = Path.GetDirectoryName(Application.consoleLogPath) ?? Application.persistentDataPath;
-      try {
-        File.Delete(Path.Combine(_folder, "BeaverCurrents_water.csv"));  // no longer written: don't leave a stale one
-      } catch (Exception e) {
-        Debug.LogWarning("[BeaverCurrents] dump: can't delete the old water file: " + e.Message);
-      }
       _next = Time.unscaledTime + 5f;
     }
 
@@ -138,6 +135,10 @@ namespace BeaverCurrents.Diagnostics {
             + $"{F(WaterMomentumState.DeltaTime)} s, step patch {(ClearBuffersPatch.Target != null ? "found" : "MISSING")}"
           : $"water momentum: off (step patch {(ClearBuffersPatch.Target != null ? "found" : "MISSING")})");
       sb.AppendLine($"drag map current {WheelDragMap.Current != null}, tiles with drag {_dragMap.ActiveTiles}");
+      WaterStepTimer.Take(out var waterTicks, out var waterMean, out var waterMax);
+      sb.AppendLine($"water step (game + mod, since the last dump): mean {F(waterMean)} ms, max {F(waterMax)} ms "
+                    + $"over {waterTicks} ticks");
+      history.AppendLine(Csv(_count, day, "water", 0, 0, 0, waterMean, waterMax, waterTicks));
       sb.AppendLine();
       sb.AppendLine("== Overlay");
       sb.AppendLine($"mode {_overlay.Mode}, object active {_overlay.ObjectActive}, shader {_overlay.ShaderName}, "

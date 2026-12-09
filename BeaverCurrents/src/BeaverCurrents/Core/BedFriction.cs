@@ -33,11 +33,15 @@ namespace BeaverCurrents.Core {
     /// <param name="wallRoughness">Manning's n of the walls; 0 = they don't slow the water.</param>
     public static float Apply(float flow, float depth, float roughness, float flowFactor, float walls = 0f,
                               float wallRoughness = 0f) {
-      if (!(flow > 0f) || !(flowFactor > 0f)) {
-        return flow;
-      }
-      var k = Coefficient(roughness, walls, wallRoughness);
-      if (!(k > 0f)) {
+      return ApplyWithCoefficient(flow, depth, Coefficient(roughness, walls, wallRoughness), flowFactor);
+    }
+
+    /// <summary>
+    /// <see cref="Apply"/> with the loss coefficient K already worked out (<see cref="Coefficient"/>,
+    /// <see cref="CoefficientFromPowers"/>): the water threads compute the bed's part once a tick.
+    /// </summary>
+    public static float ApplyWithCoefficient(float flow, float depth, float k, float flowFactor) {
+      if (!(flow > 0f) || !(flowFactor > 0f) || !(k > 0f)) {
         return flow;
       }
       var a = flowFactor * k / DepthTerm(depth);
@@ -59,10 +63,15 @@ namespace BeaverCurrents.Core {
     /// <summary>
     /// K = (n_bed^1.5 + w n_wall^1.5)^(4/3), the loss's n² with the walls (n_bed² without them; 0 = no friction).
     /// </summary>
-    public static float Coefficient(float roughness, float walls, float wallRoughness) {
-      var bed = roughness > 0f ? roughness * MathF.Sqrt(roughness) : 0f;
-      var wall = walls > 0f && wallRoughness > 0f ? walls * wallRoughness * MathF.Sqrt(wallRoughness) : 0f;
-      var s = bed + wall;
+    public static float Coefficient(float roughness, float walls, float wallRoughness) =>
+        CoefficientFromPowers(Power(roughness), walls, Power(wallRoughness));
+
+    /// <summary>A roughness n to the power 1.5, as <see cref="CoefficientFromPowers"/> takes it (0 when off).</summary>
+    public static float Power(float roughness) => roughness > 0f ? roughness * MathF.Sqrt(roughness) : 0f;
+
+    /// <summary><see cref="Coefficient"/> from n_bed^1.5 and n_wall^1.5 (<see cref="Power"/>), worked out once a tick.</summary>
+    public static float CoefficientFromPowers(float bedPower, float walls, float wallPower) {
+      var s = bedPower + (walls > 0f && wallPower > 0f ? walls * wallPower : 0f);
       return s > 0f ? s * MathF.Cbrt(s) : 0f;
     }
 

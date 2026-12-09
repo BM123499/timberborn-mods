@@ -5,17 +5,17 @@ using UnityEngine;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// The water wheels' head loss (m, Core/WheelBetz) on each face between two tiles, kept per level of the wheels'
-  /// water (the block's z). Each wheel adds its own share to the faces into, through and out of its 3-tile footprint
-  /// at its own level and takes back exactly what it added (<see cref="WheelDragComponent"/>), so wheels close together
-  /// add up, in any build order, and removing one leaves the others' share; wheels at different heights over the same
-  /// tiles (one in a cave, one above it) keep apart. Faces along x and along y are kept apart: wheels at right angles
-  /// never meet. Written on the main thread only, read by the game's parallel water tasks through
-  /// <see cref="Patches.OutflowPatch"/>; a float write is atomic and a value one tick old is harmless. A level's layers
-  /// are made when its first wheel registers and published before the level is listed, so readers only ever see whole
-  /// ones. Indexed like the game's water arrays (MapIndexService 2D index, with its one-tile margin; a 3D column index =
-  /// 2D + slot x VerticalStride, a slot being a stacked water column). A face is named by its lower tile: x faces by
-  /// the tile on their -x side, y faces by the tile on their -y side.
+  /// The water wheels' head loss (m, Core/WheelBetz) on each face between two tiles, read by Patches/OutflowPatch.
+  /// Each wheel adds its own share to the faces into, through and out of its footprint and takes back exactly what
+  /// it added (<see cref="WheelDragComponent"/>): wheels close together add up in any build order, and removing one
+  /// leaves the others' shares. Kept per level of the wheels' water (the block's z), so wheels at different heights
+  /// over the same tiles (one in a cave, one above it) keep apart; faces along x and along y are kept apart too.
+  ///
+  /// Threads: written on the main thread only, read by the game's parallel water tasks. A float write is atomic and
+  /// a value one tick old is harmless. A level's layers are made and published before the level is listed, so
+  /// readers only ever see whole ones.
+  /// Indices: the game's 2D index (MapIndexService, with its one-tile margin). A face is named by its lower tile: an
+  /// x face by the tile on its -x side, a y face by the tile on its -y side.
   /// </summary>
   public class WheelDragMap : ILoadableSingleton, IUnloadableSingleton {
 
@@ -55,6 +55,9 @@ namespace BeaverCurrents.Water {
         Current = null;
       }
     }
+
+    /// <summary>False until a wheel has stood anywhere: the overlay then skips its per-tile lookups.</summary>
+    public bool HasWheels => _used.Length > 0;
 
     public int Index(Vector3Int cell) => _mapIndexService.CellToIndex(new Vector2Int(cell.x, cell.y));
 
@@ -115,15 +118,17 @@ namespace BeaverCurrents.Water {
     }
 
     /// <summary>
-    /// A tile can hold several water columns, one above another (a cave, water under a platform): only the one the
-    /// wheel stands in counts. The common case, a lone base column, needs no lookup.
+    /// Whether the water column a flow uses is the one a wheel at <paramref name="level"/> stands in. A tile can hold
+    /// several columns, one above another (a cave, water under a platform), each from its floor up to its ceiling;
+    /// the game gives the base one the 2D index and the ones above it index + slot x VerticalStride.
+    /// - A column above the base one: the wheel's level must lie between its floor and ceiling.
+    /// - The base column: alone on its tile (the common case: no lookup) it holds every wheel there; under other
+    ///   columns, only a wheel below its ceiling (one higher up stands in a column above).
     /// </summary>
     private bool Holds(int index2D, int columnIndex3D, int level) {
       if (columnIndex3D != index2D) {
-        // A column above the base one: the wheel's level must lie between its floor and ceiling.
         return _waterMap.ColumnFloor(columnIndex3D) <= level && _waterMap.ColumnCeiling(columnIndex3D) > level;
       }
-      // The base column under others: it holds the wheel only if the wheel sits below its ceiling.
       return _waterMap.ColumnCount(index2D) <= 1 || _waterMap.ColumnCeiling(columnIndex3D) > level;
     }
 

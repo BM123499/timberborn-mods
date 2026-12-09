@@ -117,5 +117,20 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(BedFriction.WallHeight(1.5f, 3, 3, 4), 1.5f - BedFriction.OpenOverlap(1.5f, 3, 3, 4), 5);
       Assert.Equal(0f, BedFriction.OpenOverlap(1f, 3, 5, 20));
     }
+
+    [Fact]
+    public void ACoefficientWorkedOutAheadGivesTheSameFlow() {
+      foreach (var (n, walls, wallN) in new[] { (0.025f, 0f, 0f), (0.025f, 1.5f, 0.025f), (0f, 2f, 0.035f),
+                                                (0.05f, 0.3f, 0.015f), (0.035f, 0f, 0.025f) }) {
+        var k = BedFriction.CoefficientFromPowers(BedFriction.Power(n), walls, BedFriction.Power(wallN));
+        Assert.Equal(BedFriction.Coefficient(n, walls, wallN), k);
+        foreach (var q in new[] { 0.05f, 0.8f, 3f }) {
+          Assert.Equal(BedFriction.Apply(q, 0.6f, n, F, walls, wallN),
+                       BedFriction.ApplyWithCoefficient(q, 0.6f, k, F));
+        }
+      }
+      Assert.Equal(-0.4f, BedFriction.ApplyWithCoefficient(-0.4f, 0.6f, 0.01f, F));
+      Assert.Equal(1.2f, BedFriction.ApplyWithCoefficient(1.2f, 0.6f, 0f, F));
+    }
   }
 }

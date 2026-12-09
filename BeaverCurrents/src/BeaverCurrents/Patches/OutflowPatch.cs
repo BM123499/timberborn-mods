@@ -9,22 +9,15 @@ using Timberborn.WaterSystem;
 
 namespace BeaverCurrents.Patches {
   /// <summary>
-  /// The mod's changes to the game's water, in one postfix of its per-face flow (OutflowsUpdateTask.GetOutflow, every
-  /// water substep: last substep's flow x 0.999 + WaterFlowFactor x dt x the level difference). Runs on the game's
-  /// water threads for every face of every wet column, so it only reads shared state. In order:
-  /// 1. Momentum (Core/WaterMomentum, setting "Momentum", 100% by default): the flow carried over from the last step
-  ///    is the one found upstream instead of this face's own. Only between base-level columns on the same floor, with
-  ///    water on both sides, no pressure and no height limit (floodgates and dams keep the game's rules). On the same
-  ///    faces, sideways mixing trades momentum with the parallel faces beside it (jets widen, wakes fill in). The face
-  ///    leaving the foot of a fall carries the falling water's momentum on (the fall's own face keeps the game's flow).
-  /// 2. Water wheels hold the water back by their Betz head loss (Core/WheelBetz): a flow along a wheel's axis, out
-  ///    of or into one of its footprint tiles, loses FlowFactor x the head loss per face. Steady, the water backs up
-  ///    before the wheel by exactly the head loss. Sideways faces stay free: water goes around a narrow wheel.
-  /// 3. The river bed's friction (Core/BedFriction, Manning's rule, setting "Bed roughness"): the flow loses the
-  ///    bed's head loss at its speed and depth, solved implicitly (it never reverses the flow).
-  /// With momentum on, the outflows the game accepts (after its valve and available-water caps) are recorded for the
-  /// next step by <see cref="AcceptedFlowsPatch"/>.
+  /// The mod's changes to the game's water, in one postfix of its per-face flow (OutflowsUpdateTask.GetOutflow: last
+  /// substep's flow x 0.999 + WaterFlowFactor x dt x the level difference). It runs on the game's water threads for
+  /// every outflow of every wet column, so it only reads shared state and is kept lean. In order:
+  /// 1. Momentum (Core/WaterMomentum): the flow carried over comes from upstream, plus sideways mixing, and a fall's
+  ///    momentum at its foot. Base-level columns on the same floor only; dams, gates and pressure keep the game's rules.
+  /// 2. Water wheels hold the water back by their head loss (WheelDragMap, Core/WheelBetz).
+  /// 3. Bed and wall friction (Core/BedFriction), solved implicitly so it never reverses the flow.
   /// Steps 2 and 3 change only positive flows (dam corrections, never positive, are left alone).
+  /// <see cref="AcceptedFlowsPatch"/> records the outflows the game accepts, for momentum's next step.
   /// </summary>
   [HarmonyPatch]
   internal static class OutflowPatch {
@@ -67,6 +60,10 @@ namespace BeaverCurrents.Patches {
       DragAndFriction(index3D, origin, target, targetIndex3D, ref __result);
     }
 
+    // Conventions. WaterMomentum names a face by the cell on its low side (lower x or y) and signs its flows along
+    // +x / +y. An outflow towards +x or +y (Right, Top) leaves its low cell: `low` = origin, values read as they are.
+    // One towards -x or -y (Left, Bottom) is the face of the target, read negated: a Left outflow from cell c is the
+    // x face of c - 1, and carrying 0.5 m³/s towards -x is carried = -0.5 there.
     private static void ApplyMomentum(int origin, int target, int direction, int stride, float strength,
                                       ref float result) {
       var dt = WaterMomentumState.DeltaTime;
@@ -91,16 +88,19 @@ namespace BeaverCurrents.Patches {
         Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
         return;
       }
-      // WaterMomentum names a face by the cell on its low side and signs its flow along +x / +y.
       var towardsPlus = direction == WaterMomentumState.Right || direction == WaterMomentumState.Top;
       var low = towardsPlus ? origin : target;
       var alongX = direction == WaterMomentumState.Left || direction == WaterMomentumState.Right;
-      var carried = alongX
-          ? WaterMomentum.CarriedX(flows, low, stride, face, dt)
-          : WaterMomentum.CarriedY(flows, low, stride, face, dt);
-      var mixing = alongX
-          ? WaterMomentum.MixingX(flows, low, stride, face, dt)
-          : WaterMomentum.MixingY(flows, low, stride, face, dt);
+      // The trace and mixing are the face's, whichever side asks: the other side's call may have them already.
+      var step = flows.Step;
+      if (!WaterMomentumState.TryFace(alongX, low, step, out var carried, out var mixing)) {
+        if (alongX) {
+          WaterMomentum.FaceX(flows, low, stride, face, dt, out carried, out mixing);
+        } else {
+          WaterMomentum.FaceY(flows, low, stride, face, dt, out carried, out mixing);
+        }
+        WaterMomentumState.StoreFace(alongX, low, step, carried, mixing);
+      }
       var fall = FallInto(flows, origin, target, direction, in a);
       var byFall = fall > 0f && (towardsPlus ? fall > carried : -fall < carried);
       if (byFall) {
@@ -177,15 +177,16 @@ namespace BeaverCurrents.Patches {
           }
         }
       }
-      var roughness = BedFrictionState.Roughness;
-      var wallRoughness = BedFrictionState.WallRoughness;
-      if ((roughness > 0f || wallRoughness > 0f) && __result > 0f) {
-        var depth = BedFrictionState.FaceDepth(index3D, targetIndex3D);
+      var bedPower = BedFrictionState.BedPower;
+      var wallPower = BedFrictionState.WallPower;
+      if ((bedPower > 0f || wallPower > 0f) && __result > 0f) {
+        var depth = BedFrictionState.FaceDepth(index3D, targetIndex3D, out var floor);
         if (depth >= 0f) {
-          var walls = wallRoughness > 0f
-              ? BedFrictionState.FaceWalls(origin, target, index3D, targetIndex3D, depth)
-              : 0f;
-          __result = BedFriction.Apply(__result, depth, roughness, factor, walls, wallRoughness);
+          var walls = wallPower > 0f ? BedFrictionState.FaceWalls(origin, target, floor, depth) : 0f;
+          var k = walls > 0f
+              ? BedFriction.CoefficientFromPowers(bedPower, walls, wallPower)
+              : BedFrictionState.BedCoefficient;
+          __result = BedFriction.ApplyWithCoefficient(__result, depth, k, factor);
         }
       }
     }
@@ -225,8 +226,7 @@ namespace BeaverCurrents.Patches {
   /// <summary>
   /// Records a base-level column's four outflows once the game has accepted them (OutflowsUpdateTask.UpdateOutflows:
   /// cut to a valve's inflow limit, scaled down to the water the column holds), for momentum's next step
-  /// (<see cref="WaterMomentumState"/>). The flows are the game's own (its internal WaterFlow: bottom, left, top, right),
-  /// read as four floats; nothing is recorded if that layout changed.
+  /// (<see cref="WaterMomentumState"/>). Recording GetOutflow's own result instead overstates a draining column.
   /// </summary>
   [HarmonyPatch]
   internal static class AcceptedFlowsPatch {
@@ -251,6 +251,10 @@ namespace BeaverCurrents.Patches {
       }
     }
 
+    // The game's WaterFlow is internal: the code can't name it, so it can't cast the array. Instead a generic Record<T>
+    // is closed over the type found by name and reads an element as four floats. That is only right if the struct is
+    // exactly bottom, left, top, right as floats at offsets 0, 4, 8, 12: checked here, and if a game update changes
+    // it, momentum stays off instead of reading garbage.
     private static Action<object, int> MakeRecorder() {
       var type = AccessTools.TypeByName("Timberborn.WaterSystem.WaterFlow");
       if (type == null || !type.IsValueType || Marshal.SizeOf(type) != 16

@@ -30,9 +30,21 @@ namespace BeaverCurrents.Water {
         SpecField == null ? null : AccessTools.Property(SpecField.FieldType, "MinRequiredOutflow");
 
     /// <summary>The flow (m³/s per metre) below which the game gives a wheel tile nothing; 0 if unknown.</summary>
-    public static float MinRequiredOutflow(WaterPoweredGenerator generator) {
+    public static float MinRequiredOutflow(WaterPoweredGenerator generator) =>
+        TryGetMinRequiredOutflow(generator, out var value) ? value : 0f;
+
+    /// <summary>
+    /// <see cref="MinRequiredOutflow"/>, false while it can't be read yet (the game sets the spec in the wheel's
+    /// Awake) or at all. Reflection: callers that ask every tick keep the value.
+    /// </summary>
+    public static bool TryGetMinRequiredOutflow(WaterPoweredGenerator generator, out float value) {
       var spec = SpecField?.GetValue(generator);
-      return spec != null && MinOutflowProperty?.GetValue(spec) is float value ? value : 0f;
+      if (spec != null && MinOutflowProperty?.GetValue(spec) is float found) {
+        value = found;
+        return true;
+      }
+      value = 0f;
+      return false;
     }
   }
 }

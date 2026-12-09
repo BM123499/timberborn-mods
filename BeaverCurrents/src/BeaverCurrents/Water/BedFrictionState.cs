@@ -20,6 +20,12 @@ namespace BeaverCurrents.Water {
     /// <summary>Manning's n of the walls beside the water (s/m^(1/3)); 0 = off or outside a game.</summary>
     public static volatile float WallRoughness;
 
+    /// <summary>
+    /// Worked out once a tick for the water threads (<see cref="Core.BedFriction.Power"/>): n_bed^1.5, n_wall^1.5,
+    /// and the loss coefficient with no wall. A setting change may reach a face a call apart from these: harmless.
+    /// </summary>
+    public static volatile float BedPower, WallPower, BedCoefficient;
+
     /// <summary>The water columns (floor, depth) by 3D column index, and how many there are.</summary>
     public static ReadOnlyArray<ReadOnlyWaterColumn> Columns;
     public static volatile int ColumnCount;
@@ -45,19 +51,26 @@ namespace BeaverCurrents.Water {
     }
 
     public void Tick() {
+      // The array before its count (volatile), and the water threads read the count first: they never index past
+      // the array they see, even when a tick swaps it for a larger one while they run.
       var columns = _waterMap.WaterColumns;
       ColumnCounts = _waterMap.ColumnCounts;
       Columns = columns;
       ColumnCount = columns.AsSpan.Length;
       Roughness = _settings.BedRoughness;
       WallRoughness = _settings.WallRoughness;
+      BedPower = Core.BedFriction.Power(Roughness);
+      WallPower = Core.BedFriction.Power(WallRoughness);
+      BedCoefficient = Core.BedFriction.CoefficientFromPowers(BedPower, 0f, 0f);
     }
 
-    // Columns is written before ColumnCount (volatile), and the water threads read the count first: they never index
-    // past the array they see. The array is kept on unload, so a call still running never sees a missing one.
+    // The arrays are kept on unload: a call still running never sees a missing one.
     public void Unload() {
       Roughness = 0f;
       WallRoughness = 0f;
+      BedPower = 0f;
+      WallPower = 0f;
+      BedCoefficient = 0f;
       ColumnCount = 0;
       Stride = 0;
     }
@@ -65,20 +78,18 @@ namespace BeaverCurrents.Water {
     /// <summary>
     /// The wall the water at a face wets beside it (m per m of width, both sides together; <see
     /// cref="Core.BedFriction"/>), the mean of the two tiles' rows: for a face along x, the tiles above and below
-    /// the origin and the target. Water from the face's floor up <paramref name="depth"/>; 0 when unknown.
+    /// the origin and the target (2D indices). Water from <paramref name="floor"/> (the face's, from
+    /// <see cref="FaceDepth"/>) up <paramref name="depth"/>; 0 when unknown.
     /// </summary>
-    public static float FaceWalls(int origin, int target, int originIndex3D, int targetIndex3D, float depth) {
+    public static float FaceWalls(int origin, int target, int floor, float depth) {
       var count = ColumnCount;
       var stride = Stride;
       var vertical = VerticalStride;
-      if (!(depth > 0f) || stride <= 0 || vertical <= 0 || originIndex3D < 0 || targetIndex3D < 0
-          || originIndex3D >= count || targetIndex3D >= count) {
+      if (!(depth > 0f) || stride <= 0 || vertical <= 0) {
         return 0f;
       }
       var columns = Columns;
       var counts = ColumnCounts;
-      int a = columns[originIndex3D].Floor, b = columns[targetIndex3D].Floor;
-      var floor = a > b ? a : b;
       var side = target - origin == 1 || origin - target == 1 ? stride : 1;
       var walls = Wall(columns, counts, count, vertical, origin + side, floor, depth)
                   + Wall(columns, counts, count, vertical, origin - side, floor, depth)
@@ -115,17 +126,18 @@ namespace BeaverCurrents.Water {
     /// <summary>
     /// The depth of the water moving from one column to the next (m): the origin's water above the higher of
     /// the two floors (a waterfall's whole depth, a step up only what is above the step). Called from the water
-    /// threads; -1 when the columns aren't known yet.
+    /// threads; -1 when the columns aren't known yet. <paramref name="floor"/>: that higher floor.
     /// </summary>
-    public static float FaceDepth(int originIndex3D, int targetIndex3D) {
+    public static float FaceDepth(int originIndex3D, int targetIndex3D, out int floor) {
       var count = ColumnCount;
       if (originIndex3D < 0 || targetIndex3D < 0 || originIndex3D >= count || targetIndex3D >= count) {
+        floor = 0;
         return -1f;
       }
       var columns = Columns;
       ref readonly var origin = ref columns[originIndex3D];
       ref readonly var target = ref columns[targetIndex3D];
-      var floor = origin.Floor > target.Floor ? origin.Floor : target.Floor;
+      floor = origin.Floor > target.Floor ? origin.Floor : target.Floor;
       return origin.Floor + origin.WaterDepth - floor;
     }
   }

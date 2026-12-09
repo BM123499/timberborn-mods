@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
 using BeaverCurrents.Water;
+using Timberborn.Common;
 using Timberborn.Coordinates;
 using Timberborn.LevelVisibilitySystem;
 using Timberborn.MapIndexSystem;
@@ -16,30 +17,21 @@ namespace BeaverCurrents.Overlay {
   public enum WaterOverlayMode { Off, Flow, Depth, Contamination, Momentum, Power }
 
   /// <summary>
-  /// The water overlay, a coloured tile on every water surface, in one of two modes:
-  /// - Flow: by the strength of its current (the game's flow at the top of the column, in m³/s like the stream
-  ///   gauge): still = dark blue, slow = teal, strong = yellow, at or past the "Flow: top colour at" setting =
-  ///   magenta; white arrows show the direction where the water moves.
-  /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "Depth: top colour at" setting:
-  ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
-  /// - Contamination: by the water's contamination, clean below 1%, then bands of 10% (<see cref="ContaminationScale"/>):
-  ///   pale yellow, ochre, brown, dark plum (badwater); white arrows along the current show where it goes. Still
-  ///   water (<see cref="StillWater"/>, from the accepted flows each edge carries) gets a white dot instead where the
-  ///   game spreads contamination without a current, and a white ring where nothing leaves at all.
-  /// - Power: by the power the moving water carries through the tile (<see cref="WaterPower"/>, ½ ρ v³ h per metre of
-  ///   width, kW), up to the "Water power: top colour at" setting: dark violet, magenta, red, orange, yellow; flow
-  ///   arrows on top. The water's power, not a wheel's: a wheel takes part of it and slows the water as it does.
-  /// - Momentum: what momentum changed this step (<see cref="MomentumProbe"/>), per tile the sum
-  ///   of its outflows' changes: orange where it carries the current on (more flow along it), blue where it holds it
-  ///   back, faint where it changes little, grey where the faces are left to the game (falls, gates, pressure, shallow
-  ///   or above the base level); arrows show the push, cyan frames the foot of a fall carrying its momentum on.
-  /// In all, water wheels' footprints get an orange frame, brighter the more they hold the water back.
-  /// One mesh, rebuilt while shown as often as the "Refresh" overlay setting says (default 0.3 s); water above the
-  /// game's layer cut is left out. While the game is paused nothing moves: it is rebuilt only when the layer cut,
-  /// the mode or a drawn setting changes.
-  /// Shown, hidden and cycled by <see cref="OverlayModeButton"/> (one mode at a time). While
-  /// shown, the game's water is transparent (our own WaterOpacityToggle, like the game's water button: the water
-  /// stays transparent while any toggle asks for it, so the player's button keeps working).
+  /// The water overlay: a coloured tile on every water surface, one mode at a time (<see cref="WaterOverlayMode"/>):
+  /// - Flow: the current's strength (m³/s, like the stream gauge), from dark blue to magenta; white arrows where the
+  ///   water moves.
+  /// - Depth: <see cref="DepthScale.Bands"/> bands up to "Depth: top colour at", sand to violet.
+  /// - Contamination: 10% bands (<see cref="ContaminationScale"/>), pale yellow to dark plum, with flow arrows. Still
+  ///   water (<see cref="StillWater"/>) gets a white dot where the game spreads contamination without a current, and
+  ///   a white ring where nothing leaves at all.
+  /// - Power: the water's power through the tile, ½ ρ v³ h (<see cref="WaterPower"/>; a wheel takes only part of it).
+  /// - Momentum: what momentum changed this step (<see cref="MomentumProbe"/>): orange carries the current on, blue
+  ///   holds it back, grey is left to the game; cyan frames the foot of a fall.
+  /// All but momentum frame water wheels' footprints in orange, brighter the more they hold the water back.
+  /// One mesh, rebuilt while shown every "Refresh" interval (paused: only when the layer cut, the mode or a drawn
+  /// setting changes); water above the layer cut is left out. Shown and cycled by <see cref="OverlayModeButton"/>.
+  /// While shown, the game's water is transparent through the overlay's own WaterOpacityToggle: the water stays
+  /// transparent while any toggle asks for it, so the game's water button keeps working.
   /// </summary>
   public class WaterFlowOverlay : IUpdatableSingleton, IUnloadableSingleton {
 
@@ -230,6 +222,7 @@ namespace BeaverCurrents.Overlay {
       var size = _mapIndexService.TerrainSize;
       var stride = _mapIndexService.VerticalStride;
       var flows = _waterMap.FlowDirections;
+      var counts = _waterMap.ColumnCounts;
       var fullScale = _settings.OverlayFullScale;
       var depthScale = _settings.DepthFullScale;
       var depthMode = _mode == WaterOverlayMode.Depth;
@@ -241,18 +234,22 @@ namespace BeaverCurrents.Overlay {
       var heightLimits = _flowLimiterService.HeightLimits;
       var tiles = 0;
       var contaminationMode = _mode == WaterOverlayMode.Contamination;
+      var wheels = _wheelDragMap.HasWheels;
       var record = WaterMomentumState.LastFlows.Capture(_mapIndexService.Stride);
       for (var y = 0; y < size.y; y++) {
+        // A row's tiles are consecutive 2D indices.
+        var index2D = _mapIndexService.CellToIndex(new Vector2Int(0, y)) - 1;
         for (var x = 0; x < size.x; x++) {
-          var index2D = _mapIndexService.CellToIndex(new Vector2Int(x, y));
-          var count = _waterMap.ColumnCount(index2D);
+          index2D++;
+          int count = counts[index2D];
           for (var slot = 0; slot < count; slot++) {
             var index3D = index2D + slot * stride;
-            var depth = _waterMap.WaterDepth(index3D);
+            ref readonly var column = ref columns[index3D];
+            var depth = column.WaterDepth;
             if (depth < MinDepth) {
               continue;
             }
-            int floor = _waterMap.ColumnFloor(index3D);
+            int floor = column.Floor;
             if (floor > maxVisibleLevel) {
               continue;
             }
@@ -271,7 +268,7 @@ namespace BeaverCurrents.Overlay {
                 color = DepthColor(depth, depthScale, opacity);
                 break;
               case WaterOverlayMode.Contamination:
-                color = ContaminationColor(columns[index3D].Contamination, opacity);
+                color = ContaminationColor(column.Contamination, opacity);
                 break;
               case WaterOverlayMode.Power:
                 color = PowerColor(WaterPower.Kilowatts(strength, depth), powerScale, opacity);
@@ -281,12 +278,12 @@ namespace BeaverCurrents.Overlay {
                 break;
             }
             AddTile(x, y, surface + SurfaceLift, color);
-            var loss = _wheelDragMap.LossAt(index2D);
+            var loss = wheels ? _wheelDragMap.LossAt(index2D) : 0f;
             if (loss > 0f) {
               AddFrame(x, y, surface + ArrowLift, FrameColor(loss));
             }
             if (contaminationMode && index3D == index2D) {
-              var still = Stillness(record, index2D, floor + depth);
+              var still = Stillness(record, counts, columns, index2D, floor + depth);
               if (still != StillWater.Kind.Current) {
                 AddStillMark(x + 0.5f, y + 0.5f, surface + ArrowLift, still == StillWater.Kind.Stuck);
                 continue;
@@ -314,7 +311,7 @@ namespace BeaverCurrents.Overlay {
     /// its water renderer reads it (WaterFlowLimitUpdater). The water behind the gate's boards is hidden by the
     /// model, so the overlay is drawn on the gate's top instead.
     /// </summary>
-    private static float GateCrest(Timberborn.Common.ReadOnlyArray<float> heightLimits, int index2D, int floor,
+    private static float GateCrest(ReadOnlyArray<float> heightLimits, int index2D, int floor,
                                    int stride) {
       var limit = heightLimits[index2D + floor * stride];
       return limit > 0f ? floor + limit : 0f;
@@ -388,7 +385,8 @@ namespace BeaverCurrents.Overlay {
 
     /// <summary>How contamination leaves a base-level column now (the contamination overlay's dot / ring).</summary>
     internal StillWater.Kind StillnessAt(int index2D, float level) =>
-        Stillness(WaterMomentumState.LastFlows.Capture(_mapIndexService.Stride), index2D, level);
+        Stillness(WaterMomentumState.LastFlows.Capture(_mapIndexService.Stride), _waterMap.ColumnCounts,
+                  _waterMap.WaterColumns, index2D, level);
 
     private static Color Ramp(Color[] ramp, float position) {
       var t = Mathf.Clamp01(position) * (ramp.Length - 1);
@@ -468,7 +466,8 @@ namespace BeaverCurrents.Overlay {
     /// cave) goes through the game's directed flows instead and reads as 0 here, so beside such a neighbour a tile is
     /// never called stuck (it may well move): mixing at most.
     /// </summary>
-    private StillWater.Kind Stillness(in WaterMomentumState.LastFlows record, int index, float level) {
+    private StillWater.Kind Stillness(in WaterMomentumState.LastFlows record, ReadOnlyArray<byte> counts,
+                                      ReadOnlyArray<ReadOnlyWaterColumn> columns, int index, float level) {
       if (record.LastOutflow(index, WaterMomentumState.Right) < 0f) {
         return StillWater.Kind.Current;
       }
@@ -476,32 +475,35 @@ namespace BeaverCurrents.Overlay {
       System.Span<float> flows = stackalloc float[4];
       System.Span<float> gaps = stackalloc float[4];
       flows[0] = record.FlowX(index);
-      gaps[0] = LevelGap(index + 1, level);
+      gaps[0] = LevelGap(counts, columns, index + 1, level);
       flows[1] = record.FlowX(index - 1);
-      gaps[1] = LevelGap(index - 1, level);
+      gaps[1] = LevelGap(counts, columns, index - 1, level);
       flows[2] = record.FlowY(index);
-      gaps[2] = LevelGap(index + stride, level);
+      gaps[2] = LevelGap(counts, columns, index + stride, level);
       flows[3] = record.FlowY(index - stride);
-      gaps[3] = LevelGap(index - stride, level);
+      gaps[3] = LevelGap(counts, columns, index - stride, level);
       var kind = StillWater.Classify(flows, gaps);
       if (kind == StillWater.Kind.Stuck
-          && (Layered(index + 1) || Layered(index - 1) || Layered(index + stride) || Layered(index - stride))) {
+          && (Layered(counts, index + 1) || Layered(counts, index - 1) || Layered(counts, index + stride)
+              || Layered(counts, index - stride))) {
         return StillWater.Kind.Mixing;
       }
       return kind;
     }
 
     /// <summary>True when a tile holds more than one water column (its upper ones' flows aren't recorded).</summary>
-    private bool Layered(int index) =>
-        (uint) index < (uint) _mapIndexService.MaxIndex && _waterMap.ColumnCount(index) > 1;
+    private static bool Layered(ReadOnlyArray<byte> counts, int index) =>
+        (uint) index < (uint) counts.AsSpan.Length && counts[index] > 1;
 
     /// <summary>A neighbour's base-level surface minus <paramref name="level"/>; NaN when it holds no water.</summary>
-    private float LevelGap(int neighbour, float level) {
-      if ((uint) neighbour >= (uint) _mapIndexService.MaxIndex || _waterMap.ColumnCount(neighbour) == 0) {
+    private static float LevelGap(ReadOnlyArray<byte> counts, ReadOnlyArray<ReadOnlyWaterColumn> columns,
+                                  int neighbour, float level) {
+      if ((uint) neighbour >= (uint) counts.AsSpan.Length || counts[neighbour] == 0) {
         return float.NaN;
       }
-      var depth = _waterMap.WaterDepth(neighbour);
-      return depth > 0f ? _waterMap.ColumnFloor(neighbour) + depth - level : float.NaN;
+      ref readonly var column = ref columns[neighbour];
+      var depth = column.WaterDepth;
+      return depth > 0f ? column.Floor + depth - level : float.NaN;
     }
 
     /// <summary>
@@ -509,15 +511,12 @@ namespace BeaverCurrents.Overlay {
     /// (it mixes, no current carries it), a ring where nothing leaves at all (stuck).
     /// </summary>
     private void AddStillMark(float cx, float cy, float z, bool stuck) {
-      const int sides = 8;
       const float outer = 0.16f, inner = 0.09f;
-      for (var i = 0; i < sides; i++) {
-        var a0 = i * Mathf.PI * 2f / sides;
-        var a1 = (i + 1) * Mathf.PI * 2f / sides;
-        var d0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
-        var d1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
-        var c = new Vector2(cx, cy);
-        // Wound as the tiles (clockwise on the grid).
+      var c = new Vector2(cx, cy);
+      for (var i = 0; i < MarkSides; i++) {
+        var d0 = MarkCircle[i];
+        var d1 = MarkCircle[i + 1];
+        // Wound like the tiles (clockwise on the grid), so the same faces show.
         if (stuck) {
           AddQuad(At(c + d1 * inner, z), At(c + d1 * outer, z), At(c + d0 * outer, z), At(c + d0 * inner, z),
                   ArrowColor);
@@ -534,6 +533,20 @@ namespace BeaverCurrents.Overlay {
           _triangles.Add(first + 2);
         }
       }
+    }
+
+    private const int MarkSides = 8;
+
+    /// <summary>The still marks' octagon: unit vectors at its corners, the first repeated at the end.</summary>
+    private static readonly Vector2[] MarkCircle = MakeCircle(MarkSides);
+
+    private static Vector2[] MakeCircle(int sides) {
+      var points = new Vector2[sides + 1];
+      for (var i = 0; i <= sides; i++) {
+        var a = i * Mathf.PI * 2f / sides;
+        points[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+      }
+      return points;
     }
 
     /// <summary>A flat arrow centred at (cx, cy) along the unit direction, `length` tiles long.</summary>
