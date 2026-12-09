@@ -1,0 +1,11 @@
+{
+  "Name": "Timber Profiler",
+  "Id": "TimberProfiler",
+  "Version": "0.1.0",
+  "MinimumGameVersion": "1.0.0.0",
+  "Description": "Records frame, tick, and method timings for Timberborn and installed mods.",
+  "RequiredMods": [
+    { "Id": "Harmony", "MinimumVersion": "2.4.1" },
+    { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }
+  ]
+}

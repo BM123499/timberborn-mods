@@ -1,0 +1,116 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Timberborn.Modding;
+using Timberborn.SingletonSystem;
+using Timberborn.TickSystem;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Debug = UnityEngine.Debug;
+
+namespace TimberProfiler {
+  public sealed class Recorder : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton,
+      IUpdatableSingleton, ILateUpdatableSingleton {
+    private readonly ISingletonRepository _singletons;
+    private readonly ModRepository _mods;
+    private ITickableSingletonService _tickService;
+    private long _start;
+    private long _last;
+    private long _ticks;
+    private long _frames;
+    private double _frameMs;
+    private readonly StringBuilder _csv = new StringBuilder();
+    public static Recorder Instance { get; private set; }
+    public bool IsRecording { get; private set; }
+
+    public Recorder(ISingletonRepository singletons, ModRepository mods) {
+      _singletons = singletons;
+      _mods = mods;
+    }
+
+    public void Load() {
+      Instance = this;
+      _tickService = _singletons.GetSingletons<ILoadableSingleton>()
+          .OfType<ITickableSingletonService>().FirstOrDefault();
+    }
+
+    public void Unload() {
+      if (IsRecording) Stop();
+      Probes.Uninstall();
+      Instance = null;
+    }
+
+    public void Tick() { if (IsRecording) _ticks++; }
+
+    public void UpdateSingleton() {
+      var keyboard = Keyboard.current;
+      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
+          && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
+          && keyboard.pKey.wasPressedThisFrame) Toggle();
+      if (keyboard != null && keyboard.f9Key.wasPressedThisFrame) Toggle();
+      if (IsRecording && Stopwatch.GetTimestamp() - _start > 600L * Stopwatch.Frequency) Stop();
+    }
+
+    public void LateUpdateSingleton() {
+      if (!IsRecording) return;
+      var now = Stopwatch.GetTimestamp();
+      var ms = (now - _last) * 1000.0 / Stopwatch.Frequency;
+      _last = now;
+      _frames++;
+      _frameMs += ms;
+      _csv.Append(_frames).Append(',').Append(ms.ToString("F4", System.Globalization.CultureInfo.InvariantCulture))
+          .Append(',').Append(_ticks).AppendLine();
+    }
+
+    public void Toggle() {
+      if (IsRecording) Stop();
+      else if (_tickService == null || _tickService.ParalleTicklIsFinished) Start();
+      else Debug.LogWarning("[TimberProfiler] Wait for the parallel tick to finish before starting");
+    }
+
+    private void Start() {
+      _ticks = _frames = 0;
+      _frameMs = 0;
+      _csv.Clear().AppendLine("frame,frame_ms,cumulative_ticks");
+      try {
+        Probes.Install(_singletons, new SourceMap(_mods));
+        _start = _last = Stopwatch.GetTimestamp();
+        IsRecording = true;
+        Debug.Log("[TimberProfiler] Recording started, " + Probes.Slots.Count + " methods hooked");
+      } catch (Exception e) {
+        Probes.Uninstall();
+        Debug.LogError("[TimberProfiler] Recording could not start: " + e);
+      }
+    }
+
+    private void Stop() {
+      IsRecording = false;
+      Probes.Uninstall();
+      var seconds = (Stopwatch.GetTimestamp() - _start) / (double)Stopwatch.Frequency;
+      var report = new StringBuilder();
+      report.AppendLine("TIMBER PROFILER");
+      report.AppendLine("Duration: " + seconds.ToString("F1") + " s");
+      report.AppendLine("Frames: " + _frames + ", average: " + (_frames == 0 ? 0 : _frameMs / _frames).ToString("F3") + " ms");
+      report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2"));
+      report.AppendLine("Enabled mods:");
+      foreach (var mod in _mods.EnabledMods) report.AppendLine("  " + mod.DisplayName + " " + mod.Manifest.Version.Full);
+      report.AppendLine("TIMED METHODS (self and inclusive time; game methods patched by mods belong to Game)");
+      foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(100)) {
+        report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
+            + " | self " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency).ToString("F3")
+            + " ms | total " + (slot.Ticks * 1000.0 / Stopwatch.Frequency).ToString("F3")
+            + " ms | " + slot.Calls + " calls");
+      }
+      report.AppendLine("Hook failures: " + Probes.Failures);
+      var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
+      Directory.CreateDirectory(folder);
+      var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+      File.WriteAllText(stem + ".txt", report.ToString());
+      File.WriteAllText(stem + ".csv", _csv.ToString());
+      Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
+    }
+  }
+}
+
