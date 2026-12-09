@@ -1,0 +1,81 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
+using Timberborn.SingletonSystem;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Object = UnityEngine.Object;
+
+namespace TimberProfiler {
+  public sealed class ProfilerPanel : IUpdatableSingleton, IUnloadableSingleton {
+    private readonly Recorder _recorder;
+    private GameObject _object;
+    private ProfilerPanelView _view;
+    private float _lastRefresh;
+    private bool _visible;
+
+    public ProfilerPanel(Recorder recorder) { _recorder = recorder; }
+
+    public void UpdateSingleton() {
+      var keyboard = Keyboard.current;
+      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
+          && !keyboard.leftShiftKey.isPressed && !keyboard.rightShiftKey.isPressed
+          && keyboard.pKey.wasPressedThisFrame) SetVisible(!_visible);
+      if (!_visible || Time.unscaledTime - _lastRefresh < 1f) return;
+      _lastRefresh = Time.unscaledTime;
+      var text = new StringBuilder();
+      text.AppendLine(_recorder.IsRecording ? "Recording  " + _recorder.ElapsedSeconds.ToString("F1") + " s" : "Ready");
+      text.AppendLine("Frames " + _recorder.Frames + "   Average " + _recorder.AverageFrameMs.ToString("F2") + " ms");
+      text.AppendLine("Ticks/s " + _recorder.TicksPerSecond.ToString("F1"));
+      if (_recorder.IsRecording) {
+        text.AppendLine("Top methods by self time");
+        foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(8)) {
+          text.AppendLine(slot.Source + "  " + slot.Method.DeclaringType.Name + "." + slot.Method.Name
+              + "  " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency).ToString("F1") + " ms");
+        }
+      }
+      _view.Text = text.ToString();
+    }
+
+    private void SetVisible(bool visible) {
+      _visible = visible;
+      if (visible && _object == null) {
+        _object = new GameObject("TimberProfilerPanel");
+        _view = _object.AddComponent<ProfilerPanelView>();
+        _view.Recorder = _recorder;
+      }
+      if (_object != null) _object.SetActive(visible);
+    }
+
+    public void Unload() {
+      if (_object != null) Object.Destroy(_object);
+      _object = null;
+      _view = null;
+    }
+  }
+
+  public sealed class ProfilerPanelView : MonoBehaviour {
+    public Recorder Recorder;
+    public string Text = "Ready";
+    private Rect _rect = new Rect(40, 80, 440, 330);
+    private bool _collapsed;
+
+    private void OnGUI() {
+      try { _rect = GUI.Window(170629, _rect, DrawWindow, "Timber Profiler"); }
+      catch (Exception e) {
+        UnityEngine.Debug.LogError("[TimberProfiler] Panel disabled: " + e);
+        enabled = false;
+      }
+    }
+
+    private void DrawWindow(int id) {
+      if (GUI.Button(new Rect(385, 2, 45, 22), _collapsed ? "+" : "−")) _collapsed = !_collapsed;
+      if (!_collapsed) {
+        GUI.Label(new Rect(12, 32, 415, 245), Text);
+        if (GUI.Button(new Rect(12, 285, 170, 30), Recorder.IsRecording ? "Stop and save" : "Start recording")) Recorder.Toggle();
+      }
+      GUI.DragWindow(new Rect(0, 0, 380, 28));
+    }
+  }
+}

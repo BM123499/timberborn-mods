@@ -24,6 +24,10 @@ namespace TimberProfiler {
     private readonly StringBuilder _csv = new StringBuilder();
     public static Recorder Instance { get; private set; }
     public bool IsRecording { get; private set; }
+    public long Frames => _frames;
+    public double AverageFrameMs => _frames == 0 ? 0 : _frameMs / _frames;
+    public double ElapsedSeconds => IsRecording ? (Stopwatch.GetTimestamp() - _start) / (double)Stopwatch.Frequency : 0;
+    public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
 
     public Recorder(ISingletonRepository singletons, ModRepository mods) {
       _singletons = singletons;
