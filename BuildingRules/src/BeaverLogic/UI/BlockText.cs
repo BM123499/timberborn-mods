@@ -69,6 +69,9 @@ namespace BeaverLogic.UI {
 
     /// <summary>"Recipe"; for a setting of one good, with the good: "Import Water".</summary>
     public string SettingName(string setting) {
+      if (Settings.IsVariable(setting)) {
+        return T("Setting." + Settings.Base(setting), Settings.GoodOf(setting) ?? "");
+      }
       var good = Settings.GoodOf(setting);
       return good == null ? T("Setting." + setting) : T("Setting." + Settings.Base(setting), GoodName(good));
     }
@@ -103,6 +106,54 @@ namespace BeaverLogic.UI {
         measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock
             or Measure.ReadyToCollect or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet;
 
+    /// <summary>A variable's value: up to two decimals, no unit ("12", "0.25", "-3.5").</summary>
+    public static string VariableNumber(float value) => value.ToString("0.##", CultureInfo.CurrentCulture);
+
+    /// <summary>"Total of logs wanted", "Lowest of …": how a condition combines a global variable's values.</summary>
+    public string CombineName(Combine combine) => T("Combine." + combine);
+
+    /// <summary>A variable a condition or a value reads: its name; a global one with how its values combine.</summary>
+    public string VariableRead(MeasureCondition m) => m.Measure == Measure.GlobalVariable
+        ? T("Leaf.GlobalVariable", CombineName(m.Combine), m.Good) : m.Good;
+
+    /// <summary>What a value's side reads, in a few words: "District Logs", "logs wanted (total)".</summary>
+    public string OperandText(Operand operand, WaterNaming water = WaterNaming.Single) {
+      if (operand.IsNumber) {
+        return VariableNumber(operand.Number);
+      }
+      var m = operand.Reading;
+      if (VariableMeasures.IsVariable(m.Measure)) {
+        return VariableRead(m);
+      }
+      var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good, m.Measure))
+          : m.Measure == Measure.DistrictNeed ? T("Leaf.MeasureGood", MeasureName(m.Measure), NeedName(m.Good))
+          : MeasureName(m.Measure, water);
+      if (DistrictMeasures.IsDistrict(m.Measure) && !m.District.IsOwn) {
+        what = T("Leaf.Where", what, DistrictName(m.District));
+      }
+      return what;
+    }
+
+    /// <summary>A variable action's state: "keep its value", or its formula ("District Logs − 100").</summary>
+    public string ValueText(string state, WaterNaming water = WaterNaming.Single) {
+      if (ValueExpr.IsKeep(state)) {
+        return T("Var.Keep");
+      }
+      if (!ValueExpr.TryParse(state, out var expr)) {
+        return state ?? "";
+      }
+      var a = OperandText(expr.A, water);
+      return expr.Op switch {
+        ValueOp.None => a,
+        ValueOp.Min or ValueOp.Max => T("Op." + expr.Op + ".Text", a, OperandText(expr.B, water)),
+        _ => a + " " + T("Op." + expr.Op) + " " + OperandText(expr.B, water),
+      };
+    }
+
+    /// <summary>A setting's state in words: a variable's formula, else the building's label for it.</summary>
+    public string StateLabel(LogicBuilding building, string setting, string state) =>
+        Settings.IsVariable(setting) ? ValueText(state, building.Readings.WaterNaming) : building.StateLabel(setting, state);
+
     /// <summary>Counts: whole numbers with no unit.</summary>
     public static bool IsCount(Measure measure) =>
         measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.DistrictBeavers
@@ -111,10 +162,12 @@ namespace BeaverLogic.UI {
             or Measure.ReadyToCollect;
 
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
-    public string Unit(Measure measure) => IsCount(measure) ? "" : " " + T("Unit." + WaterMeasures.Base(measure));
+    public string Unit(Measure measure) =>
+        IsCount(measure) || VariableMeasures.IsVariable(measure) ? "" : " " + T("Unit." + WaterMeasures.Base(measure));
 
     public static string Number(Measure measure, float value) => WaterMeasures.Base(measure) switch {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
+      Measure.Variable or Measure.GlobalVariable => VariableNumber(value),
       Measure.DistrictFillRate or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerMet or Measure.PowerSupply
           or Measure.PowerDemand or Measure.Productivity or Measure.ProductionProgress => value.ToString("0", CultureInfo.CurrentCulture),
       // Averages per day: 12.3.
@@ -148,7 +201,8 @@ namespace BeaverLogic.UI {
         case Group g:
           return GroupTitle(g.Kind);
         case MeasureCondition m: {
-          var what = HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good, m.Measure))
+          var what = VariableMeasures.IsVariable(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), VariableRead(m))
+              : HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good, m.Measure))
               : m.Measure == Measure.DistrictNeed ? T("Leaf.MeasureGood", MeasureName(m.Measure), NeedName(m.Good))
               : MeasureName(m.Measure, water);
           if (DistrictMeasures.IsDistrict(m.Measure)) {

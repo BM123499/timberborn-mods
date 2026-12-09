@@ -27,5 +27,11 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The state one of the building's settings is in now (an option id), or null when it hasn't it.</summary>
     string StateOf(string setting);
+
+    /// <summary>
+    /// A variable: this building's own (never set: 0), or a global one, its buildings' values combined (none: see
+    /// <see cref="Combines.Of"/>).
+    /// </summary>
+    float? Variable(string name, bool global, Combine combine);
   }
 }

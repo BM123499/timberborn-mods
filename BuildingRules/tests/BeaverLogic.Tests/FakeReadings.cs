@@ -24,6 +24,16 @@ namespace BeaverLogic.Tests {
       return Values.TryGetValue((measure, good ?? ""), out var v) ? v : null;
     }
 
+    public readonly Dictionary<string, float> Locals = new();
+    public readonly Dictionary<string, List<float>> Globals = new();
+
+    public float? Variable(string name, bool global, Combine combine) {
+      if (!global) {
+        return Locals.TryGetValue(name, out var v) ? v : 0f;
+      }
+      return Combines.Of(combine, Globals.TryGetValue(name, out var values) ? values : new List<float>());
+    }
+
     public FakeReadings Set(Measure measure, string good, float value) {
       Values[(measure, good)] = value;
       return this;

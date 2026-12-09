@@ -191,6 +191,20 @@ def wire(on=True):
 MISSING_INPUTS, OUTPUT_FULL, NO_POWER, FULL = "B[MissingInputs]", "B[OutputFull]", "B[NoPower]", "B[Full]"
 
 
+def var(name, glob=False):
+    """A variable as an action's setting: this building's ("var/name") or a global one ("global/name")."""
+    return ("global/" if glob else "var/") + name
+
+
+def value(a, op=None, b=None):
+    """A variable's value: "A" or "A op B" (op: + - * / min max); a side is a number or a measure(...) block."""
+    side = lambda x: num(x) if isinstance(x, (int, float)) else x
+    return side(a) if op is None else f"{side(a)} {op} {side(b)}"
+
+
+KEEP = "keep"
+
+
 def logic(e, description, rules, otherwise):
     """Sets a building's Beaver Logic, turned on. rules: [(condition, {setting: state}[, inner rules])], checked
     from the top; for each setting the first true rule that names it wins (a true rule's inner rules before its own
@@ -274,9 +288,12 @@ logic(stock("MediumWarehouse.Folktails", 82, 3, 2, [("Log", 15)], "Potato", 120)
       {"emptying": "keep"})
 logic(stock("MediumWarehouse.Folktails", 86, 3, 2, [("Log", 15)], "Plank", 100),
       "emptied while the district's plank storage is over 90% full (keeps goods again under 70%); obtains planks "
-      "while the district used more planks than it made, on average over the last 3 days",
+      "while the district used more planks than it made, on average over the last 3 days; warning while the total "
+      "of the global \"logs wanted\" (set by the lumberjack) is over 10",
       [(measure("DistrictFillRate", "Plank", False, 90, 70), {"emptying": "empty"}),
-       (measure("DistrictNet", "Plank", True, 0, days=3), {"emptying": "obtain"})], {"emptying": "keep"})
+       (measure("DistrictNet", "Plank", True, 0, days=3), {"emptying": "obtain"}),
+       (measure("GlobalVariable", "logs wanted", False, 10), {"notice": notice("icon", "", "Lumberjacks want logs")})],
+      {"emptying": "keep", "notice": "none"})
 stock("SmallWarehouse.Folktails", 90, 1, 1, [("Log", 3)], "Chestnut", 30)
 stock("SmallWarehouse.Folktails", 91, 1, 1, [("Log", 3)], "Spadderdock", 30)
 stock("MediumWarehouse.Folktails", 93, 3, 2, [("Log", 15)], "GrilledPotato", 0)
@@ -304,11 +321,19 @@ logic(launcher,
 labels.append(f"Side road y {ROAD2}, x 104-149, joined to the main road along x 104")
 logic(building("LumberjackFlag.Folktails", 108, ROAD2 + 1, 1, 1, [("Log", 4)], dict(WORKER), name="Lumberjack flag"),
       "1) more than 2 unemployed beavers -> 2 workers; 2) district logs < 200 (again under 160) -> work, 1 worker; "
-      "inside it 2.1) logs in ALL districts < 100 -> 2 workers; otherwise pause, 1 worker",
+      "inside it 2.1) logs in ALL districts < 100 -> 2 workers; otherwise pause, 1 worker. Variables: "
+      "3) logs < 100 -> global \"logs wanted\" = 20 (else 0); 4) drought -> its \"log alarm\" = 1; "
+      "5) logs > 200 -> \"log alarm\" = 0 (else keep: it stays on after the drought until logs pass 200); "
+      "6) \"log alarm\" > 0 -> warning \"Log alarm\"",
       [(measure("DistrictUnemployed", "", False, 2), {"workers": "2"}),
        (measure("DistrictStock", "Log", True, 200, 160), {"works": "work", "workers": "1"},
-        [(measure("DistrictStock", "Log", True, 100, scope="all"), {"workers": "2"})])],
-      {"works": "pause", "workers": "1"})
+        [(measure("DistrictStock", "Log", True, 100, scope="all"), {"workers": "2"})]),
+       (measure("DistrictStock", "Log", True, 100), {var("logs wanted", True): value(20)}),
+       (season(DROUGHT), {var("log alarm"): value(1)}),
+       (measure("DistrictStock", "Log", False, 200), {var("log alarm"): value(0)}),
+       (measure("Variable", "log alarm", False, 0), {"notice": notice("icon", "", "Log alarm")})],
+      {"works": "pause", "workers": "1", var("logs wanted", True): value(0), var("log alarm"): KEEP,
+       "notice": "none"})
 logic(building("GathererFlag.Folktails", 124, ROAD2 + 1, 1, 1, [("Log", 4)], dict(WORKER), name="Gatherer flag"),
       "works during working hours, not in badtide, with at least 5 blueberries ready in range (again from 15); "
       "gathers blueberries first while district berries < 100",
@@ -542,13 +567,15 @@ mill.update({"Manufactory": {"ProductionProgress": 0.0, "IngredientsConsumed": F
 logic(building("LumberMill.Folktails", 125, PY, 2, 3, [("Log", 40), ("Gear", 5)], mill, name="Lumber mill (powered)"),
       "1) battery < 10 % or no logs anywhere -> pause; 2) plank over 80 % made -> full power (finish it); "
       "3) battery < 30 % (again over 60 %) -> power use 50 %; 4) power met < 100 % -> warning on top (no power "
-      "icon); 5) productivity < 50 % (again over 70 %) -> warning \"Workers idle\"; otherwise work at full power",
+      "icon); 5) productivity < 50 % (again over 70 %) -> warning \"Workers idle\"; 6) power met < 100 % -> its "
+      "counter \"short rounds\" = short rounds + 1 (else keep); otherwise work at full power",
       [(ANY(measure("BatteryCharge", "", True, 10), NONE(INPUTS)), {"works": "pause"}),
        (measure("ProductionProgress", "", False, 80), {"poweruse": "100"}),
        (measure("BatteryCharge", "", True, 30, 60), {"poweruse": "50"}),
        (measure("PowerMet", "", True, 100), {"notice": notice("icon", "NoPower", "Not enough power", on_top=True)}),
-       (measure("Productivity", "", True, 50, 70), {"notice": notice("icon", "", "Workers idle")})],
-      {"works": "work", "poweruse": "100", "notice": "none"})
+       (measure("Productivity", "", True, 50, 70), {"notice": notice("icon", "", "Workers idle")}),
+       (measure("PowerMet", "", True, 100), {var("short rounds"): value(measure("Variable", "short rounds", False, 0), "+", 1)})],
+      {"works": "work", "poweruse": "100", "notice": "none", var("short rounds"): KEEP})
 
 # ---- Homes and a campfire, north of the main road ---------------------------------------------------------------
 for x in (129, 132):

@@ -56,6 +56,16 @@ namespace BeaverLogic.Core.Blocks {
     public const string Detonate = "detonate";
     /// <summary>An unstable core's explosion radius.</summary>
     public const string CoreRadius = "coreradius";
+    /// <summary>A variable of this building, "var/Name"; its state is a <see cref="ValueExpr"/> (or "keep").</summary>
+    public const string Local = "var";
+    /// <summary>A global variable, "global/Name": each building that sets it keeps its own value.</summary>
+    public const string Global = "global";
+
+    public static bool IsVariable(string setting) => Base(setting) is Local or Global;
+
+    public static bool IsGlobal(string setting) => Base(setting) == Global;
+
+    public static string VariableOf(string name, bool global) => ForGood(global ? Global : Local, name);
 
     public const string Work = "work";
     public const string Pause = "pause";
@@ -64,7 +74,7 @@ namespace BeaverLogic.Core.Blocks {
     public static readonly string[] Order = {
         Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
         FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, DistrictWorkerType, WorkerType, Workers, Priority,
-        Haulers, Emptying, Notice,
+        Haulers, Emptying, Local, Global, Notice,
     };
 
     /// <summary>Between a setting and its good: "import/Water".</summary>

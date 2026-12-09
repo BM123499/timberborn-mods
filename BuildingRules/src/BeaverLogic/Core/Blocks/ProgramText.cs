@@ -11,7 +11,7 @@ namespace BeaverLogic.Core.Blocks {
   /// program := "v1|W|" node?                         works when
   ///          | "v1|S|" otherwise ("|" state "=" node?)*   states
   /// node    := ("A" | "Y" | "N") "(" node ("," node)* ")"   all / any / none (or "()" when empty)
-  ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") (";" scope ";" days)? "]"
+  ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") (";" scope ";" days (";" combine)?)? "]"
   ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]" | "B[" state "]"
   ///          | "T[" setting ";" state "]"   (both escaped)
   ///          | "T[" setting ";;" from ";" to "]"   (a number setting between from and to)
@@ -108,9 +108,13 @@ namespace BeaverLogic.Core.Blocks {
           sb.Append("M[").Append(m.Measure).Append(';').Append(Escape(m.Good)).Append(';')
               .Append(m.Direction == Direction.Below ? 'B' : 'A').Append(';').Append(Num(m.Threshold)).Append(';')
               .Append(m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0');
-          if (!m.District.IsOwn || m.Days != 1) {
+          var global = m.Measure == Measure.GlobalVariable && m.Combine != Combine.Total;
+          if (!m.District.IsOwn || m.Days != 1 || global) {
             // Only when set: older texts stay as they were.
             sb.Append(';').Append(Scope(m.District)).Append(';').Append(m.Days.ToString(CultureInfo.InvariantCulture));
+          }
+          if (global) {
+            sb.Append(';').Append(m.Combine);
           }
           sb.Append(']');
           return;
@@ -200,7 +204,7 @@ namespace BeaverLogic.Core.Blocks {
       pos = end + 1;
       switch (tag) {
         case 'M': {
-          if (args.Length != 8) {
+          if (args.Length != 8 && args.Length != 9) {
             Expect(args, 6, tag);
           }
           if (!Enum.TryParse<Measure>(args[0], out var measure) || !Enum.IsDefined(typeof(Measure), measure)) {
@@ -208,7 +212,13 @@ namespace BeaverLogic.Core.Blocks {
           }
           var m = new MeasureCondition(measure, Unescape(args[1]), args[2] == "A" ? Direction.Above : Direction.Below,
               ParseNum(args[3]), args[4].Length == 0 ? null : ParseNum(args[4])) { Latched = args[5] != "0" };
-          if (args.Length == 8) {
+          if (args.Length == 9) {
+            if (!Enum.TryParse<Combine>(args[8], out var combine) || !Enum.IsDefined(typeof(Combine), combine)) {
+              throw new FormatException($"Unknown combine {args[8]}");
+            }
+            m.Combine = combine;
+          }
+          if (args.Length >= 8) {
             m.District = ReadScope(args[6]);
             if (!int.TryParse(args[7], NumberStyles.None, CultureInfo.InvariantCulture, out var days)
                 || days < 1 || days > DistrictMeasures.MaxDays) {

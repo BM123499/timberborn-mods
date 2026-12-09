@@ -117,6 +117,17 @@ namespace BeaverLogic.Core.Blocks {
     Productivity,
     /// <summary>How far the item being made is, 0..100 % (the game's production progress bar).</summary>
     ProductionProgress,
+    /// <summary>A variable of this building (its name in <see cref="MeasureCondition.Good"/>); never set: 0.</summary>
+    Variable,
+    /// <summary>
+    /// A global variable (its name in <see cref="MeasureCondition.Good"/>): the values of the buildings that set it,
+    /// combined as <see cref="MeasureCondition.Combine"/> says.
+    /// </summary>
+    GlobalVariable,
+  }
+
+  public static class VariableMeasures {
+    public static bool IsVariable(Measure m) => m is Measure.Variable or Measure.GlobalVariable;
   }
 
   /// <summary>The measures about a district: they read the building's district, or all of them together.</summary>
@@ -224,6 +235,8 @@ namespace BeaverLogic.Core.Blocks {
     public DistrictScope District;
     /// <summary>Daily measures: the days averaged, 1 (the last day) to <see cref="DistrictMeasures.MaxDays"/>.</summary>
     public int Days = 1;
+    /// <summary>A global variable: how the buildings' values are combined.</summary>
+    public Combine Combine;
 
     public MeasureCondition(Measure measure, string good, Direction direction, float threshold, float? restart = null) {
       Measure = measure;
@@ -233,9 +246,16 @@ namespace BeaverLogic.Core.Blocks {
       Restart = restart;
     }
 
+    /// <summary>The measure's value now (null: it can't be read here).</summary>
+    public float? ReadValue(IReadings readings) => Measure switch {
+      Measure.Variable => readings.Variable(Good, false, Combine.Total),
+      Measure.GlobalVariable => readings.Variable(Good, true, Combine),
+      _ => readings.Read(Measure, Good, DistrictMeasures.IsDistrict(Measure) ? District : DistrictScope.Own,
+          DistrictMeasures.IsDaily(Measure) ? Days : 1),
+    };
+
     public override bool Evaluate(IReadings readings, out float? reading) {
-      reading = readings.Read(Measure, Good, DistrictMeasures.IsDistrict(Measure) ? District : DistrictScope.Own,
-          DistrictMeasures.IsDaily(Measure) ? Days : 1);
+      reading = ReadValue(readings);
       if (reading == null) {
         return false;
       }

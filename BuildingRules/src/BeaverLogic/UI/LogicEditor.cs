@@ -57,6 +57,12 @@ namespace BeaverLogic.UI {
     private readonly InputBoxShower _inputBox;
     private readonly InputBlocker _inputBlocker;
     private readonly DistrictFinder _districtFinder;
+    private readonly GlobalVariables _globals;
+    /// <summary>
+    /// The variable actions' values being edited, as objects (their chips change them in place); written back into
+    /// the actions' states before each redraw and on Done / Copy (<see cref="FlushValues"/>).
+    /// </summary>
+    private readonly Dictionary<RuleAction, ValueExpr> _values = new();
     /// <summary>A number field has the focus: the game's keys are blocked until it loses it (or the editor redraws).</summary>
     private bool _typing;
     private readonly Dictionary<string, Sprite> _statusSpriteCache = new();
@@ -83,7 +89,8 @@ namespace BeaverLogic.UI {
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
                        InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder,
                        GoodsGroupSpecService goodGroups, BadgeMaker badges,
-                       NoticeSounds sounds) {
+                       NoticeSounds sounds, GlobalVariables globals) {
+      _globals = globals;
       _badges = badges;
       _sounds = sounds;
       _goodGroups = goodGroups;
@@ -174,6 +181,7 @@ namespace BeaverLogic.UI {
     public void Open(LogicBuilding building) {
       _building = building;
       _edit = RuleText.Copy(building.Rules);
+      _values.Clear();
       WrapConditions(_edit);
       _messageText = null;
       if (_edit.IsEmpty) {
@@ -204,6 +212,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>The rules being edited, as text on the clipboard: for another building, or to share.</summary>
     private void CopyRules() {
+      FlushValues();
       GUIUtility.systemCopyBuffer = RuleText.Share(_edit, _text.T("Editor.CopyComment", _building.DisplayName));
       _messageText = _text.T("Editor.Copied");
       Render();
@@ -225,6 +234,7 @@ namespace BeaverLogic.UI {
         pasted.Rules.Add(new Rule(new Group(GroupKind.All)));
       }
       _edit = pasted;
+      _values.Clear();
       ClosePicker();
       _messageText = dropped > 0 ? _text.T("Editor.PastedDropped", dropped) : _text.T("Editor.Pasted");
       Render();
@@ -237,6 +247,7 @@ namespace BeaverLogic.UI {
         return false;
       }
       var building = _building;
+      FlushValues();
       Close();
       building.SetRules(_edit);
       building.SetEnabled(_enabled);
@@ -278,6 +289,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>Lights for the edited copy. Its latches move as if it ran now; the copy is what gets applied.</summary>
     private RuleEvaluation EvaluateInPlace() {
+      FlushValues();
       _edit.Tidy(_building.Current);
       return RuleEvaluator.Evaluate(_edit, _building.Readings);
     }
@@ -286,7 +298,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>"Recipe: Grilled potatoes"; "Work" / "Pause" for works.</summary>
     private string ActionLabel(RuleAction action) {
-      var state = _building.StateLabel(action.Setting, action.State);
+      var state = _text.StateLabel(_building, action.Setting, action.State);
       return action.Setting == Settings.Works ? state : _text.T("Action", SettingName(action.Setting), state);
     }
 
@@ -396,6 +408,48 @@ namespace BeaverLogic.UI {
       yield return (_text.T("Picker.Other"), null);
       yield return (_text.T("Leaf.WireOn"), () => new WireCondition(true));
       yield return (_text.MeasureName(Measure.SciencePoints), () => new MeasureCondition(Measure.SciencePoints, "", Direction.Above, 1000));
+      var locals = KnownVariables(false);
+      var globals = KnownVariables(true);
+      if (locals.Count + globals.Count > 0) {
+        yield return (_text.T("Picker.VariablesRead"), null);
+        foreach (var name in locals) {
+          var n = name;
+          yield return (n, () => new MeasureCondition(Measure.Variable, n, Direction.Above, 0));
+        }
+        foreach (var name in globals) {
+          var n = name;
+          yield return (_text.T("Picker.GlobalNamed", n), () => new MeasureCondition(Measure.GlobalVariable, n, Direction.Above, 0));
+        }
+      }
+    }
+
+    /// <summary>
+    /// The variables the rules being edited name (set or read), and for global ones also those any building sets now.
+    /// </summary>
+    private List<string> KnownVariables(bool global) {
+      var names = new HashSet<string>();
+      var kind = global ? Settings.Global : Settings.Local;
+      foreach (var action in _edit.Walk().SelectMany(e => e.Rule.Actions).Concat(_edit.Otherwise)) {
+        if (Settings.Base(action.Setting) == kind && Settings.GoodOf(action.Setting) is { Length: > 0 } name) {
+          names.Add(name);
+        }
+        if (Settings.IsVariable(action.Setting) && ValueOf(action) is { } expr) {
+          foreach (var read in expr.Readings()) {
+            if (read.Measure == (global ? Measure.GlobalVariable : Measure.Variable) && read.Good.Length > 0) {
+              names.Add(read.Good);
+            }
+          }
+        }
+      }
+      foreach (var m in _edit.AllNodes().OfType<MeasureCondition>()) {
+        if (m.Measure == (global ? Measure.GlobalVariable : Measure.Variable) && m.Good.Length > 0) {
+          names.Add(m.Good);
+        }
+      }
+      if (global) {
+        names.UnionWith(_globals.Names);
+      }
+      return names.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     private string DefaultGood() {
@@ -447,8 +501,11 @@ namespace BeaverLogic.UI {
       }
       foreach (var pair in _evaluation.Results.OrderBy(p => Settings.Rank(p.Key))) {
         var why = pair.Value.Rule < 0 ? _text.T("Rule.ByDefault") : _text.T("Rule.ByRule", pair.Value.Number);
-        var chip = Layout.Add(_now, Skin.Text($"{ActionLabel(new RuleAction(pair.Key, pair.Value.State))} · {why}",
-            Skin.Small, Skin.Bold));
+        // A variable: its value now (the building's, from its last round).
+        var what = Settings.IsVariable(pair.Key)
+            ? $"{SettingName(pair.Key)} = {(_building.VariableValue(pair.Key) is { } v ? BlockText.VariableNumber(v) : "–")}"
+            : ActionLabel(new RuleAction(pair.Key, pair.Value.State));
+        var chip = Layout.Add(_now, Skin.Text($"{what} · {why}", Skin.Small, Skin.Bold));
         _skin.Chip(chip, pair.Key != Settings.Works || pair.Value.State == Settings.Work);
         Skin.Padding(chip, 2, 9);
         chip.style.marginTop = chip.style.marginBottom = 1;
@@ -620,6 +677,8 @@ namespace BeaverLogic.UI {
         // Dev mode only: shown, not changed (it can still be removed).
         var state = Layout.Add(line, Skin.Text(_building.StateLabel(action.Setting, action.State), Skin.Normal, Skin.Yellow));
         state.tooltip = _text.T("Editor.DevOnly");
+      } else if (Settings.IsVariable(action.Setting)) {
+        VariableAction(line, action);
       } else if (_building.Target(action.Setting) is INumberTarget number) {
         NumberAction(line, action, number);
       } else {
@@ -877,6 +936,9 @@ namespace BeaverLogic.UI {
     /// icons, beaver / bot, the plant (faded icons for "not prioritized", "keep" and "no priority"), bars for a priority; null for floodgate heights.
     /// </summary>
     private VisualElement ActionIcon(RuleAction action, float size) {
+      if (Settings.IsVariable(action.Setting)) {
+        return null;  // its name isn't a good, even when it reads like one
+      }
       if (action.Setting == Settings.Recipe) {
         var manufactory = _building.GetComponent<Manufactory>();
         var sprite = manufactory ? manufactory.ProductionRecipes.FirstOrDefault(r => r.Id == action.State)?.UIIcon?.Value : null;
@@ -1027,6 +1089,173 @@ namespace BeaverLogic.UI {
           var action = new RuleAction(setting, option.Id);
           yield return (option.Label, ActionIcon(action, 24), () => put(action));
         }
+      }
+      foreach (var global in new[] { false, true }) {
+        var g = global;
+        yield return (_text.T(g ? "Picker.GlobalVariables" : "Picker.Variables"), null, null);
+        foreach (var name in KnownVariables(g)) {
+          var setting = Settings.VariableOf(name, g);
+          yield return (name, null, () => put(new RuleAction(setting, "0")));
+        }
+        yield return (_text.T(g ? "Picker.NewGlobal" : "Picker.NewVariable"), null,
+            () => Later(() => AskVariableName(g, put)));
+      }
+    }
+
+    /// <summary>The game's text box for a new variable's name; its action starts at 0.</summary>
+    private void AskVariableName(bool global, Action<RuleAction> put) {
+      _inputBox.Create()
+          .SetLocalizedMessage(BlockText.Prefix + (global ? "Picker.GlobalNameMessage" : "Picker.VariableNameMessage"))
+          .SetDefaultValue("")
+          .SetConfirmButton(text => {
+            var name = VariableNames.Clean(text);
+            if (name.Length == 0) {
+              return;
+            }
+            put(new RuleAction(Settings.VariableOf(name, global), "0"));
+            Render();
+          })
+          .Show();
+    }
+
+    // ---------------------------------------------------------------- variable values
+
+    /// <summary>The value being edited for a variable action (parsed once, then changed in place); null for "keep".</summary>
+    private ValueExpr ValueOf(RuleAction action) {
+      if (_values.TryGetValue(action, out var expr)) {
+        return expr;
+      }
+      if (!ValueExpr.TryParse(action.State, out expr)) {
+        return null;
+      }
+      _values[action] = expr;
+      return expr;
+    }
+
+    /// <summary>Puts a new state on a variable action ("keep", or a value), dropping the one being edited.</summary>
+    private void SetValueState(RuleAction action, string state) {
+      _values.Remove(action);
+      action.State = state;
+    }
+
+    /// <summary>Writes the values being edited back into their actions' states.</summary>
+    private void FlushValues() {
+      foreach (var pair in _values) {
+        pair.Key.State = pair.Value.ToString();
+      }
+    }
+
+    /// <summary>"= [A ▾] [+ ▾] [B ▾]", or "= keep its value ▾".</summary>
+    private void VariableAction(VisualElement line, RuleAction action) {
+      Layout.Add(line, Skin.Text("=", Skin.Normal, Skin.Bold, Skin.Yellow));
+      var expr = ValueOf(action);
+      if (expr == null) {
+        Layout.Add(line, Choice(_text.T("Var.Keep"), SettingName(action.Setting), () => new (string, VisualElement, Action)[] {
+            (_text.T("Var.Keep"), null, () => SetValueState(action, ValueExpr.Keep)),
+            (_text.T("Var.SetValue"), null, () => SetValueState(action, "0")),
+        }, amber: true));
+        return;
+      }
+      OperandField(line, expr.A, o => expr.A = o);
+      Layout.Add(line, Choice(expr.Op == ValueOp.None ? _text.T("Op.Pick") : _text.T("Op." + expr.Op), _text.T("Picker.Op"),
+          () => OpChoices(action, expr)));
+      if (expr.Op != ValueOp.None) {
+        OperandField(line, expr.B, o => expr.B = o);
+      }
+    }
+
+    private IEnumerable<(string, VisualElement, Action)> OpChoices(RuleAction action, ValueExpr expr) {
+      foreach (ValueOp op in Enum.GetValues(typeof(ValueOp))) {
+        var o = op;
+        yield return (_text.T("Op." + op + ".Choice"), null, () => {
+          expr.Op = o;
+          expr.B = o == ValueOp.None ? null : expr.B ?? Operand.Of(o is ValueOp.Multiply or ValueOp.Divide ? 1 : 0);
+        });
+      }
+      yield return ("", null, null);
+      yield return (_text.T("Var.Keep"), null, () => SetValueState(action, ValueExpr.Keep));
+    }
+
+    /// <summary>
+    /// One side of a value: a typed number with a ▾ to read something instead, or a reading's chips (what it reads,
+    /// its good, district, days; a variable's name and how a global one combines).
+    /// </summary>
+    private void OperandField(VisualElement line, Operand operand, Action<Operand> replace) {
+      if (operand.IsNumber) {
+        Layout.Add(line, NumberField(BlockText.VariableNumber(operand.Number), typed => {
+          if (NumberInput.TryParse(typed, false, out var v)) {
+            operand.Number = v;
+          }
+        }));
+        Layout.Add(line, Choice("", _text.T("Picker.Operand"), () => OperandChoices(replace)));
+        return;
+      }
+      var m = operand.Reading;
+      Layout.Add(line, Choice(VariableMeasures.IsVariable(m.Measure) ? _text.MeasureName(m.Measure)
+          : _text.MeasureName(m.Measure, _building.Readings.WaterNaming), _text.T("Picker.Operand"), () => OperandChoices(replace),
+          amber: true));
+      ReadingChips(line, m);
+    }
+
+    /// <summary>A number, then everything a condition can read here, under the same captions.</summary>
+    private IEnumerable<(string, VisualElement, Action)> OperandChoices(Action<Operand> replace) {
+      yield return (_text.T("Picker.Number"), null, null);
+      yield return (_text.T("Picker.ANumber"), null, () => replace(Operand.Of(0)));
+      string caption = null;
+      foreach (var (label, make) in ConditionFactories()) {
+        if (make == null) {
+          caption = label;
+          continue;
+        }
+        if (make() is not MeasureCondition) {
+          continue;
+        }
+        if (caption != null) {
+          yield return (caption, null, null);
+          caption = null;
+        }
+        var f = make;
+        yield return (label, null, () => replace(Operand.Of((MeasureCondition) f())));
+      }
+    }
+
+    /// <summary>The chips after a reading's name: its good or need, district and days; a variable's name and combine.</summary>
+    private void ReadingChips(VisualElement tile, MeasureCondition m) {
+      if (VariableMeasures.IsVariable(m.Measure)) {
+        if (m.Measure == Measure.GlobalVariable) {
+          Layout.Add(tile, Choice(_text.CombineName(m.Combine), _text.T("Picker.Combine"), () => CombineChoices(m)));
+        }
+        Layout.Add(tile, Choice(m.Good, _text.T("Picker.VariableName"), () => VariableNameChoices(m)));
+        return;
+      }
+      if (BlockText.HasGood(m.Measure)) {
+        Layout.Add(tile, GoodChip(m));
+      }
+      if (m.Measure == Measure.DistrictNeed) {
+        Layout.Add(tile, Choice(_text.NeedName(m.Good), _text.T("Picker.Need"), () => NeedChoices(m)));
+      }
+      if (DistrictMeasures.IsDistrict(m.Measure)) {
+        Layout.Add(tile, Skin.Text(_text.T("Field.In"), Skin.Normal, Skin.Bold));
+        Layout.Add(tile, Choice(_text.DistrictName(m.District), null, () => DistrictChoices(m)));
+      }
+      if (DistrictMeasures.IsDaily(m.Measure)) {
+        Layout.Add(tile, Skin.Text(_text.T("Field.AverageOf"), Skin.Normal, Skin.Bold));
+        Layout.Add(tile, DaysStepper(m));
+      }
+    }
+
+    private IEnumerable<(string, VisualElement, Action)> CombineChoices(MeasureCondition m) {
+      foreach (Combine combine in Enum.GetValues(typeof(Combine))) {
+        var c = combine;
+        yield return (_text.CombineName(c), null, () => m.Combine = c);
+      }
+    }
+
+    /// <summary>The variables of the same kind, to read another one.</summary>
+    private IEnumerable<(string, VisualElement, Action)> VariableNameChoices(MeasureCondition m) {
+      foreach (var name in KnownVariables(m.Measure == Measure.GlobalVariable)) {
+        var n = name;
+        yield return (n, null, () => m.Good = n);
       }
     }
 
@@ -1181,20 +1410,7 @@ namespace BeaverLogic.UI {
       switch (condition) {
         case MeasureCondition m:
           Layout.Add(tile, Choice(_text.MeasureName(m.Measure, _building.Readings.WaterNaming), null, () => MeasureChoices(m)));
-          if (BlockText.HasGood(m.Measure)) {
-            Layout.Add(tile, GoodChip(m));
-          }
-          if (m.Measure == Measure.DistrictNeed) {
-            Layout.Add(tile, Choice(_text.NeedName(m.Good), _text.T("Picker.Need"), () => NeedChoices(m)));
-          }
-          if (DistrictMeasures.IsDistrict(m.Measure)) {
-            Layout.Add(tile, Skin.Text(_text.T("Field.In"), Skin.Normal, Skin.Bold));
-            Layout.Add(tile, Choice(_text.DistrictName(m.District), null, () => DistrictChoices(m)));
-          }
-          if (DistrictMeasures.IsDaily(m.Measure)) {
-            Layout.Add(tile, Skin.Text(_text.T("Field.AverageOf"), Skin.Normal, Skin.Bold));
-            Layout.Add(tile, DaysStepper(m));
-          }
+          ReadingChips(tile, m);
           Layout.Add(tile, Choice(_text.T(m.Direction == Direction.Below ? "Field.Below" : "Field.Above"), null,
               () => DirectionChoices(m)));
           Layout.Add(tile, Stepper(m.Measure, () => m.Threshold, v => m.Threshold = v));
@@ -1317,9 +1533,10 @@ namespace BeaverLogic.UI {
     }
 
     private static void SwitchMeasure(MeasureCondition m, MeasureCondition n) {
-      if (m.Measure == n.Measure) {
+      if (m.Measure == n.Measure && (!VariableMeasures.IsVariable(m.Measure) || m.Good == n.Good)) {
         return;
       }
+      m.Combine = n.Combine;
       static bool DistrictGood(Measure x) => DistrictMeasures.IsDistrict(x) && BlockText.HasGood(x);
       var keepGood = DistrictGood(m.Measure) && DistrictGood(n.Measure) && m.Good.Length > 0;
       m.Measure = n.Measure;
@@ -1399,11 +1616,13 @@ namespace BeaverLogic.UI {
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
           or Measure.DistrictUnemployed or Measure.Workers or Measure.Visitors or Measure.DistrictWellbeing => 1f,
       Measure.SupplyHours => 1f,
+      Measure.Variable or Measure.GlobalVariable => 1f,
       _ => 0.5f,
     };
 
     /// <summary>The lowest value: 0, but a daily surplus can be below 0 (a deficit).</summary>
-    private static float Min(Measure measure) => measure == Measure.DistrictNet ? -Max(measure) : 0f;
+    private static float Min(Measure measure) =>
+        measure == Measure.DistrictNet || VariableMeasures.IsVariable(measure) ? -Max(measure) : 0f;
 
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed

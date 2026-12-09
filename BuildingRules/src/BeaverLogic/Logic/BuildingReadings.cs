@@ -42,13 +42,15 @@ namespace BeaverLogic.Logic {
     /// <summary>The whole settlement's daily samples (the game's statistics window).</summary>
     public readonly GlobalGoodSamplingRegistry GlobalSamples;
     public readonly IBlockService Blocks;
+    public readonly GlobalVariables Globals;
 
     public ReadingServices(ResourceCountingService resourceCounting, IGoodService goods, WeatherService weather,
                            HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
                            IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
                            ScienceService science, DistrictCenterRegistry districts,
                            GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder,
-                           WellbeingService wellbeing, IBlockService blocks) {
+                           WellbeingService wellbeing, IBlockService blocks, GlobalVariables globals) {
+      Globals = globals;
       Blocks = blocks;
       Wellbeing = wellbeing;
       Districts = districts;
@@ -82,6 +84,8 @@ namespace BeaverLogic.Logic {
     private readonly GoodConsumingBuilding _consuming;
     private readonly YieldCounter _yields;
     private readonly WorkshopProductivityCounter _productivity;
+    /// <summary>This building's variables (null: none).</summary>
+    private readonly System.Func<string, float?> _local;
 
     /// <summary>The game's worker type of beavers (<c>WorkerTypeHelper.BeaverWorkerType</c>, in a UI assembly).</summary>
     private const string BeaverWorkerType = "Beaver";
@@ -91,7 +95,9 @@ namespace BeaverLogic.Logic {
                             Workplace workplace,
                             WaterSpots water, System.Func<string, string> stateOf, Attraction attraction = null,
                             Enterable enterable = null, GoodConsumingBuilding consuming = null,
-                            YieldCounter yields = null, WorkshopProductivityCounter productivity = null) {
+                            YieldCounter yields = null, WorkshopProductivityCounter productivity = null,
+                            System.Func<string, float?> local = null) {
+      _local = local;
       _yields = yields;
       _productivity = productivity ? productivity : null;
       _visited = attraction && enterable ? enterable : null;
@@ -347,6 +353,13 @@ namespace BeaverLogic.Logic {
           return Mathf.Max(0, workers - employed);
         }
       }
+    }
+
+    public float? Variable(string name, bool global, Combine combine) {
+      if (string.IsNullOrEmpty(name)) {
+        return null;
+      }
+      return global ? _s.Globals.Read(name, combine) : _local?.Invoke(name) ?? 0f;
     }
 
     public bool? Is(BuildingState state) {

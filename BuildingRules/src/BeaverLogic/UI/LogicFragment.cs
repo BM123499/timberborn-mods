@@ -140,7 +140,10 @@ namespace BeaverLogic.UI {
         if (_building.Run(setting)?.Stopped == true) {
           text = _text.T("Panel.SettingStopped", name);
         } else if (last != null && last.Results.TryGetValue(setting, out var result)) {
-          var state = _building.StateLabel(setting, result.State);
+          // A variable: its value now (its formula is in the rules).
+          var state = Settings.IsVariable(setting)
+              ? (_building.VariableValue(setting) is { } value ? BlockText.VariableNumber(value) : _text.T("Reading.None"))
+              : _text.StateLabel(_building, setting, result.State);
           text = result.Rule < 0
               ? _text.T("Panel.SettingByDefault", name, state)
               : _text.T("Panel.SettingByRule", name, state,

@@ -57,6 +57,7 @@ namespace BeaverLogic.Logic {
     private static readonly PropertyKey<bool> EnabledKey = new("Enabled");
     private static readonly PropertyKey<string> LastSetKey = new("LastSet");
     private static readonly PropertyKey<string> SettingsKey = new("Settings");
+    private static readonly PropertyKey<string> VariablesKey = new("Variables");
 
     /// <summary>The "paused" state of the first saves' recipe programs (now a "works" action).</summary>
     private const string OldPausedState = "paused";
@@ -96,6 +97,8 @@ namespace BeaverLogic.Logic {
     private readonly HashSet<string> _devOnly = new();
     private StateOption[] _worksOptions = Array.Empty<StateOption>();
     private readonly Dictionary<string, SettingRun> _runs = new();
+    /// <summary>This building's own variables (one never set reads 0).</summary>
+    private readonly Dictionary<string, float> _locals = new();
 
     public RuleSet Rules { get; private set; } = new();
     public bool LogicOn { get; private set; }
@@ -278,7 +281,8 @@ namespace BeaverLogic.Logic {
       Readings = new BuildingReadings(_services, _blockObject, GetComponent<DistrictBuilding>(), manufactory,
           GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),
           StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>(),
-          YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>());
+          YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>(),
+          name => _locals.TryGetValue(name, out var value) ? value : 0f);
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;
@@ -293,6 +297,22 @@ namespace BeaverLogic.Logic {
 
     /// <summary>Whether it can be switched off (the "works" setting).</summary>
     public bool CanPause => _pausableBuilding && _blockableObject && _hasFinishedPausable;
+
+    /// <summary>Whether a rule here can set it: one of its settings, or a variable.</summary>
+    public bool Has(string setting) =>
+        _available.Contains(setting) || Settings.IsVariable(setting) && !string.IsNullOrEmpty(Settings.GoodOf(setting));
+
+    /// <summary>
+    /// A variable's value now: this building's own (never set: 0), or the value it gives a global one (null when it
+    /// gives none).
+    /// </summary>
+    public float? VariableValue(string setting) {
+      var name = Settings.GoodOf(setting) ?? "";
+      if (!Settings.IsGlobal(setting)) {
+        return _locals.TryGetValue(name, out var local) ? local : 0f;
+      }
+      return _services.Globals.TryGet(name, this, out var value) ? value : null;
+    }
 
     /// <summary>The target of a several-state setting; null for "works".</summary>
     public IStateTarget Target(string setting) => setting != null && _targets.TryGetValue(setting, out var t) ? t : null;
@@ -312,6 +332,9 @@ namespace BeaverLogic.Logic {
       if (setting == Settings.Works) {
         return Settings.Work;
       }
+      if (Settings.IsVariable(setting)) {
+        return ValueExpr.Keep;
+      }
       var target = Target(setting);
       return target?.Current ?? (target != null && target.Options.Count > 0 ? target.Options[0].Id : "");
     }
@@ -324,7 +347,7 @@ namespace BeaverLogic.Logic {
       if (setting == Settings.Works) {
         return CanPause ? (_blockableObject.IsUnblocked ? Settings.Work : Settings.Pause) : null;
       }
-      return setting == Settings.Notice ? null : Target(setting)?.Current;
+      return setting == Settings.Notice || Settings.IsVariable(setting) ? null : Target(setting)?.Current;
     }
 
     public SettingRun Run(string setting) => _runs.TryGetValue(setting, out var run) ? run : null;
@@ -337,6 +360,7 @@ namespace BeaverLogic.Logic {
 
     public void OnExitFinishedState() {
       _logicService.Unregister(this);
+      _services.Globals.RemoveAll(this);
       SetBlocked(false);
       _notice.Set(NoticeState.None);
       SetPowerUse(null);
@@ -344,13 +368,14 @@ namespace BeaverLogic.Logic {
 
     public void DeleteEntity() {
       _logicService.Unregister(this);
+      _services.Globals.RemoveAll(this);
       _notice.Set(NoticeState.None);
     }
 
     /// <summary>Keeps what this building can do: actions on settings it has, a default for each.</summary>
     private RuleSet Supported(RuleSet rules) {
       foreach (var entry in rules.Walk()) {
-        entry.Rule.Actions.RemoveAll(a => !_available.Contains(a.Setting));
+        entry.Rule.Actions.RemoveAll(a => !Has(a.Setting));
       }
       rules.Tidy(Current);
       return rules;
@@ -360,9 +385,9 @@ namespace BeaverLogic.Logic {
     public int DropUnsupported(RuleSet rules) {
       var dropped = 0;
       foreach (var entry in rules.Walk()) {
-        dropped += entry.Rule.Actions.RemoveAll(a => !_available.Contains(a.Setting));
+        dropped += entry.Rule.Actions.RemoveAll(a => !Has(a.Setting));
       }
-      return dropped + rules.Otherwise.RemoveAll(a => !_available.Contains(a.Setting));
+      return dropped + rules.Otherwise.RemoveAll(a => !Has(a.Setting));
     }
 
     /// <summary>Replaces the rules (from the editor): every setting runs again. Keeps the logic on or off.</summary>
@@ -390,9 +415,12 @@ namespace BeaverLogic.Logic {
         SetBlocked(false);
         _notice.Set(NoticeState.None);
         SetPowerUse(null);
+        // It sets no global variable while its logic is off (its own ones keep their values).
+        _services.Globals.RemoveAll(this);
         return;
       }
       Last = RuleEvaluator.Evaluate(Rules, Readings);
+      RunVariables();
       var blocked = false;
       var stopped = false;
       var notice = NoticeState.None;
@@ -404,6 +432,8 @@ namespace BeaverLogic.Logic {
           notice = pair.Value.State;  // ours alone: the player can't change it, so it never stops
         } else if (pair.Key == Settings.PowerUse) {
           powerUse = pair.Value.State;  // ours alone too
+        } else if (Settings.IsVariable(pair.Key)) {
+          // Set by RunVariables.
         } else {
           stopped |= Apply(pair.Key, pair.Value.State);
         }
@@ -413,6 +443,46 @@ namespace BeaverLogic.Logic {
       SetPowerUse(powerUse);
       if (stopped) {
         ProgramChanged?.Invoke(this, EventArgs.Empty);
+      }
+    }
+
+    /// <summary>
+    /// Sets the variables the rules picked, in the order the rules name them: the conditions read last round's
+    /// values, a value reads the ones set before it this round ("spare", then "need = spare x 0.5"). A value that
+    /// can't be worked out (÷ 0, a reading missing) and "keep" leave it as it is. Variables no rule names any more are
+    /// dropped (a global one: this building stops giving it a value).
+    /// </summary>
+    private void RunVariables() {
+      var named = new List<string>();
+      foreach (var action in Rules.Walk().SelectMany(e => e.Rule.Actions).Concat(Rules.Otherwise)) {
+        if (Settings.IsVariable(action.Setting) && !named.Contains(action.Setting)) {
+          named.Add(action.Setting);
+        }
+      }
+      foreach (var setting in named) {
+        if (!Last.Results.TryGetValue(setting, out var result) || !ValueExpr.TryParse(result.State, out var expr)) {
+          continue;
+        }
+        var value = expr.Evaluate(Readings);
+        if (!value.HasValue) {
+          continue;
+        }
+        var name = Settings.GoodOf(setting);
+        if (Settings.IsGlobal(setting)) {
+          _services.Globals.Set(name, this, value.Value);
+        } else {
+          _locals[name] = value.Value;
+        }
+      }
+      foreach (var name in _services.Globals.NamesOf(this)) {
+        if (!named.Contains(Settings.VariableOf(name, true))) {
+          _services.Globals.Remove(name, this);
+        }
+      }
+      foreach (var name in _locals.Keys.ToList()) {
+        if (!named.Contains(Settings.VariableOf(name, false))) {
+          _locals.Remove(name);
+        }
       }
     }
 
@@ -477,6 +547,11 @@ namespace BeaverLogic.Logic {
       var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
           .Select(p => $"{Uri.EscapeDataString(p.Key)}|{(p.Value.LastSet == null ? "" : "=" + Uri.EscapeDataString(p.Value.LastSet))}|{(p.Value.Stopped ? 1 : 0)}");
       saver.Set(SettingsKey, string.Join("\n", runs));
+      // Variables: "v|name|value" (this building's) and "g|name|value" (what it gives a global one).
+      var variables = _locals.Select(p => ("v", p.Key, p.Value))
+          .Concat(_services.Globals.NamesOf(this).Select(n => ("g", n, _services.Globals.TryGet(n, this, out var v) ? v : 0f)))
+          .Select(t => $"{t.Item1}|{Uri.EscapeDataString(t.Item2)}|{t.Item3.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}");
+      saver.Set(VariablesKey, string.Join("\n", variables));
     }
 
     public void Load(IEntityLoader entityLoader) {
@@ -507,6 +582,22 @@ namespace BeaverLogic.Logic {
         var lastSet = loader.Get(LastSetKey);
         _runs[setting] = new SettingRun { LastSet = lastSet == OldPausedState ? null : lastSet };
       }
+      _locals.Clear();
+      if (loader.Has(VariablesKey)) {
+        foreach (var line in loader.Get(VariablesKey).Split('\n')) {
+          var parts = line.Split('|');
+          if (parts.Length != 3 || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float,
+                  System.Globalization.CultureInfo.InvariantCulture, out var value)) {
+            continue;
+          }
+          var name = Uri.UnescapeDataString(parts[1]);
+          if (parts[0] == "g") {
+            _services.Globals.Set(name, this, value);
+          } else if (parts[0] == "v") {
+            _locals[name] = value;
+          }
+        }
+      }
     }
 
     /// <summary>
@@ -529,6 +620,9 @@ namespace BeaverLogic.Logic {
       Rules = Supported(RuleText.Copy(source.Rules));
       LogicOn = source.LogicOn;
       _runs.Clear();
+      // The rules, not the values: its variables start again.
+      _locals.Clear();
+      _services.Globals.RemoveAll(this);
       Evaluate();
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }

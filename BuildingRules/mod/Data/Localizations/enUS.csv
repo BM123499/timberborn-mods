@@ -339,3 +339,45 @@ BeaverLogic.Setting.waterstrength,Water source strength,A water source's strengt
 BeaverLogic.State.Strength,{0},A water source's strength
 BeaverLogic.Measure.ReadyToCollect,Ready to collect,"Condition: units of a good ready on the plants in this building's range (a gatherer's flag, a farmhouse)"
 BeaverLogic.Good.AllReady,everything,Ready to collect with no good chosen: all the building's goods together
+BeaverLogic.Setting.var,{0},"A variable of this building as an action, {0} = its name"
+BeaverLogic.Setting.global,{0} (global),"A global variable as an action, {0} = its name"
+BeaverLogic.Measure.Variable,Variable,Condition: a variable of this building
+BeaverLogic.Measure.GlobalVariable,Global variable,"Condition: a global variable, the values of the buildings that set it combined"
+BeaverLogic.Leaf.GlobalVariable,{0} {1},"How a global variable's values combine, then its name: ""total of"" ""logs wanted"""
+BeaverLogic.Combine.Total,total of,A global variable read as the sum of the buildings' values
+BeaverLogic.Combine.Lowest,lowest of,
+BeaverLogic.Combine.Highest,highest of,
+BeaverLogic.Combine.Average,average of,
+BeaverLogic.Combine.Count,buildings setting,How many buildings give the global variable a value
+BeaverLogic.Var.Keep,keep its value,A variable's state: no rule changes it (it remembers its value)
+BeaverLogic.Var.SetValue,set a value,Turns a variable's keep-its-value into a value
+BeaverLogic.Op.Pick,…,The operation chip when a value is a single number or reading (click to add + − × ÷)
+BeaverLogic.Op.Add,+,
+BeaverLogic.Op.Subtract,−,
+BeaverLogic.Op.Multiply,×,
+BeaverLogic.Op.Divide,÷,
+BeaverLogic.Op.Min,lower of,
+BeaverLogic.Op.Max,higher of,
+BeaverLogic.Op.Min.Text,lower of {0} and {1},
+BeaverLogic.Op.Max.Text,higher of {0} and {1},
+BeaverLogic.Op.None.Choice,Just this value,
+BeaverLogic.Op.Add.Choice,+ add,
+BeaverLogic.Op.Subtract.Choice,− subtract,
+BeaverLogic.Op.Multiply.Choice,× multiply,
+BeaverLogic.Op.Divide.Choice,÷ divide,
+BeaverLogic.Op.Min.Choice,Lower of the two,
+BeaverLogic.Op.Max.Choice,Higher of the two,
+BeaverLogic.Picker.Variables,Variables (this building),Action picker caption
+BeaverLogic.Picker.GlobalVariables,Global variables (shared),Action picker caption
+BeaverLogic.Picker.VariablesRead,Variables,Conditions picker caption
+BeaverLogic.Picker.GlobalNamed,{0} (global),"A global variable in a picker, {0} = its name"
+BeaverLogic.Picker.NewVariable,New variable…,
+BeaverLogic.Picker.NewGlobal,New global variable…,
+BeaverLogic.Picker.VariableNameMessage,"The new variable's name (only this building's rules see it):",Message of the text box
+BeaverLogic.Picker.GlobalNameMessage,"The new global variable's name (every building's rules can read it):",Message of the text box
+BeaverLogic.Picker.Operand,Pick a value,Picker title: a number or something to read
+BeaverLogic.Picker.Number,Number,Picker caption
+BeaverLogic.Picker.ANumber,A number,
+BeaverLogic.Picker.Op,Operation,Picker title
+BeaverLogic.Picker.Combine,Read the buildings' values as,Picker title for how a global variable's values combine
+BeaverLogic.Picker.VariableName,Pick a variable,Picker title

@@ -29,6 +29,7 @@ namespace BeaverLogic {
       Bind<NoticeSounds>().AsSingleton();
       Bind<ReadingServices>().AsSingleton();
       Bind<LogicService>().AsSingleton();
+      Bind<GlobalVariables>().AsSingleton();
       Bind<LogicBuilding>().AsTransient();
       Bind<PowerUse>().AsTransient();
       Bind<BlockText>().AsSingleton();
