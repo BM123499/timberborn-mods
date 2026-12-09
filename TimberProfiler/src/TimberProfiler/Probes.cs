@@ -130,6 +130,7 @@ namespace TimberProfiler {
       foreach (var target in targets) {
         var method = target.Key;
         if (method == null || method.IsAbstract || method.ContainsGenericParameters || method.DeclaringType == null
+            || method.DeclaringType.ContainsGenericParameters
             || method.DeclaringType.Assembly == typeof(Probes).Assembly) continue;
         if (method is MethodInfo info && info.GetMethodBody() == null) continue;
         patchParents.TryGetValue(method, out var patchedMethods);

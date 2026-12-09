@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Timberborn.Modding;
 
@@ -33,6 +34,16 @@ namespace TimberProfiler {
             }
           }
         }
+        if (!_sources.ContainsKey(assembly)) {
+          foreach (var mod in repository.EnabledMods) {
+            if (name.Equals(mod.Manifest.Id, StringComparison.OrdinalIgnoreCase)
+                || Normalize(name) == Normalize(mod.DisplayName)) {
+              _sources[assembly] = mod.DisplayName;
+              _modAssemblies.Add(assembly);
+              break;
+            }
+          }
+        }
         if (!_sources.ContainsKey(assembly)) _sources[assembly] = name;
       }
     }
@@ -44,5 +55,8 @@ namespace TimberProfiler {
 
     public bool IsGameOrModAssembly(Assembly assembly) =>
         assembly.GetName().Name.StartsWith("Timberborn.", StringComparison.Ordinal) || IsModAssembly(assembly);
+
+    private static string Normalize(string value) =>
+        new string(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
   }
 }
