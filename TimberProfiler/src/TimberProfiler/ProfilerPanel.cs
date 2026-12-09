@@ -25,15 +25,17 @@ namespace TimberProfiler {
       if (!_visible || Time.unscaledTime - _lastRefresh < 1f) return;
       _lastRefresh = Time.unscaledTime;
       var text = new StringBuilder();
-      text.AppendLine(_recorder.IsRecording ? "Recording  " + _recorder.ElapsedSeconds.ToString("F1") + " s" : "Ready");
-      text.AppendLine("Frames " + _recorder.Frames + "   Average " + _recorder.AverageFrameMs.ToString("F2") + " ms");
-      text.AppendLine("Ticks/s " + _recorder.TicksPerSecond.ToString("F1"));
       if (_recorder.IsRecording) {
+        text.AppendLine("Recording  " + _recorder.ElapsedSeconds.ToString("F1") + " s");
+        text.AppendLine("Frames " + _recorder.Frames + "   Average " + _recorder.AverageFrameMs.ToString("F2") + " ms");
+        text.AppendLine("Ticks/s " + _recorder.TicksPerSecond.ToString("F1"));
         text.AppendLine("Top methods by self time");
         foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(8)) {
           text.AppendLine(slot.Source + "  " + slot.Method.DeclaringType.Name + "." + slot.Method.Name
               + "  " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency).ToString("F1") + " ms");
         }
+      } else {
+        text.AppendLine("Ready to record");
       }
       _view.Text = text.ToString();
     }
@@ -58,10 +60,11 @@ namespace TimberProfiler {
   public sealed class ProfilerPanelView : MonoBehaviour {
     public Recorder Recorder;
     public string Text = "Ready";
-    private Rect _rect = new Rect(40, 80, 440, 330);
+    private Rect _rect = new Rect(40, 80, 440, 110);
     private bool _collapsed;
 
     private void OnGUI() {
+      _rect.height = _collapsed ? 30 : Recorder.IsRecording ? 330 : 110;
       try { _rect = GUI.Window(170629, _rect, DrawWindow, "Timber Profiler"); }
       catch (Exception e) {
         UnityEngine.Debug.LogError("[TimberProfiler] Panel disabled: " + e);
@@ -72,8 +75,9 @@ namespace TimberProfiler {
     private void DrawWindow(int id) {
       if (GUI.Button(new Rect(385, 2, 45, 22), _collapsed ? "+" : "−")) _collapsed = !_collapsed;
       if (!_collapsed) {
-        GUI.Label(new Rect(12, 32, 415, 245), Text);
-        if (GUI.Button(new Rect(12, 285, 170, 30), Recorder.IsRecording ? "Stop and save" : "Start recording")) Recorder.Toggle();
+        GUI.Label(new Rect(12, 32, 415, _rect.height - 85), Text);
+        if (GUI.Button(new Rect(12, _rect.height - 42, 170, 30),
+            Recorder.IsRecording ? "Stop and save" : "Start recording")) Recorder.Toggle();
       }
       GUI.DragWindow(new Rect(0, 0, 380, 28));
     }
