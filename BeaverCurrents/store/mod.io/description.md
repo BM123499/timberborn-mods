@@ -16,10 +16,6 @@ In the base game, water runs downhill but forgets where it was heading. Beaver C
 
 ![](https://images.steamusercontent.com/ugc/15776253827193658435/36FF9FE466B7069960943F7F87873314F59AB634/)
 
-![](NEW SCREENSHOT: 5 Waterfall momentum, momentum overlay)
-
-![](NEW SCREENSHOT: 7 Eddy in the side bay, momentum or flow overlay)
-
 ## River bed and wall friction
 
 - The river bed slows shallow water, while deep water runs faster. A wide, shallow river is slow, and a deep, narrow channel is fast.
@@ -57,10 +53,6 @@ One overlay with five modes. **J** shows or hides it, **Shift+J** goes to the ne
 - While the overlay is shown, point at the water to read its depth, flow, speed, water power and contamination. The water turns see-through and wheels are outlined.
 
 ![](https://images.steamusercontent.com/ugc/14709071087484923741/31667C4EF0FB819EDE49D4D490B966359D6376C3/)
-
-![](NEW SCREENSHOT: 4 Water power at the mill, power overlay)
-
-![](NEW SCREENSHOT: 6 Badwater stream and side bay, contamination overlay)
 
 ## Existing saves
 
