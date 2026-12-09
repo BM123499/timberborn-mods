@@ -17,16 +17,18 @@ namespace TimberProfiler {
       public long Ticks;
       public long SelfTicks;
       public long Calls;
+      public bool TooHot;
     }
 
     private static readonly Dictionary<MethodBase, Slot> ByMethod = new Dictionary<MethodBase, Slot>();
     internal static readonly List<Slot> Slots = new List<Slot>();
+    internal static readonly List<string> TooHot = new List<string>();
     private const string HarmonyId = "TimberProfiler.Probes";
-    [ThreadStatic] private static State _current;
-    private sealed class State {
-      internal State Parent;
+    [ThreadStatic] private static long[] _childTicks;
+    [ThreadStatic] private static int _depth;
+    private struct State {
+      internal int Depth;
       internal long Started;
-      internal long ChildTicks;
     }
     internal static int Failures { get; private set; }
     internal static bool Active { get; private set; }
@@ -35,6 +37,7 @@ namespace TimberProfiler {
       Uninstall();
       ByMethod.Clear();
       Slots.Clear();
+      TooHot.Clear();
       Failures = 0;
       var targets = new HashSet<MethodBase>();
       void Add<T>(string name) {
@@ -69,6 +72,7 @@ namespace TimberProfiler {
       foreach (var method in targets) {
         if (method == null || method.IsAbstract || method.ContainsGenericParameters || method.DeclaringType == null
             || method.DeclaringType.Assembly == typeof(Probes).Assembly) continue;
+        if (method is MethodInfo info && info.GetMethodBody() == null) continue;
         var slot = new Slot { Method = method, Source = sources.Of(method.DeclaringType.Assembly) };
         ByMethod[method] = slot;
         try {
@@ -83,22 +87,36 @@ namespace TimberProfiler {
       Active = true;
     }
 
-    private static void Prefix(out object __state) {
-      var state = new State { Parent = _current, Started = Stopwatch.GetTimestamp() };
-      _current = state;
-      __state = state;
+    private static void Prefix(out State __state) {
+      if (_childTicks == null) _childTicks = new long[32];
+      if (_depth == _childTicks.Length) Array.Resize(ref _childTicks, _childTicks.Length * 2);
+      var depth = _depth++;
+      _childTicks[depth] = 0;
+      __state = new State { Depth = depth, Started = Stopwatch.GetTimestamp() };
     }
 
-    private static Exception Finalizer(Exception __exception, object __state, MethodBase __originalMethod) {
-      if (__state is State state && ByMethod.TryGetValue(__originalMethod, out var slot)) {
-        var elapsed = Stopwatch.GetTimestamp() - state.Started;
-        _current = state.Parent;
-        if (state.Parent != null) state.Parent.ChildTicks += elapsed;
+    private static Exception Finalizer(Exception __exception, State __state, MethodBase __originalMethod) {
+      if (__state.Started != 0 && ByMethod.TryGetValue(__originalMethod, out var slot)) {
+        var elapsed = Stopwatch.GetTimestamp() - __state.Started;
+        var childTicks = _childTicks[__state.Depth];
+        _depth = __state.Depth;
+        if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         Interlocked.Add(ref slot.Ticks, elapsed);
-        Interlocked.Add(ref slot.SelfTicks, Math.Max(0, elapsed - state.ChildTicks));
+        Interlocked.Add(ref slot.SelfTicks, Math.Max(0, elapsed - childTicks));
         Interlocked.Increment(ref slot.Calls);
       }
       return __exception;
+    }
+
+    internal static void RemoveHotMethods(long frames) {
+      if (!Active || frames < 3) return;
+      var harmony = new Harmony(HarmonyId);
+      foreach (var slot in Slots.ToArray()) {
+        if (slot.TooHot || slot.Calls / frames <= 2000) continue;
+        harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
+        slot.TooHot = true;
+        TooHot.Add(slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
+      }
     }
 
     internal static void Uninstall() {

@@ -29,10 +29,10 @@ namespace TimberProfiler {
         text.AppendLine("Recording  " + _recorder.ElapsedSeconds.ToString("F1") + " s");
         text.AppendLine("Frames " + _recorder.Frames + "   Average " + _recorder.AverageFrameMs.ToString("F2") + " ms");
         text.AppendLine("Ticks/s " + _recorder.TicksPerSecond.ToString("F1"));
-        text.AppendLine("Top methods by self time");
-        foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(8)) {
+        text.AppendLine("Observed CPU self ms/frame (all threads)");
+        foreach (var slot in Probes.Slots.Where(s => !s.TooHot).OrderByDescending(s => s.SelfTicks).Take(8)) {
           text.AppendLine(slot.Source + "  " + slot.Method.DeclaringType.Name + "." + slot.Method.Name
-              + "  " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency).ToString("F1") + " ms");
+              + "  " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames)).ToString("F2") + " ms");
         }
       } else {
         text.AppendLine(_recorder.IsStarting ? "Starting at the next safe tick…" : "Ready to record");

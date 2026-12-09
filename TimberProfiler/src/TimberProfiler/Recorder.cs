@@ -52,6 +52,7 @@ namespace TimberProfiler {
 
     public void Tick() {
       ApplyPending(insideTick: true);
+      Probes.RemoveHotMethods(_frames);
       if (IsRecording) _ticks++;
     }
 
@@ -127,6 +128,8 @@ namespace TimberProfiler {
             + " ms | " + slot.Calls + " calls");
       }
       report.AppendLine("Hook failures: " + Probes.Failures);
+      report.AppendLine("TOO HOT TO TIME (over 2,000 calls per frame)");
+      foreach (var name in Probes.TooHot) report.AppendLine("  " + name);
       var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
       Directory.CreateDirectory(folder);
       var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
