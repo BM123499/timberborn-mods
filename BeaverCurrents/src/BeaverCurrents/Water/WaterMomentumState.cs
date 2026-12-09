@@ -27,6 +27,9 @@ namespace BeaverCurrents.Water {
     /// <summary>Water momentum (0 = off, 1 = real, scaled by <see cref="WaterMomentum.GravityShare"/>; up to 3).</summary>
     public static volatile float Strength;
 
+    /// <summary>Record the accepted flows even with momentum off (the contamination overlay reads them).</summary>
+    public static volatile bool RecordForOverlay;
+
     /// <summary>The water step (s), from the game's outflow task.</summary>
     public static volatile float DeltaTime;
 

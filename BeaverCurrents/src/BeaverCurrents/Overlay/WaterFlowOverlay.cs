@@ -23,7 +23,9 @@ namespace BeaverCurrents.Overlay {
   /// - Depth: by the water's depth, in <see cref="DepthScale.Bands"/> bands up to the "Depth: top colour at" setting:
   ///   sand (shallowest), pale blue, blue, navy, violet (deepest).
   /// - Contamination: by the water's contamination, clean below 1%, then bands of 10% (<see cref="ContaminationScale"/>):
-  ///   pale yellow, ochre, brown, dark plum (badwater); white arrows along the current show where it goes.
+  ///   pale yellow, ochre, brown, dark plum (badwater); white arrows along the current show where it goes. Still
+  ///   water (<see cref="StillWater"/>, from the accepted flows each edge carries) gets a white dot instead where the
+  ///   game spreads contamination without a current, and a white ring where nothing leaves at all.
   /// - Power: by the power the moving water carries through the tile (<see cref="WaterPower"/>, ½ ρ v³ h per metre of
   ///   width, kW), up to the "Water power: top colour at" setting: dark violet, magenta, red, orange, yellow; flow
   ///   arrows on top. The water's power, not a wheel's: a wheel takes part of it and slows the water as it does.
@@ -143,6 +145,7 @@ namespace BeaverCurrents.Overlay {
           MomentumProbe.Ensure(_mapIndexService.MaxIndex * 4);
         }
         MomentumProbe.On = value == WaterOverlayMode.Momentum;
+        WaterMomentumState.RecordForOverlay = value == WaterOverlayMode.Contamination;
         if (value == WaterOverlayMode.Off && _object != null) {
           _object.SetActive(false);
         }
@@ -208,6 +211,7 @@ namespace BeaverCurrents.Overlay {
 
     public void Unload() {
       MomentumProbe.Release();
+      WaterMomentumState.RecordForOverlay = false;
       if (_object != null) {
         Object.Destroy(_object);
       }
@@ -236,6 +240,8 @@ namespace BeaverCurrents.Overlay {
       var opacity = _settings.OverlayOpacity;
       var heightLimits = _flowLimiterService.HeightLimits;
       var tiles = 0;
+      var contaminationMode = _mode == WaterOverlayMode.Contamination;
+      var record = WaterMomentumState.LastFlows.Capture(_mapIndexService.Stride);
       for (var y = 0; y < size.y; y++) {
         for (var x = 0; x < size.x; x++) {
           var index2D = _mapIndexService.CellToIndex(new Vector2Int(x, y));
@@ -278,6 +284,13 @@ namespace BeaverCurrents.Overlay {
             var loss = _wheelDragMap.LossAt(index2D);
             if (loss > 0f) {
               AddFrame(x, y, surface + ArrowLift, FrameColor(loss));
+            }
+            if (contaminationMode && index3D == index2D) {
+              var still = Stillness(record, index2D, floor + depth);
+              if (still != StillWater.Kind.Current) {
+                AddStillMark(x + 0.5f, y + 0.5f, surface + ArrowLift, still == StillWater.Kind.Stuck);
+                continue;
+              }
             }
             if (!depthMode && strength >= FlowScale.StillBelow) {
               AddArrow(x + 0.5f, y + 0.5f, surface + ArrowLift, flow / strength,
@@ -426,6 +439,69 @@ namespace BeaverCurrents.Overlay {
               new Vector3(x + w, y + w, z), color);
       AddQuad(new Vector3(x + 1 - w, y + w, z), new Vector3(x + 1 - w, y + 1 - w, z), new Vector3(x + 1, y + 1 - w, z),
               new Vector3(x + 1, y + w, z), color);
+    }
+
+    /// <summary>
+    /// How contamination leaves a base-level tile, from last step's accepted flows (the ones the game's contamination
+    /// step reads): its four edges' net flows and the surface gaps to wet neighbours. Current when not recorded.
+    /// </summary>
+    private StillWater.Kind Stillness(in WaterMomentumState.LastFlows record, int index, float level) {
+      if (record.LastOutflow(index, WaterMomentumState.Right) < 0f) {
+        return StillWater.Kind.Current;
+      }
+      var stride = _mapIndexService.Stride;
+      System.Span<float> flows = stackalloc float[4];
+      System.Span<float> gaps = stackalloc float[4];
+      flows[0] = record.FlowX(index);
+      gaps[0] = LevelGap(index + 1, level);
+      flows[1] = record.FlowX(index - 1);
+      gaps[1] = LevelGap(index - 1, level);
+      flows[2] = record.FlowY(index);
+      gaps[2] = LevelGap(index + stride, level);
+      flows[3] = record.FlowY(index - stride);
+      gaps[3] = LevelGap(index - stride, level);
+      return StillWater.Classify(flows, gaps);
+    }
+
+    /// <summary>A neighbour's base-level surface minus <paramref name="level"/>; NaN when it holds no water.</summary>
+    private float LevelGap(int neighbour, float level) {
+      if ((uint) neighbour >= (uint) _mapIndexService.MaxIndex || _waterMap.ColumnCount(neighbour) == 0) {
+        return float.NaN;
+      }
+      var depth = _waterMap.WaterDepth(neighbour);
+      return depth > 0f ? _waterMap.ColumnFloor(neighbour) + depth - level : float.NaN;
+    }
+
+    /// <summary>
+    /// Still water on the contamination overlay, in place of an arrow: a dot where the game spreads contamination
+    /// (it mixes, no current carries it), a ring where nothing leaves at all (stuck).
+    /// </summary>
+    private void AddStillMark(float cx, float cy, float z, bool stuck) {
+      const int sides = 8;
+      const float outer = 0.16f, inner = 0.09f;
+      for (var i = 0; i < sides; i++) {
+        var a0 = i * Mathf.PI * 2f / sides;
+        var a1 = (i + 1) * Mathf.PI * 2f / sides;
+        var d0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
+        var d1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
+        var c = new Vector2(cx, cy);
+        // Wound as the tiles (clockwise on the grid).
+        if (stuck) {
+          AddQuad(At(c + d1 * inner, z), At(c + d1 * outer, z), At(c + d0 * outer, z), At(c + d0 * inner, z),
+                  ArrowColor);
+        } else {
+          var first = _vertices.Count;
+          _vertices.Add(Grid(At(c, z)));
+          _vertices.Add(Grid(At(c + d1 * inner, z)));
+          _vertices.Add(Grid(At(c + d0 * inner, z)));
+          for (var k = 0; k < 3; k++) {
+            _colors.Add(ArrowColor);
+          }
+          _triangles.Add(first);
+          _triangles.Add(first + 1);
+          _triangles.Add(first + 2);
+        }
+      }
     }
 
     /// <summary>A flat arrow centred at (cx, cy) along the unit direction, `length` tiles long.</summary>

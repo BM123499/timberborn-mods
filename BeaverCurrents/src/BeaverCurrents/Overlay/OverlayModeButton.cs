@@ -180,6 +180,9 @@ namespace BeaverCurrents.Overlay {
       var sb = new StringBuilder();
       sb.AppendLine(_loc.T(Showing ? "BeaverCurrents.Overlay.Showing" : "BeaverCurrents.Overlay.Hidden",
                            _loc.T(ModeLocKey(_last))));
+      if (_last == WaterOverlayMode.Contamination || _last == WaterOverlayMode.Momentum) {
+        sb.AppendLine(_loc.T("BeaverCurrents.Overlay.Legend." + _last));
+      }
       var i = Array.IndexOf(Cycle, _last);
       var next = Cycle[(i + 1) % Cycle.Length];
       var previous = Cycle[(i - 1 + Cycle.Length) % Cycle.Length];

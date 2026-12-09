@@ -11,7 +11,9 @@ BeaverCurrents.Overlay.Mode.Flow,flow,Beaver Currents water overlay mode
 BeaverCurrents.Overlay.Mode.Depth,depth,Beaver Currents water overlay mode
 BeaverCurrents.Overlay.Mode.Contamination,contamination,Beaver Currents water overlay mode
 BeaverCurrents.Overlay.Mode.Power,power,Beaver Currents water overlay mode
-BeaverCurrents.Overlay.Mode.Momentum,momentum (where the current carries on or is held back),Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Mode.Momentum,momentum,Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Legend.Contamination,Dot: still water that mixes. Ring: still water where nothing moves.,Beaver Currents overlay tooltip legend line
+BeaverCurrents.Overlay.Legend.Momentum,Orange: momentum carries the current on. Blue: it holds it back.,Beaver Currents overlay tooltip legend line
 BeaverCurrents.Settings.Water.NewGames,Water · new games,Beaver Currents settings section header (main menu)
 BeaverCurrents.Settings.Water.ThisSave,Water · this save,Beaver Currents settings section header (in game)
 BeaverCurrents.Settings.WaterWheels.NewGames,Water wheels · new games,Beaver Currents settings section header (main menu)

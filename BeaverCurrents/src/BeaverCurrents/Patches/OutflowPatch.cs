@@ -240,7 +240,8 @@ namespace BeaverCurrents.Patches {
 
     private static void Postfix(int index, int index3D) {
       var flows = Flows;
-      if (index == index3D && flows != null && WaterMomentumState.Strength > 0f) {
+      if (index == index3D && flows != null
+          && (WaterMomentumState.Strength > 0f || WaterMomentumState.RecordForOverlay)) {
         RecordColumn(flows, index);
       }
     }
