@@ -35,7 +35,7 @@ namespace TimberProfiler {
               + "  " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency).ToString("F1") + " ms");
         }
       } else {
-        text.AppendLine("Ready to record");
+        text.AppendLine(_recorder.IsStarting ? "Starting at the next safe tick…" : "Ready to record");
       }
       _view.Text = text.ToString();
     }
@@ -77,7 +77,7 @@ namespace TimberProfiler {
       if (!_collapsed) {
         GUI.Label(new Rect(12, 32, 415, _rect.height - 85), Text);
         if (GUI.Button(new Rect(12, _rect.height - 42, 170, 30),
-            Recorder.IsRecording ? "Stop and save" : "Start recording")) Recorder.Toggle();
+            Recorder.IsRecording ? "Stop and save" : Recorder.IsStarting ? "Cancel start" : "Start recording")) Recorder.Toggle();
       }
       GUI.DragWindow(new Rect(0, 0, 380, 28));
     }

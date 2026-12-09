@@ -21,9 +21,13 @@ namespace TimberProfiler {
     private long _ticks;
     private long _frames;
     private double _frameMs;
+    private bool _pendingStart;
+    private bool _pendingStop;
     private readonly StringBuilder _csv = new StringBuilder();
     public static Recorder Instance { get; private set; }
     public bool IsRecording { get; private set; }
+    public bool IsStarting => _pendingStart;
+    public bool IsStopping => _pendingStop;
     public long Frames => _frames;
     public double AverageFrameMs => _frames == 0 ? 0 : _frameMs / _frames;
     public double ElapsedSeconds => IsRecording ? (Stopwatch.GetTimestamp() - _start) / (double)Stopwatch.Frequency : 0;
@@ -46,7 +50,10 @@ namespace TimberProfiler {
       Instance = null;
     }
 
-    public void Tick() { if (IsRecording) _ticks++; }
+    public void Tick() {
+      ApplyPending(insideTick: true);
+      if (IsRecording) _ticks++;
+    }
 
     public void UpdateSingleton() {
       var keyboard = Keyboard.current;
@@ -54,7 +61,8 @@ namespace TimberProfiler {
           && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
           && keyboard.pKey.wasPressedThisFrame) Toggle();
       if (keyboard != null && keyboard.f9Key.wasPressedThisFrame) Toggle();
-      if (IsRecording && Stopwatch.GetTimestamp() - _start > 600L * Stopwatch.Frequency) Stop();
+      if (IsRecording && Stopwatch.GetTimestamp() - _start > 600L * Stopwatch.Frequency) _pendingStop = true;
+      ApplyPending(insideTick: false);
     }
 
     public void LateUpdateSingleton() {
@@ -69,9 +77,20 @@ namespace TimberProfiler {
     }
 
     public void Toggle() {
-      if (IsRecording) Stop();
-      else if (_tickService == null || _tickService.ParalleTicklIsFinished) Start();
-      else Debug.LogWarning("[TimberProfiler] Wait for the parallel tick to finish before starting");
+      if (IsRecording) _pendingStop = true;
+      else _pendingStart = !_pendingStart;
+    }
+
+    private void ApplyPending(bool insideTick) {
+      if (!_pendingStart && !_pendingStop) return;
+      if (!insideTick && _tickService != null && !_tickService.ParalleTicklIsFinished) return;
+      if (_pendingStop) {
+        _pendingStop = false;
+        Stop();
+      } else {
+        _pendingStart = false;
+        Start();
+      }
     }
 
     private void Start() {
