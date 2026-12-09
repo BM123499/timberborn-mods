@@ -14,8 +14,11 @@ namespace TimberProfiler {
     internal sealed class Slot {
       public MethodBase Method;
       public string Source;
+      public bool IsPatchCode;
+      public List<MethodBase> PatchedMethods;
       public long Ticks;
       public long SelfTicks;
+      public long MainSelfTicks;
       public long Calls;
       public bool TooHot;
     }
@@ -24,6 +27,7 @@ namespace TimberProfiler {
     internal static readonly List<Slot> Slots = new List<Slot>();
     internal static readonly List<string> TooHot = new List<string>();
     private const string HarmonyId = "TimberProfiler.Probes";
+    private static int _mainThreadId;
     [ThreadStatic] private static long[] _childTicks;
     [ThreadStatic] private static int _depth;
     private struct State {
@@ -39,7 +43,9 @@ namespace TimberProfiler {
       Slots.Clear();
       TooHot.Clear();
       Failures = 0;
+      _mainThreadId = Thread.CurrentThread.ManagedThreadId;
       var targets = new HashSet<MethodBase>();
+      var patchParents = new Dictionary<MethodBase, List<MethodBase>>();
       void Add<T>(string name) {
         foreach (var singleton in singletons.GetSingletons<T>()) {
           var type = singleton.GetType();
@@ -63,7 +69,13 @@ namespace TimberProfiler {
         targets.Add(method);
         var patchInfo = Harmony.GetPatchInfo(method);
         foreach (var patch in patchInfo.Prefixes.Concat(patchInfo.Postfixes).Concat(patchInfo.Finalizers)) {
-          if (patch.PatchMethod != null) targets.Add(patch.PatchMethod);
+          if (patch.PatchMethod == null) continue;
+          targets.Add(patch.PatchMethod);
+          if (!patchParents.TryGetValue(patch.PatchMethod, out var parents)) {
+            parents = new List<MethodBase>();
+            patchParents.Add(patch.PatchMethod, parents);
+          }
+          parents.Add(method);
         }
       }
       var harmony = new Harmony(HarmonyId);
@@ -73,7 +85,13 @@ namespace TimberProfiler {
         if (method == null || method.IsAbstract || method.ContainsGenericParameters || method.DeclaringType == null
             || method.DeclaringType.Assembly == typeof(Probes).Assembly) continue;
         if (method is MethodInfo info && info.GetMethodBody() == null) continue;
-        var slot = new Slot { Method = method, Source = sources.Of(method.DeclaringType.Assembly) };
+        patchParents.TryGetValue(method, out var patchedMethods);
+        var slot = new Slot {
+          Method = method,
+          Source = sources.Of(method.DeclaringType.Assembly),
+          IsPatchCode = patchedMethods != null,
+          PatchedMethods = patchedMethods
+        };
         ByMethod[method] = slot;
         try {
           harmony.Patch(method, prefix: prefix, finalizer: finalizer);
@@ -99,13 +117,21 @@ namespace TimberProfiler {
       if (__state.Started != 0 && ByMethod.TryGetValue(__originalMethod, out var slot)) {
         var elapsed = Stopwatch.GetTimestamp() - __state.Started;
         var childTicks = _childTicks[__state.Depth];
+        var self = Math.Max(0, elapsed - childTicks);
         _depth = __state.Depth;
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         Interlocked.Add(ref slot.Ticks, elapsed);
-        Interlocked.Add(ref slot.SelfTicks, Math.Max(0, elapsed - childTicks));
+        Interlocked.Add(ref slot.SelfTicks, self);
+        if (Thread.CurrentThread.ManagedThreadId == _mainThreadId)
+          slot.MainSelfTicks += self;
         Interlocked.Increment(ref slot.Calls);
       }
       return __exception;
+    }
+
+    internal static bool PatchHookNotMeasurable(Slot slot) {
+      if (!slot.IsPatchCode || slot.Calls != 0 || slot.PatchedMethods == null) return false;
+      return slot.PatchedMethods.Any(parent => ByMethod.TryGetValue(parent, out var parentSlot) && parentSlot.Calls > 0);
     }
 
     internal static void RemoveHotMethods(long frames) {

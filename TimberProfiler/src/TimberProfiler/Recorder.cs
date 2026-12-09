@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -28,6 +30,13 @@ namespace TimberProfiler {
     private bool _pendingStart;
     private bool _pendingStop;
     private readonly StringBuilder _csv = new StringBuilder();
+    private readonly List<ModColumn> _modColumns = new List<ModColumn>();
+    private sealed class ModColumn {
+      public string Name;
+      public string CsvName;
+      public Probes.Slot[] Slots;
+      public long LastMainTicks;
+    }
     public static Recorder Instance { get; private set; }
     public bool IsRecording { get; private set; }
     public bool IsStarting => _pendingStart;
@@ -87,7 +96,15 @@ namespace TimberProfiler {
       _frames++;
       _frameMs += ms;
       _csv.Append(_frames).Append(',').Append(ms.ToString("F4", System.Globalization.CultureInfo.InvariantCulture))
-          .Append(',').Append(_ticks).AppendLine();
+          .Append(',').Append(_ticks);
+      foreach (var mod in _modColumns) {
+        long total = 0;
+        foreach (var slot in mod.Slots) if (!slot.TooHot) total += slot.MainSelfTicks;
+        _csv.Append(',').Append((Math.Max(0, total - mod.LastMainTicks) * 1000.0 / Stopwatch.Frequency)
+            .ToString("F4", CultureInfo.InvariantCulture));
+        mod.LastMainTicks = total;
+      }
+      _csv.AppendLine();
     }
 
     public void Toggle() {
@@ -130,9 +147,24 @@ namespace TimberProfiler {
     private void Start() {
       _ticks = _frames = 0;
       _frameMs = 0;
-      _csv.Clear().AppendLine("frame,frame_ms,cumulative_ticks");
+      _modColumns.Clear();
       try {
         Probes.Install(_singletons, new SourceMap(_mods));
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in _mods.EnabledMods) {
+          var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
+              .Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_') + "_ms";
+          var csvName = baseName;
+          for (var suffix = 2; !usedNames.Add(csvName); suffix++) csvName = baseName + "_" + suffix;
+          _modColumns.Add(new ModColumn {
+            Name = mod.DisplayName,
+            CsvName = csvName,
+            Slots = Probes.Slots.Where(s => s.Source == mod.DisplayName).ToArray()
+          });
+        }
+        _csv.Clear().Append("frame,frame_ms,cumulative_ticks");
+        foreach (var mod in _modColumns) _csv.Append(',').Append(mod.CsvName);
+        _csv.AppendLine();
         _start = _last = Stopwatch.GetTimestamp();
         _unfocusedTicks = 0;
         _focusLostAt = Application.isFocused ? 0 : _start;
@@ -156,13 +188,31 @@ namespace TimberProfiler {
       report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2"));
       report.AppendLine("Enabled mods:");
       foreach (var mod in _mods.EnabledMods) report.AppendLine("  " + mod.DisplayName + " " + mod.Manifest.Version.Full);
-      report.AppendLine("TIMED METHODS (self and inclusive time; game methods patched by mods belong to Game)");
+      report.AppendLine("PER MOD (observed main-thread self time only; hot methods omitted; patch code is part of the total)");
+      report.AppendLine("  Game methods patched by mods remain under Game; time inside transpilers cannot be separated.");
+      foreach (var mod in _modColumns.OrderByDescending(m => m.Slots.Where(s => !s.TooHot).Sum(s => s.MainSelfTicks))) {
+        var measured = mod.Slots.Where(s => !s.TooHot).ToArray();
+        var total = measured.Sum(s => s.MainSelfTicks);
+        var patches = measured.Where(s => s.IsPatchCode).Sum(s => s.MainSelfTicks);
+        report.AppendLine("  " + mod.Name + ": " + Ms(total).ToString("F3") + " ms total, "
+            + (_frames == 0 ? 0 : Ms(total) / _frames).ToString("F3") + " ms/frame; patch code "
+            + Ms(patches).ToString("F3") + " ms total");
+        foreach (var slot in measured.OrderByDescending(s => s.MainSelfTicks).Take(10)) {
+          report.AppendLine("    " + (slot.IsPatchCode ? "patch " : "method ")
+              + slot.Method.DeclaringType.FullName + "." + slot.Method.Name + " | "
+              + Ms(slot.MainSelfTicks).ToString("F3") + " ms main-thread self | " + slot.Calls + " calls (all threads)");
+        }
+      }
+      report.AppendLine("TIMED METHODS (self and inclusive time across all threads; game methods patched by mods belong to Game)");
       foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(100)) {
         report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
-            + " | self " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency).ToString("F3")
-            + " ms | total " + (slot.Ticks * 1000.0 / Stopwatch.Frequency).ToString("F3")
+            + " | self " + Ms(slot.SelfTicks).ToString("F3")
+            + " ms | total " + Ms(slot.Ticks).ToString("F3")
             + " ms | " + slot.Calls + " calls");
       }
+      report.AppendLine("PATCH HOOKS WITH NO OBSERVED CALLS (may be inlined or conditionally skipped)");
+      foreach (var slot in Probes.Slots.Where(Probes.PatchHookNotMeasurable))
+        report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
       report.AppendLine("Hook failures: " + Probes.Failures);
       report.AppendLine("TOO HOT TO TIME (over 2,000 calls per frame)");
       foreach (var name in Probes.TooHot) report.AppendLine("  " + name);
@@ -173,6 +223,8 @@ namespace TimberProfiler {
       File.WriteAllText(stem + ".csv", _csv.ToString());
       Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
     }
+
+    private static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
   }
 
   public sealed class ProfilerFocusWatcher : MonoBehaviour {
