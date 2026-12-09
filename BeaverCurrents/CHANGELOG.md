@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 (2026-12-09)
 - Sideways momentum mixing now uses only the water span shared by neighbouring channels and changes the net
   flow once. It no longer creates opposing outflows or transfers momentum through a wall between water levels.
 - Water wheels calculate resistance separately for each lane across their width, so a faster lane is held back
