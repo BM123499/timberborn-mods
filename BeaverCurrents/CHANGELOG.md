@@ -1,0 +1,30 @@
+# Changelog
+
+## 1.2.0 (2026-12-09)
+- Water momentum mixes sideways: a fast current drags the still water beside it along and slows down itself.
+- Waterfalls carry their momentum on: the water at the foot of a fall shoots onward. A fall into deep water that
+  covers its ledge carries none, so a still pond no longer spins into a whirlpool.
+- Momentum follows the flows the game actually accepted, so it stays steady next to dams, gates and shallow water.
+- Wall roughness: banks and walls beside the water slow it too (setting "Wall roughness", default 0.025).
+- Water wheels close together add up their drag instead of the last one overwriting the others.
+- New overlay modes: water power (what a wheel would make on each tile), contamination (it also marks still water)
+  and momentum (where it carries the current on or holds it back).
+- One overlay button that cycles through the modes, with new icons.
+- While the overlay is shown, pointing at the water shows its depth, flow, speed, water power and contamination,
+  and in the momentum mode what momentum does there.
+
+## 1.1.1 (2026-12-07)
+- The wheel panel's slider is named "Minimum output", like the global setting.
+
+## 1.1.0 (2026-12-07)
+- Water wheels give only the power their network uses (all of it while a battery charges), and hold the water
+  back only by that much.
+- A minimum torque per wheel, set in the wheel's panel.
+- The wheel's tooltip gives its power in plain hp.
+
+## 1.0.0 (2026-12-06)
+- Water keeps its momentum: jets cross lakes and bends throw the current to the outer bank.
+- River bed friction (Manning): the bed slows shallow water, with a roughness setting.
+- Water wheels draw their power from the current and slow the stream they turn in (Betz head loss), with a
+  realistic power rule, a torque limit and a loading setting; full power at 2.5 m/s.
+- Water overlays for the current and the depth (key J or the button at the top right).
