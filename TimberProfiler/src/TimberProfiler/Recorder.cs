@@ -188,6 +188,9 @@ namespace TimberProfiler {
       report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2"));
       report.AppendLine("Enabled mods:");
       foreach (var mod in _mods.EnabledMods) report.AppendLine("  " + mod.DisplayName + " " + mod.Manifest.Version.Full);
+      report.AppendLine("INITIAL HOOK COVERAGE (hot methods may have been removed during recording)");
+      foreach (var kind in Probes.Slots.GroupBy(s => s.MethodKind).OrderBy(g => g.Key))
+        report.AppendLine("  " + kind.Key + ": " + kind.Count() + " methods");
       report.AppendLine("PER MOD (observed main-thread self time only; hot methods omitted; patch code is part of the total)");
       report.AppendLine("  Game methods patched by mods remain under Game; time inside transpilers cannot be separated.");
       foreach (var mod in _modColumns.OrderByDescending(m => m.Slots.Where(s => !s.TooHot).Sum(s => s.MainSelfTicks))) {
@@ -198,14 +201,15 @@ namespace TimberProfiler {
             + (_frames == 0 ? 0 : Ms(total) / _frames).ToString("F3") + " ms/frame; patch code "
             + Ms(patches).ToString("F3") + " ms total");
         foreach (var slot in measured.OrderByDescending(s => s.MainSelfTicks).Take(10)) {
-          report.AppendLine("    " + (slot.IsPatchCode ? "patch " : "method ")
+          report.AppendLine("    " + slot.MethodKind + " "
               + slot.Method.DeclaringType.FullName + "." + slot.Method.Name + " | "
               + Ms(slot.MainSelfTicks).ToString("F3") + " ms main-thread self | " + slot.Calls + " calls (all threads)");
         }
       }
       report.AppendLine("TIMED METHODS (self and inclusive time across all threads; game methods patched by mods belong to Game)");
       foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(100)) {
-        report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
+        report.AppendLine("  " + slot.Source + " | " + slot.MethodKind + " | "
+            + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
             + " | self " + Ms(slot.SelfTicks).ToString("F3")
             + " ms | total " + Ms(slot.Ticks).ToString("F3")
             + " ms | " + slot.Calls + " calls");

@@ -7,6 +7,7 @@ using Timberborn.Modding;
 namespace TimberProfiler {
   internal sealed class SourceMap {
     private readonly Dictionary<Assembly, string> _sources = new Dictionary<Assembly, string>();
+    private readonly HashSet<Assembly> _modAssemblies = new HashSet<Assembly>();
 
     public SourceMap(ModRepository repository) {
       foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
@@ -27,6 +28,7 @@ namespace TimberProfiler {
             var folder = Path.GetFullPath(mod.ModDirectory.Path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (Path.GetFullPath(location).StartsWith(folder, StringComparison.OrdinalIgnoreCase)) {
               _sources[assembly] = mod.DisplayName;
+              _modAssemblies.Add(assembly);
               break;
             }
           }
@@ -37,5 +39,10 @@ namespace TimberProfiler {
 
     public string Of(Assembly assembly) => _sources.TryGetValue(assembly, out var source)
         ? source : assembly.GetName().Name;
+
+    public bool IsModAssembly(Assembly assembly) => _modAssemblies.Contains(assembly);
+
+    public bool IsGameOrModAssembly(Assembly assembly) =>
+        assembly.GetName().Name.StartsWith("Timberborn.", StringComparison.Ordinal) || IsModAssembly(assembly);
   }
 }

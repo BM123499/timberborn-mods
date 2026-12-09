@@ -5,15 +5,23 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using HarmonyLib;
+using Timberborn.BaseComponentSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
+using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 namespace TimberProfiler {
   internal static class Probes {
+    internal enum Kind {
+      TickSingleton, ParallelTickStart, ParallelTickWait, TickComponent,
+      UpdateSingleton, LateUpdateSingleton, UpdateComponent, LateUpdateComponent,
+      MonoBehaviourUpdate, PatchedMethod, PatchCode
+    }
     internal sealed class Slot {
       public MethodBase Method;
       public string Source;
+      public Kind MethodKind;
       public bool IsPatchCode;
       public List<MethodBase> PatchedMethods;
       public long Ticks;
@@ -44,33 +52,70 @@ namespace TimberProfiler {
       TooHot.Clear();
       Failures = 0;
       _mainThreadId = Thread.CurrentThread.ManagedThreadId;
-      var targets = new HashSet<MethodBase>();
+      var targets = new Dictionary<MethodBase, Kind>();
       var patchParents = new Dictionary<MethodBase, List<MethodBase>>();
-      void Add<T>(string name) {
+      void AddTarget(MethodBase method, Kind kind) {
+        if (method != null && !targets.ContainsKey(method)) targets.Add(method, kind);
+      }
+      MethodBase Implementation(Type type, Type interfaceType, string methodName) {
+        try {
+          var map = type.GetInterfaceMap(interfaceType);
+          for (var i = 0; i < map.InterfaceMethods.Length; i++) {
+            if (map.InterfaceMethods[i].Name == methodName) return map.TargetMethods[i];
+          }
+        } catch (ArgumentException) { }
+        return null;
+      }
+      void Add<T>(string name, Kind kind) {
         foreach (var singleton in singletons.GetSingletons<T>()) {
           var type = singleton.GetType();
           if (type.Assembly == typeof(Probes).Assembly) continue;
-          try {
-            var map = type.GetInterfaceMap(typeof(T));
-            for (var i = 0; i < map.InterfaceMethods.Length; i++) {
-              if (map.InterfaceMethods[i].Name == name) targets.Add(map.TargetMethods[i]);
-            }
-          } catch (ArgumentException) { }
+          AddTarget(Implementation(type, typeof(T), name), kind);
         }
       }
-      Add<ITickableSingleton>("Tick");
-      Add<IParallelTickableSingleton>("StartParallelTick");
-      Add<IUpdatableSingleton>("UpdateSingleton");
-      Add<ILateUpdatableSingleton>("LateUpdateSingleton");
+      Add<ITickableSingleton>("Tick", Kind.TickSingleton);
+      Add<IParallelTickableSingleton>("StartParallelTick", Kind.ParallelTickStart);
+      Add<IUpdatableSingleton>("UpdateSingleton", Kind.UpdateSingleton);
+      Add<ILateUpdatableSingleton>("LateUpdateSingleton", Kind.LateUpdateSingleton);
       var service = AccessTools.TypeByName("Timberborn.TickSystem.TickableSingletonService");
       var wait = service == null ? null : AccessTools.Method(service, "FinishParallelTick");
-      if (wait != null) targets.Add(wait);
+      AddTarget(wait, Kind.ParallelTickWait);
+      foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
+        if (assembly.IsDynamic || !sources.IsGameOrModAssembly(assembly)
+            || assembly == typeof(Probes).Assembly) continue;
+        IEnumerable<Type> types;
+        try { types = AccessTools.GetTypesFromAssembly(assembly); }
+        catch (Exception e) {
+          Failures++;
+          Debug.LogWarning("[TimberProfiler] Cannot scan " + assembly.GetName().Name + ": " + e.Message);
+          continue;
+        }
+        foreach (var type in types) {
+          if (type == null || !type.IsClass || type.IsAbstract || type.ContainsGenericParameters) continue;
+          if (typeof(TickableComponent).IsAssignableFrom(type)) {
+            AddTarget(type.GetMethod(nameof(TickableComponent.Tick),
+                BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null), Kind.TickComponent);
+          }
+          if (typeof(IUpdatableComponent).IsAssignableFrom(type))
+            AddTarget(Implementation(type, typeof(IUpdatableComponent), "Update"), Kind.UpdateComponent);
+          if (typeof(ILateUpdatableComponent).IsAssignableFrom(type))
+            AddTarget(Implementation(type, typeof(ILateUpdatableComponent), "LateUpdate"), Kind.LateUpdateComponent);
+          if (sources.IsModAssembly(assembly) && typeof(MonoBehaviour).IsAssignableFrom(type)) {
+            foreach (var methodName in new[] { "Update", "LateUpdate", "FixedUpdate" }) {
+              var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+                  null, Type.EmptyTypes, null);
+              if (method?.DeclaringType?.Assembly == assembly)
+                AddTarget(method, Kind.MonoBehaviourUpdate);
+            }
+          }
+        }
+      }
       foreach (var method in Harmony.GetAllPatchedMethods()) {
-        targets.Add(method);
+        AddTarget(method, Kind.PatchedMethod);
         var patchInfo = Harmony.GetPatchInfo(method);
         foreach (var patch in patchInfo.Prefixes.Concat(patchInfo.Postfixes).Concat(patchInfo.Finalizers)) {
           if (patch.PatchMethod == null) continue;
-          targets.Add(patch.PatchMethod);
+          AddTarget(patch.PatchMethod, Kind.PatchCode);
           if (!patchParents.TryGetValue(patch.PatchMethod, out var parents)) {
             parents = new List<MethodBase>();
             patchParents.Add(patch.PatchMethod, parents);
@@ -81,7 +126,9 @@ namespace TimberProfiler {
       var harmony = new Harmony(HarmonyId);
       var prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
       var finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
-      foreach (var method in targets) {
+      Active = true;
+      foreach (var target in targets) {
+        var method = target.Key;
         if (method == null || method.IsAbstract || method.ContainsGenericParameters || method.DeclaringType == null
             || method.DeclaringType.Assembly == typeof(Probes).Assembly) continue;
         if (method is MethodInfo info && info.GetMethodBody() == null) continue;
@@ -89,6 +136,7 @@ namespace TimberProfiler {
         var slot = new Slot {
           Method = method,
           Source = sources.Of(method.DeclaringType.Assembly),
+          MethodKind = target.Value,
           IsPatchCode = patchedMethods != null,
           PatchedMethods = patchedMethods
         };
@@ -102,7 +150,6 @@ namespace TimberProfiler {
           Debug.LogWarning("[TimberProfiler] Cannot time " + method + ": " + e.Message);
         }
       }
-      Active = true;
     }
 
     private static void Prefix(out State __state) {
