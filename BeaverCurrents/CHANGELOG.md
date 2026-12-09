@@ -3,6 +3,7 @@
 ## Unreleased
 - Wall friction counts all the open water beside a channel: a solid band with water above and below it
   is no longer taken for a wall as high as the water.
+- A current spreads into perfectly still water beside it too (it skipped water whose flow was exactly 0).
 
 ## 1.2.0 (2026-12-09)
 - Water momentum mixes sideways: a fast current drags the still water beside it along and slows down itself.

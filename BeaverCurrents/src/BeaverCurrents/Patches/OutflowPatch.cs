@@ -58,7 +58,9 @@ namespace BeaverCurrents.Patches {
       if (momentum > 0f && origin == index3D && target == targetIndex3D) {
         var stride = WaterMomentumState.Stride;
         direction = stride > 0 ? WaterMomentumState.Direction(target - origin, stride) : -1;
-        if (direction >= 0 && __result != 0f) {
+        // Not only where the game's flow is nonzero: perfectly level, still water gets exactly 0 too, and a current
+        // beside it must still mix into it. A face the game blocks is left alone (DirectionBlocked).
+        if (direction >= 0) {
           ApplyMomentum(origin, target, direction, stride, momentum, ref __result);
         }
       }
@@ -80,9 +82,11 @@ namespace BeaverCurrents.Patches {
       var hb = b.WaterDepth;
       var face = ha > hb ? ha : hb;
       // Left to the game: a step in the floor (a waterfall or a ledge), water under pressure (Overflow), too little
-      // water to carry a current, and a floodgate or dam on the target (a height limit across the water's levels).
+      // water to carry a current, a one-way limit that blocks the face, and a floodgate or dam on the target (a
+      // height limit across the water's levels).
       if (a.Floor != b.Floor || a.Overflow > 0f || b.Overflow > 0f || ha < MomentumSideDepth || hb < MomentumSideDepth
           || face < MomentumFaceDepth
+          || WaterMomentumState.DirectionBlocked(origin, target, a.Floor, b.Floor)
           || WaterMomentumState.HeightLimited(target, a.Floor, (int) Math.Ceiling(a.Floor + ha))) {
         Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
         return;

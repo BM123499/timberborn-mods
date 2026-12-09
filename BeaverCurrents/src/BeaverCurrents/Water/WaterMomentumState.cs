@@ -39,6 +39,12 @@ namespace BeaverCurrents.Water {
     /// <summary>The game's height limits (floodgates, dams) by 3D cell index, and the 3D stride.</summary>
     public static ReadOnlyArray<float> HeightLimits;
 
+    /// <summary>
+    /// The game's one-way limits (sluices, valves) by 3D cell index: 0 = free, else the only 2D index offset the water
+    /// may take there.
+    /// </summary>
+    public static ReadOnlyArray<int> LimitedDirections;
+
     public static volatile int VerticalStride;
 
     /// <summary>
@@ -80,6 +86,7 @@ namespace BeaverCurrents.Water {
 
     public void Tick() {
       HeightLimits = _flowLimiterService.HeightLimits;
+      LimitedDirections = _flowLimiterService.LimitedDirections;
       Strength = _settings.WaterMomentum;
     }
 
@@ -127,6 +134,33 @@ namespace BeaverCurrents.Water {
     /// <summary>The game's direction index (<see cref="Bottom"/> ...) of a 2D index offset.</summary>
     internal static int Direction(int offset, int stride) =>
         offset == -stride ? Bottom : offset == -1 ? Left : offset == stride ? Top : offset == 1 ? Right : -1;
+
+    /// <summary>
+    /// True when the game lets no water across this face (a one-way limit on either side), the same test as its
+    /// FlowLimitCalculator.CanInflowInDirection / CanOutflowInDirection: the game's flow there is exactly 0, and so
+    /// is momentum's.
+    /// </summary>
+    internal static bool DirectionBlocked(int origin, int target, int originFloor, int targetFloor) {
+      var limits = LimitedDirections;
+      var verticalStride = VerticalStride;
+      var length = limits.AsSpan.Length;
+      var direction = target - origin;
+      var into = target + targetFloor * verticalStride;
+      if (into >= 0 && into < length) {
+        var limit = limits[into];
+        if (limit != 0 && limit != direction) {
+          return true;
+        }
+      }
+      var from = origin + originFloor * verticalStride;
+      if (from >= 0 && from < length) {
+        var limit = limits[from];
+        if (limit != 0 && limit != direction && limit != -direction) {
+          return true;
+        }
+      }
+      return false;
+    }
 
     /// <summary>
     /// True when the game limits the water's height on the target column between the two levels (floodgates, dams):
