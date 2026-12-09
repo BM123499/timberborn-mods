@@ -178,6 +178,13 @@ namespace BeaverCurrents.Core {
                   Lerp(flows.FlowY(c + stride), flows.FlowY(c + stride + 1), fx), fy);
     }
 
+    /// <summary>
+    /// The lip height over which a fall's carried flow fades in (m): from 0 at a drowned ledge to full at this height.
+    /// 0.05 keeps a 1 m fall's jet into a pool (its foot settles ~0.13 m below the lip: tools/waterfall_proto.js,
+    /// FOOT=1); 0.1 already lost it (the foot filled to the lip).
+    /// </summary>
+    public const float FallFadeIn = 0.05f;
+
     /// <summary>The fastest a falling stream hits the water below (m/s): a ~3 m fall from a fast brink.</summary>
     public const float MaxFallSpeed = 8f;
 
@@ -197,7 +204,8 @@ namespace BeaverCurrents.Core {
     /// <paramref name="lipAbovePool"/>: the higher tile's floor above the pool's surface (m). At or below 0 the step is
     /// drowned: the water flows over a submerged ledge, nothing falls, nothing. Without this test a still pond over a
     /// submerged ledge spun up a whirlpool: a millimetre's level difference made a tiny flow whose √(q v h) is many
-    /// times q, so the current it drove kept the levels apart and fed itself.
+    /// times q, so the current it drove kept the levels apart and fed itself. Above 0 the carried flow fades in over
+    /// <see cref="FallFadeIn"/>, so a pool rising to the lip loses the fall's push smoothly, not all at once.
     /// </summary>
     public static float FallCarried(float fallFlow, float brinkDepth, float dropToSurface, float footDepth,
                                     float lipAbovePool) {
@@ -207,7 +215,8 @@ namespace BeaverCurrents.Core {
       var brinkSpeed = fallFlow / Math.Max(MinCellDepth, brinkDepth);
       var speed = Math.Min(MaxFallSpeed, (float) Math.Sqrt(brinkSpeed * brinkSpeed + 2f * Gravity * dropToSurface));
       var carried = (float) Math.Sqrt(fallFlow * speed * Math.Max(MinCellDepth, footDepth));
-      return Math.Min(MaxSpeed * footDepth, carried);
+      var fade = lipAbovePool < FallFadeIn ? lipAbovePool / FallFadeIn : 1f;
+      return fade * Math.Min(MaxSpeed * footDepth, carried);
     }
 
     /// <summary>The upstream sample if it doesn't reverse the face's last flow, else nothing.</summary>

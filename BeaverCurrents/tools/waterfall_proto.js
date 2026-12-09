@@ -12,10 +12,13 @@ const mix=(u,hf,qn,hn)=>{if(!(hn>=0.1))return 0;const du=cl(qn/hn)-u;return Math
 
 // The candidate (Core): the flow that carries the fall's momentum flux q v at the face depth h, v the speed the
 // water hits the pool with (its speed at the brink plus the drop to the pool's surface).
-function fallCarried(qFall,hBrink,dropToSurface,hFace){
-  if(!(qFall>0)||!(dropToSurface>0))return 0;
+// lip: the higher tile's floor above the pool's surface; at or below 0 the ledge is drowned (nothing falls), and the
+// carried flow fades in over the first FADE m of it (env FADE, default 0.05 as in Core; FADE=0: the hard cut).
+function fallCarried(qFall,hBrink,dropToSurface,hFace,lip){
+  if(!(qFall>0)||!(dropToSurface>0)||!(lip>0))return 0;
   const vb=qFall/Math.max(0.05,hBrink),v=Math.min(+(process.env.VFALL||8),Math.sqrt(vb*vb+2*G*dropToSurface));
-  return Math.min(VMAX*hFace,Math.sqrt(qFall*v*Math.max(0.05,hFace)));
+  const fade=+(process.env.FADE??0.05),k=fade>0?Math.min(1,lip/fade):1;
+  return k*Math.min(VMAX*hFace,Math.sqrt(qFall*v*Math.max(0.05,hFace)));
 }
 
 function makeSim(sc,mode){
@@ -35,7 +38,7 @@ function step(s){
   for(let j=0;j<H;j++)for(let i=1;i<W;i++){const f=j*R+i,a=j*W+i-1,b=a+1,q0=qx[f];let q=q0;
     if(mom&&fl[a]<WALL&&fl[b]<WALL&&fl[a]===fl[b]){const hf=Math.max(h[a],h[b]);if(hf>0.1&&h[a]>=0.05&&h[b]>=0.05){const u=cl(q0/hf),v=(s.vc[a]+s.vc[b])/2;let c=sampleQx(s,i-u*DT,j+0.5-v*DT);c=c*q0>=0?c:0;
       // The fall: the tile upstream of the origin, along +x, is higher and pours into it.
-      if(mode==='fall'&&q0>0&&i>=2){const up=a-1,qf=qx[f-1];if(fl[up]<WALL&&fl[up]>fl[a]&&qf>0)c=Math.max(c,fallCarried(qf,h[up],fl[up]+h[up]-fl[a]-h[a],process.env.FOOT?h[a]:hf));}
+      if(mode==='fall'&&q0>0&&i>=2){const up=a-1,qf=qx[f-1];if(fl[up]<WALL&&fl[up]>fl[a]&&qf>0)c=Math.max(c,fallCarried(qf,h[up],fl[up]+h[up]-fl[a]-h[a],process.env.FOOT?h[a]:hf,fl[up]-fl[a]-h[a]));}
       q=q0+Math.min(1,(+process.env.S||1)*share(hf))*(c-q0);
       if(j>0)q+=mix(u,hf,qx[f-R],hx(i,j-1));if(j<H-1)q+=mix(u,hf,qx[f+R],hx(i,j+1));}}
     ax[f]=q;}

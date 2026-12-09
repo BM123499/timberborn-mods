@@ -122,6 +122,17 @@ namespace BeaverCurrents.Tests {
     }
 
     [Fact]
+    public void AFallFadesInOverItsFirstCentimetresOfLip() {
+      // A steady 1 m³/s fall into a pool rising to the lip: no jump from full push to none.
+      var full = WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f, WaterMomentum.FallFadeIn);
+      Assert.Equal(full, WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f, 0.15f), 5);
+      Assert.Equal(full / 2f, WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f, WaterMomentum.FallFadeIn / 2f), 4);
+      // 1 mm below the lip: 2% of the full push (it carried ~1.9 m³/s there).
+      Assert.InRange(WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f, 0.001f), 0f, 0.05f * full);
+      Assert.Equal(0f, WaterMomentum.FallCarried(1f, 0.35f, 0.5f, 1f, 0f));
+    }
+
+    [Fact]
     public void ShallowCellsHaveNoSpeed() {
       var g = new Grid((i, j) => 1f, (i, j) => 1f, 0.01f);
       Assert.Equal(0f, WaterMomentum.CellSpeedX(g, Cell(5, 5)));
