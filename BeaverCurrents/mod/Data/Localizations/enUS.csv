@@ -14,6 +14,19 @@ BeaverCurrents.Overlay.Mode.Power,power,Beaver Currents water overlay mode
 BeaverCurrents.Overlay.Mode.Momentum,momentum,Beaver Currents water overlay mode
 BeaverCurrents.Overlay.Legend.Contamination,Dot: still water that mixes. Ring: still water where nothing moves.,Beaver Currents overlay tooltip legend line
 BeaverCurrents.Overlay.Legend.Momentum,Orange: momentum carries the current on. Blue: it holds it back.,Beaver Currents overlay tooltip legend line
+BeaverCurrents.Readout.Depth,Depth: {0} m,Beaver Currents water readout line (at the mouse while the water overlay is shown)
+BeaverCurrents.Readout.Flow,Flow: {0} m³/s,Beaver Currents water readout line (flow as the stream gauge)
+BeaverCurrents.Readout.Speed,Speed: {0} m/s,Beaver Currents water readout line
+BeaverCurrents.Readout.Contamination,Contamination: {0}%,Beaver Currents water readout line
+BeaverCurrents.Readout.StillMixing,Still water: it mixes with the water beside it,Beaver Currents water readout line (contamination overlay; the dot)
+BeaverCurrents.Readout.StillStuck,Still water: nothing moves in or out,Beaver Currents water readout line (contamination overlay; the ring)
+BeaverCurrents.Readout.Power,Water power: {0} kW,Beaver Currents water readout line (power overlay)
+BeaverCurrents.Readout.MomentumCarries,Momentum carries the current on: +{0} m³/s,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.MomentumBrakes,Momentum holds the current back: -{0} m³/s,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.MomentumLeft,Momentum: left to the game here,Beaver Currents water readout line (momentum overlay; falls / gates / pressure / shallow water)
+BeaverCurrents.Readout.MomentumNone,Momentum: no change,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.MomentumFall,The foot of a fall carries its momentum on,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.Wheel,Water wheel: {0} m head loss on this tile,Beaver Currents water readout line (head loss on a wheel tile)
 BeaverCurrents.Settings.Water.NewGames,Water · new games,Beaver Currents settings section header (main menu)
 BeaverCurrents.Settings.Water.ThisSave,Water · this save,Beaver Currents settings section header (in game)
 BeaverCurrents.Settings.WaterWheels.NewGames,Water wheels · new games,Beaver Currents settings section header (main menu)

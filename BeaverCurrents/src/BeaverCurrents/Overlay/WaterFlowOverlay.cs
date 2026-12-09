@@ -48,7 +48,7 @@ namespace BeaverCurrents.Overlay {
     private const int RenderQueue = 3900;
 
     /// <summary>Shallower water gets no tile (m): a wet film would cover the whole map.</summary>
-    private const float MinDepth = 0.02f;
+    internal const float MinDepth = 0.02f;
 
     /// <summary>Heights above the water's surface (m) for tiles, and for arrows and frames over them: no flicker.</summary>
     private const float SurfaceLift = 0.03f, ArrowLift = 0.05f;
@@ -326,36 +326,14 @@ namespace BeaverCurrents.Overlay {
     /// </summary>
     private void AddMomentum(int x, int y, float surface, int index2D, int index3D, Vector2 flow, float scale,
                              float opacity) {
-      var push = Vector2.zero;
-      int applied = 0, left = 0;
-      var fall = false;
-      if (index3D == index2D) {
-        for (var direction = 0; direction < 4; direction++) {
-          var kind = MomentumProbe.Read(index2D, direction, out var change);
-          if (kind == MomentumProbe.None) {
-            continue;
-          }
-          if (kind == MomentumProbe.LeftToGame) {
-            left++;
-            continue;
-          }
-          applied++;
-          fall |= kind == MomentumProbe.Fall;
-          push += change * (direction == WaterMomentumState.Right ? Vector2.right
-              : direction == WaterMomentumState.Left ? Vector2.left
-              : direction == WaterMomentumState.Top ? Vector2.up : Vector2.down);
-        }
-      } else {
-        left = 1;  // above the base level (bridges, overhangs): the game's flows
-      }
+      var push = MomentumPush(index2D, index3D, out var applied, out var left, out var fall);
       if (applied == 0) {
         var none = MomentumNeutral;
         none.a = opacity * 0.15f;
         AddTile(x, y, surface + SurfaceLift, left > 0 ? MomentumLeftToGame : none);
         return;
       }
-      var strength = flow.magnitude;
-      var along = strength >= FlowScale.StillBelow ? Vector2.Dot(push, flow / strength) : push.magnitude;
+      var along = MomentumAlong(push, flow);
       var t = scale > 0f ? Mathf.Clamp01(Mathf.Abs(along) / scale) : 0f;
       var c = Color.Lerp(MomentumNeutral, along >= 0f ? MomentumCarries : MomentumBrakes, t);
       c.a = opacity * Mathf.Lerp(0.2f, 1f, t);
@@ -369,6 +347,48 @@ namespace BeaverCurrents.Overlay {
         AddArrow(x + 0.5f, y + 0.5f, surface + ArrowLift, push / size, 0.25f + 0.6f * arrow);
       }
     }
+
+    /// <summary>
+    /// What momentum did to a column's outflows this step (<see cref="MomentumProbe"/>, recorded only while the momentum
+    /// overlay shows): the sum of the changes as a push (m³/s per metre per step), how many faces it changed and how
+    /// many it left to the game, and whether one carried a fall on. Columns above the base level count as left.
+    /// </summary>
+    internal static Vector2 MomentumPush(int index2D, int index3D, out int applied, out int left, out bool fall) {
+      var push = Vector2.zero;
+      applied = 0;
+      left = 0;
+      fall = false;
+      if (index3D != index2D) {
+        left = 1;  // above the base level (bridges, overhangs): the game's flows
+        return push;
+      }
+      for (var direction = 0; direction < 4; direction++) {
+        var kind = MomentumProbe.Read(index2D, direction, out var change);
+        if (kind == MomentumProbe.None) {
+          continue;
+        }
+        if (kind == MomentumProbe.LeftToGame) {
+          left++;
+          continue;
+        }
+        applied++;
+        fall |= kind == MomentumProbe.Fall;
+        push += change * (direction == WaterMomentumState.Right ? Vector2.right
+            : direction == WaterMomentumState.Left ? Vector2.left
+            : direction == WaterMomentumState.Top ? Vector2.up : Vector2.down);
+      }
+      return push;
+    }
+
+    /// <summary>The push's part along the current (+ carries it on, - holds it back); its size where it is still.</summary>
+    internal static float MomentumAlong(Vector2 push, Vector2 flow) {
+      var strength = flow.magnitude;
+      return strength >= FlowScale.StillBelow ? Vector2.Dot(push, flow / strength) : push.magnitude;
+    }
+
+    /// <summary>How contamination leaves a base-level column now (the contamination overlay's dot / ring).</summary>
+    internal StillWater.Kind StillnessAt(int index2D, float level) =>
+        Stillness(WaterMomentumState.LastFlows.Capture(_mapIndexService.Stride), index2D, level);
 
     private static Color Ramp(Color[] ramp, float position) {
       var t = Mathf.Clamp01(position) * (ramp.Length - 1);
