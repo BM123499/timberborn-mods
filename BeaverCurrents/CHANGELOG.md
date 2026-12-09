@@ -7,6 +7,8 @@
 - A waterfall's push fades out smoothly as the pool below rises to its lip, instead of stopping at once.
 - The contamination overlay no longer marks water as stuck beside layered water (under a platform, in a cave):
   the flows into the upper layer weren't seen.
+- Water wheels stacked at different heights over the same tiles each slow their own water; the drag no longer
+  moves to the level of the wheel built last.
 
 ## 1.2.0 (2026-12-09)
 - Water momentum mixes sideways: a fast current drags the still water beside it along and slows down itself.

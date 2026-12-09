@@ -5,15 +5,17 @@ using UnityEngine;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// The water wheels' head loss (m, Core/WheelBetz) on each face between two tiles, with the level of the wheel's
+  /// The water wheels' head loss (m, Core/WheelBetz) on each face between two tiles, kept per level of the wheels'
   /// water (the block's z). Each wheel adds its own share to the faces into, through and out of its 3-tile footprint
-  /// and takes back exactly what it added (<see cref="WheelDragComponent"/>), so wheels close together add up, in any
-  /// build order, and removing one leaves the others' share. Faces along x and along y are kept apart: wheels at
-  /// right angles never meet. Written on the main thread only, read by the game's parallel water tasks through
-  /// <see cref="Patches.OutflowPatch"/>; a float write is atomic and a value one tick old is harmless. Indexed like
-  /// the game's water arrays (MapIndexService 2D index, with its one-tile margin; a 3D column index = 2D + slot x
-  /// VerticalStride, a slot being a stacked water column). A face is named by its lower tile: x faces by the tile on
-  /// their -x side, y faces by the tile on their -y side.
+  /// at its own level and takes back exactly what it added (<see cref="WheelDragComponent"/>), so wheels close together
+  /// add up, in any build order, and removing one leaves the others' share; wheels at different heights over the same
+  /// tiles (one in a cave, one above it) keep apart. Faces along x and along y are kept apart: wheels at right angles
+  /// never meet. Written on the main thread only, read by the game's parallel water tasks through
+  /// <see cref="Patches.OutflowPatch"/>; a float write is atomic and a value one tick old is harmless. A level's layers
+  /// are made when its first wheel registers and published before the level is listed, so readers only ever see whole
+  /// ones. Indexed like the game's water arrays (MapIndexService 2D index, with its one-tile margin; a 3D column index =
+  /// 2D + slot x VerticalStride, a slot being a stacked water column). A face is named by its lower tile: x faces by
+  /// the tile on their -x side, y faces by the tile on their -y side.
   /// </summary>
   public class WheelDragMap : ILoadableSingleton, IUnloadableSingleton {
 
@@ -30,7 +32,11 @@ namespace BeaverCurrents.Water {
 
     private readonly MapIndexService _mapIndexService;
     private readonly IThreadSafeWaterMap _waterMap;
-    private Layer _x, _y, _tiles;
+    private int _size;
+
+    /// <summary>The layers per level (z), null where no wheel has stood; and the levels that have some, in order.</summary>
+    private volatile Level[] _levels = new Level[0];
+    private volatile int[] _used = new int[0];
 
     public WheelDragMap(MapIndexService mapIndexService, IThreadSafeWaterMap waterMap) {
       _mapIndexService = mapIndexService;
@@ -38,10 +44,9 @@ namespace BeaverCurrents.Water {
     }
 
     public void Load() {
-      var size = _mapIndexService.MaxIndex;
-      _x = new Layer(size);
-      _y = new Layer(size);
-      _tiles = new Layer(size);
+      _size = _mapIndexService.MaxIndex;
+      _levels = new Level[0];
+      _used = new int[0];
       Current = this;
     }
 
@@ -54,34 +59,59 @@ namespace BeaverCurrents.Water {
     public int Index(Vector3Int cell) => _mapIndexService.CellToIndex(new Vector2Int(cell.x, cell.y));
 
     /// <summary>
-    /// Adds <paramref name="delta"/> (m) to the face named by <paramref name="lowCell"/> along <paramref name="axis"/>;
-    /// <paramref name="wheels"/> +1 when a wheel joins the face, -1 when it leaves (its last share taken back).
-    /// Main thread.
+    /// Adds <paramref name="delta"/> (m) to the face named by <paramref name="lowCell"/> along <paramref name="axis"/>,
+    /// at the cell's level; <paramref name="wheels"/> +1 when a wheel joins the face, -1 when it leaves (its last
+    /// share taken back). Main thread.
     /// </summary>
-    public void AddFace(Vector3Int lowCell, byte axis, float delta, int wheels) =>
-        (axis == AxisX ? _x : _y).Add(Index(lowCell), delta, wheels, lowCell.z);
+    public void AddFace(Vector3Int lowCell, byte axis, float delta, int wheels) {
+      var level = LevelAt(lowCell.z);
+      (axis == AxisX ? level.X : level.Y).Add(Index(lowCell), delta, wheels);
+    }
 
     /// <summary>Adds to a footprint tile's head loss per face, shown on the overlay and in the dump. Main thread.</summary>
-    public void AddTile(Vector3Int cell, float delta, int wheels) => _tiles.Add(Index(cell), delta, wheels, cell.z);
+    public void AddTile(Vector3Int cell, float delta, int wheels) => LevelAt(cell.z).Tiles.Add(Index(cell), delta, wheels);
 
-    /// <summary>The wheels' head loss per face on a footprint tile (2D index), summed; 0 when there is none.</summary>
-    public float LossAt(int index2D) => Mathf.Max(0f, _tiles.Loss(index2D));
+    /// <summary>The wheels' head loss per face on a footprint tile (2D index), summed over levels; 0 when there is none.</summary>
+    public float LossAt(int index2D) {
+      // The levels listed first: a level is published before it is listed, so every listed one is there.
+      var used = _used;
+      var levels = _levels;
+      var sum = 0f;
+      foreach (var z in used) {
+        var level = (uint) z < (uint) levels.Length ? levels[z] : null;
+        if (level != null) {
+          sum += Mathf.Max(0f, level.Tiles.Loss(index2D));
+        }
+      }
+      return sum;
+    }
 
     /// <summary>
     /// The wheels' head loss (m) on the face between two water columns (2D indices as the water simulation uses
-    /// them, 3D column indices), summed over the wheels whose footprint it touches; 0 when none, or when neither
-    /// column holds the wheels' level. Called from the water threads.
+    /// them, 3D column indices), summed over the wheels whose footprint it touches at a level either column holds;
+    /// 0 when none. Called from the water threads.
     /// </summary>
     public float FaceLoss(int origin, int originIndex3D, int target, int targetIndex3D) {
-      var direction = target - origin;
-      var layer = direction == 1 || direction == -1 ? _x : _y;
-      var low = direction > 0 ? origin : target;
-      var loss = layer.Loss(low);
-      if (!(loss > 0f)) {
+      var used = _used;
+      if (used.Length == 0) {
         return 0f;
       }
-      var level = layer.Level(low);
-      return Holds(origin, originIndex3D, level) || Holds(target, targetIndex3D, level) ? loss : 0f;
+      var levels = _levels;
+      var direction = target - origin;
+      var alongX = direction == 1 || direction == -1;
+      var low = direction > 0 ? origin : target;
+      var sum = 0f;
+      foreach (var z in used) {
+        var level = (uint) z < (uint) levels.Length ? levels[z] : null;
+        if (level == null) {
+          continue;
+        }
+        var loss = (alongX ? level.X : level.Y).Loss(low);
+        if (loss > 0f && (Holds(origin, originIndex3D, z) || Holds(target, targetIndex3D, z))) {
+          sum += loss;
+        }
+      }
+      return sum;
     }
 
     /// <summary>
@@ -97,12 +127,12 @@ namespace BeaverCurrents.Water {
       return _waterMap.ColumnCount(index2D) <= 1 || _waterMap.ColumnCeiling(columnIndex3D) > level;
     }
 
-    /// <summary>Tiles with a wheel's head loss now (for the diagnostic dump).</summary>
+    /// <summary>Tiles with a wheel's head loss now, at any level (for the diagnostic dump).</summary>
     public int ActiveTiles {
       get {
         var n = 0;
-        for (var i = 0; i < _tiles.Length; i++) {
-          if (_tiles.Loss(i) > 0f) {
+        for (var i = 0; i < _size; i++) {
+          if (LossAt(i) > 0f) {
             n++;
           }
         }
@@ -110,26 +140,51 @@ namespace BeaverCurrents.Water {
       }
     }
 
-    /// <summary>Summed losses, how many wheels share each entry, and the level of the wheels' water.</summary>
+    /// <summary>The layers of level <paramref name="z"/>, made and published on first use. Main thread.</summary>
+    private Level LevelAt(int z) {
+      z = Mathf.Clamp(z, 0, 255);
+      var levels = _levels;
+      if (z < levels.Length && levels[z] != null) {
+        return levels[z];
+      }
+      var grown = new Level[Mathf.Max(levels.Length, z + 1)];
+      System.Array.Copy(levels, grown, levels.Length);
+      var level = new Level(_size);
+      grown[z] = level;
+      _levels = grown;
+      var used = new int[_used.Length + 1];
+      System.Array.Copy(_used, used, _used.Length);
+      used[used.Length - 1] = z;
+      System.Array.Sort(used);
+      _used = used;
+      return level;
+    }
+
+    /// <summary>One level's faces along x, along y, and footprint tiles.</summary>
+    private sealed class Level {
+      public readonly Layer X, Y, Tiles;
+
+      public Level(int size) {
+        X = new Layer(size);
+        Y = new Layer(size);
+        Tiles = new Layer(size);
+      }
+    }
+
+    /// <summary>Summed losses, and how many wheels share each entry.</summary>
     private sealed class Layer {
 
       private readonly float[] _loss;
       private readonly int[] _wheels;
-      private readonly byte[] _level;
 
       public Layer(int size) {
         _loss = new float[size];
         _wheels = new int[size];
-        _level = new byte[size];
       }
-
-      public int Length => _loss.Length;
 
       public float Loss(int index) => (uint) index < (uint) _loss.Length ? _loss[index] : 0f;
 
-      public int Level(int index) => _level[index];
-
-      public void Add(int index, float delta, int wheels, int level) {
+      public void Add(int index, float delta, int wheels) {
         if ((uint) index >= (uint) _loss.Length) {
           return;
         }
@@ -141,9 +196,6 @@ namespace BeaverCurrents.Water {
           return;
         }
         _wheels[index] = count;
-        if (wheels > 0) {
-          _level[index] = (byte) Mathf.Clamp(level, 0, 255);
-        }
         // Kept as summed, even a hair below 0 from rounding, so each wheel takes back exactly what it added;
         // readers count only a positive loss.
         _loss[index] += delta;
