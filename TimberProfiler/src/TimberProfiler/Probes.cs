@@ -61,7 +61,15 @@ namespace TimberProfiler {
         try {
           var map = type.GetInterfaceMap(interfaceType);
           for (var i = 0; i < map.InterfaceMethods.Length; i++) {
-            if (map.InterfaceMethods[i].Name == methodName) return map.TargetMethods[i];
+            if (map.InterfaceMethods[i].Name == methodName) {
+              var target = map.TargetMethods[i];
+              if (target.ReflectedType == target.DeclaringType) return target;
+              // Interface maps on derived singletons may return a reflected inherited method.
+              // Harmony needs the MethodInfo obtained from the declaring type itself.
+              return target.DeclaringType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                  | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                  .FirstOrDefault(method => method.MetadataToken == target.MetadataToken) ?? target;
+            }
           }
         } catch (ArgumentException) { }
         return null;
@@ -130,7 +138,7 @@ namespace TimberProfiler {
       foreach (var target in targets) {
         var method = target.Key;
         if (method == null || method.IsAbstract || method.ContainsGenericParameters || method.DeclaringType == null
-            || method.DeclaringType.ContainsGenericParameters
+            || method.DeclaringType.IsGenericType
             || method.DeclaringType.Assembly == typeof(Probes).Assembly) continue;
         if (method is MethodInfo info && info.GetMethodBody() == null) continue;
         patchParents.TryGetValue(method, out var patchedMethods);
