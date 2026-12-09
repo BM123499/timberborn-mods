@@ -93,7 +93,10 @@ namespace BeaverCurrents.Water {
       if ((uint) cell >= (uint) counts.AsSpan.Length) {
         return 0f;
       }
-      // Its columns go up from the lowest: the open space beside the water is the first that reaches above the floor.
+      // Its columns go up from the lowest, each an open space: every one beside the water's span counts (water
+      // under a solid band and above it both leave only the band as wall).
+      var top = floor + depth;
+      var open = 0f;
       int n = counts[cell];
       for (var i = 0; i < n; i++) {
         var index = cell + i * vertical;
@@ -101,11 +104,12 @@ namespace BeaverCurrents.Water {
           break;
         }
         ref readonly var c = ref columns[index];
-        if (c.Ceiling > floor) {
-          return Core.BedFriction.WallHeight(depth, floor, c.Floor, c.Ceiling);
+        if (c.Floor >= top) {
+          break;
         }
+        open += Core.BedFriction.OpenOverlap(depth, floor, c.Floor, c.Ceiling);
       }
-      return depth;
+      return open < depth ? depth - open : 0f;
     }
 
     /// <summary>

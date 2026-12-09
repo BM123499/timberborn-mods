@@ -105,5 +105,17 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(0.5f, BedFriction.WallHeight(1.5f, 3, 3, 4), 5); // under a bridge: open only up to floor 4
       Assert.Equal(0f, BedFriction.WallHeight(0f, 3, 5, 20));
     }
+
+    [Fact]
+    public void EveryOpenSpaceBesideTheWaterCounts() {
+      // 3 m of water from floor 3; beside it water up to floor 4, a solid band 4-5, open again from 5.
+      var open = BedFriction.OpenOverlap(3f, 3, 0, 4) + BedFriction.OpenOverlap(3f, 3, 5, 20);
+      Assert.Equal(1f, 3f - open, 5);
+      // The same band at the bottom: solid 3-4, open from 4.
+      Assert.Equal(1f, 3f - BedFriction.OpenOverlap(3f, 3, 4, 20), 5);
+      // One open space: the same as WallHeight.
+      Assert.Equal(BedFriction.WallHeight(1.5f, 3, 3, 4), 1.5f - BedFriction.OpenOverlap(1.5f, 3, 3, 4), 5);
+      Assert.Equal(0f, BedFriction.OpenOverlap(1f, 3, 5, 20));
+    }
   }
 }

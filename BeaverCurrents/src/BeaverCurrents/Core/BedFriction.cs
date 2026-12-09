@@ -71,13 +71,20 @@ namespace BeaverCurrents.Core {
     /// the neighbour's open space [<paramref name="openFrom"/>, <paramref name="openTo"/>) doesn't cover (m).
     /// No open space (openTo ≤ openFrom): a wall as high as the water.
     /// </summary>
-    public static float WallHeight(float depth, int floor, int openFrom, int openTo) {
+    public static float WallHeight(float depth, int floor, int openFrom, int openTo) =>
+        depth > 0f ? Math.Max(0f, depth - OpenOverlap(depth, floor, openFrom, openTo)) : 0f;
+
+    /// <summary>
+    /// How much of the water's span [<paramref name="floor"/>, + <paramref name="depth"/>) one open space
+    /// [<paramref name="openFrom"/>, <paramref name="openTo"/>) beside it covers (m, ≥ 0). A tile can hold several open
+    /// spaces one above another (water, a solid band, water again): the wall is the depth less all their overlaps.
+    /// </summary>
+    public static float OpenOverlap(float depth, int floor, int openFrom, int openTo) {
       if (!(depth > 0f)) {
         return 0f;
       }
-      var top = floor + depth;
-      var overlap = Math.Min(top, openTo) - Math.Max(floor, openFrom);
-      return overlap > 0f ? Math.Max(0f, depth - overlap) : depth;
+      var overlap = Math.Min(floor + depth, openTo) - Math.Max(floor, openFrom);
+      return overlap > 0f ? overlap : 0f;
     }
 
     /// <summary>h^(10/3) = h³ ∛h, with h at least <see cref="MinDepth"/> (once per face flow: no Math.Pow).</summary>
