@@ -114,6 +114,13 @@ namespace TimberProfiler.Core {
       return top.ToArray();
     }
 
+    public float[] Recent(int maximum) {
+      var count = Math.Max(0, Math.Min(maximum, Count));
+      var recent = new float[count];
+      for (var i = 0; i < count; i++) recent[i] = (float)Milliseconds(Count - count + i);
+      return recent;
+    }
+
     private static double Percentile(double[] sorted, double fraction) {
       var position = (sorted.Length - 1) * fraction;
       var lower = (int)position;

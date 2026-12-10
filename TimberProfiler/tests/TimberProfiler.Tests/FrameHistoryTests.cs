@@ -33,6 +33,7 @@ public sealed class FrameHistoryTests {
     Assert.Equal(0, frames.Ticks(4096));
     Assert.Equal(16, frames.Summarize().P99Ms, 5);
     Assert.Equal(0, frames.StutterCount);
+    Assert.Equal(new float[] { 16, 16 }, frames.Recent(2));
   }
 
   [Fact]

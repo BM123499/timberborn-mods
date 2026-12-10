@@ -14,6 +14,18 @@ using UnityEngine.InputSystem;
 using Debug = UnityEngine.Debug;
 
 namespace TimberProfiler {
+  internal readonly struct ModReading {
+    public readonly string Name;
+    public readonly double MainMsPerFrame;
+    public readonly int HotMethods;
+
+    public ModReading(string name, double mainMsPerFrame, int hotMethods) {
+      Name = name;
+      MainMsPerFrame = mainMsPerFrame;
+      HotMethods = hotMethods;
+    }
+  }
+
   public sealed class Recorder : ILoadableSingleton, IUnloadableSingleton, ITickableSingleton,
       IUpdatableSingleton, ILateUpdatableSingleton {
     private readonly ISingletonRepository _singletons;
@@ -48,6 +60,17 @@ namespace TimberProfiler {
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
     internal FrameSummary CurrentFrames => _history.Summarize();
+    internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
+    internal ModReading[] ReadMods() => _modColumns.Select(mod => {
+      long ticks = 0;
+      var hot = 0;
+      foreach (var slot in mod.Slots) {
+        if (slot.TooHot) hot++;
+        else ticks += slot.MainSelfTicks;
+      }
+      return new ModReading(mod.Name, _frames == 0 ? 0 : Ms(ticks) / _frames, hot);
+    }).OrderByDescending(mod => mod.MainMsPerFrame).ToArray();
+    public string LastReportPath { get; private set; }
 
     public Recorder(ISingletonRepository singletons, ModRepository mods) {
       _singletons = singletons;
@@ -260,6 +283,7 @@ namespace TimberProfiler {
       var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
       File.WriteAllText(stem + ".txt", report.ToString());
       File.WriteAllText(stem + ".csv", _csv.ToString());
+      LastReportPath = stem + ".txt";
       Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
     }
 

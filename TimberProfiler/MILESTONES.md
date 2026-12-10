@@ -9,15 +9,19 @@ This is the implementation order for the standalone profiler. Each milestone mus
 - It writes TXT and CSV reports and removes hooks from methods that are too hot to time continuously.
 - Recent one-minute game run: 3,597 frames, 16.76 ms average, 23.82 ms p99. The inherited-method hook fix has been built but still needs a game run to verify.
 
-This is a prototype, not the finished diagnostic experience. Hot methods are currently omitted from per-mod totals; the panel has no graph, percentiles, GPU/memory data, or configurable controls.
+The prototype has since gained frame percentiles, stutter and slow-frame data, a hook-overhead estimate, explicit hot-method warnings, and a live graph with Overview and Methods views. Those M1/M2 changes compile and pass core tests, but still need an in-game visual and runtime check. GPU/memory data and configurable controls remain later milestones.
 
 ## M1 — Trustworthy measurements and UI data
+
+**Status:** code implemented; game verification and separate-run overhead comparison pending.
 
 **Build:** Move frame samples and calculations into a small Unity-free core. Add p50, p95, p99, 1% low, actual ms/tick, slowest frames, and a stutter flag. Measure hook cost. Distinguish main-thread and worker-thread time in results. Keep hot methods visible as *unmeasured* rather than presenting a partial per-mod total as a complete cost. Fix or explicitly skip inherited/generic hook failures. Add unit tests for arithmetic and report/CSV columns.
 
 **Done when:** A one-minute game run has no recurring hook errors, frame and tick totals agree with the CSV, and every per-mod total clearly says what was excluded. Measure the profiler's own effect with the same save and speed in separate runs.
 
 ## M2 — Live UI, first usable dashboard
+
+**Status:** first dashboard build implemented; in-game visual and input check pending.
 
 **Build:** Make the panel useful without opening a report:
 
