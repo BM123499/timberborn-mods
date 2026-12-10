@@ -189,7 +189,21 @@ namespace BeaverBreeze.Wind {
       var grid = Grid;
       var count = newGrid ? 0 : SaveRegion(grid, region);
       var skyBefore = SkyZ;
+      var previousMaxSolidZ = _voxelSource.MaxSolidZ;
       var solid = SolidityRasterizer.Rasterize(grid, _voxelSource, region);
+      if (!newGrid && region.Z0 <= grid.CellZ(previousMaxSolidZ)
+          && region.Z1 >= grid.CellZ(previousMaxSolidZ)) {
+        var highest = -1;
+        for (var cz = grid.Nz - 1; cz >= 0 && highest < 0; cz--) {
+          for (var i = cz * grid.Nx * grid.Ny; i < (cz + 1) * grid.Nx * grid.Ny; i++) {
+            if (grid.Solidity[i] > 0) {
+              highest = grid.BaseZ + cz * grid.LayerHeight + grid.LayerHeight - 1;
+              break;
+            }
+          }
+        }
+        _voxelSource.SetMaxSolidZ(highest);
+      }
       SkyZ = Math.Max(_voxelSource.MaxSolidZ + 1, _terrainService.MaxTerrainHeight) + SkyMargin;
       var changed = newGrid || SkyZ != skyBefore || RegionChanged(grid, region, count);
       LastBuildMs = sw.Elapsed.TotalMilliseconds;

@@ -228,7 +228,7 @@ namespace BeaverBreeze.Wind {
       return SmogSnapshot.Encode(smog.Grid, smog.Concentrations);
     }
 
-    /// <summary>Fills a new simulation with the smog from the save, once after a load. True if restored.</summary>
+    /// <summary>Fills a new simulation from a load or restart snapshot. True if restored.</summary>
     private bool Restore(SmogSimulation smog) {
       var text = _savedSmog;
       _savedSmog = null;
@@ -237,10 +237,10 @@ namespace BeaverBreeze.Wind {
       }
       if (!SmogSnapshot.TryDecode(text, smog.Grid, smog.Concentrations, out var problem)) {
         Array.Clear(smog.Concentrations, 0, smog.Concentrations.Length);
-        Debug.LogWarning($"[BeaverBreeze] Saved smog not restored, starting with clean air: {problem}");
+        Debug.LogWarning($"[BeaverBreeze] Smog snapshot not restored, starting with clean air: {problem}");
         return false;
       }
-      Debug.Log("[BeaverBreeze] Smog restored from the save");
+      Debug.Log("[BeaverBreeze] Smog restored from a snapshot");
       return true;
     }
 
@@ -346,7 +346,7 @@ namespace BeaverBreeze.Wind {
       var air = _airFlowService.Simulation;
       if (air == null) {
         // No live air flow (setting off, or warming up after a load / grid rebuild): no smog at all, so
-        // nothing frozen keeps contaminating soil and beavers. A new air flow starts with clean air anyway.
+        // nothing frozen keeps contaminating soil and beavers. The current smog is saved for a restart.
         StopSmog();
         return;
       }
@@ -378,6 +378,10 @@ namespace BeaverBreeze.Wind {
 
     /// <summary>Drops the smog and its soil values (soil and beavers see clean air).</summary>
     private void StopSmog() {
+      if (_smog != null && _settings.SmogEnabled.Value && _savedSmog == null) {
+        _savedSmog = SmogSnapshot.Encode(_smog.Grid, _smog.Concentrations);
+      }
+      _job = null;
       if (_smog != null) {
         BreezePerf.Event("smog stopped (no live air flow, or smog off): soil and beavers see clean air");
       }
@@ -391,8 +395,7 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>
-    /// A new simulation (new air flow): the smog from the save once after a load, else clean air; sources rebuilt
-    /// on this tick. True if the smog was restored.
+    /// A new simulation (new air flow): restores a load or restart snapshot when available, then rebuilds sources.
     /// </summary>
     private bool Start(SmogSimulation smog) {
       var restored = Restore(smog);
@@ -428,7 +431,7 @@ namespace BeaverBreeze.Wind {
       if (_smog == null || _smog.Air != gpu.Host || _smogGpu != gpu) {
         _smogGpu = gpu;
         gpu.ClearSmog();
-        if (Start(new SmogSimulation(gpu.Host, SmogParams.Default))) {
+        if (Start(new SmogSimulation(gpu.Host, SmogParams.Default, gpuOnly: true))) {
           gpu.SetSmog(_smog.Concentrations);
         }
       }
@@ -456,7 +459,8 @@ namespace BeaverBreeze.Wind {
     private SmogParams StepParams(int substeps) =>
         SmogTuning.StepParams(substeps, _settings.SmogSpeedPercent.Value / 100f,
                               _settings.SmogSettlingPercent.Value / 100f,
-                              _settings.SmogVerticalMixingPercent.Value / 100f, PlantUptakeScale);
+                              _settings.SmogVerticalMixingPercent.Value / 100f, PlantUptakeScale,
+                              _smog.Grid.CellSize, _smog.Grid.LayerHeight);
 
     /// <summary>Sets a source cell to at least `value`, remembering newly set cells.</summary>
     private void AddSource(SmogSimulation smog, int i, float value) {

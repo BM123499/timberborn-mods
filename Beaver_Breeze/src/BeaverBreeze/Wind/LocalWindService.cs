@@ -332,8 +332,10 @@ namespace BeaverBreeze.Wind {
         state.Initialized = true;
       } else {
         var t = 1f - Mathf.Exp(-Time.deltaTime / DirectionSmoothingSeconds);
-        var smoothed = Vector2.Lerp(state.Direction, target, t);
-        state.Direction = smoothed.sqrMagnitude > 1e-6f ? smoothed.normalized : target;
+        var from = Mathf.Atan2(state.Direction.y, state.Direction.x) * Mathf.Rad2Deg;
+        var to = Mathf.Atan2(target.y, target.x) * Mathf.Rad2Deg;
+        var angle = Mathf.LerpAngle(from, to, t) * Mathf.Deg2Rad;
+        state.Direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
       }
       return state.Direction;
     }

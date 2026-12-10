@@ -511,7 +511,7 @@ namespace BeaverBreeze.Wind {
                 + $"forced {_windService.IsForcedWind}), direction {_windService.WindDirection}, flow angle "
                 + $"{_windFieldService.CurrentFlowAngle() * Mathf.Rad2Deg:F0} deg, air scale {AirScale:F2}; mean |flow| "
                 + $"x {x:F3} / y {y:F3} / z {z:F3}; pins {simulation.PinCount}, steps {simulation.Steps}, "
-                + $"{(_gpu != null ? "GPU" : "CPU")}; " + simulation.VerticalReport());
+                + $"{(_gpu != null ? "GPU" : "CPU")}");
     }
 
     /// <summary>

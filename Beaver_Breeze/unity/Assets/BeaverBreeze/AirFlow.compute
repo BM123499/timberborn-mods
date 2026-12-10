@@ -36,7 +36,7 @@ float _Keep;        // 1 - AirFlowParams.Relaxation: share of its flow a face ke
 float _Toward;      // Relaxation x ReferenceScale: weight of the reference face flow per step
 float _RefScale;    // AirFlowParams.ReferenceScale: the reference face flows are multiplied by it
 float _PorousRate;  // AirFlowParams.PorousDrag / 255 (per drag byte)
-float _SmogAdvection, _SmogDiffusion, _SmogKeep;
+float _SmogAdvection, _SmogVerticalAdvectionScale, _SmogDiffusion, _SmogKeep;
 float _SmogSourceRate, _SmogSettling, _SmogInvCalm2, _SmogVertical;
 float _SmogWindScale;
 float _SmogWaterEmit, _SmogWaterAbsorb;
@@ -500,22 +500,24 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   float yp = SmogNeighbour(x, y + 1, z, c);
   float zm = SmogNeighbour(x, y, z - 1, c);
   // Clean sky above the top layer; nothing falls from a solid cell above.
-  float zp = 0.0;
+  float zp = z == (int) nz - 1 ? 0.0 : c;
+  bool aboveOpen = false;
   if (z < (int) nz - 1) {
     uint above = i + layer;
     if (!SmogBlocked(above)) {
+      aboveOpen = true;
       zp = _SmogPrev[above];
     }
-  }
-  if (c < SMOG_EPSILON && xm < SMOG_EPSILON && xp < SMOG_EPSILON && ym < SMOG_EPSILON && yp < SMOG_EPSILON
-      && zm < SMOG_EPSILON && zp < SMOG_EPSILON) {
-    _SmogNext[i] = EmitSmog(ExchangeSmog(0.0, water, 1.0), source);
-    return;
   }
   float3 v = SmogWind(cx, cy, cz);
   float dt = _SmogAdvection;
   float advected = SampleSmog(cx + 0.5 - TwoCells(dt * v.x), cy + 0.5 - TwoCells(dt * v.y),
-                              cz + 0.5 - TwoCells(dt * v.z));
+                              cz + 0.5 - TwoCells(dt * _SmogVerticalAdvectionScale * v.z));
+  if (c < SMOG_EPSILON && xm < SMOG_EPSILON && xp < SMOG_EPSILON && ym < SMOG_EPSILON && yp < SMOG_EPSILON
+      && zm < SMOG_EPSILON && zp < SMOG_EPSILON && advected < SMOG_EPSILON) {
+    _SmogNext[i] = EmitSmog(ExchangeSmog(0.0, water, 1.0), source);
+    return;
+  }
   float vm = _SmogVertical;
   // Mixing toward the weighted mean of the 6 neighbours (CPU: StepSlice).
   float mixed = advected
@@ -525,7 +527,7 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
     if (z > 0 && !SmogBlocked(i - layer)) {
       mixed -= FallSmog(still) * c;  // sinks into the open cell below (on the ground or water it stays)
     }
-    if (zp > 0.0) {
+    if (aboveOpen && zp > 0.0) {
       mixed += FallSmog(StillAir(SmogWind(cx, cy, cz + 1))) * zp;
     }
   }

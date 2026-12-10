@@ -74,6 +74,7 @@ namespace BeaverBreeze.Gpu {
                                 CountZId = Shader.PropertyToID("_CountZ"),
                                 CountCellsId = Shader.PropertyToID("_CountCells"),
                                 SmogAdvectionId = Shader.PropertyToID("_SmogAdvection"),
+                                SmogVerticalAdvectionScaleId = Shader.PropertyToID("_SmogVerticalAdvectionScale"),
                                 SmogDiffusionId = Shader.PropertyToID("_SmogDiffusion"),
                                 SmogKeepId = Shader.PropertyToID("_SmogKeep"),
                                 SmogSourceRateId = Shader.PropertyToID("_SmogSourceRate"),
@@ -331,6 +332,7 @@ namespace BeaverBreeze.Gpu {
     public void SmogStep(int count, SmogParams p) {
       Use();
       _shader.SetFloat(SmogAdvectionId, p.Advection);
+      _shader.SetFloat(SmogVerticalAdvectionScaleId, p.VerticalAdvectionScale);
       _shader.SetFloat(SmogDiffusionId, p.Diffusion);
       _shader.SetFloat(SmogKeepId, 1f - p.Decay);
       _shader.SetFloat(SmogSourceRateId, p.SourceRate);

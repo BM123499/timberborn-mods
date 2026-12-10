@@ -7,6 +7,79 @@ using Xunit.Abstractions;
 namespace BeaverBreeze.Tests {
   public class SmogTests {
 
+    [Fact]
+    public void FastWindCarriesAnIsolatedPlumeTwoCells() {
+      var grid = new WindGrid(9, 3, 3, 1, 1, 0);
+      var air = new AirFlowSimulation(grid, AirFlowParams.PipeOnly);
+      air.SetReference((_, _, _) => 2f, 0f, parallel: false);
+      air.ResetToReference();
+      var smog = new SmogSimulation(air, new SmogParams { Advection = 1f, WindScale = 1f });
+      smog.Concentrations[grid.Index(2, 1, 2)] = 1f;
+
+      smog.Step(parallel: false);
+
+      Assert.Equal(1f, smog.Concentration(4, 1, 2), 5);
+    }
+
+    [Fact]
+    public void FastDiagonalWindCarriesAnIsolatedPlume() {
+      var grid = new WindGrid(9, 9, 3, 1, 1, 0);
+      var air = new AirFlowSimulation(grid, AirFlowParams.PipeOnly);
+      Array.Fill(air.FlowsX, 2f);
+      Array.Fill(air.FlowsY, 2f);
+      var smog = new SmogSimulation(air, new SmogParams { Advection = 1f, WindScale = 1f });
+      smog.Concentrations[grid.Index(2, 2, 1)] = 1f;
+
+      smog.Step(parallel: false);
+
+      Assert.Equal(1f, smog.Concentration(4, 4, 1), 5);
+    }
+
+    [Fact]
+    public void SolidRoofReflectsDiffusion() {
+      var grid = new WindGrid(9, 3, 3, 1, 1, 0);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 9; x++) {
+          grid.Solidity[grid.Index(x, y, 2)] = 255;
+        }
+      }
+      var air = new AirFlowSimulation(grid, AirFlowParams.PipeOnly);
+      air.SetReference((_, _, _) => 0f, 0f, parallel: false);
+      air.ResetToReference();
+      var smog = new SmogSimulation(air, new SmogParams { Diffusion = 0.08f, VerticalMixing = 1f });
+      for (var i = 0; i < grid.CellCount; i++) {
+        if (!air.IsSolid(i)) {
+          smog.Concentrations[i] = 1f;
+        }
+      }
+
+      smog.Step(parallel: false);
+
+      Assert.Equal(1f, smog.Concentration(4, 1, 1), 5);
+    }
+
+    [Fact]
+    public void SmogDriftUsesWorldTileDistanceOnCoarseGrids() {
+      Assert.Equal(1f, SmogTuning.StepParams(1, cellSize: 1).Advection);
+      Assert.Equal(0.25f, SmogTuning.StepParams(1, cellSize: 4).Advection);
+      Assert.Equal(0.0625f, SmogTuning.StepParams(4, cellSize: 4).Advection);
+    }
+
+    [Fact]
+    public void VerticalDriftStillMovesOneLayerOnCoarseHorizontalGrid() {
+      var grid = new WindGrid(36, 12, 4, 4, 1, 0);
+      var air = new AirFlowSimulation(grid, AirFlowParams.PipeOnly);
+      Array.Fill(air.FlowsZ, 1f);
+      var p = SmogTuning.StepParams(1, cellSize: 4, layerHeight: 1);
+      p.Diffusion = p.Decay = p.Settling = 0f;
+      var smog = new SmogSimulation(air, p);
+      smog.Concentrations[grid.Index(4, 1, 1)] = 1f;
+
+      smog.Step(parallel: false);
+
+      Assert.Equal(1f, smog.Concentration(4, 1, 2), 5);
+    }
+
     private readonly ITestOutputHelper _out;
 
     public SmogTests(ITestOutputHelper output) => _out = output;

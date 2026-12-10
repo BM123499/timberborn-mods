@@ -8,7 +8,7 @@ namespace BeaverBreeze.Core.AirFlow {
   public static class SmogTuning {
 
     /// <summary>
-    /// Smog moves this many cells per tick per unit of air speed (average-wind units: weather and fans included) at
+    /// Smog moves this many tiles per tick per unit of air speed (average-wind units: weather and fans included) at
     /// "Smog speed" 100%. No wind: the smog stays put, spreading only by mixing, until the wind returns.
     /// </summary>
     public const float AdvectionPerTick = 1f;
@@ -58,12 +58,14 @@ namespace BeaverBreeze.Core.AirFlow {
     /// Shares taken per tick (decay, diffusion, water, plants) become shares per step that compound to the same.
     /// </summary>
     public static SmogParams StepParams(int substeps, float speed = 1f, float settling = 0.3f,
-                                        float verticalMixing = 0.25f, float plantUptake = 1f) {
+                                        float verticalMixing = 0.25f, float plantUptake = 1f,
+                                        int cellSize = 1, int layerHeight = 1) {
       var perTick = SmogParams.Default;
       var inverse = 1f / substeps;
       float PerStep(float share) => 1f - MathF.Pow(1f - share, inverse);
       return new SmogParams {
-          Advection = AdvectionPerTick * speed * inverse,
+          Advection = AdvectionPerTick * speed * inverse / Math.Max(1, cellSize),
+          VerticalAdvectionScale = (float) Math.Max(1, cellSize) / Math.Max(1, layerHeight),
           WindScale = 1f,
           Diffusion = PerStep(perTick.Diffusion),
           Decay = PerStep(perTick.Decay),

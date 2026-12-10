@@ -68,9 +68,9 @@ namespace BeaverBreeze.Core.AirFlow {
       _fx = new float[grid.FaceCountX];
       _fy = new float[grid.FaceCountY];
       _fz = new float[grid.FaceCountZ];
-      _prevX = new float[_fx.Length];
-      _prevY = new float[_fy.Length];
-      _prevZ = new float[_fz.Length];
+      _prevX = buildFaceData ? new float[_fx.Length] : Array.Empty<float>();
+      _prevY = buildFaceData ? new float[_fy.Length] : Array.Empty<float>();
+      _prevZ = buildFaceData ? new float[_fz.Length] : Array.Empty<float>();
       _residuals = new float[_nz];
       if (buildFaceData) {
         _refFx = new float[_fx.Length];

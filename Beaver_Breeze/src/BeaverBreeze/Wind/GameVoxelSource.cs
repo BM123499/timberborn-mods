@@ -86,6 +86,8 @@ namespace BeaverBreeze.Wind {
 
     public void ResetMaxSolidZ() => MaxSolidZ = -1;
 
+    public void SetMaxSolidZ(int z) => MaxSolidZ = z;
+
     public bool IsSolid(int x, int y, int z) {
       var coords = new Vector3Int(x, y, z);
       if (_terrainService.Underground(coords) || IsBuildingSolid(coords)) {

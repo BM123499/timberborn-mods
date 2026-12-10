@@ -8,6 +8,9 @@ namespace BeaverBreeze.Core.AirFlow {
     /// <summary>Backtrace length per step per unit wind speed, in cells (semi-Lagrangian advection).</summary>
     public float Advection;
 
+    /// <summary>Ratio of horizontal to vertical cell height for the vertical backtrace.</summary>
+    public float VerticalAdvectionScale;
+
     /// <summary>
     /// Multiplier of the air flow's velocity: wind speed = WindScale * air. Live the air flow is already in
     /// average-wind units with the fans in it (WindScale = 1). Advection and SettlingInvCalm2 apply to that speed.
@@ -62,6 +65,7 @@ namespace BeaverBreeze.Core.AirFlow {
     /// </summary>
     public static SmogParams Default => new() {
         Advection = 1f,
+        VerticalAdvectionScale = 1f,
         WindScale = 1f,
         Diffusion = 0.08f,
         Decay = 0.015f,
@@ -118,9 +122,11 @@ namespace BeaverBreeze.Core.AirFlow {
 
     private readonly int _nx, _ny, _nz;
     private float[] _c, _prev;
+    private readonly int[] _activeMinX, _activeMaxX;
+    private readonly int[] _rowMinX, _rowMaxX;
     private ParallelOptions _parallel = new() { MaxDegreeOfParallelism = -1 };
 
-    public SmogSimulation(AirFlowSimulation air, SmogParams p) {
+    public SmogSimulation(AirFlowSimulation air, SmogParams p, bool gpuOnly = false) {
       Air = air;
       Grid = air.Grid;
       Params = p;
@@ -128,7 +134,11 @@ namespace BeaverBreeze.Core.AirFlow {
       _ny = Grid.Ny;
       _nz = Grid.Nz;
       _c = new float[Grid.CellCount];
-      _prev = new float[Grid.CellCount];
+      _prev = gpuOnly ? Array.Empty<float>() : new float[Grid.CellCount];
+      _activeMinX = gpuOnly ? Array.Empty<int>() : new int[_ny * _nz];
+      _activeMaxX = gpuOnly ? Array.Empty<int>() : new int[_ny * _nz];
+      _rowMinX = gpuOnly ? Array.Empty<int>() : new int[_ny * _nz];
+      _rowMaxX = gpuOnly ? Array.Empty<int>() : new int[_ny * _nz];
       Sources = new float[Grid.CellCount];
       WaterTargets = new float[Grid.CellCount];
       WaterEvaporation = new float[Grid.CellCount];
@@ -142,12 +152,45 @@ namespace BeaverBreeze.Core.AirFlow {
     public void Step(bool parallel = true) {
       // Swap: the new state is written into the old array while readers may still see the previous one.
       (_prev, _c) = (_c, _prev);
+      BuildActiveBounds();
       var p = Params;
       if (parallel) {
         Parallel.For(0, _nz, _parallel, cz => StepSlice(cz, p));
       } else {
         for (var cz = 0; cz < _nz; cz++) {
           StepSlice(cz, p);
+        }
+      }
+    }
+
+    // A backtrace reaches at most two cells along each axis. Expand the occupied x range of each
+    // y/z row by two in all directions so clean rows can skip velocity and interpolation safely.
+    private void BuildActiveBounds() {
+      Array.Fill(_rowMinX, _nx);
+      Array.Fill(_rowMaxX, -1);
+      for (var row = 0; row < _rowMinX.Length; row++) {
+        var start = row * _nx;
+        for (var x = 0; x < _nx; x++) {
+          if (_prev[start + x] >= Epsilon) {
+            _rowMinX[row] = Math.Min(_rowMinX[row], x);
+            _rowMaxX[row] = x;
+          }
+        }
+      }
+      for (var z = 0; z < _nz; z++) {
+        for (var y = 0; y < _ny; y++) {
+          var min = _nx;
+          var max = -1;
+          for (var dz = Math.Max(0, z - 2); dz <= Math.Min(_nz - 1, z + 2); dz++) {
+            for (var dy = Math.Max(0, y - 2); dy <= Math.Min(_ny - 1, y + 2); dy++) {
+              var row = dy + _ny * dz;
+              min = Math.Min(min, _rowMinX[row]);
+              max = Math.Max(max, _rowMaxX[row]);
+            }
+          }
+          var destination = y + _ny * z;
+          _activeMinX[destination] = max < 0 ? _nx : Math.Max(0, min - 2);
+          _activeMaxX[destination] = max < 0 ? -1 : Math.Min(_nx - 1, max + 2);
         }
       }
     }
@@ -169,6 +212,11 @@ namespace BeaverBreeze.Core.AirFlow {
             next[i] = 0f;
             continue;
           }
+          var row = cy + ny * cz;
+          if (cx < _activeMinX[row] || cx > _activeMaxX[row]) {
+            next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p);
+            continue;
+          }
           var c = prev[i];
           // Open neighbours (solid or underwater cells and the map border reflect: they count as this cell).
           var belowOpen = cz > 0 && !Blocked(i - layer);
@@ -178,20 +226,20 @@ namespace BeaverBreeze.Core.AirFlow {
           var yp = cy < ny - 1 && !Blocked(i + nx) ? prev[i + nx] : c;
           var zm = belowOpen ? prev[i - layer] : c;
           // Clean sky above the top layer; nothing falls from a solid cell above.
-          var zp = cz < nz - 1 && !Blocked(i + layer) ? prev[i + layer] : 0f;
-          if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
-              && zp < Epsilon) {
-            // Nothing nearby: skip the (costly) backtrace.
-            next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p);
-            continue;
-          }
+          var aboveOpen = cz < nz - 1 && !Blocked(i + layer);
+          var zp = aboveOpen ? prev[i + layer] : cz == nz - 1 ? 0f : c;
           air.Velocity(cx, cy, cz, out var vx, out var vy, out var vz);
           vx *= scale;
           vy *= scale;
           vz *= scale;
           var dt = p.Advection;
           var advected = CoreMath.Trilinear(prev, cx - TwoCells(dt * vx), cy - TwoCells(dt * vy),
-                                            cz - TwoCells(dt * vz), nx, ny, nz);
+                                            cz - TwoCells(dt * p.VerticalAdvectionScale * vz), nx, ny, nz);
+          if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
+              && zp < Epsilon && advected < Epsilon) {
+            next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p);
+            continue;
+          }
           // Mixing toward the weighted mean of the 6 neighbours: 4 sideways at weight 1, 2 vertical at weight vm,
           // over 6; (4 + 2 vm) / 6 is the sum of those weights, so with vm = 1 it is the plain mean minus c.
           var vm = p.VerticalMixing;
@@ -202,7 +250,7 @@ namespace BeaverBreeze.Core.AirFlow {
             if (belowOpen) {
               mixed -= Fall(still, p) * c;  // sinks into the open cell below (on the ground or water it stays)
             }
-            if (zp > 0f) {
+            if (aboveOpen && zp > 0f) {
               air.Velocity(cx, cy, cz + 1, out var ax, out var ay, out var az);
               mixed += Fall(Still(ax * scale, ay * scale, az * scale, p), p) * zp;
             }
