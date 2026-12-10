@@ -1,11 +1,12 @@
 Version 1.1.0
-- New per-save wind range in the Weather settings: a prevailing wind direction with a spread (± degrees), and the weakest and strongest wind in m/s. Each new weather stays inside the range; the defaults keep vanilla's random wind.
-- Smog keeps its concentration when the air flow restarts, including after an air-flow setting or grid change when the grid dimensions still match.
-- Smog moves at the intended speed on coarse grids. Fixed missed transport across diagonal cells and smog leaking through solid roofs.
-- Thin structures now count when the wind grid determines the highest solid block.
-- Weather changes resume from their saved progress after loading, including a change that started just before the save. Older saves remain compatible.
-- Windmill heads turn smoothly when the wind reverses. A recently stopped fan cannot temporarily boost nearby windmills while its air fades.
-- Reduced the CPU smog step's work in clean air and removed a periodic diagnostic scan.
+- Map wind range: new Weather settings, saved with each game: a prevailing wind direction with a spread (± degrees), and the weakest and strongest wind in m/s. The defaults keep vanilla's random wind.
+- Weather after a load: a weather change picks up where it left off, even one that started just before the save. Older saves still work.
+- Thin structures now count toward the height of the wind grid.
+- Smog keeps its concentration when the air flow restarts, for example after changing an air-flow setting.
+- Smog moves at the intended speed with larger grid cells, reaches cells along diagonal paths and no longer leaks through solid roofs.
+- Windmill heads turn smoothly when the wind turns around.
+- A fan that just stopped no longer gives nearby windmills a brief power boost while its air fades.
+- Less CPU work for smog in clean air, and a periodic diagnostic scan is gone.
 
 Version 1.0.0
 - First release: local 3D wind, windmill power, smog and fresh air, a weather station, Fan, and Tall Chimney.
