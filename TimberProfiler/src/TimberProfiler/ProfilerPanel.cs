@@ -41,14 +41,14 @@ namespace TimberProfiler {
     /// <summary>For a caller: the too-hot methods its time includes. For a too-hot method: its timed callers.</summary>
     public readonly string Includes, CalledBy;
 
-    public MethodReading(Probes.Slot slot, long frames, string calledBy = null) {
+    public MethodReading(Probes.Slot slot, long frames, LiveHistory.Reading reading, string calledBy = null) {
       var method = slot.Method;
       var source = slot.Source;
       var name = method.DeclaringType.Name + "." + method.Name;
       var fullName = method.DeclaringType.FullName + "." + method.Name;
       var msPerFrame = slot.TooHot ? 0
-          : slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, frames);
-      var calls = slot.Calls;
+          : reading.Main * 1000.0 / Stopwatch.Frequency / Math.Max(1, frames);
+      var calls = reading.Calls;
       Source = source;
       Name = name;
       FullName = fullName;
@@ -62,9 +62,9 @@ namespace TimberProfiler {
       Calls = calls;
       Unmeasured = slot.TooHot;
       Patch = slot.IsPatchCode || slot.MethodKind == Probes.Kind.PatchedMethod;
-      WorkerMs = Math.Max(0, slot.SelfTicks - slot.MainSelfTicks) * 1000.0 / Stopwatch.Frequency;
+      WorkerMs = reading.Worker * 1000.0 / Stopwatch.Frequency;
       WorkerMsPerFrame = slot.TooHot ? 0 : WorkerMs / Math.Max(1, frames);
-      WorstMs = slot.TooHot ? 0 : slot.WorstTicks * 1000.0 / Stopwatch.Frequency;
+      WorstMs = slot.TooHot ? 0 : reading.Peak * 1000.0 / Stopwatch.Frequency;
       var estimate = default(Probes.Estimate);
       Estimated = slot.TooHot && Probes.TryEstimate(slot, out estimate);
       EstMainMs = Estimated ? estimate.MainMsPerFrame : 0;
@@ -199,34 +199,36 @@ namespace TimberProfiler {
         return snapshot;
       }
 
-      var recent = _recorder.RecentFrames(300);
+      var seconds = _settings.Range.Value == "Last minute" ? 60 : 10;
+      var live = _recorder.Live;
+      live.Select(seconds);
       var stats = _recorder.RecentFrameSummary;
-      var count = Math.Min(60, recent.Length);
-      double total = 0;
-      for (var i = recent.Length - count; i < recent.Length; i++) total += recent[i];
-      var recentMs = count == 0 ? 0 : total / count;
-      snapshot.Status = "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss");
-      snapshot.Fps = recentMs == 0 ? 0 : 1000 / recentMs;
-      snapshot.RecentMs = recentMs;
+      snapshot.Status = "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss")
+          + " · " + Math.Min(seconds, (int)live.Duration) + "s";
+      snapshot.RecentMs = snapshot.AverageFrameMs = stats.AverageMs;
+      snapshot.Fps = stats.AverageMs > 0 ? 1000 / stats.AverageMs : 0;
       snapshot.P50Ms = stats.P50Ms;
       snapshot.P99Ms = stats.P99Ms;
       snapshot.LowFps = stats.OnePercentLowFps;
-      snapshot.TicksPerSecond = _recorder.TicksPerSecond;
-      snapshot.FramesRecorded = _recorder.Frames;
-      snapshot.TicksRecorded = _recorder.TicksRecorded;
-      snapshot.AverageFrameMs = _recorder.AverageFrameMs;
-      snapshot.Stutters = stats.Stutters;
-      var log = _recorder.Stutters;
-      snapshot.StutterTotal = log.Total;
-      snapshot.RecentStutters = log.Recent(100);
-      if (_view.NeedsStutters) snapshot.StutterCauses = log.Causes();
-      snapshot.RecentStutterCause = snapshot.RecentStutters
-          .Where(s => s.Frame > _recorder.Frames - recent.Length)
-          .GroupBy(s => s.Cause).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+      snapshot.FramesRecorded = stats.Count;
+      snapshot.TicksRecorded = _recorder.TicksRecorded - live.StartTicks;
+      snapshot.TicksPerSecond = live.Duration > 0 ? snapshot.TicksRecorded / live.Duration : 0;
+      snapshot.Stutters = snapshot.StutterTotal = stats.Stutters;
+      if (stats.Stutters > 0) {
+        var recent = _recorder.Stutters.Recent(stats.Stutters).Where(s => s.Frame > live.StartFrame).ToArray();
+        var causes = recent.GroupBy(s => s.Cause).OrderByDescending(g => g.Count()).ToArray();
+        snapshot.RecentStutterCause = causes.FirstOrDefault()?.Key;
+        if (_view.NeedsStutters) {
+          snapshot.RecentStutters = recent.Take(100).ToArray();
+          snapshot.StutterCauses = causes.Select(g => (g.Key, g.Count(), g.Sum(s => s.FrameMs))).ToArray();
+        }
+      }
       snapshot.HotMethods = Probes.TooHot.Count;
-      snapshot.ParallelWaitMsPerFrame = _recorder.ParallelWaitMsPerFrame;
+      if (_view.NeedsSystem && stats.Count > 0) snapshot.ParallelWaitMsPerFrame = Probes.Slots
+          .Where(s => s.MethodKind == Probes.Kind.ParallelTickWait).Sum(s => live.Read(s).Main)
+          * 1000.0 / Stopwatch.Frequency / stats.Count;
       if (_view.NeedsSystem) snapshot.Diagnostics = _recorder.ReadDiagnostics();
-      snapshot.Frames = recent;
+      if (_view.NeedsGraph) snapshot.Frames = _recorder.RecentFrames(300);
       snapshot.Mods = _recorder.ReadSources();
       if (_view.NeedsMetrics) snapshot.ModMetrics = _recorder.ReadModMetrics();
       if (!_view.NeedsMethods) return snapshot;
@@ -240,7 +242,7 @@ namespace TimberProfiler {
       }
       snapshot.Methods = Probes.Slots.Where(slot => slot.TooHot || slot.SelfTicks > 0)
           .OrderByDescending(slot => slot.MainSelfTicks)
-          .Select(slot => new MethodReading(slot, _recorder.Frames,
+          .Select(slot => new MethodReading(slot, stats.Count, live.Read(slot, true),
               callers.TryGetValue(slot.Method.DeclaringType?.FullName + "." + slot.Method.Name, out var by)
                   ? string.Join(", ", by) : null)).ToArray();
       return snapshot;

@@ -518,7 +518,7 @@ namespace TimberProfiler.UI {
         Message(_diagPool, "No stutter yet: no frame over 33 ms and 2.5x the average.", 12);
         return;
       }
-      Section("Causes", _data.StutterTotal + " stutters in this recording. The likeliest cause of each, read from"
+      Section("Causes", _data.StutterTotal + " stutters in the selected range. The likeliest cause of each, read from"
           + " what its frame measured.");
       foreach (var (cause, count, ms) in _data.StutterCauses)
         Line(cause, count + " · " + (ms / count).ToString("F0") + " ms average");
@@ -569,7 +569,7 @@ namespace TimberProfiler.UI {
         return;
       }
       foreach (var group in _data.ModMetrics.GroupBy(m => m.Source)) {
-        Section(group.Key);
+        Section(group.Key, "Recording totals · gauges show latest value");
         foreach (var metric in group) {
           var value = metric.Kind == "value" ? metric.Latest : metric.Total;
           Line(metric.Name, value.ToString(metric.Unit == "count" ? "F0" : "F2") + " " + metric.Unit

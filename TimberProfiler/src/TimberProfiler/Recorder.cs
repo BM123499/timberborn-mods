@@ -62,6 +62,7 @@ namespace TimberProfiler {
     private long _frames;
     private long _lastFrameTicks;
     private int _slotCount;
+    internal LiveHistory Live { get; private set; } = new LiveHistory();
     private FrameHistory _history = new FrameHistory();
     private StutterLog _stutters = new StutterLog();
     private int _lastCollections;
@@ -91,7 +92,7 @@ namespace TimberProfiler {
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
     internal FrameSummary CurrentFrames => _history.Summarize();
-    internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(300);
+    internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(_history.Count - Live.StartFrame);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
     internal DiagnosticsSnapshot ReadDiagnostics() => _diagnostics.Snapshot();
     internal ModMetric[] ReadModMetrics() => _modMetrics.Snapshot();
@@ -99,11 +100,15 @@ namespace TimberProfiler {
         : Ms(Probes.Slots.Where(slot => slot.MethodKind == Probes.Kind.ParallelTickWait)
             .Sum(slot => slot.MainSelfTicks)) / _frames;
     internal ModReading[] ReadSources() {
-      var readings = _modColumns.Select(mod => ReadSource(mod.Name, Probes.Slots.Where(slot => slot.Source == mod.Name))).ToList();
-      readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
+      var groups = Probes.Slots.ToLookup(slot => slot.Source);
+      var readings = _modColumns.Select(mod => ReadSource(mod.Name, groups[mod.Name])).ToList();
+      readings.Add(ReadSource("Game", groups["Game"]));
       var self = readings.FindIndex(reading => reading.Name == _selfName);
       if (self >= 0) {
-        var (recorder, panel, hooks) = OwnCost();
+        var frames = Math.Max(1, Frames - Live.StartFrame);
+        var recorder = Ms(_ownRecorderTicks - Live.StartRecorder) / frames;
+        var panel = Ms(_ownPanelTicks - Live.StartPanel) / frames;
+        var hooks = Probes.HookCostMs * (Probes.Slots.Sum(s => s.MainCalls) - Live.StartCalls) / frames;
         readings[self] = new ModReading(_selfName, recorder + panel + hooks, 0,
             note: "hooks ≈" + hooks.ToString(hooks >= 1 ? "F1" : "F2"));
       }
@@ -116,7 +121,7 @@ namespace TimberProfiler {
       var estimated = 0;
       double estimatedMs = 0;
       foreach (var slot in slots) {
-        if (!slot.TooHot) ticks += slot.MainSelfTicks;
+        if (!slot.TooHot) ticks += Live.Read(slot).Main;
         else {
           hot++;
           if (Probes.TryEstimate(slot, out var estimate)) {
@@ -125,7 +130,7 @@ namespace TimberProfiler {
           }
         }
       }
-      return new ModReading(name, _frames == 0 ? 0 : Ms(ticks) / _frames, hot, estimatedMs, estimated);
+      return new ModReading(name, _frames == 0 ? 0 : Ms(ticks) / Math.Max(1, Frames - Live.StartFrame), hot, estimatedMs, estimated);
     }
     public string LastReportPath { get; private set; }
 
@@ -247,6 +252,7 @@ namespace TimberProfiler {
             : stutterRecord.Cause + ": " + stutterRecord.Detail)).AppendLine();
       }
       _modMetrics.NextFrame();
+      Live.Frame(ms, _history.Count, _lastFrameTicks, _ownRecorderTicks, _ownPanelTicks, Probes.Slots);
     }
 
     /// <summary>
@@ -313,6 +319,7 @@ namespace TimberProfiler {
     private void Start() {
       _ticks = _frames = 0;
       _lastFrameTicks = 0;
+      Live = new LiveHistory();
       _history = new FrameHistory();
       _stutters = new StutterLog();
       _lastCollections = GC.CollectionCount(0);

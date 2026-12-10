@@ -16,6 +16,8 @@ namespace TimberProfiler.Settings {
     private static NonLocalizedLimitedStringModSettingValue[] Options(IEnumerable<string> names) =>
         names.Select(name => new NonLocalizedLimitedStringModSettingValue(name)).ToArray();
 
+    public readonly LimitedStringModSetting Range = new LimitedStringModSetting(0,
+        Options(new[] { "Last 10 seconds", "Last minute" }), ModSettingDescriptor.Create("Live results"));
     public DisplaySection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
       ShowPanelAtStart = new ModSetting<bool>(false, ModSettingDescriptor
@@ -51,6 +53,7 @@ namespace TimberProfiler.Settings {
 
     public override int Order => 0;
     protected override void OnBeforeLoad() {
+      AddCustomModSetting(Range, "TimberProfiler.LiveRange");
       AddCustomModSetting(ShowPanelAtStart, "TimberProfiler.ShowPanelAtStart");
       AddCustomModSetting(PanelTheme, "TimberProfiler.PanelTheme");
       AddCustomModSetting(CompactLayout, "TimberProfiler.CompactLayout");

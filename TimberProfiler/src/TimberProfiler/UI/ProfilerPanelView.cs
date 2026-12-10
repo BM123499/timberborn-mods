@@ -360,6 +360,11 @@ namespace TimberProfiler.UI {
       top.Add(GameSkin.Text("Timber Profiler", 14, true));
       _status = Add(top, GameSkin.Text("", 11, true), 10);
       Spacer(top);
+      Add(top, _skin.Button(_settings.Range.Value, () => {
+        _settings.Range.SetValue(_settings.Range.Value == "Last minute" ? "Last 10 seconds" : "Last minute");
+        Build();
+        ViewChanged?.Invoke();
+      }), 4);
       foreach (var (text, mode) in modes) Add(top, _skin.Button(text, () => SetMode(mode)), 4);
       _recordButton = Add(top, _skin.Button("Record", _recorder.Toggle), 8);
     }
@@ -575,7 +580,7 @@ namespace TimberProfiler.UI {
         _footer.style.color = GameSkin.Muted;
         text = !d.Recording ? "Not recording. Press Record to measure the game and mods."
             : d.DeepMod != null ? "DEEP " + d.DeepMod + " · frame times inflated by extra timing"
-            : d.HotMethods > 0 ? d.HotMethods + " methods too hot to time every call · estimated, and counted in their callers"
+            : d.HotMethods > 0 ? d.HotMethods + " methods too hot to time every call"
             : "Last " + d.Frames.Length + " frames";
       }
       _footer.text = text;

@@ -22,16 +22,12 @@ namespace TimberProfiler {
       /// <summary>Timed because it calls a method too hot to time: its own time includes that method.</summary>
       Caller
     }
-    internal sealed class Slot {
+    internal sealed class Slot : TimingCounters {
       public MethodBase Method;
       public string Source;
       public Kind MethodKind;
       public bool IsPatchCode;
       public List<MethodBase> PatchedMethods;
-      public long WorkerSelfTicks, WorkerCalls;
-      public long SelfTicks => MainSelfTicks + Interlocked.Read(ref WorkerSelfTicks);
-      public long MainSelfTicks;
-      public long Calls => MainCalls + Interlocked.Read(ref WorkerCalls);
       public bool TooHot;
       public bool CachedHot;
       // Bursts: a too-hot method timed again for one game tick now and then (main thread and workers apart).
@@ -44,10 +40,8 @@ namespace TimberProfiler {
       public List<string> Includes;
       /// <summary>Main-thread self time in the frame <see cref="FrameStamp"/> (older stamps mean none).</summary>
       public long FrameTicks, FrameStamp;
-      /// <summary>Timed calls on the main thread (for the hooks' own cost there).</summary>
-      public long MainCalls;
-      /// <summary>The slowest single call's own time, on any thread (workers may rarely lose a close race).</summary>
-      public long WorstTicks;
+
+
     }
 
     /// <summary>The current frame, for the per-frame self time read when a frame stutters.</summary>
@@ -507,8 +501,8 @@ namespace TimberProfiler {
           return __exception;
         }
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
-        if (self > slot.WorstTicks) slot.WorstTicks = self;
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
+          slot.MainPeak(self);
           slot.MainSelfTicks += self;
           slot.MainCalls++;
           if (slot.FrameStamp != FrameStamp) {
@@ -517,6 +511,7 @@ namespace TimberProfiler {
           }
           slot.FrameTicks += self;
         } else {
+          slot.WorkerPeak(self);
           Interlocked.Add(ref slot.WorkerSelfTicks, self);
           Interlocked.Increment(ref slot.WorkerCalls);
         }
