@@ -29,8 +29,6 @@ namespace BeaverBreeze {
       Bind<AirVisualsService>().AsSingleton();
       Bind<TreeSwayService>().AsSingleton();
       Bind<SmogToggleButton>().AsSingleton();
-      Bind<PerfPanel>().AsSingleton();
-      Bind<PerfRecorder>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
       Bind<LocalAirStation>().AsTransient();
       Bind<FanAnimator>().AsTransient();

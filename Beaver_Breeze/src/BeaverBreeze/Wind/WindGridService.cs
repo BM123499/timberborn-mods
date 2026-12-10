@@ -89,7 +89,6 @@ namespace BeaverBreeze.Wind {
       if (grid == null) {
         return;
       }
-      using var perf = Diagnostics.BreezePerf.WindGridRebuild.Measure();
       int layer = grid.Nx * grid.Ny, count = 0;
       foreach (var i in cells) {
         if ((uint) i >= (uint) grid.CellCount) {
@@ -103,7 +102,6 @@ namespace BeaverBreeze.Wind {
       }
       if (count > 0) {
         DragVersion++;
-        Diagnostics.BreezePerf.Event($"plant drag refresh: {count} cell(s)");
       }
     }
 
@@ -169,13 +167,10 @@ namespace BeaverBreeze.Wind {
       Grid = new WindGrid(size.x, size.y, size.z, CellSize, LayerHeight, _terrainService.MinTerrainHeight);
       _voxelSource.ResetMaxSolidZ();
       var region = CellRegion.All(Grid);
-      var shapesBefore = Diagnostics.BreezePerf.AirShapes.Read();
       var solid = Rebuild(region, newGrid: true);
-      var shapes = Diagnostics.BreezePerf.AirShapes.Read();
       Debug.Log($"[BeaverBreeze] Wind grid built: map {size.x}x{size.y}x{size.z}, "
                 + $"cells {Grid.Nx}x{Grid.Ny}x{Grid.Nz} (size {CellSize}, layer {LayerHeight}, baseZ {Grid.BaseZ}), "
-                + $"skyZ {SkyZ}, solid voxels {solid}, {LastBuildMs:F1} ms (building air shapes: "
-                + $"{shapes.Calls - shapesBefore.Calls} measured in {shapes.TotalMs - shapesBefore.TotalMs:F0} ms)");
+                + $"skyZ {SkyZ}, solid voxels {solid}, {LastBuildMs:F1} ms");
     }
 
     /// <summary>
@@ -184,7 +179,6 @@ namespace BeaverBreeze.Wind {
     /// stages inside a cell already solid, crops), and each sweep recompute is expensive.
     /// </summary>
     private long Rebuild(CellRegion region, bool newGrid = false) {
-      using var perf = Diagnostics.BreezePerf.WindGridRebuild.Measure();
       var sw = Stopwatch.StartNew();
       var grid = Grid;
       var count = newGrid ? 0 : SaveRegion(grid, region);
@@ -210,11 +204,6 @@ namespace BeaverBreeze.Wind {
       LastRegion = region;
       if (changed) {
         Version++;
-      }
-      if (Diagnostics.BreezePerf.Recording) {
-        Diagnostics.BreezePerf.Event(changed
-            ? $"wind grid rebuild #{Version}: {region}, {LastBuildMs:F1} ms (the wind sweep is recomputed)"
-            : $"wind grid check: {region}, nothing changed (no sweep)");
       }
       return solid;
     }

@@ -12,7 +12,7 @@ mkdir -p "$dest" "$root/unity/Logs"
 src="$root/src/BeaverBreeze"
 cp "$src/Core/"*.cs "$dest/"
 cp "$src/Core/AirFlow/"*.cs "$dest/"
-cp "$src/Gpu/GpuAirFlow.cs" "$src/Diagnostics/BreezePerf.cs" "$dest/"
+cp "$src/Gpu/GpuAirFlow.cs" "$dest/"
 cp "$root/tools/gpu_parity/GpuParity.cs" "$dest/"
 "$unity" -batchmode -projectPath "$(cygpath -w "$root/unity")" \
   -executeMethod BeaverBreeze.Editor.GpuParity.Run -logFile "$(cygpath -w "$log")"

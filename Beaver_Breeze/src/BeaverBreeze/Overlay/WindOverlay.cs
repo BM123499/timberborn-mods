@@ -140,7 +140,6 @@ namespace BeaverBreeze.Overlay {
       if (!NeedsRedraw(field, angle)) {
         return;
       }
-      using var perf = BreezePerf.OverlayRedraw.Measure();
       if (_view3D) {
         Redraw3D(field, angle);
       } else {

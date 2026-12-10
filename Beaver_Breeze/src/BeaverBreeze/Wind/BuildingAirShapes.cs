@@ -34,7 +34,6 @@ namespace BeaverBreeze.Wind {
     }
 
     private static Dictionary<Vector3Int, byte> Measure(BlockObject blockObject, string name) {
-      using var perf = Diagnostics.BreezePerf.AirShapes.Measure();
       var model = blockObject.GetComponent<BuildingModel>()?.FinishedModel;
       if (model == null) {
         return null;

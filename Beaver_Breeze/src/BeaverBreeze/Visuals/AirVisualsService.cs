@@ -98,7 +98,6 @@ namespace BeaverBreeze.Visuals {
     }
 
     public void UpdateSingleton() {
-      using var perf = BreezePerf.AirVisuals.Measure();
       var quality = Quality;
       SmokePlumePatch.Enabled = quality >= 2;
       _plumeTimer -= Time.unscaledDeltaTime;

@@ -37,7 +37,6 @@ namespace BeaverBreeze.Patches {
       if (buffer == null) {
         return;
       }
-      using var perf = BreezePerf.EvaporationApply.Measure();
       var modifiers = buffer.Buffered;
       if (modifiers == null || modifiers.Length != multipliers.Length) {
         return;

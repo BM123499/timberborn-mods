@@ -329,9 +329,6 @@ namespace BeaverBreeze.Wind {
         TickGpu(_airFlowService.Gpu);
         return;
       }
-      if (_pendingSteps >= MaxCatchUpSteps) {
-        BreezePerf.SmogTickDropped();  // the previous job is still running: this tick's step is lost
-      }
       _pendingSteps = Math.Min(_pendingSteps + 1, MaxCatchUpSteps);
       if (_job != null) {
         if (!_job.IsCompleted) {
@@ -364,11 +361,9 @@ namespace BeaverBreeze.Wind {
       var log = _ticks == 50;
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
-        var bytes = BreezePerf.JobBytesStart();
         for (var i = 0; i < steps; i++) {
           smog.Step();
         }
-        BreezePerf.SmogJob.Add(sw.Elapsed.TotalMilliseconds, BreezePerf.JobBytes(bytes));
         if (log) {
           Debug.Log($"[BeaverBreeze] Smog: {steps} step(s) in {sw.Elapsed.TotalMilliseconds:F1} ms, "
                     + $"{ActiveEmitters} working industry emitter(s)");
@@ -382,9 +377,6 @@ namespace BeaverBreeze.Wind {
         _savedSmog = SmogSnapshot.Encode(_smog.Grid, _smog.Concentrations);
       }
       _job = null;
-      if (_smog != null) {
-        BreezePerf.Event("smog stopped (no live air flow, or smog off): soil and beavers see clean air");
-      }
       _smog = null;
       _smogGpu = null;
       SoilSmog = null;
@@ -399,7 +391,6 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     private bool Start(SmogSimulation smog) {
       var restored = Restore(smog);
-      BreezePerf.Event(restored ? "smog started from the save" : "smog restarted with clean air (new air flow)");
       _smog = smog;
       _sourceCells.Clear();
       _previousSourceCells.Clear();
@@ -436,7 +427,6 @@ namespace BeaverBreeze.Wind {
         }
       }
       if (SourcesOrSoil()) {
-        using var perf = BreezePerf.SmogUpload.Measure();
         UploadSourceChanges(gpu);
       }
       var substeps = SmogSubsteps(true);
@@ -533,7 +523,6 @@ namespace BeaverBreeze.Wind {
     /// No smog job runs while this is called (Tick waits for it), so the array is reused.
     /// </summary>
     private void BuildSources(SmogSimulation smog) {
-      using var perf = BreezePerf.SmogSources.Measure();
       var sources = smog.Sources;
       (_previousSourceCells, _sourceCells) = (_sourceCells, _previousSourceCells);
       _sourceCells.Clear();
@@ -804,7 +793,6 @@ namespace BeaverBreeze.Wind {
       }
       var size = _mapIndexService.VerticalStride * Mathf.Max(1, _terrainMap.MaxColumnCount);
       if (_soilUpdates++ % SoilSnapshotEvery == 0 || size != _soilSize) {
-        using var perf = BreezePerf.SmogSoilSnapshot.Measure();
         SnapshotSoilColumns(size);
       }
       var soil = _soilSpare != null && _soilSpare.Length == size && _soilSpare != SoilSmog
@@ -816,8 +804,6 @@ namespace BeaverBreeze.Wind {
       var threshold = HarmfulLevel;
       var scale = factor / (1f - threshold);
       _soilJob = Task.Run(() => {
-        var sw = Stopwatch.StartNew();
-        var bytes = BreezePerf.JobBytesStart();
         Array.Clear(soil, 0, soil.Length);
         for (var k = 0; k < columns; k++) {
           var excess = smog.Sample(xs[k], ys[k], zs[k]) - threshold;
@@ -827,7 +813,6 @@ namespace BeaverBreeze.Wind {
           var value = excess * scale;
           soil[index[k]] = value > 1f ? 1f : value;
         }
-        BreezePerf.SoilJob.Add(sw.Elapsed.TotalMilliseconds, BreezePerf.JobBytes(bytes));
         return soil;
       });
     }

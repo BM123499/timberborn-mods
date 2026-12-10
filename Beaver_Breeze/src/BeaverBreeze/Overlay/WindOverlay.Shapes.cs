@@ -129,7 +129,6 @@ namespace BeaverBreeze.Overlay {
       if (job.IsFaulted) {
         Debug.LogError("[BeaverBreeze] Wind overlay shapes failed: " + job.Exception);
       } else if (Visible && _shapesMesh != null && request.Flat == !_view3D && request.View == _view) {
-        using var perf = BreezePerf.OverlayRedraw.Measure();
         _shapes.ApplyTo(_shapesMesh);
         if (_logShapes && !request.Flat) {
           _logShapes = false;

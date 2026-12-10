@@ -145,7 +145,6 @@ namespace BeaverBreeze.Visuals {
     }
 
     public void UpdateSingleton() {
-      using var perf = BreezePerf.TreeSway.Measure();
       var wanted = _settings.TreeSway.Value && _coloredToInitial != null;
       if (wanted != _active) {
         _active = wanted;

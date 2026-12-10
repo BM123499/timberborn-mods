@@ -23,7 +23,6 @@ namespace BeaverBreeze.Patches {
                                AccessTools.Method(typeof(WindDirectionPatch), nameof(LocalDirection)));
 
     public static Vector2 LocalDirection(WindService windService, BaseComponent self) {
-      using var perf = BreezePerf.WindmillWind.Measure();
       var service = LocalWindService.Instance;
       return service != null ? service.GetWindDirection(self) : windService.WindDirection;
     }

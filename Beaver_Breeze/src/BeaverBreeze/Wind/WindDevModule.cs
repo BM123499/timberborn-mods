@@ -43,10 +43,6 @@ namespace BeaverBreeze.Wind {
 
     public DevModuleDefinition GetDefinition() {
       return new DevModuleDefinition.Builder()
-          .AddMethod(DevMethod.Create("Beaver Breeze: start/stop performance recording [Alt+Shift+P]",
-                                      () => Diagnostics.PerfRecorder.Instance?.Toggle()))
-          .AddMethod(DevMethod.Create("Beaver Breeze: start a BASELINE recording, mod suspended [Ctrl+Alt+Shift+P]",
-                                      () => Diagnostics.PerfRecorder.Instance?.Toggle(baseline: true)))
           .AddMethod(DevMethod.Create("Beaver Breeze: grid stats", LogStats))
           .AddMethod(DevMethod.Create("Beaver Breeze: dump grid slices", DumpSlices))
           .AddMethod(DevMethod.Create("Beaver Breeze: dump wind slices", DumpWind))

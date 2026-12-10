@@ -115,14 +115,8 @@ namespace BeaverBreeze.Wind {
         var p = Params = _settings.ToSweepParams();
         var target = _settings.WindStrengthPercent.Value / 100f;
         _job = Task.Run(() => {
-          var sw = System.Diagnostics.Stopwatch.StartNew();
-          var bytes = Diagnostics.BreezePerf.JobBytesStart();
           var field = WindField.Compute(snapshot, skyZ, p, recycle: recycle);
           float? gain = calibrate ? GainCalibrator.Solve(field, target) : null;
-          Diagnostics.BreezePerf.SweepJob.Add(sw.Elapsed.TotalMilliseconds, Diagnostics.BreezePerf.JobBytes(bytes));
-          Diagnostics.BreezePerf.Event($"wind sweep computed on a worker: {sw.Elapsed.TotalMilliseconds:F0} ms"
-                                       + (calibrate ? " (with gain calibration)" : "")
-                                       + (recycle != null ? " (arrays reused)" : " (new arrays)"));
           return (field, gain);
         });
       }

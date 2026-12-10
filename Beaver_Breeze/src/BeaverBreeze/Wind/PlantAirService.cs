@@ -178,7 +178,6 @@ namespace BeaverBreeze.Wind {
         Reset(grid);
       }
       if (_dirty.Count > 0) {
-        using var perf = BreezePerf.PlantUpdate.Measure();
         foreach (var plant in _dirty) {
           if (plant.Dirty) {
             plant.Dirty = false;

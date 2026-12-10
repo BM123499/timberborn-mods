@@ -121,15 +121,11 @@ namespace BeaverBreeze.Wind {
 
     public void Tick() {
       if (_settings.LiveAirFlow.Value) {
-        if (_gpu == null && _warmedUp && _pendingTicks >= MaxCatchUpTicks) {
-          BreezePerf.AirTickDropped();  // the previous job is still running: this tick's steps are lost
-        }
         _pendingTicks = Math.Min(_pendingTicks + 1, MaxCatchUpTicks);
       }
     }
 
     public void UpdateSingleton() {
-      using var perf = BreezePerf.AirSchedule.Measure();
       if (_job != null) {
         if (!_job.IsCompleted) {
           if (_gpu != null && _warmedUp) {
@@ -190,10 +186,6 @@ namespace BeaverBreeze.Wind {
         _solidityVersion = _windGridService.Version;
         _dragVersion = _windGridService.DragVersion;
       }
-      if (BreezePerf.Recording && (newReference || refreshSolidity)) {
-        BreezePerf.Event("air flow update:" + (newReference ? " new reference (new sweep or wind turned)" : "")
-                         + (refreshSolidity ? " solidity refresh (grid or plant drag changed)" : ""));
-      }
     }
 
     /// <summary>CPU backend: the ticks' steps, with any new pins, solidity and reference, in one job on a worker.</summary>
@@ -213,7 +205,6 @@ namespace BeaverBreeze.Wind {
       var pins = TakeNewPins(grid);
       _job = Task.Run(() => {
         var sw = Stopwatch.StartNew();
-        var bytes = BreezePerf.JobBytesStart();
         simulation.Params = airParams;
         if (pins != null) {
           simulation.SetPins(pins);
@@ -228,8 +219,6 @@ namespace BeaverBreeze.Wind {
           simulation.Step();
         }
         LastJobMs = sw.Elapsed.TotalMilliseconds;
-        BreezePerf.AirJob.Add(LastJobMs, BreezePerf.JobBytes(bytes));
-        BreezePerf.AddAirSteps(steps);
         if (logCost) {
           Debug.Log($"[BeaverBreeze] Air flow live: {steps} steps in {LastJobMs:F0} ms "
                     + $"(advection {airParams.Advection:F2}, wall friction {airParams.WallFriction:F2})");
@@ -238,7 +227,6 @@ namespace BeaverBreeze.Wind {
     }
 
     private void StartSimulation(WindGrid grid, WindField sweep, bool useGpu) {
-      BreezePerf.Event($"air flow restart ({(useGpu ? "GPU" : "CPU")}): warm-up begins");
       DisposeGpu();
       _warmedUp = false;
       _pinsVersion = -1;
@@ -268,8 +256,6 @@ namespace BeaverBreeze.Wind {
         simulation.Params = p;
         var steps = simulation.Settle();
         LastJobMs = sw.Elapsed.TotalMilliseconds;
-        BreezePerf.WarmupMs = LastJobMs;
-        BreezePerf.Event($"air flow warm-up done on the CPU: {LastJobMs:F0} ms");
         _warmedUp = true;
         Debug.Log($"[BeaverBreeze] Air flow warmed up: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, {steps} steps "
                   + $"in {LastJobMs:F0} ms (residual {simulation.LastResidual:E1})");
@@ -438,8 +424,6 @@ namespace BeaverBreeze.Wind {
             _pendingTicks = 0;
             Version++;
             LastJobMs = _gpuWarmupWatch.Elapsed.TotalMilliseconds;
-            BreezePerf.WarmupMs = LastJobMs;
-            BreezePerf.Event($"air flow warm-up done on the GPU: {LastJobMs:F0} ms");
             Debug.Log($"[BeaverBreeze] Air flow warmed up on the GPU: {WarmupSteps} steps, {LastJobMs:F0} ms "
                       + "(including the reference sampling on the CPU)");
           });
@@ -456,15 +440,12 @@ namespace BeaverBreeze.Wind {
         _gpuUploadReference = newReference;
         var simulation = _simulation;
         _job = Task.Run(() => {
-          var sw = Stopwatch.StartNew();
-          var bytes = BreezePerf.JobBytesStart();
           if (refreshSolidity) {
             simulation.RefreshSolidity();
           }
           if (newReference) {
             simulation.SetReference(sweep, angle);
           }
-          BreezePerf.AirHostJob.Add(sw.Elapsed.TotalMilliseconds, BreezePerf.JobBytes(bytes));
         });
       }
       StepGpu();
@@ -480,7 +461,6 @@ namespace BeaverBreeze.Wind {
       }
       if (steps > 0) {
         _gpu.Step(steps, LiveParams());
-        BreezePerf.AddAirSteps(steps);
       }
       if (Time.unscaledTime - _lastGpuReadback >= _settings.AirReadbackInterval && !_gpu.FlowReadbackPending) {
         _lastGpuReadback = Time.unscaledTime;

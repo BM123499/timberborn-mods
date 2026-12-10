@@ -24,7 +24,6 @@ namespace BeaverBreeze.Patches {
                                AccessTools.Method(typeof(WindStrengthPatch), nameof(LocalStrength)));
 
     public static float LocalStrength(WindService windService, BaseComponent self) {
-      using var perf = BreezePerf.WindmillWind.Measure();
       var service = LocalWindService.Instance;
       return service != null ? service.GetStrength(self) : windService.WindStrength;
     }
@@ -59,7 +58,6 @@ namespace BeaverBreeze.Patches {
         }
         PartsOf.Add(__instance, parts = new Parts { CutIn = min, Node = node });
       }
-      using var perf = BreezePerf.WindmillWind.Measure();
       parts.Node.SetOutputMultiplier(service.PowerFraction(__instance, parts.CutIn));
       return false;
     }

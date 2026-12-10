@@ -398,7 +398,6 @@ namespace BeaverBreeze.Gpu {
         if (request.hasError) {
           Debug.LogWarning("[BeaverBreeze] GPU readback failed");
         } else {
-          using var perf = BreezePerf.GpuReadback.Measure();
           var data = request.GetData<float>();
           if (data.Length == target.Length) {
             data.CopyTo(target);
