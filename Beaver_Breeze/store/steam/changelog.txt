@@ -1,0 +1,8 @@
+Next update (unreleased)
+
+* New per-save wind range in the Weather settings: pick a prevailing wind direction and how far it may turn from it, plus the weakest and strongest wind in m/s. The defaults keep vanilla's random wind.
+* Smog now survives an air-flow restart and moves at the intended speed when larger air-grid cells are selected.
+* Fixed smog transport near diagonal cells and solid roofs, and kept thin structures in the wind grid's height calculation.
+* Weather changes resume where they left off after a load. Older saves still work.
+* Windmill heads turn smoothly through wind reversals. Recently stopped fans no longer give nearby windmills a brief power boost.
+* Reduced CPU work for smog in clean air and removed a periodic diagnostic scan.
