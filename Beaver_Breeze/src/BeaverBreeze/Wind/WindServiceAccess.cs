@@ -46,10 +46,19 @@ namespace BeaverBreeze.Wind {
     }
 
     /// <summary>WindServiceSpec.MaxWindStrength (the spec is internal), or null if not found.</summary>
-    public static float? MaxStrength(WindService windService) {
+    public static float? MaxStrength(WindService windService) =>
+        SpecValue(windService, "MaxWindStrength") is { } max && max > 0f ? max : null;
+
+    /// <summary>WindServiceSpec.MinWindStrength (the spec is internal), or null if not found.</summary>
+    public static float? MinStrength(WindService windService) =>
+        SpecValue(windService, "MinWindStrength") is { } min && min >= 0f ? min : null;
+
+    private static float? SpecValue(WindService windService, string property) {
       var spec = typeof(WindService).GetField("_windServiceSpec", AnyInstance)?.GetValue(windService);
-      var max = spec?.GetType().GetProperty("MaxWindStrength", AnyInstance)?.GetValue(spec);
-      return max is float value && value > 0f ? value : null;
+      return spec?.GetType().GetProperty(property, AnyInstance)?.GetValue(spec) is float value
+             && float.IsFinite(value)
+          ? value
+          : null;
     }
 
     private static Action<WindService, T> Setter<T>(string property) {

@@ -1,3 +1,4 @@
+using BeaverBreeze.Core;
 using ModSettings.Common;
 using ModSettings.Core;
 using Timberborn.Modding;
@@ -73,7 +74,8 @@ namespace BeaverBreeze.Settings.Sections {
 
   public class WeatherSection : BreezeSettingsSection {
 
-    public readonly RangeIntModSetting WindGustsPercent, WeatherDurationPercent;
+    public readonly RangeIntModSetting WindGustsPercent, WeatherDurationPercent, PrevailingWindFrom,
+                                       WindDirectionSpread, WeakestWind, StrongestWind;
     public readonly ModSetting<bool> SmoothWeatherChanges;
 
     public WeatherSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
@@ -89,6 +91,27 @@ namespace BeaverBreeze.Settings.Sections {
           "How long each weather lasts.\n"
           + "100 = vanilla, 5-12 hours.\n"
           + "50 = 2.5-6 hours."));
+      // The map's wind range (Core/WindRange): each weather the game rolls is mapped into it. Directions where the
+      // wind comes from (WindUnits), speeds in m/s up to the game's strongest weather (12 m/s).
+      PrevailingWindFrom = Slider("PrevailingWindFrom", 270, 0, 359, Describe(
+          "Prevailing wind from (°)",
+          "Where the wind mostly comes from: 0 = north, 90 = east, 180 = south, 270 = west.\n"
+          + "Each weather comes from within the spread around it.",
+          () => WindDirectionSpread.Value < WindRange.AnyDirection));
+      WindDirectionSpread = Slider("WindDirectionSpread", WindRange.AnyDirection, 0, WindRange.AnyDirection, Describe(
+          "Direction spread (±°)",
+          "How far the wind may turn from the prevailing direction.\n"
+          + "180 = any direction (vanilla).\n"
+          + "0 = always from the prevailing direction."));
+      WeakestWind = Slider("WeakestWind", 0, 0, 12, Describe(
+          "Weakest wind (m/s)",
+          "The calmest weather on this map.\n"
+          + "0 = vanilla (windmills stop below 2.4-3.6 m/s)."));
+      StrongestWind = Slider("StrongestWind", 12, 0, 12, Describe(
+          "Strongest wind (m/s)",
+          "The windiest weather on this map. Gusts can blow past it, up to 12 m/s.\n"
+          + "12 = vanilla.\n"
+          + "Equal to the weakest: always the same wind."));
     }
   }
 

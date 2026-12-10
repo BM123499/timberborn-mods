@@ -53,6 +53,10 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> WindGustsPercent => _weather.WindGustsPercent;
     public ModSetting<bool> SmoothWeatherChanges => _weather.SmoothWeatherChanges;
     public ModSetting<int> WeatherDurationPercent => _weather.WeatherDurationPercent;
+    public ModSetting<int> PrevailingWindFrom => _weather.PrevailingWindFrom;  // compass degrees, wind from
+    public ModSetting<int> WindDirectionSpread => _weather.WindDirectionSpread;  // ± degrees, 180 = any
+    public ModSetting<int> WeakestWind => _weather.WeakestWind;  // m/s
+    public ModSetting<int> StrongestWind => _weather.StrongestWind;  // m/s
 
     // Air flow
     public ModSetting<bool> LiveAirFlow => _air.LiveAirFlow;
