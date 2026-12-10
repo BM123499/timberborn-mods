@@ -21,7 +21,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M2 — Live UI, first usable dashboard
 
-**Status:** The user chose a compact strip for play, an expanded strip grouped by mod, and a wide analyst view for debugging. The B/C visual redesign is implemented; in-game layout and pointer/input behavior still need checking.
+**Status:** The compact strip remains for play. Expanded now follows the tidy E1 layout with game/mod totals and hidden tiny values; Analyst follows N3 with category/source/none grouping, run filters, collapsible rows, and method details. The new layout and interactions still need an in-game check.
 
 **Build:** Make the panel useful without opening a report:
 

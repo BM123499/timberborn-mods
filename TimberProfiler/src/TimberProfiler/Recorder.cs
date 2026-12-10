@@ -58,6 +58,7 @@ namespace TimberProfiler {
     public bool IsStarting => _pendingStart;
     public bool IsStopping => _pendingStop;
     public long Frames => _frames;
+    public long TicksRecorded => _ticks;
     public double AverageFrameMs => _history.AverageMs;
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;

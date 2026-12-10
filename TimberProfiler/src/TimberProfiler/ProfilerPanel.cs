@@ -15,19 +15,68 @@ namespace TimberProfiler {
     public readonly string Source;
     public readonly string Name;
     public readonly string FullName;
+    public readonly string Key;
+    public readonly string Category;
+    public readonly string Subcategory;
+    public readonly string Kind;
+    public readonly string PatchTargets;
     public readonly string MsText;
     public readonly string CallsText;
     public readonly double MsPerFrame;
     public readonly long Calls;
+    public readonly bool Unmeasured;
+    public readonly bool Patch;
+    public readonly double WorkerMs;
 
-    public MethodReading(string source, string name, string fullName, double msPerFrame, long calls) {
+    public MethodReading(Probes.Slot slot, long frames) {
+      var method = slot.Method;
+      var source = slot.Source;
+      var name = method.DeclaringType.Name + "." + method.Name;
+      var fullName = method.DeclaringType.FullName + "." + method.Name;
+      var msPerFrame = slot.TooHot ? 0
+          : slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, frames);
+      var calls = slot.Calls;
       Source = source;
       Name = name;
       FullName = fullName;
+      Key = method.Module.ModuleVersionId.ToString("N") + ":" + method.MetadataToken.ToString("X8");
+      Category = CategoryFor(source, fullName);
+      Subcategory = SubcategoryFor(source, fullName);
+      Kind = slot.MethodKind.ToString();
+      PatchTargets = slot.PatchedMethods == null ? "—" : string.Join(", ", slot.PatchedMethods
+          .Take(2).Select(target => target.DeclaringType?.Name + "." + target.Name));
       MsPerFrame = msPerFrame;
       Calls = calls;
-      MsText = msPerFrame.ToString("F3");
+      Unmeasured = slot.TooHot;
+      Patch = slot.IsPatchCode || slot.MethodKind == Probes.Kind.PatchedMethod;
+      WorkerMs = Math.Max(0, slot.SelfTicks - slot.MainSelfTicks) * 1000.0 / Stopwatch.Frequency;
+      MsText = slot.TooHot ? "—" : msPerFrame.ToString("F3");
       CallsText = calls.ToString();
+    }
+
+    private static string CategoryFor(string source, string name) {
+      if (source != "Game") return "Mod systems";
+      if (name.IndexOf("Beaver", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Animator", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Walker", StringComparison.OrdinalIgnoreCase) >= 0) return "Beavers";
+      if (name.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Soil", StringComparison.OrdinalIgnoreCase) >= 0) return "Water and soil";
+      if (name.IndexOf("Sound", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Camera", StringComparison.OrdinalIgnoreCase) >= 0) return "Sound and camera";
+      if (name.IndexOf("Panel", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("UISystem", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Input", StringComparison.OrdinalIgnoreCase) >= 0) return "Interface";
+      return "Game systems";
+    }
+
+    private static string SubcategoryFor(string source, string name) {
+      if (source != "Game") return name.IndexOf("Visual", StringComparison.OrdinalIgnoreCase) >= 0
+          ? source + " · Visuals" : source;
+      if (name.IndexOf("Move", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Walk", StringComparison.OrdinalIgnoreCase) >= 0) return "Movement";
+      if (name.IndexOf("Animat", StringComparison.OrdinalIgnoreCase) >= 0) return "Animation";
+      if (name.IndexOf("Behav", StringComparison.OrdinalIgnoreCase) >= 0) return "Behavior";
+      return "Other";
     }
   }
 
@@ -42,6 +91,9 @@ namespace TimberProfiler {
     public double P99Ms;
     public double LowFps;
     public double TicksPerSecond;
+    public long FramesRecorded;
+    public long TicksRecorded;
+    public double AverageFrameMs;
     public int Stutters;
     public int HotMethods;
     public float[] Frames = Array.Empty<float>();
@@ -102,17 +154,16 @@ namespace TimberProfiler {
       snapshot.P99Ms = stats.P99Ms;
       snapshot.LowFps = stats.OnePercentLowFps;
       snapshot.TicksPerSecond = _recorder.TicksPerSecond;
+      snapshot.FramesRecorded = _recorder.Frames;
+      snapshot.TicksRecorded = _recorder.TicksRecorded;
+      snapshot.AverageFrameMs = _recorder.AverageFrameMs;
       snapshot.Stutters = stats.Stutters;
       snapshot.HotMethods = Probes.TooHot.Count;
       snapshot.Frames = recent;
       snapshot.Mods = _recorder.ReadSources();
-      snapshot.Methods = Probes.Slots.Where(slot => !slot.TooHot && slot.MainSelfTicks > 0)
+      snapshot.Methods = Probes.Slots.Where(slot => slot.TooHot || slot.MainSelfTicks > 0)
           .OrderByDescending(slot => slot.MainSelfTicks)
-          .Select(slot => new MethodReading(slot.Source,
-              slot.Method.DeclaringType.Name + "." + slot.Method.Name,
-              slot.Method.DeclaringType.FullName + "." + slot.Method.Name,
-              slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames),
-              slot.Calls)).ToArray();
+          .Select(slot => new MethodReading(slot, _recorder.Frames)).ToArray();
       return snapshot;
     }
 
@@ -139,6 +190,8 @@ namespace TimberProfiler {
 
   public sealed class ProfilerPanelView : MonoBehaviour {
     private enum Mode { Compact, Expanded, Analyst }
+    private enum GroupMode { Category, Source, None }
+    private enum RunFilter { All, EveryFrame, EveryTick, Patches }
     private const int GraphWidth = 300;
     private const int GraphHeight = 72;
     private static readonly Color32 Ink = new Color32(239, 248, 249, 255);
@@ -154,9 +207,14 @@ namespace TimberProfiler {
     private Vector2 _expandedScroll;
     private Vector2 _modScroll;
     private Vector2 _methodScroll;
-    private bool _groupBySource;
+    private GroupMode _groupMode = GroupMode.Category;
+    private RunFilter _runFilter;
+    private bool _showTinyMods;
+    private string _selectedMethod;
+    private readonly HashSet<string> _collapsedGroups = new HashSet<string>();
     private MethodReading[] _displayMethods = Array.Empty<MethodReading>();
-    private string[] _sourceHeadings = Array.Empty<string>();
+    private string[] _groupHeadings = Array.Empty<string>();
+    private int[] _rowDepth = Array.Empty<int>();
     private Texture2D _graph;
     private Color32[] _graphPixels;
     private GUIContent[] _methodContents = Array.Empty<GUIContent>();
@@ -204,8 +262,9 @@ namespace TimberProfiler {
     private void OnGUI() {
       try {
         if (_windowStyle == null) MakeStyles();
-        _rect.width = Mathf.Min(_mode == Mode.Analyst ? 880 : 440, Screen.width - 16);
-        _rect.height = Mathf.Min(_mode == Mode.Compact ? 76 : _mode == Mode.Expanded ? 455 : 550,
+        _rect.width = Mathf.Min(_mode == Mode.Analyst ? 880 : _mode == Mode.Expanded ? 540 : 440,
+            Screen.width - 16);
+        _rect.height = Mathf.Min(_mode == Mode.Compact ? 76 : _mode == Mode.Expanded ? 545 : 600,
             Screen.height - 16);
         _rect.x = Mathf.Clamp(_rect.x, 0, Screen.width - _rect.width);
         _rect.y = Mathf.Clamp(_rect.y, 0, Screen.height - _rect.height);
@@ -236,18 +295,20 @@ namespace TimberProfiler {
     private void DrawExpanded() {
       Header(Mode.Compact, Mode.Analyst);
       MetricCards(12, 45, (_rect.width - 33) / 4, 62);
-      Label(new Rect(13, 118, 230, 18), "Frame time · recent 300 frames", _titleStyle);
-      Graph(new Rect(13, 139, _rect.width - 26, 77));
-      Label(new Rect(13, 221, _rect.width - 26, 16),
-          "Recent " + FormatMs(_data.RecentMs) + " ms   ·   graph top " + _graphScale.ToString("F0") + " ms",
-          _mutedStyle);
-      Label(new Rect(13, 243, 300, 18), "Game and mods · measured ms per frame", _titleStyle);
-      DrawExpandedMods(new Rect(13, 266, _rect.width - 26, _rect.height - 325));
-      Label(new Rect(13, _rect.height - 54, _rect.width - 26, 18),
-          !_data.Recording && _data.LastReportName != null ? "Saved: " + _data.LastReportName
-              : _data.HotMethods + " hot methods unmeasured   ·   " + _data.Stutters + " recent stutters",
-          _data.HotMethods > 0 ? _cyanStyle : _mutedStyle);
-      ActionButtons(_rect.height - 34);
+      Label(new Rect(13, 118, 230, 18), "Frame time", _titleStyle);
+      Label(new Rect(_rect.width - 170, 118, 157, 18), "lines: 60 and 30 FPS", _mutedStyle);
+      Graph(new Rect(13, 140, _rect.width - 26, 96));
+      Label(new Rect(13, 247, 230, 18), "Game and mods", _titleStyle);
+      Label(new Rect(_rect.width - 184, 247, 171, 18), "measured ms per frame", _mutedStyle);
+      DrawExpandedMods(new Rect(13, 270, _rect.width - 26, _rect.height - 315));
+      if (!_data.Recording && _data.LastReportName != null) {
+        if (GUI.Button(new Rect(13, _rect.height - 35, _rect.width - 26, 18),
+            "Saved: " + _data.LastReportName + " · copy path", _linkStyle))
+          GUIUtility.systemCopyBuffer = Recorder.LastReportPath;
+      } else Label(new Rect(13, _rect.height - 35, _rect.width - 26, 18),
+          !_data.Recording ? "Start recording to see measured sources"
+              : _data.Stutters + " recent stutters"
+                  + (_data.HotMethods > 0 ? " · unmeasured methods make totals too low" : ""), _mutedStyle);
     }
 
     private void DrawAnalyst() {
@@ -256,32 +317,44 @@ namespace TimberProfiler {
         MetricCards(12, 45, (_rect.width - 33) / 4, 62);
         Label(new Rect(13, 120, _rect.width - 26, 18), "Frame time · recent 300", _titleStyle);
         Graph(new Rect(13, 141, _rect.width - 26, 72));
-        MethodGroupButton(new Rect(_rect.width - 126, 118, 113, 23));
-        DrawMethodTable(new Rect(13, 222, _rect.width - 26, _rect.height - 270));
+        Choice(new Rect(13, 217, 75, 23), "Category", _groupMode == GroupMode.Category,
+            () => { _groupMode = GroupMode.Category; RebuildMethodRows(); });
+        Choice(new Rect(92, 217, 61, 23), "Source", _groupMode == GroupMode.Source,
+            () => { _groupMode = GroupMode.Source; RebuildMethodRows(); });
+        Choice(new Rect(157, 217, 52, 23), "None", _groupMode == GroupMode.None,
+            () => { _groupMode = GroupMode.None; RebuildMethodRows(); });
+        Choice(new Rect(13, 244, 40, 23), "All", _runFilter == RunFilter.All,
+            () => { _runFilter = RunFilter.All; RebuildMethodRows(); });
+        Choice(new Rect(57, 244, 72, 23), "Every frame", _runFilter == RunFilter.EveryFrame,
+            () => { _runFilter = RunFilter.EveryFrame; RebuildMethodRows(); });
+        Choice(new Rect(133, 244, 68, 23), "Every tick", _runFilter == RunFilter.EveryTick,
+            () => { _runFilter = RunFilter.EveryTick; RebuildMethodRows(); });
+        Choice(new Rect(205, 244, 60, 23), "Patches", _runFilter == RunFilter.Patches,
+            () => { _runFilter = RunFilter.Patches; RebuildMethodRows(); });
+        DrawMethodTable(new Rect(13, 273, _rect.width - 26, _rect.height - 323));
         Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
             _data.HotMethods + " hot methods unmeasured", _mutedStyle);
         return;
       }
-      var left = Mathf.Min(250, _rect.width * 0.32f);
+      var left = Mathf.Min(230, _rect.width * 0.29f);
       var rightX = left + 25;
       var card = (left - 3) / 2;
       Metric(13, 47, card, 54, "FPS", FormatFps(_data.Fps));
       Metric(16 + card, 47, card, 54, "p50", FormatMs(_data.P50Ms));
       Metric(13, 104, card, 54, "p99", FormatMs(_data.P99Ms));
       Metric(16 + card, 104, card, 54, "1% low", FormatLowFps(_data.LowFps));
-      Label(new Rect(13, 170, left, 18), "Frame time · recent 300", _titleStyle);
-      Graph(new Rect(13, 193, left, 79));
-      Label(new Rect(13, 276, left, 16), "Recent " + FormatMs(_data.RecentMs)
-          + " ms   ·   top " + _graphScale.ToString("F0") + " ms", _mutedStyle);
-      Label(new Rect(13, 304, left, 18), "By source · ms/frame measured", _titleStyle);
-      DrawModBars(new Rect(13, 329, left, _rect.height - 383));
-      Label(new Rect(rightX, 48, _rect.width - rightX - 14, 23), "Timed methods · main thread", _titleStyle);
-      MethodGroupButton(new Rect(_rect.width - 128, 47, 114, 23));
-      DrawMethodTable(new Rect(rightX, 77, _rect.width - rightX - 14, _rect.height - 122));
-      Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
-          _data.Stutters + " recent stutters   ·   " + _data.HotMethods
-              + " hot methods unmeasured   ·   " + FormatLowFps(_data.LowFps) + " FPS 1% low",
-          _mutedStyle);
+      Label(new Rect(13, 170, 110, 18), "Frame time", _titleStyle);
+      Label(new Rect(left - 70, 170, 83, 18), "recent 300", _mutedStyle);
+      Graph(new Rect(13, 193, left, 102));
+      Label(new Rect(13, 305, 110, 18), "By source", _titleStyle);
+      Label(new Rect(left - 88, 305, 101, 18), "ms/frame", _mutedStyle);
+      DrawModBars(new Rect(13, 329, left, _rect.height - 390));
+      DrawAnalystControls(rightX, _rect.width - rightX - 14);
+      DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14, _rect.height - 278));
+      DrawMethodDetails(new Rect(rightX, _rect.height - 137,
+          _rect.width - rightX - 14, 112));
+      Label(new Rect(13, _rect.height - 25, left, 17),
+          _data.HotMethods + " hot methods unmeasured · " + _data.Stutters + " stutters", _mutedStyle);
     }
 
     private void Header(Mode leftMode, Mode rightMode) {
@@ -291,7 +364,8 @@ namespace TimberProfiler {
       if (GUI.Button(new Rect(controlsX, 8, 60, 25), leftMode.ToString(), _buttonStyle)) SetMode(leftMode);
       if (GUI.Button(new Rect(controlsX + 64, 8, 70, 25), rightMode.ToString(), _buttonStyle)) SetMode(rightMode);
       if (GUI.Button(new Rect(controlsX + 138, 8, 102, 25),
-          _data.Recording ? "Stop + save" : "Start record", _dangerStyle)) Recorder.Toggle();
+          _data.Recording ? "Stop + save" : _data.Starting ? "Cancel start" : "Start record",
+          _dangerStyle)) Recorder.Toggle();
     }
 
     private void MetricCards(float x, float y, float width, float height) {
@@ -308,113 +382,224 @@ namespace TimberProfiler {
     }
 
     private void DrawExpandedMods(Rect area) {
-      var height = Math.Max(area.height, _data.Mods.Length * 38 + 5);
+      var visible = _data.Mods.Where(mod => mod.Name == "Game" || mod.MainMsPerFrame >= 0.001
+          || _showTinyMods).ToArray();
+      var hidden = _data.Mods.Length - visible.Length;
+      var height = Math.Max(area.height, visible.Length * 42 + (hidden > 0 || _showTinyMods ? 24 : 0) + 5);
       _expandedScroll = GUI.BeginScrollView(area, _expandedScroll, new Rect(0, 0, area.width - 18, height));
       var largest = _data.Mods.Length == 0 ? 0 : _data.Mods[0].MainMsPerFrame;
-      for (var i = 0; i < _data.Mods.Length; i++) {
-        var mod = _data.Mods[i];
-        var y = i * 38;
-        GUI.Box(new Rect(0, y, area.width - 20, 34), GUIContent.none, _cardStyle);
-        Label(new Rect(9, y + 3, area.width - 145, 18), mod.Name, _titleStyle);
-        Label(new Rect(area.width - 126, y + 3, 106, 18), mod.MainMsPerFrame.ToString("F3"), _rightStyle);
-        if (largest > 0) GUI.DrawTexture(new Rect(9, y + 27,
-            (area.width - 38) * (float)(mod.MainMsPerFrame / largest), 3), _cyanTexture);
+      for (var i = 0; i < visible.Length; i++) {
+        var mod = visible[i];
+        var y = i * 42;
+        Label(new Rect(0, y, area.width - 155, 19), mod.Name, _titleStyle);
+        if (mod.HotMethods > 0) Label(new Rect(110, y, area.width - 250, 19),
+            mod.HotMethods + " unmeasured", _amberStyle);
+        Label(new Rect(area.width - 95, y, 75, 19), mod.MainMsPerFrame.ToString("F3"), _rightStyle);
+        GUI.DrawTexture(new Rect(0, y + 23, area.width - 20, 4), _trackTexture);
+        if (largest > 0 && mod.MainMsPerFrame > 0) GUI.DrawTexture(new Rect(0, y + 23,
+            Math.Max(2, (area.width - 20) * (float)(mod.MainMsPerFrame / largest)), 4), _cyanTexture);
       }
+      if (hidden > 0 && GUI.Button(new Rect(0, visible.Length * 42, area.width - 20, 21),
+          hidden + " mods under 0.001 ms · show", _linkStyle)) _showTinyMods = true;
+      if (_showTinyMods && visible.Any(mod => mod.Name != "Game" && mod.MainMsPerFrame < 0.001)
+          && GUI.Button(new Rect(0, visible.Length * 42, area.width - 20, 21),
+          "Hide small values", _linkStyle)) _showTinyMods = false;
       GUI.EndScrollView();
     }
 
     private void DrawModBars(Rect area) {
-      var height = Math.Max(area.height, _data.Mods.Length * 34 + 5);
+      var visible = _data.Mods.Where(mod => mod.Name == "Game" || mod.MainMsPerFrame >= 0.001
+          || _showTinyMods).ToArray();
+      var hidden = _data.Mods.Length - visible.Length;
+      var height = Math.Max(area.height, visible.Length * 37 + (hidden > 0 || _showTinyMods ? 22 : 0) + 5);
       _modScroll = GUI.BeginScrollView(area, _modScroll, new Rect(0, 0, area.width - 18, height));
       var largest = _data.Mods.Length == 0 ? 0 : _data.Mods[0].MainMsPerFrame;
-      for (var i = 0; i < _data.Mods.Length; i++) {
-        var mod = _data.Mods[i];
-        var y = i * 34;
+      for (var i = 0; i < visible.Length; i++) {
+        var mod = visible[i];
+        var y = i * 37;
         Label(new Rect(0, y, area.width - 75, 17), mod.Name, _labelStyle);
         Label(new Rect(area.width - 76, y, 56, 17), mod.MainMsPerFrame.ToString("F3"), _rightStyle);
-        GUI.Box(new Rect(0, y + 20, area.width - 20, 4), GUIContent.none, _cardStyle);
-        if (largest > 0) GUI.DrawTexture(new Rect(0, y + 20,
-            (area.width - 20) * (float)(mod.MainMsPerFrame / largest), 4), _cyanTexture);
+        GUI.DrawTexture(new Rect(0, y + 20, area.width - 20, 4), _trackTexture);
+        if (largest > 0 && mod.MainMsPerFrame > 0) GUI.DrawTexture(new Rect(0, y + 20,
+            Math.Max(2, (area.width - 20) * (float)(mod.MainMsPerFrame / largest)), 4), _cyanTexture);
       }
+      if (hidden > 0 && GUI.Button(new Rect(0, visible.Length * 37, area.width - 20, 21),
+          hidden + " mods under 0.001 ms · show", _linkStyle)) _showTinyMods = true;
+      if (_showTinyMods && visible.Any(mod => mod.Name != "Game" && mod.MainMsPerFrame < 0.001)
+          && GUI.Button(new Rect(0, visible.Length * 37, area.width - 20, 21),
+          "Hide small values", _linkStyle)) _showTinyMods = false;
       GUI.EndScrollView();
     }
 
     private Texture2D _cyanTexture;
+    private Texture2D _trackTexture;
+    private GUIStyle _amberStyle;
+    private GUIStyle _linkStyle;
+    private GUIStyle _selectedStyle;
 
-    private void MethodGroupButton(Rect area) {
-      if (GUI.Button(area, _groupBySource ? "Grouped by source" : "Group by source", _buttonStyle)) {
-        _groupBySource = !_groupBySource;
+    private void DrawAnalystControls(float x, float width) {
+      Label(new Rect(x, 51, 55, 20), "Group by", _mutedStyle);
+      Choice(new Rect(x + 56, 49, 70, 23), "Category", _groupMode == GroupMode.Category,
+          () => { _groupMode = GroupMode.Category; RebuildMethodRows(); });
+      Choice(new Rect(x + 130, 49, 58, 23), "Source", _groupMode == GroupMode.Source,
+          () => { _groupMode = GroupMode.Source; RebuildMethodRows(); });
+      Choice(new Rect(x + 192, 49, 50, 23), "None", _groupMode == GroupMode.None,
+          () => { _groupMode = GroupMode.None; RebuildMethodRows(); });
+      Label(new Rect(x + width - 277, 51, 34, 20), "Runs", _mutedStyle);
+      Choice(new Rect(x + width - 241, 49, 39, 23), "All", _runFilter == RunFilter.All,
+          () => { _runFilter = RunFilter.All; RebuildMethodRows(); });
+      Choice(new Rect(x + width - 198, 49, 69, 23), "Every frame", _runFilter == RunFilter.EveryFrame,
+          () => { _runFilter = RunFilter.EveryFrame; RebuildMethodRows(); });
+      Choice(new Rect(x + width - 125, 49, 66, 23), "Every tick", _runFilter == RunFilter.EveryTick,
+          () => { _runFilter = RunFilter.EveryTick; RebuildMethodRows(); });
+      Choice(new Rect(x + width - 55, 49, 55, 23), "Patches", _runFilter == RunFilter.Patches,
+          () => { _runFilter = RunFilter.Patches; RebuildMethodRows(); });
+    }
+
+    private void Choice(Rect rect, string text, bool selected, Action action) {
+      if (GUI.Button(rect, text, selected ? _selectedStyle : _buttonStyle) && !selected) {
         _methodScroll = Vector2.zero;
-        RebuildMethodRows();
+        action();
       }
     }
 
+    private bool MatchesRunFilter(MethodReading method) {
+      if (_runFilter == RunFilter.Patches) return method.Patch;
+      if (method.Unmeasured) return _runFilter == RunFilter.All;
+      if (_runFilter == RunFilter.EveryFrame) return _data.FramesRecorded > 0
+          && method.Calls >= _data.FramesRecorded * 0.8;
+      if (_runFilter == RunFilter.EveryTick) return _data.TicksRecorded > 0
+          && method.Calls >= _data.TicksRecorded * 0.8;
+      return true;
+    }
+
     private void RebuildMethodRows() {
-      if (!_groupBySource) {
-        _displayMethods = _data.Methods;
-        _sourceHeadings = new string[_displayMethods.Length];
-      } else {
-        var methods = new List<MethodReading>();
-        var headings = new List<string>();
-        foreach (var group in _data.Methods.GroupBy(method => method.Source)
+      var methods = new List<MethodReading>();
+      var headings = new List<string>();
+      var depths = new List<int>();
+      void AddMethod(MethodReading method, int depth) {
+        methods.Add(method); headings.Add(null); depths.Add(depth);
+      }
+      void AddHeading(string text, string key, int depth, IEnumerable<MethodReading> group) {
+        methods.Add(default);
+        var total = group.Sum(method => method.MsPerFrame);
+        var hot = group.Count(method => method.Unmeasured);
+        headings.Add((_collapsedGroups.Contains(key) ? "▸ " : "▾ ") + text
+            + (hot > 0 ? "  ·  " + hot + " unmeasured" : "") + "|" + total.ToString("F3") + "|" + key);
+        depths.Add(depth);
+      }
+      var filtered = _data.Methods.Where(MatchesRunFilter).ToArray();
+      if (_groupMode == GroupMode.None) {
+        foreach (var method in filtered) AddMethod(method, 0);
+      } else if (_groupMode == GroupMode.Source) {
+        foreach (var group in filtered.GroupBy(method => method.Source)
             .OrderByDescending(group => group.Sum(method => method.MsPerFrame))) {
-          methods.Add(default);
-          headings.Add(group.Key + "  ·  " + group.Count() + " methods");
-          foreach (var method in group) {
-            methods.Add(method);
-            headings.Add(null);
+          var key = "source:" + group.Key;
+          AddHeading(group.Key, key, 0, group);
+          if (!_collapsedGroups.Contains(key)) foreach (var method in group) AddMethod(method, 1);
+        }
+      } else {
+        foreach (var category in filtered.GroupBy(method => method.Category)
+            .OrderByDescending(group => group.Sum(method => method.MsPerFrame))) {
+          var categoryKey = "category:" + category.Key;
+          AddHeading(category.Key, categoryKey, 0, category);
+          if (_collapsedGroups.Contains(categoryKey)) continue;
+          foreach (var sub in category.GroupBy(method => method.Subcategory)
+              .OrderByDescending(group => group.Sum(method => method.MsPerFrame))) {
+            var subKey = categoryKey + ":" + sub.Key;
+            AddHeading(sub.Key, subKey, 1, sub);
+            if (!_collapsedGroups.Contains(subKey)) foreach (var method in sub) AddMethod(method, 2);
           }
         }
-        _displayMethods = methods.ToArray();
-        _sourceHeadings = headings.ToArray();
       }
+      _displayMethods = methods.ToArray();
+      _groupHeadings = headings.ToArray();
+      _rowDepth = depths.ToArray();
       _methodContents = _displayMethods.Select(method =>
           new GUIContent(method.Name, method.FullName)).ToArray();
     }
 
     private void DrawMethodTable(Rect area) {
-      var sourceWidth = 100f;
-      var timeWidth = 82f;
-      var callsWidth = 62f;
-      var nameWidth = area.width - sourceWidth - timeWidth - callsWidth - 20;
-      Label(new Rect(area.x, area.y, sourceWidth, 20), "SOURCE", _mutedStyle);
-      Label(new Rect(area.x + sourceWidth, area.y, nameWidth, 20), "METHOD", _mutedStyle);
-      Label(new Rect(area.x + sourceWidth + nameWidth, area.y, timeWidth, 20), "MS/FRAME", _mutedStyle);
-      Label(new Rect(area.x + sourceWidth + nameWidth + timeWidth, area.y, callsWidth, 20), "CALLS", _mutedStyle);
-      var listArea = new Rect(area.x, area.y + 24, area.width, area.height - 24);
+      var methodWidth = area.width * 0.55f;
+      var sourceWidth = area.width * 0.20f;
+      var timeWidth = area.width * 0.14f;
+      var callsWidth = area.width - methodWidth - sourceWidth - timeWidth - 20;
+      Label(new Rect(area.x, area.y, methodWidth, 18), "METHOD", _mutedStyle);
+      Label(new Rect(area.x + methodWidth, area.y, sourceWidth, 18), "SOURCE", _mutedStyle);
+      Label(new Rect(area.x + methodWidth + sourceWidth, area.y, timeWidth, 18), "MS/FRAME", _mutedStyle);
+      Label(new Rect(area.x + methodWidth + sourceWidth + timeWidth, area.y, callsWidth, 18),
+          "CALLS", _mutedStyle);
+      var listArea = new Rect(area.x, area.y + 21, area.width, area.height - 21);
       var contentHeight = Math.Max(listArea.height, _displayMethods.Length * 22 + 5);
       _methodScroll = GUI.BeginScrollView(listArea, _methodScroll, new Rect(0, 0, area.width - 18, contentHeight));
       var first = Math.Max(0, Mathf.FloorToInt(_methodScroll.y / 22) - 1);
       var last = Math.Min(_displayMethods.Length, Mathf.CeilToInt((_methodScroll.y + listArea.height) / 22) + 1);
+      string toggleGroup = null;
       for (var i = first; i < last; i++) {
         var y = i * 22;
-        if (_sourceHeadings[i] != null) {
-          GUI.Box(new Rect(0, y, area.width - 20, 22), GUIContent.none, _cardStyle);
-          Label(new Rect(5, y + 2, area.width - 30, 18), _sourceHeadings[i], _cyanStyle);
+        if (_groupHeadings[i] != null) {
+          var parts = _groupHeadings[i].Split('|');
+          GUI.Box(new Rect(0, y, area.width - 20, 21), GUIContent.none, _cardStyle);
+          Label(new Rect(5 + _rowDepth[i] * 17, y + 1, methodWidth - 10, 18), parts[0], _titleStyle);
+          Label(new Rect(methodWidth + sourceWidth, y + 1, timeWidth - 4, 18), parts[1], _rightStyle);
+          if (GUI.Button(new Rect(0, y, area.width - 20, 21), GUIContent.none, GUIStyle.none)) {
+            toggleGroup = parts[2];
+          }
           continue;
         }
         var method = _displayMethods[i];
-        if (i % 2 == 0) GUI.Box(new Rect(0, y, area.width - 20, 22), GUIContent.none, _cardStyle);
-        Label(new Rect(5, y + 2, sourceWidth - 5, 18), _groupBySource ? "" : method.Source,
+        if (i % 2 == 0 || method.Key == _selectedMethod)
+          GUI.Box(new Rect(0, y, area.width - 20, 21), GUIContent.none, _cardStyle);
+        GUI.Label(new Rect(8 + _rowDepth[i] * 17, y + 1, methodWidth - 12 - _rowDepth[i] * 17, 18),
+            _methodContents[i], method.Unmeasured ? _amberStyle : _labelStyle);
+        Label(new Rect(methodWidth, y + 1, sourceWidth - 4, 18), method.Source,
             method.Source == "Game" ? _mutedStyle : _cyanStyle);
-        GUI.Label(new Rect(sourceWidth, y + 2, nameWidth - 8, 18), _methodContents[i], _labelStyle);
-        Label(new Rect(sourceWidth + nameWidth, y + 2, timeWidth - 4, 18),
-            method.MsText, _rightStyle);
-        Label(new Rect(sourceWidth + nameWidth + timeWidth, y + 2, callsWidth - 5, 18),
+        Label(new Rect(methodWidth + sourceWidth, y + 1, timeWidth - 4, 18), method.MsText, _rightStyle);
+        Label(new Rect(methodWidth + sourceWidth + timeWidth, y + 1, callsWidth - 2, 18),
             method.CallsText, _rightStyle);
+        if (GUI.Button(new Rect(0, y, area.width - 20, 21), GUIContent.none, GUIStyle.none))
+          _selectedMethod = method.Key;
       }
       GUI.EndScrollView();
+      if (toggleGroup != null) {
+        if (!_collapsedGroups.Add(toggleGroup)) _collapsedGroups.Remove(toggleGroup);
+        RebuildMethodRows();
+      }
     }
 
-    private void ActionButtons(float y) {
-      if (GUI.Button(new Rect(13, y, _rect.width - 125, 29),
-          _data.Recording ? "Stop and save" : _data.Starting ? "Cancel start" : "Start recording",
-          _dangerStyle)) Recorder.Toggle();
-      var canCopy = !_data.Recording && Recorder.LastReportPath != null;
-      if (GUI.Button(new Rect(_rect.width - 106, y, 93, 29), canCopy ? "Copy path" : "Debug view", _buttonStyle)) {
-        if (canCopy) GUIUtility.systemCopyBuffer = Recorder.LastReportPath;
-        else SetMode(Mode.Analyst);
+    private void DrawMethodDetails(Rect area) {
+      GUI.Box(area, GUIContent.none, _cardStyle);
+      var method = _data.Methods.FirstOrDefault(item => item.Key == _selectedMethod);
+      if (method.Key == null) {
+        Label(new Rect(area.x + 10, area.y + 9, area.width - 20, 20),
+            "Select a method for details", _titleStyle);
+        return;
       }
+      Label(new Rect(area.x + 10, area.y + 7, area.width - 20, 19), method.FullName, _titleStyle);
+      var col = (area.width - 20) / 4;
+      Detail(area.x + 10, area.y + 31, col, "Share of frame",
+          method.Unmeasured || _data.AverageFrameMs <= 0 ? "unknown"
+              : (method.MsPerFrame / _data.AverageFrameMs * 100).ToString("F1") + "%");
+      Detail(area.x + 10 + col, area.y + 31, col, "Per call",
+          method.Unmeasured || method.Calls == 0 ? "unknown"
+              : (method.MsPerFrame * _data.FramesRecorded / method.Calls).ToString("F4") + " ms");
+      Detail(area.x + 10 + col * 2, area.y + 31, col, "Runs", method.Kind);
+      Detail(area.x + 10 + col * 3, area.y + 31, col, "Worker time",
+          method.Unmeasured ? "unknown" : method.WorkerMs <= 0 ? "none seen"
+              : method.WorkerMs.ToString("F1") + " ms");
+      Label(new Rect(area.x + 10, area.y + 74, 175, 16),
+          "Category: " + method.Category, _mutedStyle);
+      Label(new Rect(area.x + 188, area.y + 74, 150, 16),
+          "Source: " + method.Source, _mutedStyle);
+      Label(new Rect(area.x + 341, area.y + 74, area.width - 351, 16),
+          "Patches: " + method.PatchTargets, _mutedStyle);
+      if (method.Unmeasured) Label(new Rect(area.x + 10, area.y + 92, area.width - 20, 16),
+          "Not measured: called too often, so timing was removed. Its source total is too low.", _amberStyle);
+    }
+
+    private void Detail(float x, float y, float width, string label, string value) {
+      Label(new Rect(x, y, width - 5, 16), label, _mutedStyle);
+      Label(new Rect(x, y + 15, width - 5, 18), value, _titleStyle);
     }
 
     private void SetMode(Mode mode) {
@@ -447,6 +632,11 @@ namespace TimberProfiler {
         var sorted = (float[])frames.Clone();
         Array.Sort(sorted);
         _graphScale = Mathf.Max(33.3f, sorted[(int)((sorted.Length - 1) * 0.95f)] * 1.5f);
+        foreach (var threshold in new[] { 16.7f, 33.3f }) {
+          var row = Mathf.Min(GraphHeight - 1, Mathf.RoundToInt(threshold / _graphScale * GraphHeight));
+          for (var x = 0; x < GraphWidth; x += 5)
+            _graphPixels[row * GraphWidth + x] = new Color32(87, 105, 110, 255);
+        }
         for (var i = 0; i < frames.Length; i++) {
           var x = GraphWidth - frames.Length + i;
           var bar = Mathf.Clamp(Mathf.CeilToInt(frames[i] / _graphScale * GraphHeight), 1, GraphHeight);
@@ -470,7 +660,21 @@ namespace TimberProfiler {
       _rightStyle = TextStyle(12, FontStyle.Bold, Ink);
       _rightStyle.alignment = TextAnchor.MiddleRight;
       _cyanStyle = TextStyle(11, FontStyle.Bold, Cyan);
+      _amberStyle = TextStyle(11, FontStyle.Bold, Amber);
+      _linkStyle = new GUIStyle(GUI.skin.button) {
+        alignment = TextAnchor.MiddleLeft, fontSize = 11,
+        clipping = TextClipping.Clip
+      };
+      _linkStyle.normal.background = null;
+      _linkStyle.hover.background = null;
+      _linkStyle.active.background = null;
+      _linkStyle.normal.textColor = Cyan;
+      _linkStyle.hover.textColor = Ink;
+      _linkStyle.active.textColor = Ink;
+      _selectedStyle = Button(Cyan, new Color32(122, 225, 237, 255),
+          new Color32(22, 29, 31, 255));
       _cyanTexture = Solid(Cyan);
+      _trackTexture = Solid(new Color32(44, 60, 65, 255));
     }
 
     private GUIStyle Surface(Color32 color) {
