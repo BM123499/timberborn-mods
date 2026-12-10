@@ -21,7 +21,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M2 — Live UI, first usable dashboard
 
-**Status:** Overview and Methods screenshots checked. Long method names were wrapping over their times; rows now have fixed name and time columns. The revised Methods view and pointer/input behavior still need an in-game check.
+**Status:** The user chose a compact strip for play, an expanded strip grouped by mod, and a wide analyst view for debugging. The B/C visual redesign is implemented; in-game layout and pointer/input behavior still need checking.
 
 **Build:** Make the panel useful without opening a report:
 
