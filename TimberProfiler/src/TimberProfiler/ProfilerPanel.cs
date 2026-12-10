@@ -47,7 +47,6 @@ namespace TimberProfiler {
     public float[] Frames = Array.Empty<float>();
     public ModReading[] Mods = Array.Empty<ModReading>();
     public MethodReading[] Methods = Array.Empty<MethodReading>();
-    public Dictionary<string, MethodReading[]> GroupedMethods = new Dictionary<string, MethodReading[]>();
   }
 
   public sealed class ProfilerPanel : IUpdatableSingleton, IUnloadableSingleton {
@@ -114,8 +113,6 @@ namespace TimberProfiler {
               slot.Method.DeclaringType.FullName + "." + slot.Method.Name,
               slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames),
               slot.Calls)).ToArray();
-      snapshot.GroupedMethods = snapshot.Methods.GroupBy(method => method.Source)
-          .ToDictionary(group => group.Key, group => group.Take(2).ToArray());
       return snapshot;
     }
 
@@ -154,7 +151,12 @@ namespace TimberProfiler {
     private PanelSnapshot _data = new PanelSnapshot();
     private Mode _mode = Mode.Compact;
     private Rect _rect = new Rect(40, 80, 440, 76);
-    private Vector2 _scroll;
+    private Vector2 _expandedScroll;
+    private Vector2 _modScroll;
+    private Vector2 _methodScroll;
+    private bool _groupBySource;
+    private MethodReading[] _displayMethods = Array.Empty<MethodReading>();
+    private string[] _sourceHeadings = Array.Empty<string>();
     private Texture2D _graph;
     private Color32[] _graphPixels;
     private GUIContent[] _methodContents = Array.Empty<GUIContent>();
@@ -175,7 +177,7 @@ namespace TimberProfiler {
 
     internal void SetReadings(PanelSnapshot data) {
       _data = data;
-      _methodContents = data.Methods.Select(method => new GUIContent(method.Name, method.FullName)).ToArray();
+      RebuildMethodRows();
       try { UpdateGraph(data.Frames); }
       catch (Exception e) { Fail(e); }
     }
@@ -240,7 +242,7 @@ namespace TimberProfiler {
           "Recent " + FormatMs(_data.RecentMs) + " ms   ·   graph top " + _graphScale.ToString("F0") + " ms",
           _mutedStyle);
       Label(new Rect(13, 243, 300, 18), "Mods · measured ms per frame", _titleStyle);
-      DrawGroupedMods(new Rect(13, 266, _rect.width - 26, _rect.height - 325));
+      DrawExpandedMods(new Rect(13, 266, _rect.width - 26, _rect.height - 325));
       Label(new Rect(13, _rect.height - 54, _rect.width - 26, 18),
           !_data.Recording && _data.LastReportName != null ? "Saved: " + _data.LastReportName
               : _data.HotMethods + " hot methods unmeasured   ·   " + _data.Stutters + " recent stutters",
@@ -254,6 +256,7 @@ namespace TimberProfiler {
         MetricCards(12, 45, (_rect.width - 33) / 4, 62);
         Label(new Rect(13, 120, _rect.width - 26, 18), "Frame time · recent 300", _titleStyle);
         Graph(new Rect(13, 141, _rect.width - 26, 72));
+        MethodGroupButton(new Rect(_rect.width - 126, 118, 113, 23));
         DrawMethodTable(new Rect(13, 222, _rect.width - 26, _rect.height - 270));
         Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
             _data.HotMethods + " hot methods unmeasured", _mutedStyle);
@@ -273,6 +276,7 @@ namespace TimberProfiler {
       Label(new Rect(13, 304, left, 18), "By mod · ms/frame measured", _titleStyle);
       DrawModBars(new Rect(13, 329, left, _rect.height - 383));
       Label(new Rect(rightX, 48, _rect.width - rightX - 14, 23), "Timed methods · main thread", _titleStyle);
+      MethodGroupButton(new Rect(_rect.width - 128, 47, 114, 23));
       DrawMethodTable(new Rect(rightX, 77, _rect.width - rightX - 14, _rect.height - 122));
       Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
           _data.Stutters + " recent stutters   ·   " + _data.HotMethods
@@ -303,32 +307,25 @@ namespace TimberProfiler {
       Label(new Rect(x + 9, y + 24, width - 18, height - 26), value, _valueStyle);
     }
 
-    private void DrawGroupedMods(Rect area) {
-      var height = Math.Max(area.height, _data.Mods.Length * 67 + 5);
-      _scroll = GUI.BeginScrollView(area, _scroll, new Rect(0, 0, area.width - 18, height));
+    private void DrawExpandedMods(Rect area) {
+      var height = Math.Max(area.height, _data.Mods.Length * 38 + 5);
+      _expandedScroll = GUI.BeginScrollView(area, _expandedScroll, new Rect(0, 0, area.width - 18, height));
+      var largest = _data.Mods.Length == 0 ? 0 : _data.Mods[0].MainMsPerFrame;
       for (var i = 0; i < _data.Mods.Length; i++) {
         var mod = _data.Mods[i];
-        var y = i * 67;
-        GUI.Box(new Rect(0, y, area.width - 20, 62), GUIContent.none, _cardStyle);
-        Label(new Rect(9, y + 5, area.width - 145, 19), mod.Name, _titleStyle);
-        Label(new Rect(area.width - 126, y + 5, 106, 19), mod.MainMsPerFrame.ToString("F3"), _rightStyle);
-        if (!_data.GroupedMethods.TryGetValue(mod.Name, out var top)) top = Array.Empty<MethodReading>();
-        for (var row = 0; row < top.Length && (row == 0 || mod.HotMethods == 0); row++) {
-          var method = top[row];
-          Label(new Rect(15, y + 25 + row * 16, area.width - 135, 16), method.Name, _mutedStyle);
-          Label(new Rect(area.width - 119, y + 25 + row * 16, 99, 16),
-              method.MsText, _rightStyle);
-        }
-        if (top.Length == 0) Label(new Rect(15, y + 27, area.width - 40, 16), "No timed calls", _mutedStyle);
-        if (mod.HotMethods > 0) Label(new Rect(15, y + 43, area.width - 40, 16),
-            mod.HotMethods + " hot methods unmeasured", _cyanStyle);
+        var y = i * 38;
+        GUI.Box(new Rect(0, y, area.width - 20, 34), GUIContent.none, _cardStyle);
+        Label(new Rect(9, y + 3, area.width - 145, 18), mod.Name, _titleStyle);
+        Label(new Rect(area.width - 126, y + 3, 106, 18), mod.MainMsPerFrame.ToString("F3"), _rightStyle);
+        if (largest > 0) GUI.DrawTexture(new Rect(9, y + 27,
+            (area.width - 38) * (float)(mod.MainMsPerFrame / largest), 3), _cyanTexture);
       }
       GUI.EndScrollView();
     }
 
     private void DrawModBars(Rect area) {
       var height = Math.Max(area.height, _data.Mods.Length * 34 + 5);
-      _scroll = GUI.BeginScrollView(area, _scroll, new Rect(0, 0, area.width - 18, height));
+      _modScroll = GUI.BeginScrollView(area, _modScroll, new Rect(0, 0, area.width - 18, height));
       var largest = _data.Mods.Length == 0 ? 0 : _data.Mods[0].MainMsPerFrame;
       for (var i = 0; i < _data.Mods.Length; i++) {
         var mod = _data.Mods[i];
@@ -344,6 +341,37 @@ namespace TimberProfiler {
 
     private Texture2D _cyanTexture;
 
+    private void MethodGroupButton(Rect area) {
+      if (GUI.Button(area, _groupBySource ? "Grouped by source" : "Group by source", _buttonStyle)) {
+        _groupBySource = !_groupBySource;
+        _methodScroll = Vector2.zero;
+        RebuildMethodRows();
+      }
+    }
+
+    private void RebuildMethodRows() {
+      if (!_groupBySource) {
+        _displayMethods = _data.Methods;
+        _sourceHeadings = new string[_displayMethods.Length];
+      } else {
+        var methods = new List<MethodReading>();
+        var headings = new List<string>();
+        foreach (var group in _data.Methods.GroupBy(method => method.Source)
+            .OrderByDescending(group => group.Sum(method => method.MsPerFrame))) {
+          methods.Add(default);
+          headings.Add(group.Key + "  ·  " + group.Count() + " methods");
+          foreach (var method in group) {
+            methods.Add(method);
+            headings.Add(null);
+          }
+        }
+        _displayMethods = methods.ToArray();
+        _sourceHeadings = headings.ToArray();
+      }
+      _methodContents = _displayMethods.Select(method =>
+          new GUIContent(method.Name, method.FullName)).ToArray();
+    }
+
     private void DrawMethodTable(Rect area) {
       var sourceWidth = 100f;
       var timeWidth = 82f;
@@ -354,15 +382,20 @@ namespace TimberProfiler {
       Label(new Rect(area.x + sourceWidth + nameWidth, area.y, timeWidth, 20), "MS/FRAME", _mutedStyle);
       Label(new Rect(area.x + sourceWidth + nameWidth + timeWidth, area.y, callsWidth, 20), "CALLS", _mutedStyle);
       var listArea = new Rect(area.x, area.y + 24, area.width, area.height - 24);
-      var contentHeight = Math.Max(listArea.height, _data.Methods.Length * 22 + 5);
-      _scroll = GUI.BeginScrollView(listArea, _scroll, new Rect(0, 0, area.width - 18, contentHeight));
-      var first = Math.Max(0, Mathf.FloorToInt(_scroll.y / 22) - 1);
-      var last = Math.Min(_data.Methods.Length, Mathf.CeilToInt((_scroll.y + listArea.height) / 22) + 1);
+      var contentHeight = Math.Max(listArea.height, _displayMethods.Length * 22 + 5);
+      _methodScroll = GUI.BeginScrollView(listArea, _methodScroll, new Rect(0, 0, area.width - 18, contentHeight));
+      var first = Math.Max(0, Mathf.FloorToInt(_methodScroll.y / 22) - 1);
+      var last = Math.Min(_displayMethods.Length, Mathf.CeilToInt((_methodScroll.y + listArea.height) / 22) + 1);
       for (var i = first; i < last; i++) {
-        var method = _data.Methods[i];
         var y = i * 22;
+        if (_sourceHeadings[i] != null) {
+          GUI.Box(new Rect(0, y, area.width - 20, 22), GUIContent.none, _cardStyle);
+          Label(new Rect(5, y + 2, area.width - 30, 18), _sourceHeadings[i], _cyanStyle);
+          continue;
+        }
+        var method = _displayMethods[i];
         if (i % 2 == 0) GUI.Box(new Rect(0, y, area.width - 20, 22), GUIContent.none, _cardStyle);
-        Label(new Rect(5, y + 2, sourceWidth - 5, 18), method.Source,
+        Label(new Rect(5, y + 2, sourceWidth - 5, 18), _groupBySource ? "" : method.Source,
             method.Source == "Game" ? _mutedStyle : _cyanStyle);
         GUI.Label(new Rect(sourceWidth, y + 2, nameWidth - 8, 18), _methodContents[i], _labelStyle);
         Label(new Rect(sourceWidth + nameWidth, y + 2, timeWidth - 4, 18),
@@ -384,7 +417,10 @@ namespace TimberProfiler {
       }
     }
 
-    private void SetMode(Mode mode) { _mode = mode; _scroll = Vector2.zero; }
+    private void SetMode(Mode mode) {
+      _mode = mode;
+      _expandedScroll = _modScroll = _methodScroll = Vector2.zero;
+    }
 
     private void Graph(Rect area) {
       GUI.Box(area, GUIContent.none, _cardStyle);
@@ -445,12 +481,12 @@ namespace TimberProfiler {
 
     private GUIStyle Button(Color32 color, Color32 hover, Color32 textColor) {
       var style = new GUIStyle(GUI.skin.button) {
-        border = new RectOffset(7, 7, 7, 7), alignment = TextAnchor.MiddleCenter,
+        border = new RectOffset(4, 4, 4, 4), alignment = TextAnchor.MiddleCenter,
         fontSize = 11, fontStyle = FontStyle.Bold
       };
-      style.normal.background = Rounded(color);
-      style.hover.background = Rounded(hover);
-      style.active.background = Rounded(hover);
+      style.normal.background = Rounded(color, 3);
+      style.hover.background = Rounded(hover, 3);
+      style.active.background = Rounded(hover, 3);
       style.normal.textColor = textColor;
       style.hover.textColor = textColor;
       style.active.textColor = textColor;
@@ -474,9 +510,8 @@ namespace TimberProfiler {
       return texture;
     }
 
-    private Texture2D Rounded(Color32 color) {
+    private Texture2D Rounded(Color32 color, int radius = 5) {
       const int size = 16;
-      const int radius = 5;
       var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
       var pixels = new Color32[size * size];
       for (var y = 0; y < size; y++) {
