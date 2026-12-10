@@ -271,7 +271,7 @@ namespace BeaverBreeze.Wind {
         return WeatherWindAt(blockObject, point);  // the fans' fixed jets don't reach windmills either
       }
       var strength = air.Value / SelfFactor(blockObject, point, true, air.Value) * WindUnits.AverageStrength;
-      // Fans don't power windmills: near a blowing fan a windmill reads at most the weather's wind there.
+      // Fans don't power windmills while blowing or while their airflow is fading.
       var fans = FanService.Instance;
       return fans != null && IsWindmillObject(blockObject) && fans.NearBlowingFan(point)
           ? Mathf.Min(strength, WeatherWindAt(blockObject, point))

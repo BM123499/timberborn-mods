@@ -68,6 +68,17 @@ namespace BeaverBreeze.Wind {
     private readonly HashSet<BlockObject> _windmills = new();
     private readonly List<FanJet> _jets = new();
     private readonly List<Vector3> _blowingFans = new();  // top centres of the fans blowing now (tiles)
+    private readonly List<RecentFan> _recentFans = new();
+    // At the default 5% relaxation, 140 steps reduce a removed pin's direct contribution below 0.1%.
+    private const int FanReleaseSteps = 140;
+
+    private sealed class RecentFan {
+      public BlockObject BlockObject;
+      public Vector3 Center;
+      public AirFlowSimulation Air;
+      public int LastStep;
+      public int ReleaseVersion = -1;
+    }
     private readonly HashSet<int> _rotorCells = new();
     private FanField _field;
     private int _ticks;
@@ -121,6 +132,7 @@ namespace BeaverBreeze.Wind {
       _engines.Clear();
       _carousels.Clear();
       _windmills.Clear();
+      _recentFans.Clear();
       _field = null;
     }
 
@@ -201,6 +213,8 @@ namespace BeaverBreeze.Wind {
     private void CollectJets(WindGrid grid) {
       _jets.Clear();
       _blowingFans.Clear();
+      var air = _airFlowService.Simulation;
+      _recentFans.RemoveAll(f => f.Air != air || air == null || Released(f, air));
       var withoutPower = _settings.Debug(_settings.FansWithoutPower);
       foreach (var fan in _fans.Values) {
         var blockObject = fan.BlockObject;
@@ -222,7 +236,19 @@ namespace BeaverBreeze.Wind {
         var front = blockObject.TransformDirection(Direction2D.Down).ToOffset();
         var direction = fan.Angle != null ? fan.Angle.Direction : new Vector2(front.x, front.y);
         fan.Blowing = efficiency;
-        _blowingFans.Add(BuildingBounds.Of(blockObject).TopCenter);
+        var center = BuildingBounds.Of(blockObject).TopCenter;
+        _blowingFans.Add(center);
+        if (air != null) {
+          var recent = _recentFans.Find(f => f.BlockObject == blockObject);
+          if (recent == null) {
+            recent = new RecentFan { BlockObject = blockObject };
+            _recentFans.Add(recent);
+          }
+          recent.Center = center;
+          recent.Air = air;
+          recent.LastStep = air.Steps;
+          recent.ReleaseVersion = -1;
+        }
         _jets.Add(WithTailwind(grid, JetOf(grid, blockObject, front, direction, fan.Spec.JetSpeed * efficiency,
                                            fan.Spec.JetLength, fan.Spec.JetLevels, 0)));
       }
@@ -358,7 +384,7 @@ namespace BeaverBreeze.Wind {
         blockObject != null && _fans.TryGetValue(blockObject, out var fan) ? fan.Blowing : 0f;
 
     /// <summary>
-    /// How far from a blowing fan (tiles, any direction) windmills get no power from its air: past its jet's reach
+    /// How far from a fan (tiles, any direction) windmills get no power from its air: past its jet's reach
     /// (about 20 tiles in still air at 2.5x the average wind), with room for a jet bent by the wind.
     /// </summary>
     public const float WindmillReach = 24f;
@@ -367,8 +393,8 @@ namespace BeaverBreeze.Wind {
     public const float WindmillReachLevels = 5f;
 
     /// <summary>
-    /// Whether a grid-space point (tiles) is within reach of a fan blowing now: windmills there read at most the
-    /// weather's wind (fans don't power windmills).
+    /// Whether a grid-space point (tiles) is within reach of a blowing fan or its fading airflow:
+    /// windmills there read at most the weather's wind.
     /// </summary>
     public bool NearBlowingFan(Vector3 gridPoint) {
       foreach (var fan in _blowingFans) {
@@ -378,7 +404,32 @@ namespace BeaverBreeze.Wind {
           return true;
         }
       }
+      var air = _airFlowService.Simulation;
+      if (air != null) {
+        foreach (var fan in _recentFans) {
+          if (fan.Air != air || Released(fan, air)) {
+            continue;
+          }
+          var dx = gridPoint.x - fan.Center.x;
+          var dy = gridPoint.y - fan.Center.y;
+          if (dx * dx + dy * dy <= WindmillReach * WindmillReach
+              && Mathf.Abs(gridPoint.z - fan.Center.z) <= WindmillReachLevels) {
+            return true;
+          }
+        }
+      }
       return false;
+    }
+
+    private bool Released(RecentFan fan, AirFlowSimulation air) {
+      if (air.Steps - fan.LastStep < FanReleaseSteps) {
+        return false;
+      }
+      if (fan.ReleaseVersion < 0) {
+        fan.ReleaseVersion = _airFlowService.Version;
+        return false;
+      }
+      return _airFlowService.Version != fan.ReleaseVersion;
     }
 
   }
