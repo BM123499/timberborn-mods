@@ -10,7 +10,7 @@ namespace TimberProfiler.UI {
   internal sealed partial class ProfilerPanelView {
     private enum GroupMode { Category, Source, None }
     private enum RunFilter { All, EveryFrame, EveryTick, Patches }
-    private enum SortKey { Name, Source, Ms, PerCall, Calls, Share, Total, Workers }
+    private enum SortKey { Name, Source, Ms, PerCall, Calls, Share, Total, Workers, Worst }
 
     private sealed class TableRow {
       public bool Heading;
@@ -19,6 +19,8 @@ namespace TimberProfiler.UI {
       public string Text;
       public double Total;
       public double Workers;
+      /// <summary>The group's slowest single call.</summary>
+      public double Worst;
       public int Hot;
       public MethodReading Method;
     }
@@ -26,9 +28,11 @@ namespace TimberProfiler.UI {
     /// <summary>Columns: title, width (0 = the rest), sort key, shown from this table width.</summary>
     private static readonly (string Title, float Width, SortKey Key, float From)[] Columns = {
         ("Method", 0, SortKey.Name, 0), ("ms/frame", 70, SortKey.Ms, 0),
-        ("ms/call", 66, SortKey.PerCall, 0), ("calls/frame", 76, SortKey.Calls, 0),
-        ("workers", 62, SortKey.Workers, 560), ("share", 54, SortKey.Share, 640), ("total ms", 70, SortKey.Total, 730),
+        ("ms/call", 66, SortKey.PerCall, 0), ("worst ms", 66, SortKey.Worst, 480), ("calls/frame", 76, SortKey.Calls, 0),
+        ("workers", 62, SortKey.Workers, 630), ("share", 54, SortKey.Share, 710), ("total ms", 70, SortKey.Total, 800),
     };
+    // Column indices, in the order above.
+    private const int ColMs = 1, ColPerCall = 2, ColWorst = 3, ColCalls = 4, ColWorkers = 5, ColShare = 6, ColTotal = 7;
     private const float RowHeight = 22;
 
     private ListView _table;
@@ -40,7 +44,7 @@ namespace TimberProfiler.UI {
     private readonly Dictionary<GroupMode, GameButton> _groupButtons = new();
     private readonly Dictionary<RunFilter, GameButton> _filterButtons = new();
     private Label _detailName, _detailFull, _detailWarn, _detailMore;
-    private readonly Label[] _detailValues = new Label[4];
+    private readonly Label[] _detailValues = new Label[5];
     private GroupMode _groupMode = GroupMode.Category;
     private RunFilter _runFilter;
     private SortKey _sort = SortKey.Ms;
@@ -51,7 +55,7 @@ namespace TimberProfiler.UI {
 
     private void LoadMethodPrefs() {
       _groupMode = (GroupMode)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Group", 0), 0, 2);
-      _sort = (SortKey)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Sort", (int)SortKey.Ms), 0, 7);
+      _sort = (SortKey)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Sort", (int)SortKey.Ms), 0, (int)SortKey.Worst);
       _ascending = PlayerPrefs.GetInt(Prefs + "SortUp", 0) != 0;
       foreach (var key in PlayerPrefs.GetString(Prefs + "Collapsed", "")
           .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) _collapsed.Add(key);
@@ -120,7 +124,9 @@ namespace TimberProfiler.UI {
         var label = (Label)_tableHeader[i];
         label.style.color = GameSkin.Muted;
         label.style.fontSize = 11;
-        Tip(label, i == 0 ? "Sort by name, then click again for source" : "Sort by " + Columns[i].Title);
+        Tip(label, i == 0 ? "Sort by name, then click again for source"
+            : i == ColWorst ? "The slowest single call's own time: averages hide hitches. Click to sort."
+            : "Sort by " + Columns[i].Title);
         label.RegisterCallback<ClickEvent>(_ => SortBy(Columns[column].Key));
       }
 
@@ -164,7 +170,7 @@ namespace TimberProfiler.UI {
       _detailFull = Add(title, GameSkin.Text("", 11, false, GameSkin.Muted), 8);
       _detailFull.style.flexShrink = 1;
       var values = Row(_details, 8, 6);
-      var names = new[] { "Share of frame", "Per call", "Runs", "Worker time" };
+      var names = new[] { "Share of frame", "Per call", "Worst call", "Runs", "Worker time" };
       for (var i = 0; i < names.Length; i++) {
         var cell = Add(values, Column(null), i > 0 ? 8 : 0);
         cell.style.flexGrow = 1;
@@ -220,10 +226,11 @@ namespace TimberProfiler.UI {
         labels[0].style.paddingLeft = row.Depth * 14;
         labels[0].EnableInClassList(GameSkin.Bold, true);
         labels[0].style.color = GameSkin.Ink;
-        labels[1].text = row.Total.ToString("F3");
-        labels[2].text = labels[3].text = labels[6].text = "";
-        labels[4].text = row.Workers > 0 ? row.Workers.ToString("F3") : "";
-        labels[5].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
+        labels[ColMs].text = row.Total.ToString("F3");
+        labels[ColPerCall].text = labels[ColCalls].text = labels[ColTotal].text = "";
+        labels[ColWorst].text = row.Worst > 0 ? FormatSmall(row.Worst) : "";
+        labels[ColWorkers].text = row.Workers > 0 ? row.Workers.ToString("F3") : "";
+        labels[ColShare].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
         foreach (var label in labels) {
           label.EnableInClassList(GameSkin.Bold, true);
           label.style.color = GameSkin.Ink;
@@ -240,29 +247,33 @@ namespace TimberProfiler.UI {
           : m.Name + "  <size=10><color=#" + SourceColor + ">" + m.Source + "</color></size>";
       labels[0].style.paddingLeft = row.Depth * 14;
       labels[0].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
-      labels[1].EnableInClassList(GameSkin.Bold, true);
+      labels[ColMs].EnableInClassList(GameSkin.Bold, true);
       for (var i = 1; i < labels.Length; i++) labels[i].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
       if (m.Unmeasured && m.Estimated) {
         // Estimates from bursts, marked ≈.
-        labels[1].text = "≈" + m.EstMainMs.ToString("F3");
-        labels[2].text = "≈" + FormatSmall(m.EstMsPerCall);
-        labels[3].text = "≈" + FormatSmall(m.EstCallsPerFrame);
-        labels[4].text = "≈" + m.EstWorkerMs.ToString("F3");
-        labels[5].text = _data.AverageFrameMs > 0 ? "≈" + Percent(m.EstMainMs / _data.AverageFrameMs) : "—";
-        labels[6].text = "—";
+        labels[ColMs].text = "≈" + m.EstMainMs.ToString("F3");
+        labels[ColPerCall].text = "≈" + FormatSmall(m.EstMsPerCall);
+        labels[ColCalls].text = "≈" + FormatSmall(m.EstCallsPerFrame);
+        labels[ColWorkers].text = "≈" + m.EstWorkerMs.ToString("F3");
+        labels[ColShare].text = _data.AverageFrameMs > 0 ? "≈" + Percent(m.EstMainMs / _data.AverageFrameMs) : "—";
+        labels[ColWorst].text = labels[ColTotal].text = "—";
       } else if (m.Unmeasured) {
-        labels[1].text = "too hot";
-        labels[2].text = labels[4].text = labels[5].text = labels[6].text = "—";
-        labels[3].text = "2,000+";
+        labels[ColMs].text = "too hot";
+        labels[ColPerCall].text = labels[ColWorst].text = labels[ColWorkers].text = labels[ColShare].text
+            = labels[ColTotal].text = "—";
+        labels[ColCalls].text = "2,000+";
       } else {
         var frames = Math.Max(1, _data.FramesRecorded);
         var calls = m.Calls / (double)frames;
-        labels[1].text = m.MsPerFrame.ToString("F3");
-        labels[2].text = m.Calls == 0 ? "—" : FormatSmall((m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls);
-        labels[3].text = FormatSmall(calls);
-        labels[4].text = m.WorkerMsPerFrame > 0 ? m.WorkerMsPerFrame.ToString("F3") : "—";
-        labels[5].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
-        labels[6].text = (m.MsPerFrame * frames).ToString("F0");
+        labels[ColMs].text = m.MsPerFrame.ToString("F3");
+        labels[ColPerCall].text = m.Calls == 0 ? "—" : FormatSmall((m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls);
+        labels[ColWorst].text = m.WorstMs > 0 ? FormatSmall(m.WorstMs) : "—";
+        // A single call over a 60 FPS frame stands out: it alone can cause a hitch.
+        if (m.WorstMs >= 16.7) labels[ColWorst].style.color = m.WorstMs >= 33.3 ? GameSkin.Bad : GameSkin.Highlight;
+        labels[ColCalls].text = FormatSmall(calls);
+        labels[ColWorkers].text = m.WorkerMsPerFrame > 0 ? m.WorkerMsPerFrame.ToString("F3") : "—";
+        labels[ColShare].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
+        labels[ColTotal].text = (m.MsPerFrame * frames).ToString("F0");
       }
       element.style.backgroundColor = index % 2 == 0 ? GameSkin.StripeRow : Color.clear;
       SetRim(element, m.Key == _selected ? GameSkin.Highlight : Color.clear);
@@ -284,7 +295,7 @@ namespace TimberProfiler.UI {
       RefreshDetails();
     }
 
-    private static readonly string SourceColor = ColorUtility.ToHtmlStringRGB(GameSkin.Good);
+    private static string SourceColor => ColorUtility.ToHtmlStringRGB(GameSkin.Good);
 
     private void SortBy(SortKey key) {
       if (key == SortKey.Name && (_sort == SortKey.Name || _sort == SortKey.Source)) {
@@ -362,6 +373,7 @@ namespace TimberProfiler.UI {
       _rows.Add(new TableRow {
         Heading = true, Key = key, Text = text, Depth = depth,
         Total = items.Sum(method => method.MsPerFrame), Workers = items.Sum(method => method.WorkerMsPerFrame),
+        Worst = items.Count == 0 ? 0 : items.Max(method => method.WorstMs),
         Hot = items.Count(method => method.Unmeasured)
       });
       return !_collapsed.Contains(key);
@@ -372,6 +384,7 @@ namespace TimberProfiler.UI {
       var groups = methods.GroupBy(key);
       return _sort == SortKey.Name || _sort == SortKey.Source
           ? _ascending ? groups.OrderBy(g => g.Key) : groups.OrderByDescending(g => g.Key)
+          : _sort == SortKey.Worst ? groups.OrderByDescending(g => g.Max(method => method.WorstMs))
           : groups.OrderByDescending(g => g.Sum(method => method.MsPerFrame));
     }
 
@@ -382,6 +395,7 @@ namespace TimberProfiler.UI {
             : m.Calls == 0 ? -1 : (m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls,
         SortKey.Calls => m => m.Unmeasured ? m.Estimated ? m.EstCallsPerFrame : -1 : m.Calls / (double)frames,
         SortKey.Workers => m => m.Unmeasured ? m.Estimated ? m.EstWorkerMs : -1 : m.WorkerMsPerFrame,
+        SortKey.Worst => m => m.Unmeasured ? -1 : m.WorstMs,
         _ => m => m.Unmeasured ? m.Estimated ? m.EstMainMs : -1 : m.MsPerFrame,
       };
       if (_sort == SortKey.Name) return _ascending ? methods.OrderBy(m => m.Name) : methods.OrderByDescending(m => m.Name);
@@ -419,8 +433,9 @@ namespace TimberProfiler.UI {
       _detailValues[1].text = estimated ? "≈" + FormatSmall(method.EstMsPerCall) + " ms"
           : method.Unmeasured || method.Calls == 0 ? "unknown"
           : FormatSmall((method.MsPerFrame + method.WorkerMsPerFrame) * frames / method.Calls) + " ms";
-      _detailValues[2].text = method.Kind;
-      _detailValues[3].text = estimated ? "≈" + method.EstWorkerMs.ToString("F3") + " ms/frame"
+      _detailValues[2].text = method.Unmeasured || method.WorstMs <= 0 ? "unknown" : FormatSmall(method.WorstMs) + " ms";
+      _detailValues[3].text = method.Kind;
+      _detailValues[4].text = estimated ? "≈" + method.EstWorkerMs.ToString("F3") + " ms/frame"
           : method.Unmeasured ? "unknown" : method.WorkerMs <= 0 ? "none seen"
           : method.WorkerMsPerFrame.ToString("F3") + " ms/frame";
       _detailMore.text = method.Category + " › " + method.Subcategory + "   ·   " + method.Source
@@ -474,6 +489,8 @@ namespace TimberProfiler.UI {
       if (NotRecording("system diagnostics")) return;
       var d = _data.Diagnostics;
       string Timing(bool available, double ms) => available ? ms.ToString("F2") + " ms" : "unavailable";
+      Section("Colony", "The same mods cost more in a bigger colony and at a higher speed.");
+      Line("Day " + d.Day + " · " + d.Beavers + " beavers · " + d.Bots + " bots", d.Speed.ToString("F1") + "x speed");
       Section("Frame and thread timing", "Unity's timings are sampled and may be unavailable in this build.");
       Line("Observed frame average", FormatMs(_data.AverageFrameMs) + " ms");
       Line("Unity CPU frame", Timing(d.FrameTimingAvailable, d.CpuFrameMs));
@@ -493,23 +510,6 @@ namespace TimberProfiler.UI {
           ? "Whole-millisecond changes; the game's counters stay intact."
           : "Unavailable. Launch the game with -metrics and turn on this mod setting.");
       foreach (var timer in d.GameTimers) Line(timer.Context + " / " + timer.Name, timer.Milliseconds + " ms total");
-    }
-
-    private void DrawColony() {
-      if (NotRecording("colony diagnostics")) return;
-      var d = _data.Diagnostics;
-      Section("Colony");
-      Line("Day", d.Day.ToString());
-      Line("Game speed", d.Speed.ToString("F1") + "x");
-      Line("Beavers", d.Beavers.ToString());
-      Line("Bots", d.Bots.ToString());
-      Section("What beavers and bots are doing", d.SampledBeavers == 0 ? "Counting…"
-          : "All " + d.SampledBeavers + " beavers and bots, counted every 5 seconds. What they are doing now, not time spent.");
-      foreach (var activity in d.Activities) {
-        var split = activity.LastIndexOf(':');
-        if (split > 0) Line(activity.Substring(0, split), activity.Substring(split + 1).Trim());
-        else Line(activity, "");
-      }
     }
 
     private void DrawStutters() {

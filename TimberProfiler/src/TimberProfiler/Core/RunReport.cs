@@ -70,6 +70,8 @@ namespace TimberProfiler.Core {
   internal sealed class ReportMethod {
     public string Source, Kind, Name, PatchTargets;
     public long MainSelfTicks, WorkerSelfTicks, Calls;
+    /// <summary>The slowest single call's own time (0 when unknown).</summary>
+    public long WorstTicks;
     public bool TooHot, IsPatchCode;
   }
 
@@ -219,6 +221,7 @@ namespace TimberProfiler.Core {
           .Append(method.Name).Append(" | main self ").Append(Ms(method.MainSelfTicks, frequency))
           .Append(" ms | worker self ").Append(Ms(method.WorkerSelfTicks, frequency))
           .Append(" ms | ").Append(method.Calls).Append(" calls");
+      if (method.WorstTicks > 0) b.Append(" | worst call ").Append(N(method.WorstTicks * 1000.0 / frequency, "F3")).Append(" ms");
       if (method.TooHot) b.Append(" | UNMEASURED after hot-method removal");
       if (method.IsPatchCode) b.Append(" | patch code");
       if (!string.IsNullOrEmpty(method.PatchTargets)) b.Append(" | targets: ").Append(method.PatchTargets);

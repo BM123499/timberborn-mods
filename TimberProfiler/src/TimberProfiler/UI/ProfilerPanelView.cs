@@ -11,13 +11,14 @@ using UnityEngine.UIElements;
 namespace TimberProfiler.UI {
   /// <summary>
   /// The profiler window, in UI Toolkit with the game's look (<see cref="GameSkin"/>): Compact (is the game OK?),
-  /// Summary (game and mods) and Developer (methods, system, colony, mod metrics). It floats in the game's
+  /// Summary (game and mods) and Developer (methods, stutters, system, mod metrics). It floats in the game's
   /// absolute layer; drag it by its top row and resize Summary and Developer from the bottom-right corner.
   /// Structure is built once per view; <see cref="SetReadings"/> only updates it (once a second).
   /// </summary>
   internal sealed partial class ProfilerPanelView {
     private enum Mode { Compact, Summary, Developer }
-    private enum Tab { Methods, System, Colony, ModMetrics, Stutters }
+    /// <summary>Numbers are saved in prefs: 2 was the Colony tab, now part of System.</summary>
+    private enum Tab { Methods = 0, System = 1, ModMetrics = 3, Stutters = 4 }
 
     private const string Prefs = "TimberProfiler.Panel.";
     private const int GraphWidth = 300;
@@ -54,7 +55,12 @@ namespace TimberProfiler.UI {
 
     // Elements of the current view (null when the view has none).
     private Label _status, _fps, _fpsNote, _rating, _modsShare, _low, _stutters, _p50, _p99, _footer, _cost;
-    private Label _gameShare, _modShare, _restShare, _stutterNote;
+    private Label _gameShare, _modShare, _restShare, _stutterNote, _barNote, _why;
+    private readonly List<VisualElement> _frameBarOnly = new();
+    /// <summary>The Compact layout the view was built with (a <see cref="RecordingSection.CompactLayouts"/> name).</summary>
+    private string _compactLayout;
+    private const string CompactGraph = "Graph", CompactBar = "Frame bar";
+    private const float CompactSmallWidth = 340;
     private VisualElement _frameBar, _sourceList, _diagList, _side, _methodsPage, _otherPage, _details;
     private ElementPool _sourcePool, _diagPool;
     private ScrollView _otherScroll;
@@ -106,8 +112,10 @@ namespace TimberProfiler.UI {
       var started = Stopwatch.GetTimestamp();
       try {
         _data = data;
-        if (_settings.ShowFrameGraph.Value && (data.Recording || _graphShowingRecording)) UpdateGraph(data.Frames);
-        _graphShowingRecording = _settings.ShowFrameGraph.Value && data.Recording;
+        var graphShown = _mode == Mode.Compact ? _settings.CompactLayout.Value == CompactGraph
+            : _settings.ShowFrameGraph.Value;
+        if (graphShown && (data.Recording || _graphShowingRecording)) UpdateGraph(data.Frames);
+        _graphShowingRecording = graphShown && data.Recording;
         Refresh();
       } catch (Exception e) {
         Fail(e);
@@ -143,9 +151,11 @@ namespace TimberProfiler.UI {
       _graphs.Clear();
       _graphOnly.Clear();
       _sourcesOnly.Clear();
+      _frameBarOnly.Clear();
       _tabButtons.Clear();
       _status = _fps = _fpsNote = _rating = _modsShare = _low = _stutters = _p50 = _p99 = _footer = _cost = null;
-      _gameShare = _modShare = _restShare = _stutterNote = null;
+      _gameShare = _modShare = _restShare = _stutterNote = _barNote = _why = null;
+      _compactLayout = null;
       _frameBar = _sourceList = _diagList = _side = _methodsPage = _otherPage = _details = null;
       _sourcePool = _diagPool = null;
       _otherScroll = null;
@@ -165,25 +175,56 @@ namespace TimberProfiler.UI {
       var top = Row(_content, 8);
       Draggable(top);
       top.Add(GameSkin.Text("Timber Profiler", 13, true));
-      _status = Add(top, GameSkin.Text("", 11, true));
+      _status = Add(top, GameSkin.Text("", 11, true), 8);
       Spacer(top);
 
+      _compactLayout = _settings.CompactLayout.Value;
+      var small = _compactLayout != CompactGraph && _compactLayout != CompactBar;
       var main = Row(_content, 10, 6);
       var fps = Column(main);
       fps.style.width = 56;
       _fps = Add(fps, GameSkin.Text("—", 26, true));
       _fpsNote = Add(fps, GameSkin.Text("FPS", 11, false, GameSkin.Muted));
-      var graph = Add(main, Graph(34), 10);
-      graph.style.flexGrow = 1;
-      _graphOnly.Add(graph);
+      if (_compactLayout == CompactBar) {
+        // Where each frame goes, in one bar with its shares written below.
+        var where = Add(main, Column(null), 10);
+        where.style.flexGrow = 1;
+        where.style.minWidth = 0;
+        _frameBar = Add(where, FrameBar());
+        _barNote = Add(where, GameSkin.Text("", 10, false, GameSkin.Muted), 0, 4);
+        Tip(where, "Each frame: the game's timed code, mods, and the rest (graphics, Unity's own work, "
+            + "and code called too often to time)");
+      } else if (_compactLayout == CompactGraph) {
+        var graph = Add(main, Graph(34), 10);
+        graph.style.flexGrow = 1;
+        _graphOnly.Add(graph);
+      }
       var word = Add(main, Column(null), 10);
-      word.style.width = 86;
+      if (small) {
+        word.style.flexGrow = 1;
+        word.style.minWidth = 0;
+      } else word.style.width = 86;
       _rating = Add(word, GameSkin.Text("", 13, true));
       _modsShare = Add(word, GameSkin.Text("", 11, false, GameSkin.Muted));
       _recordButton = Add(main, _skin.Button("●", _recorder.Toggle), 8);
       Tip(_recordButton, "Start or stop and save a recording");
       var expand = Add(main, _skin.Button("▾", () => SetMode(Mode.Summary)), 4);
       Tip(expand, "Show game and mods");
+      // Why the rating: the slow moments and the stutters behind them.
+      _why = Add(_content, GameSkin.Text("", 11, false, GameSkin.Muted), 0, 6);
+      _tooltips.Register(_why, () => _why?.text ?? "");
+    }
+
+    /// <summary>The Compact view's reason line: what the rating comes from.</summary>
+    private static string Why(PanelSnapshot d) {
+      if (!d.Recording) return d.Starting ? "Starting…" : "Press ● to measure the game and mods";
+      if (d.Fps <= 0) return "Waiting for data";
+      var text = "Slowest 1%: " + FormatLowFps(d.LowFps) + " FPS";
+      if (d.Stutters > 0)
+        text += " · " + d.Stutters + (d.Stutters == 1 ? " stutter" : " stutters")
+            + (d.RecentStutterCause != null ? ", mostly " + ShortCause(d.RecentStutterCause) : "");
+      else text += " · no stutters";
+      return text;
     }
 
     private void BuildSummary() {
@@ -208,15 +249,12 @@ namespace TimberProfiler.UI {
       _graphOnly.Add(graph);
 
       var whereTitle = Add(_content, GameSkin.Text("Where each frame goes", 13, true), 0, 10);
-      _sourcesOnly.Add(whereTitle);
-      _frameBar = Add(_content, new VisualElement(), 0, 5);
-      _frameBar.style.flexDirection = FlexDirection.Row;
-      _frameBar.style.height = 12;
-      _frameBar.style.backgroundColor = GameSkin.Track;
-      _sourcesOnly.Add(_frameBar);
+      _frameBarOnly.Add(whereTitle);
+      _frameBar = Add(_content, FrameBar(), 0, 5);
+      _frameBarOnly.Add(_frameBar);
       var legend = Row(_content, 14, 4);
-      _sourcesOnly.Add(legend);
-      _gameShare = Legend(legend, GameSkin.Rim, "Game");
+      _frameBarOnly.Add(legend);
+      _gameShare = Legend(legend, GameSkin.GameShare, "Game");
       _modShare = Legend(legend, GameSkin.Good, "Mods");
       _restShare = Legend(legend, GameSkin.Track, "Not timed");
       Tip(_restShare.parent, "Graphics, Unity's own work, and code called too often to time");
@@ -245,7 +283,7 @@ namespace TimberProfiler.UI {
       Header(("Compact", Mode.Compact), ("Summary", Mode.Summary));
       var tabs = Row(_content, 4, 8);
       foreach (var (tab, text) in new[] { (Tab.Methods, "Methods"), (Tab.Stutters, "Stutters"),
-          (Tab.System, "System"), (Tab.Colony, "Colony"), (Tab.ModMetrics, "Mod metrics") }) {
+          (Tab.System, "System"), (Tab.ModMetrics, "Mod metrics") }) {
         var button = Add(tabs, _skin.Button(text, () => SetTab(tab)), 4);
         _tabButtons[tab] = button;
       }
@@ -354,6 +392,16 @@ namespace TimberProfiler.UI {
       return Add(item, GameSkin.Text("", 11, true), 5);
     }
 
+    private static VisualElement FrameBar() {
+      var bar = new VisualElement();
+      bar.style.flexDirection = FlexDirection.Row;
+      bar.style.height = 12;
+      bar.style.flexShrink = 0;
+      bar.style.overflow = Overflow.Hidden;
+      bar.style.backgroundColor = GameSkin.Track;
+      return bar;
+    }
+
     private VisualElement Graph(float height) {
       var graph = new VisualElement();
       graph.style.height = height;
@@ -367,11 +415,17 @@ namespace TimberProfiler.UI {
     // ------------------------------------------------------------------ refreshing
 
     private void Refresh() {
+      if (_mode == Mode.Compact && _compactLayout != _settings.CompactLayout.Value) {
+        Build();
+        return;
+      }
       var d = _data;
-      var showGraph = _settings.ShowFrameGraph.Value;
+      // The Compact view's graph is its layout's choice; the graph setting is for Summary and Developer.
+      var showGraph = _mode == Mode.Compact || _settings.ShowFrameGraph.Value;
       var showSources = _settings.ShowSources.Value;
       foreach (var e in _graphOnly) Show(e, showGraph);
       foreach (var e in _sourcesOnly) Show(e, showSources);
+      foreach (var e in _frameBarOnly) Show(e, _settings.ShowFrameBar.Value);
       foreach (var graph in _graphs) {
         graph.style.backgroundImage = _graph == null ? new StyleBackground() : new StyleBackground(_graph);
         graph.MarkDirtyRepaint();
@@ -402,8 +456,11 @@ namespace TimberProfiler.UI {
       }
       var modMs = d.Mods.Where(mod => mod.Name != "Game").Sum(mod => mod.MainMsPerFrame);
       var gameMs = d.Mods.Where(mod => mod.Name == "Game").Sum(mod => mod.MainMsPerFrame);
+      // The small box has room for the mods' time too.
+      var small = _compactLayout != null && _compactLayout != CompactGraph && _compactLayout != CompactBar;
       if (_modsShare != null) _modsShare.text = d.Recording && d.AverageFrameMs > 0
-          ? "Mods " + Percent(modMs / d.AverageFrameMs) : d.Recording ? "" : "Press record";
+          ? "Mods " + Percent(modMs / d.AverageFrameMs) + (small ? " · " + modMs.ToString("F2") + " ms" : "") : "";
+      SetText(_why, Why(d));
       if (_frameBar != null) RefreshFrameBar(gameMs, modMs);
       if (_sourceList != null && showSources) RefreshSources();
       if (_footer != null) RefreshFooter();
@@ -424,7 +481,7 @@ namespace TimberProfiler.UI {
       var mods = average > 0 ? Math.Min(1 - game, modMs / average) : 0;
       var rest = average > 0 ? 1 - game - mods : 0;
       _frameBar.Clear();
-      foreach (var (share, color) in new[] { (game, GameSkin.Rim), (mods, GameSkin.Good) }) {
+      foreach (var (share, color) in new[] { (game, GameSkin.GameShare), (mods, GameSkin.Good) }) {
         if (share <= 0) continue;
         var part = new VisualElement();
         part.style.width = Length.Percent((float)(share * 100));
@@ -432,9 +489,14 @@ namespace TimberProfiler.UI {
         part.style.backgroundColor = color;
         _frameBar.Add(part);
       }
-      _gameShare.text = average > 0 ? Percent(game) : "—";
-      _modShare.text = average > 0 ? Percent(mods) : "—";
-      _restShare.text = average > 0 ? Percent(rest) : "—";
+      SetText(_gameShare, average > 0 ? Percent(game) : "—");
+      SetText(_modShare, average > 0 ? Percent(mods) : "—");
+      SetText(_restShare, average > 0 ? Percent(rest) : "—");
+      if (_barNote != null) {
+        SetText(_barNote, average <= 0 ? _data.Recording ? "Waiting for data" : "Where each frame goes"
+            : Colored("■", GameSkin.GameShare) + " Game " + Percent(game) + "  " + Colored("■", GameSkin.Good)
+              + " Mods " + Percent(mods) + "  · not timed " + Percent(rest));
+      }
     }
 
     private void RefreshSources() {
@@ -465,7 +527,7 @@ namespace TimberProfiler.UI {
         var fill = row[1][0];
         Show(fill, largest > 0 && mod.MainMsPerFrame > 0);
         fill.style.width = Length.Percent(largest > 0 ? (float)(mod.MainMsPerFrame / largest * 100) : 0);
-        fill.style.backgroundColor = mod.Name == "Game" ? GameSkin.Rim : GameSkin.Good;
+        fill.style.backgroundColor = mod.Name == "Game" ? GameSkin.GameShare : GameSkin.Good;
       }
       var tiny = visible.Any(mod => mod.Name != "Game" && mod.MainMsPerFrame < 0.001);
       if (_tinyHidden > 0 || tiny) {
@@ -541,16 +603,13 @@ namespace TimberProfiler.UI {
       Refresh();
     }
 
-    private Tab ActiveTab =>
-        _tab == Tab.System && !_settings.ShowSystemDiagnostics.Value
-        || _tab == Tab.Colony && !_settings.ShowColonyDiagnostics.Value ? Tab.Methods : _tab;
+    private Tab ActiveTab => _tab == Tab.System && !_settings.ShowSystemDiagnostics.Value ? Tab.Methods : _tab;
 
     private void ShowTab() {
       if (_methodsPage == null) return;
       var tab = ActiveTab;
       foreach (var pair in _tabButtons) pair.Value.Selected = pair.Key == tab;
       Show(_tabButtons[Tab.System], _settings.ShowSystemDiagnostics.Value);
-      Show(_tabButtons[Tab.Colony], _settings.ShowColonyDiagnostics.Value);
       Show(_methodsPage, tab == Tab.Methods);
       Show(_otherPage, tab != Tab.Methods);
     }
@@ -564,7 +623,6 @@ namespace TimberProfiler.UI {
       else {
         _diagPool.Begin();
         if (tab == Tab.System) DrawSystem();
-        else if (tab == Tab.Colony) DrawColony();
         else if (tab == Tab.Stutters) DrawStutters();
         else DrawModMetrics();
         _diagPool.End();
@@ -649,6 +707,8 @@ namespace TimberProfiler.UI {
       var size = _size[mode];
       var w = Mathf.Max(size.x, MinSize[mode].x);
       var h = Mathf.Max(size.y, MinSize[mode].y);
+      if (_mode == Mode.Compact && _compactLayout != null && _compactLayout != CompactGraph
+          && _compactLayout != CompactBar) w = CompactSmallWidth;
       if (known) {
         w = Mathf.Min(w, width - 8);
         h = Mathf.Min(h, height - 8);
@@ -685,7 +745,8 @@ namespace TimberProfiler.UI {
     private void LoadPrefs() {
       _position = new Vector2(PlayerPrefs.GetFloat(Prefs + "X", 40), PlayerPrefs.GetFloat(Prefs + "Y", 80));
       _mode = (Mode)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Mode", 0), 0, 2);
-      _tab = (Tab)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "AnalystTab", 0), 0, 4);
+      var tab = Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "AnalystTab", 0), 0, 4);
+      _tab = tab == 2 ? Tab.System : (Tab)tab;
       _showTinyMods = PlayerPrefs.GetInt(Prefs + "ShowTiny", 0) != 0;
       for (var i = 0; i < 3; i++)
         _size[i] = new Vector2(PlayerPrefs.GetFloat(Prefs + "W" + i, DefaultSize[i].x),
@@ -787,6 +848,9 @@ namespace TimberProfiler.UI {
     private static void SetText(Label label, string text) {
       if (label != null && label.text != text) label.text = text;
     }
+
+    private static string Colored(string text, Color color) =>
+        "<color=#" + ColorUtility.ToHtmlStringRGB(color) + ">" + text + "</color>";
 
     private static string Percent(double share) => share <= 0 ? "0%"
         : share < 0.01 ? (share * 100).ToString("F1") + "%" : (share * 100).ToString("F0") + "%";

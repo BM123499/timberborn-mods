@@ -46,6 +46,8 @@ namespace TimberProfiler {
       public long FrameTicks, FrameStamp;
       /// <summary>Timed calls on the main thread (for the hooks' own cost there).</summary>
       public long MainCalls;
+      /// <summary>The slowest single call's own time, on any thread (workers may rarely lose a close race).</summary>
+      public long WorstTicks;
     }
 
     /// <summary>The current frame, for the per-frame self time read when a frame stutters.</summary>
@@ -503,6 +505,7 @@ namespace TimberProfiler {
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         Interlocked.Add(ref slot.Ticks, elapsed);
         Interlocked.Add(ref slot.SelfTicks, self);
+        if (self > slot.WorstTicks) slot.WorstTicks = self;
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainSelfTicks += self;
           slot.MainCalls++;

@@ -465,7 +465,7 @@ namespace TimberProfiler {
           slot.PatchedMethods.Select(method => method.DeclaringType?.FullName + "." + method.Name)),
       MainSelfTicks = slot.MainSelfTicks,
       WorkerSelfTicks = Math.Max(0, slot.SelfTicks - slot.MainSelfTicks),
-      Calls = slot.Calls,
+      Calls = slot.Calls, WorstTicks = slot.WorstTicks,
       TooHot = slot.TooHot, IsPatchCode = slot.IsPatchCode
     };
 

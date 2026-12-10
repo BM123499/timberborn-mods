@@ -30,6 +30,8 @@ namespace TimberProfiler {
     public readonly bool Unmeasured;
     public readonly bool Patch;
     public readonly double WorkerMs;
+    /// <summary>The slowest single call's own time, ms (0 for a too-hot method).</summary>
+    public readonly double WorstMs;
     /// <summary>Measured time on worker threads, per frame.</summary>
     public readonly double WorkerMsPerFrame;
     /// <summary>A too-hot method with an estimate from bursts (the Est* values).</summary>
@@ -62,6 +64,7 @@ namespace TimberProfiler {
       Patch = slot.IsPatchCode || slot.MethodKind == Probes.Kind.PatchedMethod;
       WorkerMs = Math.Max(0, slot.SelfTicks - slot.MainSelfTicks) * 1000.0 / Stopwatch.Frequency;
       WorkerMsPerFrame = slot.TooHot ? 0 : WorkerMs / Math.Max(1, frames);
+      WorstMs = slot.TooHot ? 0 : slot.WorstTicks * 1000.0 / Stopwatch.Frequency;
       var estimate = default(Probes.Estimate);
       Estimated = slot.TooHot && Probes.TryEstimate(slot, out estimate);
       EstMainMs = Estimated ? estimate.MainMsPerFrame : 0;
@@ -169,6 +172,12 @@ namespace TimberProfiler {
       }
       if (!_visible || _view == null) return;
       if (_view.Failed) { SetVisible(false); return; }
+      if (_settings.PanelTheme.Value != GameSkin.Theme) {
+        // A new theme: the window is rebuilt in it, keeping its place, view and table choices (saved prefs).
+        _view.Dispose();
+        _view = null;
+        SetVisible(true);
+      }
       var canShow = !_panels.ContainsPanelBlocker();
       _view.SetShown(canShow);
       if (!canShow || Time.unscaledTime - _lastRefresh < 1f) return;
@@ -240,6 +249,7 @@ namespace TimberProfiler {
       if (visible && _view != null && _view.Failed) return;
       _visible = visible;
       if (visible && _view == null) {
+        GameSkin.Use(_settings.PanelTheme.Value);
         _view = new ProfilerPanelView(_skin, _recorder, _inputBlocker, _settings, _tooltips);
         _layout.AddAbsoluteItem(_view.Root);
       }
