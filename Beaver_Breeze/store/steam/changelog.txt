@@ -1,4 +1,4 @@
-Next update (unreleased)
+Version 1.1.0
 
 * New per-save wind range in the Weather settings: pick a prevailing wind direction and how far it may turn from it, plus the weakest and strongest wind in m/s. The defaults keep vanilla's random wind.
 * Smog now survives an air-flow restart and moves at the intended speed when larger air-grid cells are selected.

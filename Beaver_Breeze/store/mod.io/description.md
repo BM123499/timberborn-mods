@@ -7,6 +7,7 @@ In the base game the wind is one number for the whole map. With Beaver Breeze, t
 - The wind flows in 3D around hills, cliffs, buildings and trees. Each building is shaped by its own model: solid walls block the air, open frames let some of it through.
 - Trees and bushes slow the wind, so forests make sheltered spots.
 - The weather changes smoothly, with gusts, instead of jumping from one strength to another.
+- Each save can set its own wind: a prevailing direction with a spread, and the weakest and strongest wind in m/s. The defaults keep the base game's random wind.
 - Read the wind where it matters. The weather station and the Folktails weathervane show the local wind in m/s and where it comes from, for example "7.2 m/s SW".
 - Wind streaks, leaves and dust follow the air, and trees sway with the local wind.
 

@@ -1,4 +1,4 @@
-Next update (unreleased)
+Version 1.1.0
 - New per-save wind range in the Weather settings: a prevailing wind direction with a spread (± degrees), and the weakest and strongest wind in m/s. Each new weather stays inside the range; the defaults keep vanilla's random wind.
 - Smog keeps its concentration when the air flow restarts, including after an air-flow setting or grid change when the grid dimensions still match.
 - Smog moves at the intended speed on coarse grids. Fixed missed transport across diagonal cells and smog leaking through solid roofs.
