@@ -66,6 +66,8 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M7 — Optional PerfKit decision and Beaver Breeze migration
 
+**Status:** The user chose to remove the old Breeze profiler without PerfKit. Its recorder, panel, probes, counter file, call sites, and dev-menu controls have been removed; the parity copy script and Breeze documentation were updated. An existing 183.6-second legacy recording is documented in `M7_REFERENCE.md` as a likely BreezeLab reference (the old report omits save name). Breeze builds and all 150 tests pass; Timber Profiler builds and all 17 tests pass. The deployed Breeze DLL contains no old profiler types. In-game checks of Breeze alone, Timber Profiler alone, and both together remain.
+
 **Decision before coding:** Confirm whether to keep the copied PerfKit counter contract. If yes, implement and test the reflection contract, then migrate Breeze counters and info lines. If no, remove Breeze's old profiling calls and recorder without replacing them with PerfKit. In either case, capture a 120-second BreezeLab reference report before deleting Breeze code, and leave unrelated user edits alone.
 
 **Done when:** Breeze runs alone without its old profiler; Timber Profiler runs alone; together they show generic Breeze method/patch timings. If PerfKit is retained, its extra counters and info appear without creating a hard dependency.
