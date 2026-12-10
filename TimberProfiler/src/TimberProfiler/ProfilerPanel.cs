@@ -219,15 +219,17 @@ namespace TimberProfiler {
       var log = _recorder.Stutters;
       snapshot.StutterTotal = log.Total;
       snapshot.RecentStutters = log.Recent(100);
-      snapshot.StutterCauses = log.Causes();
+      if (_view.NeedsStutters) snapshot.StutterCauses = log.Causes();
       snapshot.RecentStutterCause = snapshot.RecentStutters
           .Where(s => s.Frame > _recorder.Frames - recent.Length)
           .GroupBy(s => s.Cause).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
       snapshot.HotMethods = Probes.TooHot.Count;
       snapshot.ParallelWaitMsPerFrame = _recorder.ParallelWaitMsPerFrame;
-      snapshot.Diagnostics = _recorder.ReadDiagnostics();
+      if (_view.NeedsSystem) snapshot.Diagnostics = _recorder.ReadDiagnostics();
       snapshot.Frames = recent;
       snapshot.Mods = _recorder.ReadSources();
+      if (_view.NeedsMetrics) snapshot.ModMetrics = _recorder.ReadModMetrics();
+      if (!_view.NeedsMethods) return snapshot;
       var callers = new Dictionary<string, List<string>>();
       foreach (var slot in Probes.Slots) {
         if (slot.Includes == null || slot.TooHot) continue;
@@ -241,7 +243,6 @@ namespace TimberProfiler {
           .Select(slot => new MethodReading(slot, _recorder.Frames,
               callers.TryGetValue(slot.Method.DeclaringType?.FullName + "." + slot.Method.Name, out var by)
                   ? string.Join(", ", by) : null)).ToArray();
-      snapshot.ModMetrics = _recorder.ReadModMetrics();
       return snapshot;
     }
 
@@ -251,6 +252,7 @@ namespace TimberProfiler {
       if (visible && _view == null) {
         GameSkin.Use(_settings.PanelTheme.Value);
         _view = new ProfilerPanelView(_skin, _recorder, _inputBlocker, _settings, _tooltips);
+        _view.ViewChanged += () => _lastRefresh = -1000f;
         _layout.AddAbsoluteItem(_view.Root);
       }
       _view?.SetShown(visible);

@@ -594,14 +594,23 @@ namespace TimberProfiler.UI {
       _mode = mode;
       SavePrefs();
       Build();
+      ViewChanged?.Invoke();
     }
 
     private void SetTab(Tab tab) {
       if (_tab != tab && _otherScroll != null) _otherScroll.scrollOffset = Vector2.zero;
       _tab = tab;
+      ViewChanged?.Invoke();
       ShowTab();
       Refresh();
     }
+
+    internal bool NeedsMethods => _mode == Mode.Developer && ActiveTab == Tab.Methods;
+    internal bool NeedsSystem => _mode == Mode.Developer && ActiveTab == Tab.System;
+    internal bool NeedsMetrics => _mode == Mode.Developer && ActiveTab == Tab.ModMetrics;
+    internal bool NeedsStutters => _mode == Mode.Developer && ActiveTab == Tab.Stutters;
+    internal bool NeedsGraph => _mode == Mode.Compact ? _settings.CompactLayout.Value == CompactGraph : _settings.ShowFrameGraph.Value && (_mode != Mode.Developer || Width >= SideBreakpoint);
+    internal event Action ViewChanged;
 
     private Tab ActiveTab => _tab == Tab.System && !_settings.ShowSystemDiagnostics.Value ? Tab.Methods : _tab;
 
