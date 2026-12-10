@@ -28,10 +28,10 @@ namespace TimberProfiler {
       public Kind MethodKind;
       public bool IsPatchCode;
       public List<MethodBase> PatchedMethods;
-      public long Ticks;
-      public long SelfTicks;
+      public long WorkerSelfTicks, WorkerCalls;
+      public long SelfTicks => MainSelfTicks + Interlocked.Read(ref WorkerSelfTicks);
       public long MainSelfTicks;
-      public long Calls;
+      public long Calls => MainCalls + Interlocked.Read(ref WorkerCalls);
       public bool TooHot;
       public bool CachedHot;
       // Bursts: a too-hot method timed again for one game tick now and then (main thread and workers apart).
@@ -59,7 +59,11 @@ namespace TimberProfiler {
     /// <summary>Called at the frame boundary the recorder measures frames between.</summary>
     internal static void NextFrame() { FrameStamp++; }
 
-    private static void MarkProfilerWork() { _profilerWorkStamp = FrameStamp; }
+    internal static string WorkDetail { get; private set; }
+    private static void MarkProfilerWork(string detail) {
+      WorkDetail = ProfilerWorkThisFrame ? WorkDetail + ", " + detail : detail;
+      _profilerWorkStamp = FrameStamp;
+    }
 
     private static readonly Dictionary<MethodBase, Slot> ByMethod = new Dictionary<MethodBase, Slot>();
     internal static readonly List<Slot> Slots = new List<Slot>();
@@ -375,7 +379,7 @@ namespace TimberProfiler {
       if (_burstSlot != null) {
         var slot = _burstSlot;
         _burstSlot = null;
-        MarkProfilerWork();
+        MarkProfilerWork("burst stop");
         try { new Harmony(HarmonyId).Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId); }
         catch (Exception e) {
           slot.BurstFailed = true;
@@ -396,7 +400,7 @@ namespace TimberProfiler {
       if (hot.Length == 0) return;
       var next = hot[_burstCursor++ % hot.Length];
       ByMethod[next.Method] = next;
-      MarkProfilerWork();
+      MarkProfilerWork("burst start");
       try {
         new Harmony(HarmonyId).Patch(next.Method, prefix: _prefix, finalizer: _finalizer);
         _burstSlot = next;
@@ -503,8 +507,6 @@ namespace TimberProfiler {
           return __exception;
         }
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
-        Interlocked.Add(ref slot.Ticks, elapsed);
-        Interlocked.Add(ref slot.SelfTicks, self);
         if (self > slot.WorstTicks) slot.WorstTicks = self;
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainSelfTicks += self;
@@ -514,8 +516,10 @@ namespace TimberProfiler {
             slot.FrameTicks = 0;
           }
           slot.FrameTicks += self;
+        } else {
+          Interlocked.Add(ref slot.WorkerSelfTicks, self);
+          Interlocked.Increment(ref slot.WorkerCalls);
         }
-        Interlocked.Increment(ref slot.Calls);
       }
       return __exception;
     }
@@ -528,10 +532,13 @@ namespace TimberProfiler {
     internal static void RemoveHotMethods(long frames, int callsPerFrameLimit) {
       if (!Active || frames < 3) return;
       Harmony harmony = null;
-      foreach (var slot in Slots.ToArray()) {
+      // Caller discovery can append slots. Process those on the next tick.
+      var count = Slots.Count;
+      for (var i = 0; i < count; i++) {
+        var slot = Slots[i];
         if (slot.TooHot || slot.Calls / frames <= callsPerFrameLimit) continue;
         harmony ??= new Harmony(HarmonyId);
-        MarkProfilerWork();
+        MarkProfilerWork("hot method removal");
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);

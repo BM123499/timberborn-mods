@@ -27,6 +27,8 @@ namespace TimberProfiler.Core {
     public ReportMethod[] UnmeasurablePatches = Array.Empty<ReportMethod>();
     public string[] HotMethodNames = Array.Empty<string>();
     public int Bursts, CallerHooks;
+    public double InstallMs;
+    public bool SampleHot;
     public string[] CallersNotFound = Array.Empty<string>();
     public string[] InitialHookCounts = Array.Empty<string>();
     public string DeepMod;
@@ -191,6 +193,7 @@ namespace TimberProfiler.Core {
       b.AppendLine("PATCH HOOKS WITH NO OBSERVED CALLS");
       foreach (var method in report.UnmeasurablePatches) WriteMethod(b, method, stopwatchFrequency, "  ");
       b.AppendLine("Hook failures: " + report.HookFailures);
+      b.AppendLine("Hook installation: " + N(report.InstallMs) + " ms; burst sampling " + (report.SampleHot ? "on" : "off"));
       b.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted)");
       b.AppendLine("  " + N(report.HookCostMs, "F6") + " ms/call; " + report.ObservedCalls
           + " observed calls; roughly " + N(report.HookCostMs * report.ObservedCalls, "F1") + " ms");

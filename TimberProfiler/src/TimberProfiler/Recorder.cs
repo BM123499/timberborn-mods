@@ -48,6 +48,8 @@ namespace TimberProfiler {
     private int _hotMethodLimit;
     private int _deepHookLimit;
     private string _deepMod;
+    private double _installMs;
+    private bool _sampleHot;
     private bool _probeComponents;
     private bool _probePatches;
     private ITickableSingletonService _tickService;
@@ -156,7 +158,7 @@ namespace TimberProfiler {
       var wasRecording = IsRecording;
       ApplyPending(insideTick: true);
       Probes.RemoveHotMethods(_frames, _hotMethodLimit);
-      if (IsRecording) Probes.StepBursts(_frames);
+      if (IsRecording && _sampleHot) Probes.StepBursts(_frames);
       if (IsRecording) _ticks++;
       if (wasRecording && IsRecording) _ownRecorderTicks += Stopwatch.GetTimestamp() - started;
     }
@@ -273,7 +275,7 @@ namespace TimberProfiler {
       }
       var stutter = new Stutter {
         Frame = _frames, Seconds = ElapsedSeconds, FrameMs = ms, Ticks = ticks, Collections = collections,
-        WaitMs = Ms(wait), MeasuredMs = Ms(measured), ProfilerWork = Probes.ProfilerWorkThisFrame,
+        WaitMs = Ms(wait), MeasuredMs = Ms(measured), ProfilerWork = Probes.ProfilerWorkThisFrame, WorkDetail = Probes.WorkDetail,
         Top = _top.Take(count).ToArray()
       };
       _stutters.Add(stutter);
@@ -336,8 +338,11 @@ namespace TimberProfiler {
         }
         var sourceMap = new SourceMap(_mods);
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
+        _sampleHot = _recordingSettings.SampleHot.Value;
+        var installStart = Stopwatch.GetTimestamp();
         Probes.Install(_singletons, sourceMap, _hotCache,
             _probeComponents, _probePatches, _deepMod, _deepHookLimit);
+        _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
         _diagnostics.Start(_recordingSettings.ReadGameTimers.Value);
         if (_recordingSettings.CollectModMetrics.Value) _modMetrics.Start(_mods);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -401,7 +406,7 @@ namespace TimberProfiler {
         CachedHotCount = Probes.CachedHotCount, HookFailures = Probes.Failures,
         CsvEnabled = _writeCsv, ComponentHooks = _probeComponents, PatchHooks = _probePatches,
         TicksRecorded = _ticks, TicksInFrames = _lastFrameTicks,
-        ObservedCalls = allSlots.Sum(slot => slot.Calls), HookCostMs = Probes.HookCostMs,
+        InstallMs = _installMs, SampleHot = _sampleHot, ObservedCalls = allSlots.Sum(slot => slot.Calls), HookCostMs = Probes.HookCostMs,
         OwnRecorderMs = own.Recorder, OwnPanelMs = own.Panel, OwnHooksMs = own.Hooks,
         Frames = frameStats, SlowestFrames = _history.Slowest(10), Stutters = _stutters,
         EnabledMods = _mods.EnabledMods.Select(mod => mod.DisplayName + " " + mod.Manifest.Version.Full).ToArray(),

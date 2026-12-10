@@ -33,6 +33,7 @@ namespace TimberProfiler.Core {
     public double MeasuredMs;
     /// <summary>The profiler hooked or unhooked methods, or timed a burst, in the frame.</summary>
     public bool ProfilerWork;
+    public string WorkDetail;
     public StutterMethod[] Top = Array.Empty<StutterMethod>();
     /// <summary>Unity's frame timings for this frame, once read (a few frames later); -1 until then.</summary>
     public double GpuMs = -1, CpuMainMs = -1, PresentWaitMs = -1;
@@ -62,7 +63,7 @@ namespace TimberProfiler.Core {
       var gpuBound = s.GpuMs > 0 && s.GpuMs >= 0.8 * s.FrameMs && s.GpuMs > s.CpuMainMs;
       if (s.ProfilerWork) {
         s.Cause = Profiler;
-        s.Detail = "hooking or unhooking methods" + (topMs > 0 ? " · top " + top.Name + " " + Ms(topMs) + " ms" : "");
+        s.Detail = (s.WorkDetail ?? "hooking or unhooking methods") + (topMs > 0 ? " · top " + top.Name + " " + Ms(topMs) + " ms" : "");
       } else if (s.Collections > 0) {
         s.Cause = Gc;
         s.Detail = (s.Collections > 1 ? s.Collections + " collections" : "1 collection")

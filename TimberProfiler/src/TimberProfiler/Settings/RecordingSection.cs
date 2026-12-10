@@ -13,6 +13,7 @@ namespace TimberProfiler.Settings {
     public static readonly string[] CompactLayouts = { "Graph", "Frame bar", "Small box" };
 
     public readonly ModSetting<bool> AutoRecordOnLoad;
+    public readonly ModSetting<bool> SampleHot = new ModSetting<bool>(false, ModSettingDescriptor.Create("Sample skipped methods").SetTooltip("Briefly reinstall timing hooks to estimate hot methods. May cause stutters. Applies next recording."));
     public readonly ModSetting<bool> RecheckHotMethods;
     public readonly ModSetting<bool> ShowPanelAtStart, ShowFrameGraph, ShowFrameBar, ShowSources, ShowMethodDetails;
     public readonly ModSetting<bool> WriteCsv, ProbeComponents, ProbePatches, CollectModMetrics;
@@ -126,6 +127,7 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(ShowSystemDiagnostics, "TimberProfiler.ShowSystemDiagnostics");
       AddCustomModSetting(ReadGameTimers, "TimberProfiler.ReadGameTimers");
       AddCustomModSetting(HotMethodLimit, "TimberProfiler.HotMethodLimit");
+      AddCustomModSetting(SampleHot, "TimberProfiler.SampleHot");
       AddCustomModSetting(RecheckHotMethods, "TimberProfiler.RecheckHotMethods");
       AddCustomModSetting(DeepScanMod, "TimberProfiler.DeepScanMod");
       AddCustomModSetting(DeepHookLimit, "TimberProfiler.DeepHookLimit");
