@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace TimberProfiler.Core {
+  internal readonly struct StutterMethod {
+    public readonly string Name;
+    public readonly string Source;
+    public readonly double Ms;
+
+    public StutterMethod(string name, string source, double ms) {
+      Name = name;
+      Source = source;
+      Ms = ms;
+    }
+  }
+
+  /// <summary>What was measured in one stutter frame, and the cause read from it.</summary>
+  internal sealed class Stutter {
+    public long Frame;
+    /// <summary>Seconds into the recording.</summary>
+    public double Seconds;
+    public double FrameMs;
+    public int Ticks;
+    /// <summary>Garbage collections that finished in the frame.</summary>
+    public int Collections;
+    /// <summary>Managed memory allocated in the frame (Unity's counter; -1 when unavailable).</summary>
+    public double AllocatedKiB = -1;
+    /// <summary>Main thread waiting for the parallel (worker) part of the game tick.</summary>
+    public double WaitMs;
+    /// <summary>Timed main-thread self time in the frame, the wait included.</summary>
+    public double MeasuredMs;
+    /// <summary>The profiler hooked or unhooked methods, or timed a burst, in the frame.</summary>
+    public bool ProfilerWork;
+    public StutterMethod[] Top = Array.Empty<StutterMethod>();
+    /// <summary>Unity's frame timings for this frame, once read (a few frames later); -1 until then.</summary>
+    public double GpuMs = -1, CpuMainMs = -1, PresentWaitMs = -1;
+    public string Cause = "";
+    public string Detail = "";
+
+    public double UnmeasuredMs => Math.Max(0, FrameMs - MeasuredMs);
+    public bool TimingResolved => GpuMs >= 0 || CpuMainMs >= 0;
+  }
+
+  /// <summary>
+  /// Names the likeliest cause of each stutter from what its frame measured. The order matters: the profiler's own
+  /// work and garbage collections pause everything, so they come before the largest measured part.
+  /// </summary>
+  internal static class StutterCauses {
+    public const string Profiler = "Profiler's own work";
+    public const string Gc = "Garbage collection";
+    public const string Catchup = "Several game ticks";
+    public const string Wait = "Waiting for workers";
+    public const string Gpu = "Graphics card";
+    public const string Outside = "Outside timed code";
+
+    public static void Classify(Stutter s) {
+      var top = s.Top.Length > 0 ? s.Top[0] : default;
+      var topMs = s.Top.Length > 0 ? top.Ms : 0;
+      var unmeasured = s.UnmeasuredMs;
+      var gpuBound = s.GpuMs > 0 && s.GpuMs >= 0.8 * s.FrameMs && s.GpuMs > s.CpuMainMs;
+      if (s.ProfilerWork) {
+        s.Cause = Profiler;
+        s.Detail = "hooking or unhooking methods" + (topMs > 0 ? " · top " + top.Name + " " + Ms(topMs) + " ms" : "");
+      } else if (s.Collections > 0) {
+        s.Cause = Gc;
+        s.Detail = (s.Collections > 1 ? s.Collections + " collections" : "1 collection")
+            + (topMs >= 0.3 * s.FrameMs ? ", during " + top.Name : "")
+            + (s.AllocatedKiB >= 0 ? " · " + Kib(s.AllocatedKiB) + " allocated" : "");
+      } else if (gpuBound) {
+        s.Cause = Gpu;
+        s.Detail = "GPU " + Ms(s.GpuMs) + " ms, main thread " + Ms(s.CpuMainMs) + " ms";
+      } else if (s.WaitMs >= topMs && s.WaitMs >= unmeasured) {
+        s.Cause = Wait;
+        s.Detail = "simulation threads still busy · " + Ms(s.WaitMs) + " ms";
+      } else if (topMs >= unmeasured) {
+        if (s.Ticks >= 2) {
+          s.Cause = Catchup;
+          s.Detail = s.Ticks + " ticks · " + top.Name + " " + Ms(topMs) + " ms";
+        } else {
+          s.Cause = top.Name;
+          s.Detail = top.Source + " · " + Ms(topMs) + " ms";
+        }
+      } else {
+        s.Cause = s.Ticks >= 2 ? Catchup : Outside;
+        s.Detail = (s.Ticks >= 2 ? s.Ticks + " ticks · " : "")
+            + Ms(unmeasured) + " ms not in timed methods (rendering, engine or untimed code)";
+      }
+    }
+
+    /// <summary>Everything measured in the frame, in one line.</summary>
+    public static string Facts(Stutter s) {
+      var parts = new List<string> {
+        s.Ticks + (s.Ticks == 1 ? " tick" : " ticks"),
+        "GC " + s.Collections,
+        "timed " + Ms(s.MeasuredMs - s.WaitMs) + " ms",
+        "wait " + Ms(s.WaitMs) + " ms",
+        "not timed " + Ms(s.UnmeasuredMs) + " ms"
+      };
+      if (s.AllocatedKiB >= 0) parts.Add("allocated " + Kib(s.AllocatedKiB));
+      if (s.CpuMainMs >= 0) parts.Add("main thread " + Ms(s.CpuMainMs) + " ms");
+      if (s.GpuMs >= 0) parts.Add("GPU " + Ms(s.GpuMs) + " ms");
+      if (s.PresentWaitMs > 0.5) parts.Add("present wait " + Ms(s.PresentWaitMs) + " ms");
+      if (s.ProfilerWork) parts.Add("profiler patched methods");
+      var text = string.Join(" · ", parts);
+      if (s.Top.Length > 0)
+        text += " · top: " + string.Join(", ", s.Top.Select(m => m.Name + " " + Ms(m.Ms) + " ms"));
+      return text;
+    }
+
+    internal static string Ms(double ms) => ms.ToString(ms >= 10 ? "F0" : "F1", CultureInfo.InvariantCulture);
+
+    private static string Kib(double kib) => kib >= 1024
+        ? (kib / 1024).ToString("F1", CultureInfo.InvariantCulture) + " MiB"
+        : kib.ToString("F0", CultureInfo.InvariantCulture) + " KiB";
+  }
+
+  /// <summary>Recent stutters with their causes, and how often each cause was seen over the recording.</summary>
+  internal sealed class StutterLog {
+    private const int Kept = 2000;
+    private readonly List<Stutter> _stutters = new List<Stutter>();
+    private readonly Dictionary<string, int> _counts = new Dictionary<string, int>(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _ms = new Dictionary<string, double>(StringComparer.Ordinal);
+    public int Total { get; private set; }
+
+    public void Add(Stutter stutter) {
+      StutterCauses.Classify(stutter);
+      Count(stutter, +1);
+      _stutters.Add(stutter);
+      if (_stutters.Count > Kept) _stutters.RemoveAt(0);
+      Total++;
+    }
+
+    /// <summary>Recounts a stutter whose cause changed (Unity's frame timings arrive a few frames late).</summary>
+    public void Reclassify(Stutter stutter) {
+      Count(stutter, -1);
+      StutterCauses.Classify(stutter);
+      Count(stutter, +1);
+    }
+
+    public Stutter[] Recent(int maximum) =>
+        _stutters.Skip(Math.Max(0, _stutters.Count - maximum)).Reverse().ToArray();
+
+    public Stutter Find(long frame) {
+      for (var i = _stutters.Count - 1; i >= 0; i--) if (_stutters[i].Frame == frame) return _stutters[i];
+      return null;
+    }
+
+    /// <summary>Causes, most frequent first: name, count, total ms of those stutters.</summary>
+    public (string Cause, int Count, double Ms)[] Causes() => _counts
+        .Where(pair => pair.Value > 0)
+        .OrderByDescending(pair => pair.Value).ThenByDescending(pair => _ms[pair.Key])
+        .Select(pair => (pair.Key, pair.Value, _ms[pair.Key])).ToArray();
+
+    private void Count(Stutter stutter, int sign) {
+      _counts.TryGetValue(stutter.Cause, out var count);
+      _ms.TryGetValue(stutter.Cause, out var ms);
+      _counts[stutter.Cause] = count + sign;
+      _ms[stutter.Cause] = ms + sign * stutter.FrameMs;
+    }
+  }
+}

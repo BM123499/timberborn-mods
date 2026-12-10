@@ -13,6 +13,7 @@ using Timberborn.Population;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
 using Timberborn.TimeSystem;
+using TimberProfiler.Core;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Profiling;
@@ -67,6 +68,64 @@ namespace TimberProfiler {
     private const int BeaversPerFrame = 64;
     private const string BotPrefix = "Bot · ";
     private readonly Dictionary<string, int> _beaverPass = new(StringComparer.Ordinal);
+    private readonly FrameTiming[] _recentTimings = new FrameTiming[8];
+    private sealed class PendingStutter {
+      public Stutter Stutter;
+      public int FramesLeft;
+      public bool AllocationRead;
+    }
+    private readonly List<PendingStutter> _pending = new List<PendingStutter>();
+    /// <summary>Called when a watched stutter got its allocation or Unity frame timings.</summary>
+    internal Action<Stutter> StutterUpdated;
+
+    /// <summary>
+    /// Completes a stutter over the next frames: the allocation counter gives a frame's value one frame later,
+    /// and Unity's frame timings (CPU, GPU, present wait) arrive a few frames late. The timing whose CPU frame time
+    /// is closest to the stutter's (within 20%) is taken as its own.
+    /// </summary>
+    internal void Watch(Stutter stutter) {
+      if (!_active) return;
+      _pending.Add(new PendingStutter { Stutter = stutter, FramesLeft = 8 });
+    }
+
+    private void ResolvePending() {
+      var timings = 0;
+      if (_frameTimingAvailable) {
+        try { timings = (int)FrameTimingManager.GetLatestTimings((uint)_recentTimings.Length, _recentTimings); }
+        catch { timings = 0; }
+      }
+      for (var i = _pending.Count - 1; i >= 0; i--) {
+        var pending = _pending[i];
+        var stutter = pending.Stutter;
+        var changed = false;
+        if (!pending.AllocationRead) {
+          pending.AllocationRead = true;
+          if (_allocationAvailable) {
+            try {
+              stutter.AllocatedKiB = Math.Max(0, _gcAllocated.LastValue) / 1024.0;
+              changed = true;
+            } catch { _allocationAvailable = false; }
+          }
+        }
+        var best = -1;
+        var bestError = 0.2;
+        for (var t = 0; t < timings; t++) {
+          var cpu = _recentTimings[t].cpuFrameTime;
+          if (cpu <= 0) continue;
+          var error = Math.Abs(cpu - stutter.FrameMs) / stutter.FrameMs;
+          if (error < bestError) { bestError = error; best = t; }
+        }
+        if (best >= 0) {
+          var timing = _recentTimings[best];
+          stutter.CpuMainMs = timing.cpuMainThreadFrameTime;
+          stutter.PresentWaitMs = timing.cpuMainThreadPresentWaitTime;
+          stutter.GpuMs = timing.gpuFrameTime > 0 ? timing.gpuFrameTime : -1;
+          changed = true;
+        }
+        if (changed) StutterUpdated?.Invoke(stutter);
+        if (best >= 0 || --pending.FramesLeft <= 0 || !_frameTimingAvailable) _pending.RemoveAt(i);
+      }
+    }
 
     public GameDiagnostics(PopulationService population, CharacterPopulation characters,
         IDayNightCycle dayNightCycle, SpeedManager speed, IMetricsService metrics,
@@ -82,7 +141,8 @@ namespace TimberProfiler {
     internal void Start(bool collectGameTimers) {
       Stop();
       _active = true;
-      _ticks = _singletons.GetSingletons<ILoadableSingleton>()
+      _pending.Clear();
+      _ticks =_singletons.GetSingletons<ILoadableSingleton>()
           .OfType<ITickableSingletonService>().FirstOrDefault();
       _collectGameTimers = collectGameTimers && _metrics.MetricsEnabled;
       _lastGameTimerMs.Clear();
@@ -118,9 +178,10 @@ namespace TimberProfiler {
         try { _allocatedBytes += Math.Max(0, _gcAllocated.LastValue); }
         catch { _allocationAvailable = false; }
       }
-      if (_frameTimingAvailable && frame % 4 == 0) {
+      if (_pending.Count > 0) ResolvePending();
+      if (_frameTimingAvailable && (frame % 4 == 0 || _pending.Count > 0)) {
         try {
-          if (FrameTimingManager.GetLatestTimings(1, _frameTimings) > 0) {
+          if (frame % 4 == 0 && FrameTimingManager.GetLatestTimings(1, _frameTimings) > 0) {
             var timing = _frameTimings[0];
             if ((timing.frameStartTimestamp == 0 || timing.frameStartTimestamp != _lastFrameTimestamp)
                 && timing.cpuFrameTime > 0) {

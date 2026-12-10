@@ -17,7 +17,7 @@ namespace TimberProfiler.UI {
   /// </summary>
   internal sealed partial class ProfilerPanelView {
     private enum Mode { Compact, Summary, Developer }
-    private enum Tab { Methods, System, Colony, ModMetrics }
+    private enum Tab { Methods, System, Colony, ModMetrics, Stutters }
 
     private const string Prefs = "TimberProfiler.Panel.";
     private const int GraphWidth = 300;
@@ -54,7 +54,7 @@ namespace TimberProfiler.UI {
 
     // Elements of the current view (null when the view has none).
     private Label _status, _fps, _fpsNote, _rating, _modsShare, _low, _stutters, _p50, _p99, _footer, _cost;
-    private Label _gameShare, _modShare, _restShare;
+    private Label _gameShare, _modShare, _restShare, _stutterNote;
     private VisualElement _frameBar, _sourceList, _diagList, _side, _methodsPage, _otherPage, _details;
     private ElementPool _sourcePool, _diagPool;
     private ScrollView _otherScroll;
@@ -145,7 +145,7 @@ namespace TimberProfiler.UI {
       _sourcesOnly.Clear();
       _tabButtons.Clear();
       _status = _fps = _fpsNote = _rating = _modsShare = _low = _stutters = _p50 = _p99 = _footer = _cost = null;
-      _gameShare = _modShare = _restShare = null;
+      _gameShare = _modShare = _restShare = _stutterNote = null;
       _frameBar = _sourceList = _diagList = _side = _methodsPage = _otherPage = _details = null;
       _sourcePool = _diagPool = null;
       _otherScroll = null;
@@ -193,6 +193,11 @@ namespace TimberProfiler.UI {
       _fps = StatCard(stats, "FPS", "average, recent");
       _low = StatCard(stats, "Slow moments", "FPS, slowest 1%");
       _stutters = StatCard(stats, "Stutters", "in recent frames");
+      _stutterNote = (Label)_stutters.parent[2];
+      _stutterNote.style.overflow = Overflow.Hidden;
+      _stutterNote.style.textOverflow = TextOverflow.Ellipsis;
+      Tip(_stutters.parent, "Frames over 33 ms and 2.5x the average. The note names their commonest cause;"
+          + " the Developer view's Stutters tab lists each one.");
 
       var ratingRow = Row(_content, 8, 9);
       _rating = Add(ratingRow, GameSkin.Text("", 14, true));
@@ -239,8 +244,8 @@ namespace TimberProfiler.UI {
     private void BuildDeveloper() {
       Header(("Compact", Mode.Compact), ("Summary", Mode.Summary));
       var tabs = Row(_content, 4, 8);
-      foreach (var (tab, text) in new[] { (Tab.Methods, "Methods"), (Tab.System, "System"),
-          (Tab.Colony, "Colony"), (Tab.ModMetrics, "Mod metrics") }) {
+      foreach (var (tab, text) in new[] { (Tab.Methods, "Methods"), (Tab.Stutters, "Stutters"),
+          (Tab.System, "System"), (Tab.Colony, "Colony"), (Tab.ModMetrics, "Mod metrics") }) {
         var button = Add(tabs, _skin.Button(text, () => SetTab(tab)), 4);
         _tabButtons[tab] = button;
       }
@@ -385,6 +390,8 @@ namespace TimberProfiler.UI {
       SetText(_fps, FormatFps(d.Fps));
       SetText(_low, FormatLowFps(d.LowFps));
       SetText(_stutters, d.Recording ? d.Stutters.ToString() : "—");
+      SetText(_stutterNote, d.Recording && d.RecentStutterCause != null
+          ? "mostly " + ShortCause(d.RecentStutterCause) : "in recent frames");
       SetText(_p50, FormatMs(d.P50Ms));
       SetText(_p99, FormatMs(d.P99Ms));
       if (_fpsNote != null) _fpsNote.text = d.Recording ? "FPS" : "Ready";
@@ -557,6 +564,7 @@ namespace TimberProfiler.UI {
         _diagPool.Begin();
         if (tab == Tab.System) DrawSystem();
         else if (tab == Tab.Colony) DrawColony();
+        else if (tab == Tab.Stutters) DrawStutters();
         else DrawModMetrics();
         _diagPool.End();
       }
@@ -676,7 +684,7 @@ namespace TimberProfiler.UI {
     private void LoadPrefs() {
       _position = new Vector2(PlayerPrefs.GetFloat(Prefs + "X", 40), PlayerPrefs.GetFloat(Prefs + "Y", 80));
       _mode = (Mode)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Mode", 0), 0, 2);
-      _tab = (Tab)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "AnalystTab", 0), 0, 3);
+      _tab = (Tab)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "AnalystTab", 0), 0, 4);
       _showTinyMods = PlayerPrefs.GetInt(Prefs + "ShowTiny", 0) != 0;
       for (var i = 0; i < 3; i++)
         _size[i] = new Vector2(PlayerPrefs.GetFloat(Prefs + "W" + i, DefaultSize[i].x),

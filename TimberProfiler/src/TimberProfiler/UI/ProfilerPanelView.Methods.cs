@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TimberProfiler.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -499,6 +500,56 @@ namespace TimberProfiler.UI {
         else Line(activity, "");
       }
     }
+
+    private void DrawStutters() {
+      if (NotRecording("stutters")) return;
+      if (_data.StutterTotal == 0) {
+        Message(_diagPool, "No stutter yet: no frame over 33 ms and 2.5x the average.", 12);
+        return;
+      }
+      Section("Causes", _data.StutterTotal + " stutters in this recording. The likeliest cause of each, read from"
+          + " what its frame measured.");
+      foreach (var (cause, count, ms) in _data.StutterCauses)
+        Line(cause, count + " · " + (ms / count).ToString("F0") + " ms average");
+      Section("Recent stutters", "Newest first. Times are into the recording.");
+      foreach (var stutter in _data.RecentStutters) {
+        var entry = _diagPool.Take("stutter", MakeStutterEntry);
+        var head = entry[0];
+        SetText((Label)head[0], TimeSpan.FromSeconds(stutter.Seconds).ToString(@"m\:ss"));
+        var ms = (Label)head[1];
+        SetText(ms, stutter.FrameMs.ToString("F0") + " ms");
+        ms.style.color = stutter.FrameMs >= 100 ? GameSkin.Bad : GameSkin.Highlight;
+        SetText((Label)head[2], stutter.Cause);
+        SetText((Label)entry[1], stutter.Detail);
+        SetText((Label)entry[2], StutterCauses.Facts(stutter));
+      }
+    }
+
+    private static VisualElement MakeStutterEntry() {
+      var entry = Column(null);
+      entry.style.marginTop = 8;
+      var head = Row(entry, 8);
+      var time = Add(head, GameSkin.Text("", 11, false, GameSkin.Muted));
+      time.style.width = 36;
+      var ms = Add(head, GameSkin.Text("", 12, true), 4);
+      ms.style.width = 52;
+      Add(head, GameSkin.Text("", 12, true), 4).style.flexShrink = 1;
+      var detail = Add(entry, GameSkin.Text("", 11), 96, 1);
+      detail.style.whiteSpace = WhiteSpace.Normal;
+      var facts = Add(entry, GameSkin.Text("", 10, false, GameSkin.Muted), 96, 1);
+      facts.style.whiteSpace = WhiteSpace.Normal;
+      return entry;
+    }
+
+    private static string ShortCause(string cause) => cause switch {
+      StutterCauses.Gc => "GC",
+      StutterCauses.Profiler => "the profiler",
+      StutterCauses.Catchup => "catch-up ticks",
+      StutterCauses.Wait => "waiting for workers",
+      StutterCauses.Gpu => "the GPU",
+      StutterCauses.Outside => "untimed code",
+      _ => cause.IndexOf('.') > 0 ? cause.Substring(0, cause.IndexOf('.')) : cause
+    };
 
     private void DrawModMetrics() {
       if (NotRecording("mod metrics")) return;

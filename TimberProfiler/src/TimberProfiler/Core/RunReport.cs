@@ -14,6 +14,8 @@ namespace TimberProfiler.Core {
     public double HookCostMs;
     public FrameSummary Frames;
     public SlowFrame[] SlowestFrames = Array.Empty<SlowFrame>();
+    /// <summary>The recorded stutters (most recent kept), for the causes and the slowest frames' details.</summary>
+    public StutterLog Stutters;
     public string[] EnabledMods = Array.Empty<string>();
     public ReportDiagnostics Diagnostics = new ReportDiagnostics();
     public ReportSource[] Sources = Array.Empty<ReportSource>();
@@ -117,16 +119,26 @@ namespace TimberProfiler.Core {
           + " ms | p99 " + N(f.P99Ms) + " ms | max " + N(f.MaxMs) + " ms");
       b.AppendLine("  1% low " + N(f.OnePercentLowFps, "F1") + " FPS; stutters " + f.Stutters);
       b.AppendLine("SLOWEST FRAMES");
-      foreach (var frame in report.SlowestFrames)
+      foreach (var frame in report.SlowestFrames) {
+        var stutter = report.Stutters?.Find(frame.Frame);
         b.AppendLine("  #" + frame.Frame + " | " + N(frame.Milliseconds)
             + " ms | " + frame.Ticks + " ticks | "
-            + (frame.Ticks > 1 ? "multiple game ticks in this frame" : "cause not resolved per frame"));
-      b.AppendLine("STUTTER CLUES (run averages, not per-frame attribution)");
+            + (stutter != null ? stutter.Cause + ": " + stutter.Detail
+                : frame.Ticks > 1 ? "multiple game ticks in this frame" : "cause not resolved per frame"));
+        if (stutter != null) b.AppendLine("      " + StutterCauses.Facts(stutter));
+      }
+      if (report.Stutters != null && report.Stutters.Total > 0) {
+        b.AppendLine("STUTTER CAUSES (" + report.Stutters.Total + " stutters; likeliest cause per frame)");
+        foreach (var (cause, count, ms) in report.Stutters.Causes())
+          b.AppendLine("  " + cause + ": " + count + " (" + N(ms / count, "F1") + " ms average)");
+        b.AppendLine("  Read from each stutter frame: garbage collections, game ticks, main-thread wait for workers,");
+        b.AppendLine("  each timed method's main-thread self time, Unity's CPU/GPU frame timings, profiler patching.");
+      }
+      b.AppendLine("STUTTER CLUES (run averages)");
       b.AppendLine("  " + (d.GpuTimingAvailable ? "GPU " + N(d.GpuFrameMs)
           + " ms; CPU " + N(d.CpuFrameMs) + " ms" : "GPU timing unavailable"));
       b.AppendLine("  Parallel tick main-thread wait " + N(d.ParallelWaitMsPerFrame) + " ms/frame");
       b.AppendLine("  GC collections gen 0/1/2: " + d.Gc0 + "/" + d.Gc1 + "/" + d.Gc2);
-      b.AppendLine("  A slow frame cannot be assigned to a method, GPU, or GC event from these run totals alone.");
       b.AppendLine("SYSTEM DIAGNOSTICS (sampled counters; separate from method self time)");
       b.AppendLine("  Unity CPU frame: " + (d.FrameTimingAvailable
           ? N(d.CpuFrameMs) + " ms; main active " + N(d.CpuMainMs)

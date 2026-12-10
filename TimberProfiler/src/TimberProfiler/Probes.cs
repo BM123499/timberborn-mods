@@ -42,7 +42,20 @@ namespace TimberProfiler {
       public bool BurstFailed;
       /// <summary>For a caller: the too-hot methods its own time includes.</summary>
       public List<string> Includes;
+      /// <summary>Main-thread self time in the frame <see cref="FrameStamp"/> (older stamps mean none).</summary>
+      public long FrameTicks, FrameStamp;
     }
+
+    /// <summary>The current frame, for the per-frame self time read when a frame stutters.</summary>
+    internal static long FrameStamp { get; private set; } = 1;
+    private static long _profilerWorkStamp;
+    /// <summary>The profiler patched or unpatched methods (a slow step: Harmony rebuilds them) in the current frame.</summary>
+    internal static bool ProfilerWorkThisFrame => _profilerWorkStamp == FrameStamp;
+
+    /// <summary>Called at the frame boundary the recorder measures frames between.</summary>
+    internal static void NextFrame() { FrameStamp++; }
+
+    private static void MarkProfilerWork() { _profilerWorkStamp = FrameStamp; }
 
     private static readonly Dictionary<MethodBase, Slot> ByMethod = new Dictionary<MethodBase, Slot>();
     internal static readonly List<Slot> Slots = new List<Slot>();
@@ -358,6 +371,7 @@ namespace TimberProfiler {
       if (_burstSlot != null) {
         var slot = _burstSlot;
         _burstSlot = null;
+        MarkProfilerWork();
         try { new Harmony(HarmonyId).Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId); }
         catch (Exception e) {
           slot.BurstFailed = true;
@@ -378,6 +392,7 @@ namespace TimberProfiler {
       if (hot.Length == 0) return;
       var next = hot[_burstCursor++ % hot.Length];
       ByMethod[next.Method] = next;
+      MarkProfilerWork();
       try {
         new Harmony(HarmonyId).Patch(next.Method, prefix: _prefix, finalizer: _finalizer);
         _burstSlot = next;
@@ -486,8 +501,14 @@ namespace TimberProfiler {
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         Interlocked.Add(ref slot.Ticks, elapsed);
         Interlocked.Add(ref slot.SelfTicks, self);
-        if (Thread.CurrentThread.ManagedThreadId == _mainThreadId)
+        if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainSelfTicks += self;
+          if (slot.FrameStamp != FrameStamp) {
+            slot.FrameStamp = FrameStamp;
+            slot.FrameTicks = 0;
+          }
+          slot.FrameTicks += self;
+        }
         Interlocked.Increment(ref slot.Calls);
       }
       return __exception;
@@ -504,6 +525,7 @@ namespace TimberProfiler {
       foreach (var slot in Slots.ToArray()) {
         if (slot.TooHot || slot.Calls / frames <= callsPerFrameLimit) continue;
         harmony ??= new Harmony(HarmonyId);
+        MarkProfilerWork();
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);

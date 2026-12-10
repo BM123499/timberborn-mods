@@ -8,6 +8,7 @@ using Timberborn.InputSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TooltipSystem;
 using Timberborn.UILayoutSystem;
+using TimberProfiler.Core;
 using TimberProfiler.Settings;
 using TimberProfiler.UI;
 using UnityEngine;
@@ -123,6 +124,11 @@ namespace TimberProfiler {
     public long TicksRecorded;
     public double AverageFrameMs;
     public int Stutters;
+    /// <summary>The commonest cause among the stutters of the recent frames (null when none).</summary>
+    public string RecentStutterCause;
+    public int StutterTotal;
+    public Stutter[] RecentStutters = Array.Empty<Stutter>();
+    public (string Cause, int Count, double Ms)[] StutterCauses = Array.Empty<(string, int, double)>();
     public int HotMethods;
     public double ParallelWaitMsPerFrame;
     public DiagnosticsSnapshot Diagnostics = new DiagnosticsSnapshot();
@@ -199,6 +205,13 @@ namespace TimberProfiler {
       snapshot.TicksRecorded = _recorder.TicksRecorded;
       snapshot.AverageFrameMs = _recorder.AverageFrameMs;
       snapshot.Stutters = stats.Stutters;
+      var log = _recorder.Stutters;
+      snapshot.StutterTotal = log.Total;
+      snapshot.RecentStutters = log.Recent(100);
+      snapshot.StutterCauses = log.Causes();
+      snapshot.RecentStutterCause = snapshot.RecentStutters
+          .Where(s => s.Frame > _recorder.Frames - recent.Length)
+          .GroupBy(s => s.Cause).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
       snapshot.HotMethods = Probes.TooHot.Count;
       snapshot.ParallelWaitMsPerFrame = _recorder.ParallelWaitMsPerFrame;
       snapshot.Diagnostics = _recorder.ReadDiagnostics();

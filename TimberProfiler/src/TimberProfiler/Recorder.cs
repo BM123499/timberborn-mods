@@ -56,6 +56,10 @@ namespace TimberProfiler {
     private long _lastFrameTicks;
     private int _slotCount;
     private FrameHistory _history = new FrameHistory();
+    private StutterLog _stutters = new StutterLog();
+    private int _lastCollections;
+    private readonly StutterMethod[] _top = new StutterMethod[3];
+    internal StutterLog Stutters => _stutters;
     private bool _pendingStart;
     private bool _pendingStop;
     private bool _checkAutoStart;
@@ -116,6 +120,7 @@ namespace TimberProfiler {
       _mods = mods;
       _recordingSettings = recordingSettings;
       _diagnostics = diagnostics;
+      _diagnostics.StutterUpdated = stutter => _stutters.Reclassify(stutter);
     }
 
     public void Load() {
@@ -157,12 +162,10 @@ namespace TimberProfiler {
     public void LateUpdateSingleton() {
       if (!IsRecording) return;
       var now = Stopwatch.GetTimestamp();
-      if (_focus.BeforeFrame(now, _last, _ticks - _lastFrameTicks)) {
+      if (_focus.BeforeFrame(now, _last, _ticks - _lastFrameTicks) || _last == 0) {
         _last = now;
-        return;
-      }
-      if (_last == 0) {
-        _last = now;
+        _lastCollections = GC.CollectionCount(0);
+        Probes.NextFrame();
         return;
       }
       var ms = (now - _last) * 1000.0 / Stopwatch.Frequency;
@@ -171,7 +174,16 @@ namespace TimberProfiler {
       _lastFrameTicks = _ticks;
       var stutter = _history.Add(ms, tickDelta);
       _frames++;
+      var collections = GC.CollectionCount(0);
+      var collectionsInFrame = collections - _lastCollections;
+      _lastCollections = collections;
       _diagnostics.OnFrame(_frames, ms);
+      Stutter stutterRecord = null;
+      if (stutter) {
+        stutterRecord = CaptureStutter(ms, tickDelta, collectionsInFrame);
+        _diagnostics.Watch(stutterRecord);
+      }
+      Probes.NextFrame();
       if (_writeCsv && Probes.Slots.Count != _slotCount) {
         // Callers of too-hot methods are hooked during the recording: keep the per-mod columns' lists current.
         _slotCount = Probes.Slots.Count;
@@ -188,9 +200,46 @@ namespace TimberProfiler {
         }
         _csv.Append(',').Append(FrameCsv.Escape(string.Join("|", _modMetrics.FrameValues()
             .Select(m => m.Source + "/" + m.Kind + "/" + m.Name + "="
-                + m.Total.ToString("F4", CultureInfo.InvariantCulture))))).AppendLine();
+                + m.Total.ToString("F4", CultureInfo.InvariantCulture)))));
+        _csv.Append(',').Append(FrameCsv.Escape(stutterRecord == null ? ""
+            : stutterRecord.Cause + ": " + stutterRecord.Detail)).AppendLine();
       }
       _modMetrics.NextFrame();
+    }
+
+    /// <summary>
+    /// Reads what the stutter frame measured: each timed method's main-thread self time in this frame (kept by the
+    /// probes per frame stamp), the wait for the parallel tick, game ticks, garbage collections, and whether the
+    /// profiler itself patched methods. The list of methods is searched only for a stutter.
+    /// </summary>
+    private Stutter CaptureStutter(double ms, int ticks, int collections) {
+      var stamp = Probes.FrameStamp;
+      long measured = 0, wait = 0;
+      var count = 0;
+      foreach (var slot in Probes.Slots) {
+        if (slot.FrameStamp != stamp || slot.FrameTicks <= 0) continue;
+        measured += slot.FrameTicks;
+        if (slot.MethodKind == Probes.Kind.ParallelTickWait) {
+          wait += slot.FrameTicks;
+          continue;
+        }
+        var slotMs = Ms(slot.FrameTicks);
+        if (count == _top.Length && slotMs <= _top[count - 1].Ms) continue;
+        var at = Math.Min(count, _top.Length - 1);
+        while (at > 0 && _top[at - 1].Ms < slotMs) {
+          if (at < _top.Length) _top[at] = _top[at - 1];
+          at--;
+        }
+        _top[at] = new StutterMethod(slot.Method.DeclaringType?.Name + "." + slot.Method.Name, slot.Source, slotMs);
+        if (count < _top.Length) count++;
+      }
+      var stutter = new Stutter {
+        Frame = _frames, Seconds = ElapsedSeconds, FrameMs = ms, Ticks = ticks, Collections = collections,
+        WaitMs = Ms(wait), MeasuredMs = Ms(measured), ProfilerWork = Probes.ProfilerWorkThisFrame,
+        Top = _top.Take(count).ToArray()
+      };
+      _stutters.Add(stutter);
+      return stutter;
     }
 
     public void Toggle() {
@@ -223,6 +272,8 @@ namespace TimberProfiler {
       _ticks = _frames = 0;
       _lastFrameTicks = 0;
       _history = new FrameHistory();
+      _stutters = new StutterLog();
+      _lastCollections = GC.CollectionCount(0);
       _modColumns.Clear();
       try {
         _writeCsv = _recordingSettings.WriteCsv.Value;
@@ -309,7 +360,7 @@ namespace TimberProfiler {
         CsvEnabled = _writeCsv, ComponentHooks = _probeComponents, PatchHooks = _probePatches,
         TicksRecorded = _ticks, TicksInFrames = _lastFrameTicks,
         ObservedCalls = allSlots.Sum(slot => slot.Calls), HookCostMs = Probes.HookCostMs,
-        Frames = frameStats, SlowestFrames = _history.Slowest(10),
+        Frames = frameStats, SlowestFrames = _history.Slowest(10), Stutters = _stutters,
         EnabledMods = _mods.EnabledMods.Select(mod => mod.DisplayName + " " + mod.Manifest.Version.Full).ToArray(),
         Diagnostics = new ReportDiagnostics {
           Day = game.Day, Beavers = game.Beavers, Bots = game.Bots, Speed = game.Speed,
