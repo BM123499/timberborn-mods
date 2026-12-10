@@ -25,7 +25,7 @@ namespace TimberProfiler.UI {
 
     /// <summary>Columns: title, width (0 = the rest), sort key, shown from this table width.</summary>
     private static readonly (string Title, float Width, SortKey Key, float From)[] Columns = {
-        ("Method", 0, SortKey.Name, 0), ("Source", 104, SortKey.Source, 0), ("ms/frame", 70, SortKey.Ms, 0),
+        ("Method", 0, SortKey.Name, 0), ("ms/frame", 70, SortKey.Ms, 0),
         ("ms/call", 66, SortKey.PerCall, 0), ("calls/frame", 76, SortKey.Calls, 0),
         ("workers", 62, SortKey.Workers, 560), ("share", 54, SortKey.Share, 640), ("total ms", 70, SortKey.Total, 730),
     };
@@ -120,7 +120,7 @@ namespace TimberProfiler.UI {
         var label = (Label)_tableHeader[i];
         label.style.color = GameSkin.Muted;
         label.style.fontSize = 11;
-        Tip(label, "Sort by " + Columns[i].Title);
+        Tip(label, i == 0 ? "Sort by name, then click again for source" : "Sort by " + Columns[i].Title);
         label.RegisterCallback<ClickEvent>(_ => SortBy(Columns[column].Key));
       }
 
@@ -195,7 +195,7 @@ namespace TimberProfiler.UI {
           label.style.width = Columns[i].Width;
           label.style.flexShrink = 0;
           label.style.marginLeft = 6;
-          if (i >= 2) label.style.unityTextAlign = TextAnchor.MiddleRight;
+          label.style.unityTextAlign = TextAnchor.MiddleRight;
         }
         row.Add(label);
       }
@@ -220,11 +220,10 @@ namespace TimberProfiler.UI {
         labels[0].style.paddingLeft = row.Depth * 14;
         labels[0].EnableInClassList(GameSkin.Bold, true);
         labels[0].style.color = GameSkin.Ink;
-        labels[1].text = "";
-        labels[2].text = row.Total.ToString("F3");
-        labels[3].text = labels[4].text = labels[7].text = "";
-        labels[5].text = row.Workers > 0 ? row.Workers.ToString("F3") : "";
-        labels[6].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
+        labels[1].text = row.Total.ToString("F3");
+        labels[2].text = labels[3].text = labels[6].text = "";
+        labels[4].text = row.Workers > 0 ? row.Workers.ToString("F3") : "";
+        labels[5].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
         foreach (var label in labels) {
           label.EnableInClassList(GameSkin.Bold, true);
           label.style.color = GameSkin.Ink;
@@ -235,34 +234,35 @@ namespace TimberProfiler.UI {
       }
       var m = row.Method;
       foreach (var label in labels) label.EnableInClassList(GameSkin.Bold, false);
-      labels[0].text = m.Name;
+      // The source follows the name, small (cut first when the cell is narrow); left out for the game's own
+      // methods and when the table is grouped by source.
+      labels[0].text = m.Source == "Game" || _groupMode == GroupMode.Source ? m.Name
+          : m.Name + "  <size=10><color=#" + SourceColor + ">" + m.Source + "</color></size>";
       labels[0].style.paddingLeft = row.Depth * 14;
       labels[0].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
-      labels[1].text = m.Source;
-      labels[1].style.color = m.Source == "Game" ? GameSkin.Muted : GameSkin.Good;
-      labels[2].EnableInClassList(GameSkin.Bold, true);
-      for (var i = 2; i < labels.Length; i++) labels[i].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
+      labels[1].EnableInClassList(GameSkin.Bold, true);
+      for (var i = 1; i < labels.Length; i++) labels[i].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
       if (m.Unmeasured && m.Estimated) {
         // Estimates from bursts, marked ≈.
-        labels[2].text = "≈" + m.EstMainMs.ToString("F3");
-        labels[3].text = "≈" + FormatSmall(m.EstMsPerCall);
-        labels[4].text = "≈" + FormatSmall(m.EstCallsPerFrame);
-        labels[5].text = "≈" + m.EstWorkerMs.ToString("F3");
-        labels[6].text = _data.AverageFrameMs > 0 ? "≈" + Percent(m.EstMainMs / _data.AverageFrameMs) : "—";
-        labels[7].text = "—";
+        labels[1].text = "≈" + m.EstMainMs.ToString("F3");
+        labels[2].text = "≈" + FormatSmall(m.EstMsPerCall);
+        labels[3].text = "≈" + FormatSmall(m.EstCallsPerFrame);
+        labels[4].text = "≈" + m.EstWorkerMs.ToString("F3");
+        labels[5].text = _data.AverageFrameMs > 0 ? "≈" + Percent(m.EstMainMs / _data.AverageFrameMs) : "—";
+        labels[6].text = "—";
       } else if (m.Unmeasured) {
-        labels[2].text = "too hot";
-        labels[3].text = labels[5].text = labels[6].text = labels[7].text = "—";
-        labels[4].text = "2,000+";
+        labels[1].text = "too hot";
+        labels[2].text = labels[4].text = labels[5].text = labels[6].text = "—";
+        labels[3].text = "2,000+";
       } else {
         var frames = Math.Max(1, _data.FramesRecorded);
         var calls = m.Calls / (double)frames;
-        labels[2].text = m.MsPerFrame.ToString("F3");
-        labels[3].text = m.Calls == 0 ? "—" : FormatSmall((m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls);
-        labels[4].text = FormatSmall(calls);
-        labels[5].text = m.WorkerMsPerFrame > 0 ? m.WorkerMsPerFrame.ToString("F3") : "—";
-        labels[6].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
-        labels[7].text = (m.MsPerFrame * frames).ToString("F0");
+        labels[1].text = m.MsPerFrame.ToString("F3");
+        labels[2].text = m.Calls == 0 ? "—" : FormatSmall((m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls);
+        labels[3].text = FormatSmall(calls);
+        labels[4].text = m.WorkerMsPerFrame > 0 ? m.WorkerMsPerFrame.ToString("F3") : "—";
+        labels[5].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
+        labels[6].text = (m.MsPerFrame * frames).ToString("F0");
       }
       element.style.backgroundColor = index % 2 == 0 ? GameSkin.StripeRow : Color.clear;
       SetRim(element, m.Key == _selected ? GameSkin.Highlight : Color.clear);
@@ -284,8 +284,17 @@ namespace TimberProfiler.UI {
       RefreshDetails();
     }
 
+    private static readonly string SourceColor = ColorUtility.ToHtmlStringRGB(GameSkin.Good);
+
     private void SortBy(SortKey key) {
-      if (_sort == key) _ascending = !_ascending;
+      if (key == SortKey.Name && (_sort == SortKey.Name || _sort == SortKey.Source)) {
+        // The Method heading cycles: name A-Z, name Z-A, source A-Z, source Z-A.
+        if (_ascending) _ascending = false;
+        else {
+          _sort = _sort == SortKey.Name ? SortKey.Source : SortKey.Name;
+          _ascending = true;
+        }
+      } else if (_sort == key) _ascending = !_ascending;
       else {
         _sort = key;
         _ascending = key == SortKey.Name || key == SortKey.Source;
@@ -305,8 +314,10 @@ namespace TimberProfiler.UI {
       foreach (var pair in _filterButtons) pair.Value.Selected = pair.Key == _runFilter;
       for (var i = 0; i < Columns.Length; i++) {
         var label = (Label)_tableHeader[i];
-        label.text = Columns[i].Title + (_sort == Columns[i].Key ? _ascending ? " ▲" : " ▼" : "");
-        label.style.color = _sort == Columns[i].Key ? GameSkin.Ink : GameSkin.Muted;
+        var sorted = _sort == Columns[i].Key || i == 0 && _sort == SortKey.Source;
+        var title = i == 0 && _sort == SortKey.Source ? "Method · by source" : Columns[i].Title;
+        label.text = title + (sorted ? _ascending ? " ▲" : " ▼" : "");
+        label.style.color = sorted ? GameSkin.Ink : GameSkin.Muted;
       }
       ApplyColumns(_tableHeader);
       var offset = _tableScroll?.scrollOffset ?? Vector2.zero;
