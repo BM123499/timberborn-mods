@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
+using TimberProfiler.Core;
 using Timberborn.BaseComponentSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -30,11 +31,14 @@ namespace TimberProfiler {
       public long MainSelfTicks;
       public long Calls;
       public bool TooHot;
+      public bool CachedHot;
     }
 
     private static readonly Dictionary<MethodBase, Slot> ByMethod = new Dictionary<MethodBase, Slot>();
     internal static readonly List<Slot> Slots = new List<Slot>();
     internal static readonly List<string> TooHot = new List<string>();
+    private static HotMethodCache _hotCache;
+    internal static int CachedHotCount { get; private set; }
     private const string HarmonyId = "TimberProfiler.Probes";
     private static int _mainThreadId;
     [ThreadStatic] private static long[] _childTicks;
@@ -48,11 +52,13 @@ namespace TimberProfiler {
     internal static double HookCostMs { get; private set; }
     private static int _calibrationCounter;
 
-    internal static void Install(ISingletonRepository singletons, SourceMap sources) {
+    internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache) {
       Uninstall();
+      _hotCache = hotCache;
       ByMethod.Clear();
       Slots.Clear();
       TooHot.Clear();
+      CachedHotCount = 0;
       Failures = 0;
       HookCostMs = 0;
       _mainThreadId = Thread.CurrentThread.ManagedThreadId;
@@ -153,6 +159,14 @@ namespace TimberProfiler {
           IsPatchCode = patchedMethods != null,
           PatchedMethods = patchedMethods
         };
+        if (_hotCache != null && _hotCache.Contains(method)) {
+          slot.TooHot = true;
+          slot.CachedHot = true;
+          Slots.Add(slot);
+          TooHot.Add(method.DeclaringType.FullName + "." + method.Name);
+          CachedHotCount++;
+          continue;
+        }
         ByMethod[method] = slot;
         try {
           harmony.Patch(method, prefix: prefix, finalizer: finalizer);
@@ -232,6 +246,7 @@ namespace TimberProfiler {
         if (slot.TooHot || slot.Calls / frames <= 2000) continue;
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
         slot.TooHot = true;
+        _hotCache?.Add(slot.Method);
         TooHot.Add(slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
       }
     }

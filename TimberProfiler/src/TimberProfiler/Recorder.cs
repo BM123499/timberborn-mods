@@ -32,6 +32,7 @@ namespace TimberProfiler {
     private readonly ISingletonRepository _singletons;
     private readonly ModRepository _mods;
     private readonly RecordingSection _recordingSettings;
+    private HotMethodCache _hotCache;
     private ITickableSingletonService _tickService;
     private long _start;
     private long _last;
@@ -88,6 +89,8 @@ namespace TimberProfiler {
 
     public void Load() {
       Instance = this;
+      _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
+          "TimberProfiler", "hot-methods.txt"));
       _checkAutoStart = true;
       _focusWatcher = new GameObject("TimberProfilerFocusWatcher");
       _focusWatcher.AddComponent<ProfilerFocusWatcher>().Recorder = this;
@@ -186,7 +189,14 @@ namespace TimberProfiler {
       _history = new FrameHistory();
       _modColumns.Clear();
       try {
-        Probes.Install(_singletons, new SourceMap(_mods));
+        if (_recordingSettings.RecheckHotMethods.Value) {
+          _hotCache.Clear();
+          _recordingSettings.RecheckHotMethods.SetValue(false);
+          Debug.Log("[TimberProfiler] Saved hot-method exclusions cleared");
+        } else {
+          _hotCache.Load();
+        }
+        Probes.Install(_singletons, new SourceMap(_mods), _hotCache);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
@@ -204,7 +214,8 @@ namespace TimberProfiler {
         _start = _last = Stopwatch.GetTimestamp();
         _focus.Reset(Application.isFocused, _start);
         IsRecording = true;
-        Debug.Log("[TimberProfiler] Recording started, " + Probes.Slots.Count + " methods hooked");
+        Debug.Log("[TimberProfiler] Recording started, " + (Probes.Slots.Count - Probes.CachedHotCount)
+            + " methods hooked, " + Probes.CachedHotCount + " previously hot methods skipped");
       } catch (Exception e) {
         Probes.Uninstall();
         Debug.LogError("[TimberProfiler] Recording could not start: " + e);
@@ -218,6 +229,8 @@ namespace TimberProfiler {
           / (double)Stopwatch.Frequency;
       IsRecording = false;
       Probes.Uninstall();
+      try { _hotCache.Save(); }
+      catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
       var report = new StringBuilder();
       report.AppendLine("TIMBER PROFILER");
       report.AppendLine("Recorded duration: " + seconds.ToString("F1") + " s (unfocused pauses excluded)");
@@ -241,7 +254,8 @@ namespace TimberProfiler {
             + " ms | " + frame.Ticks + " ticks");
       report.AppendLine("Enabled mods:");
       foreach (var mod in _mods.EnabledMods) report.AppendLine("  " + mod.DisplayName + " " + mod.Manifest.Version.Full);
-      report.AppendLine("INITIAL HOOK COVERAGE (hot methods may have been removed during recording)");
+      report.AppendLine("INITIAL HOOK CANDIDATES (includes " + Probes.CachedHotCount
+          + " previously hot methods skipped before hooking; others may be removed during recording)");
       foreach (var kind in Probes.Slots.GroupBy(s => s.MethodKind).OrderBy(g => g.Key))
         report.AppendLine("  " + kind.Key + ": " + kind.Count() + " methods");
       report.AppendLine("PER MOD (observed self time; hot methods unmeasured after removal; patch code is part of the total)");
@@ -288,6 +302,7 @@ namespace TimberProfiler {
           + Probes.Slots.Sum(slot => slot.Calls) + " observed calls; roughly "
           + (Probes.HookCostMs * Probes.Slots.Sum(slot => slot.Calls)).ToString("F1") + " ms probe overhead");
       report.AppendLine("TOO HOT TO TIME (over 2,000 calls per frame)");
+      report.AppendLine("  " + Probes.CachedHotCount + " skipped from the previous recording's cache");
       foreach (var name in Probes.TooHot) report.AppendLine("  " + name);
       var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
       Directory.CreateDirectory(folder);
