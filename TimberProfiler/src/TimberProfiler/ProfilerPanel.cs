@@ -211,6 +211,7 @@ namespace TimberProfiler {
     private RunFilter _runFilter;
     private bool _showTinyMods;
     private string _selectedMethod;
+    private bool _hasSelection;
     private readonly HashSet<string> _collapsedGroups = new HashSet<string>();
     private MethodReading[] _displayMethods = Array.Empty<MethodReading>();
     private string[] _groupHeadings = Array.Empty<string>();
@@ -231,16 +232,38 @@ namespace TimberProfiler {
     private GUIStyle _cyanStyle;
     private bool _inputBlocked;
     private float _graphScale = 33.3f;
+    private bool _graphShowingRecording;
+    private float _panelSampleStart;
+    private int _panelFrames;
+    private long _panelDrawTicks;
+    private double _panelDrawMsPerFrame;
+    private double _observedFps;
     public bool Failed { get; private set; }
 
     internal void SetReadings(PanelSnapshot data) {
       _data = data;
+      _hasSelection = _selectedMethod != null
+          && data.Methods.Any(method => method.Key == _selectedMethod);
       RebuildMethodRows();
-      try { UpdateGraph(data.Frames); }
+      try {
+        if (data.Recording || _graphShowingRecording) UpdateGraph(data.Frames);
+        _graphShowingRecording = data.Recording;
+      }
       catch (Exception e) { Fail(e); }
     }
 
     private void Update() {
+      if (_panelSampleStart <= 0) _panelSampleStart = Time.unscaledTime;
+      _panelFrames++;
+      var elapsed = Time.unscaledTime - _panelSampleStart;
+      if (elapsed >= 3f) {
+        _panelDrawMsPerFrame = _panelFrames == 0 ? 0
+            : _panelDrawTicks * 1000.0 / Stopwatch.Frequency / _panelFrames;
+        _observedFps = _panelFrames / elapsed;
+        _panelFrames = 0;
+        _panelDrawTicks = 0;
+        _panelSampleStart = Time.unscaledTime;
+      }
       var mouse = Mouse.current;
       if (mouse == null) { UnblockInput(); return; }
       var position = mouse.position.ReadValue();
@@ -260,6 +283,7 @@ namespace TimberProfiler {
     }
 
     private void OnGUI() {
+      var started = Stopwatch.GetTimestamp();
       try {
         if (_windowStyle == null) MakeStyles();
         _rect.width = Mathf.Min(_mode == Mode.Analyst ? 880 : _mode == Mode.Expanded ? 540 : 440,
@@ -270,6 +294,7 @@ namespace TimberProfiler {
         _rect.y = Mathf.Clamp(_rect.y, 0, Screen.height - _rect.height);
         _rect = GUI.Window(170629, _rect, DrawWindow, "", _windowStyle);
       } catch (Exception e) { Fail(e); }
+      finally { _panelDrawTicks += Stopwatch.GetTimestamp() - started; }
     }
 
     private void DrawWindow(int id) {
@@ -313,6 +338,7 @@ namespace TimberProfiler {
 
     private void DrawAnalyst() {
       Header(Mode.Compact, Mode.Expanded);
+      var hasSelection = _hasSelection;
       if (_rect.width < 720) {
         MetricCards(12, 45, (_rect.width - 33) / 4, 62);
         Label(new Rect(13, 120, _rect.width - 26, 18), "Frame time · recent 300", _titleStyle);
@@ -331,7 +357,10 @@ namespace TimberProfiler {
             () => { _runFilter = RunFilter.EveryTick; RebuildMethodRows(); });
         Choice(new Rect(205, 244, 60, 23), "Patches", _runFilter == RunFilter.Patches,
             () => { _runFilter = RunFilter.Patches; RebuildMethodRows(); });
-        DrawMethodTable(new Rect(13, 273, _rect.width - 26, _rect.height - 323));
+        DrawMethodTable(new Rect(13, 273, _rect.width - 26,
+            _rect.height - (hasSelection ? 450 : 323)));
+        if (hasSelection) DrawMethodDetails(new Rect(13, _rect.height - 137,
+            _rect.width - 26, 112));
         Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
             _data.HotMethods + " hot methods unmeasured", _mutedStyle);
         return;
@@ -350,11 +379,15 @@ namespace TimberProfiler {
       Label(new Rect(left - 88, 305, 101, 18), "ms/frame", _mutedStyle);
       DrawModBars(new Rect(13, 329, left, _rect.height - 390));
       DrawAnalystControls(rightX, _rect.width - rightX - 14);
-      DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14, _rect.height - 278));
-      DrawMethodDetails(new Rect(rightX, _rect.height - 137,
+      DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14,
+          _rect.height - (hasSelection ? 278 : 158)));
+      if (hasSelection) DrawMethodDetails(new Rect(rightX, _rect.height - 137,
           _rect.width - rightX - 14, 112));
       Label(new Rect(13, _rect.height - 25, left, 17),
           _data.HotMethods + " hot methods unmeasured · " + _data.Stutters + " stutters", _mutedStyle);
+      Label(new Rect(_rect.width - 226, _rect.height - 25, 212, 17),
+          "Panel draw CPU " + _panelDrawMsPerFrame.ToString("F2") + " ms/frame · "
+              + _observedFps.ToString("F0") + " FPS", _mutedStyle);
     }
 
     private void Header(Mode leftMode, Mode rightMode) {
@@ -382,6 +415,7 @@ namespace TimberProfiler {
     }
 
     private void DrawExpandedMods(Rect area) {
+      if (_data.Mods.Length == 0) return;
       var visible = _data.Mods.Where(mod => mod.Name == "Game" || mod.MainMsPerFrame >= 0.001
           || _showTinyMods).ToArray();
       var hidden = _data.Mods.Length - visible.Length;
@@ -408,6 +442,7 @@ namespace TimberProfiler {
     }
 
     private void DrawModBars(Rect area) {
+      if (_data.Mods.Length == 0) return;
       var visible = _data.Mods.Where(mod => mod.Name == "Game" || mod.MainMsPerFrame >= 0.001
           || _showTinyMods).ToArray();
       var hidden = _data.Mods.Length - visible.Length;
@@ -436,6 +471,7 @@ namespace TimberProfiler {
     private GUIStyle _amberStyle;
     private GUIStyle _linkStyle;
     private GUIStyle _selectedStyle;
+    private GUIStyle _selectedRowStyle;
 
     private void DrawAnalystControls(float x, float width) {
       Label(new Rect(x, 51, 55, 20), "Group by", _mutedStyle);
@@ -529,6 +565,7 @@ namespace TimberProfiler {
       Label(new Rect(area.x + methodWidth + sourceWidth, area.y, timeWidth, 18), "MS/FRAME", _mutedStyle);
       Label(new Rect(area.x + methodWidth + sourceWidth + timeWidth, area.y, callsWidth, 18),
           "CALLS", _mutedStyle);
+      if (_displayMethods.Length == 0) return;
       var listArea = new Rect(area.x, area.y + 21, area.width, area.height - 21);
       var contentHeight = Math.Max(listArea.height, _displayMethods.Length * 22 + 5);
       _methodScroll = GUI.BeginScrollView(listArea, _methodScroll, new Rect(0, 0, area.width - 18, contentHeight));
@@ -548,7 +585,9 @@ namespace TimberProfiler {
           continue;
         }
         var method = _displayMethods[i];
-        if (i % 2 == 0 || method.Key == _selectedMethod)
+        if (method.Key == _selectedMethod)
+          GUI.Box(new Rect(0, y, area.width - 20, 21), GUIContent.none, _selectedRowStyle);
+        else if (i % 2 == 0)
           GUI.Box(new Rect(0, y, area.width - 20, 21), GUIContent.none, _cardStyle);
         GUI.Label(new Rect(8 + _rowDepth[i] * 17, y + 1, methodWidth - 12 - _rowDepth[i] * 17, 18),
             _methodContents[i], method.Unmeasured ? _amberStyle : _labelStyle);
@@ -557,8 +596,10 @@ namespace TimberProfiler {
         Label(new Rect(methodWidth + sourceWidth, y + 1, timeWidth - 4, 18), method.MsText, _rightStyle);
         Label(new Rect(methodWidth + sourceWidth + timeWidth, y + 1, callsWidth - 2, 18),
             method.CallsText, _rightStyle);
-        if (GUI.Button(new Rect(0, y, area.width - 20, 21), GUIContent.none, GUIStyle.none))
+        if (GUI.Button(new Rect(0, y, area.width - 20, 21), GUIContent.none, GUIStyle.none)) {
           _selectedMethod = method.Key;
+          _hasSelection = true;
+        }
       }
       GUI.EndScrollView();
       if (toggleGroup != null) {
@@ -568,13 +609,9 @@ namespace TimberProfiler {
     }
 
     private void DrawMethodDetails(Rect area) {
-      GUI.Box(area, GUIContent.none, _cardStyle);
       var method = _data.Methods.FirstOrDefault(item => item.Key == _selectedMethod);
-      if (method.Key == null) {
-        Label(new Rect(area.x + 10, area.y + 9, area.width - 20, 20),
-            "Select a method for details", _titleStyle);
-        return;
-      }
+      if (method.Key == null) return;
+      GUI.Box(area, GUIContent.none, _cardStyle);
       Label(new Rect(area.x + 10, area.y + 7, area.width - 20, 19), method.FullName, _titleStyle);
       var col = (area.width - 20) / 4;
       Detail(area.x + 10, area.y + 31, col, "Share of frame",
@@ -673,6 +710,7 @@ namespace TimberProfiler {
       _linkStyle.active.textColor = Ink;
       _selectedStyle = Button(Cyan, new Color32(122, 225, 237, 255),
           new Color32(22, 29, 31, 255));
+      _selectedRowStyle = Surface(new Color32(39, 88, 101, 255));
       _cyanTexture = Solid(Cyan);
       _trackTexture = Solid(new Color32(44, 60, 65, 255));
     }
