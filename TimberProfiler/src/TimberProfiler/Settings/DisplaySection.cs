@@ -31,20 +31,20 @@ namespace TimberProfiler.Settings {
               + "mods and untimed work. Small box: FPS and the rating only."));
       ShowFrameGraph = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show frame graph")
-          .SetTooltip("Show the recent frame-time graph in the Summary and Developer views."));
+          .SetTooltip("Show the recent frame-time graph in the Summary and Detailed views."));
       ShowFrameBar = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show where each frame goes")
           .SetTooltip("Show the bar splitting each frame between the game, mods and untimed work in the Summary view."));
       ShowSources = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show game and mod totals")
-          .SetTooltip("Show measured main-thread time by source in the Summary and Developer views."));
+          .SetTooltip("Show measured main-thread time by source in the Summary and Detailed views."));
       ShowMethodDetails = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show selected method details")
-          .SetTooltip("Show the detail card below the Developer method list after selecting a method."));
+          .SetTooltip("Show the detail card below the Detailed method list after selecting a method."));
       ShowSystemDiagnostics = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show System tab")
           .SetTooltip("Show the colony (day, population, speed), CPU, GPU, memory, GC, parallel wait, "
-              + "and optional game timers in the Developer view."));
+              + "and optional game timers in the Detailed view."));
     }
     protected override string ModId => "TimberProfiler";
     public override string HeaderLocKey => "TimberProfiler.Settings.Display";

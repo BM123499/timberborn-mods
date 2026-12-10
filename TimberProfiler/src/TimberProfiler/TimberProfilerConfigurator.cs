@@ -14,6 +14,7 @@ namespace TimberProfiler {
       Bind<GameSkin>().AsSingleton();
       Bind<ProfilerPanel>().AsSingleton();
       Bind<ProfilerHotkeys>().AsSingleton();
+      Bind<LoadTick>().AsSingleton();
     }
   }
 

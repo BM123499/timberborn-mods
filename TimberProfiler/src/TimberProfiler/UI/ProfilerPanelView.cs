@@ -24,7 +24,7 @@ namespace TimberProfiler.UI {
     private const int GraphWidth = 300;
     private const int GraphHeight = 72;
     private static readonly Vector2[] DefaultSize = { new(430, 0), new(470, 520), new(940, 620) };
-    private static readonly Vector2[] MinSize = { new(430, 0), new(380, 300), new(600, 380) };
+    private static readonly Vector2[] MinSize = { new(430, 0), new(440, 300), new(600, 380) };
     private const float SideBreakpoint = 860;
     private const float DetailsMinHeight = 470;
     /// <summary>Pixels a mouse-wheel step scrolls: one table row.</summary>
@@ -225,7 +225,7 @@ namespace TimberProfiler.UI {
     }
 
     private void BuildSummary() {
-      Header(("Compact", Mode.Compact), ("Developer", Mode.Developer));
+      Header(("Compact", Mode.Compact), ("Detailed", Mode.Developer));
       var stats = Row(_content, 4, 8);
       stats.style.alignItems = Align.Stretch;
       _fps = StatCard(stats, "FPS", "average, recent");
@@ -235,7 +235,7 @@ namespace TimberProfiler.UI {
       _stutterNote.style.overflow = Overflow.Hidden;
       _stutterNote.style.textOverflow = TextOverflow.Ellipsis;
       Tip(_stutters.parent, "Frames over 33 ms and 2.5x the average. The note names their commonest cause;"
-          + " the Developer view's Stutters tab lists each one.");
+          + " the Detailed view's Stutters tab lists each one.");
 
       var ratingRow = Row(_content, 8, 9);
       _rating = Add(ratingRow, GameSkin.Text("", 14, true));
@@ -354,16 +354,23 @@ namespace TimberProfiler.UI {
     private void Header(params (string Text, Mode Mode)[] modes) {
       var top = Row(_content, 8);
       Draggable(top);
-      top.Add(GameSkin.Text("Timber Profiler", 14, true));
+      Add(top, GameSkin.Text("Timber Profiler", 14, true)).style.flexShrink = 0;
+      // The status gives way first: the buttons must stay whole at the narrowest window.
       _status = Add(top, GameSkin.Text("", 11, true), 10);
+      _status.style.flexShrink = 1;
+      _status.style.minWidth = 0;
       Spacer(top);
-      _rangeButton = Add(top, _skin.Button(_settings.Range.Value, () => {
+      _rangeButton = Add(top, _skin.Button(RangeText, () => {
         _settings.Range.SetValue(_settings.Range.Value == "Last minute" ? "Last 10 seconds" : "Last minute");
         ViewChanged?.Invoke();
       }), 4);
+      Tip(_rangeButton, "Results over the last minute or the last 10 seconds. Click to switch.");
       foreach (var (text, mode) in modes) Add(top, _skin.Button(text, () => SetMode(mode)), 4);
-      _recordButton = Add(top, _skin.Button("Record", _recorder.Toggle), 8);
+      _recordButton = Add(top, _skin.Button("● Record", _recorder.Toggle), 8);
+      Tip(_recordButton, "Start a recording; press again to stop and save its report");
     }
+
+    private string RangeText => _settings.Range.Value == "Last minute" ? "1 min" : "10 s";
 
     private Label StatCard(VisualElement parent, string name, string note, float width = 0, float top = 0) {
       var card = Add(parent, Column(null), parent.childCount > 0 && width == 0 ? 4 : 0, top);
@@ -420,7 +427,7 @@ namespace TimberProfiler.UI {
         return;
       }
       var d = _data;
-      if (_rangeButton != null) _rangeButton.Text = _settings.Range.Value;
+      if (_rangeButton != null) _rangeButton.Text = RangeText;
       // The Compact view's graph is its layout's choice; the graph setting is for Summary and Developer.
       var showGraph = _mode == Mode.Compact || _settings.ShowFrameGraph.Value;
       var showSources = _settings.ShowSources.Value;
@@ -438,8 +445,8 @@ namespace TimberProfiler.UI {
       }
       if (_recordButton != null) {
         var compact = _mode == Mode.Compact;
-        _recordButton.Text = d.Recording ? compact ? "■" : "Stop + save"
-            : d.Starting ? compact ? "…" : "Cancel start" : compact ? "●" : "Record";
+        _recordButton.Text = d.Recording ? compact ? "■" : "■ Save"
+            : d.Starting ? compact ? "…" : "Cancel" : compact ? "●" : "● Record";
         _recordButton.Amber = d.Recording;
       }
       SetText(_fps, FormatFps(d.Fps));

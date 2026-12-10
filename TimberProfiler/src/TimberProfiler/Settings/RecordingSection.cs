@@ -5,7 +5,7 @@ using Timberborn.SettingsSystem;
 
 namespace TimberProfiler.Settings {
   public sealed class RecordingSection : ModSettingsOwner {
-    public readonly ModSetting<bool> AutoRecordOnLoad;
+    public readonly ModSetting<bool> AutoRecordOnLoad, TickOnLoad;
     public readonly ModSetting<bool> WriteCsv;
     public readonly RangeIntModSetting RecordCapMinutes;
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
@@ -15,6 +15,10 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Start a detailed recording when a game finishes loading. "
               + "Stop and save from the profiler panel or the recording key. "
               + "The recording cap below also stops and saves it."));
+      TickOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
+          .Create("Run one tick after loading")
+          .SetTooltip("Run one game tick right after a save loads, even while the game is paused. "
+              + "With \"Record when a save loads\" on, it waits until the recording has started, so the tick is measured."));
       RecordCapMinutes = new RangeIntModSetting(10, 1, 60, ModSettingDescriptor
           .Create("Recording cap (minutes)")
           .SetTooltip("Automatically stop and save after this many active minutes."));
@@ -29,6 +33,7 @@ namespace TimberProfiler.Settings {
     public override int Order => 1;
     protected override void OnBeforeLoad() {
       AddCustomModSetting(AutoRecordOnLoad, "TimberProfiler.AutoRecordOnLoad");
+      AddCustomModSetting(TickOnLoad, "TimberProfiler.TickOnLoad");
       AddCustomModSetting(RecordCapMinutes, "TimberProfiler.RecordCapMinutes");
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
     }
