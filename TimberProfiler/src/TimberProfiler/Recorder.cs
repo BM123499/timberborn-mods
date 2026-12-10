@@ -65,8 +65,7 @@ namespace TimberProfiler {
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
     internal ModReading[] ReadSources() {
       var readings = _modColumns.Select(mod => ReadSource(mod.Name, mod.Slots)).ToList();
-      readings.Add(ReadSource(SourceMap.CoreSource,
-          Probes.Slots.Where(slot => slot.Source == SourceMap.CoreSource)));
+      readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
       return readings.OrderByDescending(source => source.MainMsPerFrame).ToArray();
     }
 
