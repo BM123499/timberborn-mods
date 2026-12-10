@@ -7,6 +7,7 @@ using Timberborn.Modding;
 
 namespace TimberProfiler {
   internal sealed class SourceMap {
+    internal const string CoreSource = "Core";
     private readonly Dictionary<Assembly, string> _sources = new Dictionary<Assembly, string>();
     private readonly HashSet<Assembly> _modAssemblies = new HashSet<Assembly>();
 
@@ -14,7 +15,7 @@ namespace TimberProfiler {
       foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
         var name = assembly.GetName().Name;
         if (name.StartsWith("Timberborn.")) {
-          _sources[assembly] = "Game";
+          _sources[assembly] = CoreSource;
           continue;
         }
         if (name.StartsWith("Unity") || name.StartsWith("System") || name.StartsWith("Mono")

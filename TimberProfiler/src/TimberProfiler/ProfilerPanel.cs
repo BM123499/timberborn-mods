@@ -241,7 +241,7 @@ namespace TimberProfiler {
       Label(new Rect(13, 221, _rect.width - 26, 16),
           "Recent " + FormatMs(_data.RecentMs) + " ms   ·   graph top " + _graphScale.ToString("F0") + " ms",
           _mutedStyle);
-      Label(new Rect(13, 243, 300, 18), "Game and mods · measured ms per frame", _titleStyle);
+      Label(new Rect(13, 243, 300, 18), "Core and mods · measured ms per frame", _titleStyle);
       DrawExpandedMods(new Rect(13, 266, _rect.width - 26, _rect.height - 325));
       Label(new Rect(13, _rect.height - 54, _rect.width - 26, 18),
           !_data.Recording && _data.LastReportName != null ? "Saved: " + _data.LastReportName
@@ -396,7 +396,7 @@ namespace TimberProfiler {
         var method = _displayMethods[i];
         if (i % 2 == 0) GUI.Box(new Rect(0, y, area.width - 20, 22), GUIContent.none, _cardStyle);
         Label(new Rect(5, y + 2, sourceWidth - 5, 18), _groupBySource ? "" : method.Source,
-            method.Source == "Game" ? _mutedStyle : _cyanStyle);
+            method.Source == SourceMap.CoreSource ? _mutedStyle : _cyanStyle);
         GUI.Label(new Rect(sourceWidth, y + 2, nameWidth - 8, 18), _methodContents[i], _labelStyle);
         Label(new Rect(sourceWidth + nameWidth, y + 2, timeWidth - 4, 18),
             method.MsText, _rightStyle);
