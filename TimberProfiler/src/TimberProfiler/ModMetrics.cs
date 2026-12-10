@@ -29,9 +29,8 @@ namespace TimberProfiler {
       }).OrderBy(m => m.Source).ThenBy(m => m.Name).ToArray();
     }
 
-    public void Start(ModRepository mods) {
+    public void Start(SourceMap sources) {
       Stop();
-      var sources = new SourceMap(mods);
       lock (_gate) {
         _metrics.Clear();
         _session = DateTime.UtcNow.Ticks;

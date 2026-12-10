@@ -44,6 +44,7 @@ namespace TimberProfiler.Core {
     private readonly List<float[]> _milliseconds = new List<float[]>();
     private readonly List<int[]> _ticks = new List<int[]>();
     private readonly List<byte[]> _stutters = new List<byte[]>();
+    private double[] _sortBuffer = Array.Empty<double>();
     private double _sumMs;
     private int _stutterCount;
 
@@ -98,7 +99,8 @@ namespace TimberProfiler.Core {
     private FrameSummary SummarizeRange(int start) {
       var count = Count - start;
       if (count == 0) return new FrameSummary(0, 0, 0, 0, 0, 0, 0, 0);
-      var sorted = new double[count];
+      if (_sortBuffer.Length < count) Array.Resize(ref _sortBuffer, Math.Max(count, _sortBuffer.Length * 2));
+      var sorted = _sortBuffer;
       double sum = 0;
       var stutters = 0;
       for (var i = 0; i < count; i++) {
@@ -106,12 +108,12 @@ namespace TimberProfiler.Core {
         sum += sorted[i];
         if (IsStutter(start + i)) stutters++;
       }
-      Array.Sort(sorted);
+      Array.Sort(sorted, 0, count);
       var slowCount = Math.Max(1, (int)Math.Ceiling(count * 0.01));
       double slowSum = 0;
       for (var i = count - slowCount; i < count; i++) slowSum += sorted[i];
-      return new FrameSummary(count, sum / count, Percentile(sorted, 0.50), Percentile(sorted, 0.95),
-          Percentile(sorted, 0.99), sorted[count - 1], slowSum == 0 ? 0 : 1000.0 * slowCount / slowSum,
+      return new FrameSummary(count, sum / count, Percentile(sorted, count, 0.50), Percentile(sorted, count, 0.95),
+          Percentile(sorted, count, 0.99), sorted[count - 1], slowSum == 0 ? 0 : 1000.0 * slowCount / slowSum,
           stutters);
     }
 
@@ -136,10 +138,10 @@ namespace TimberProfiler.Core {
       return recent;
     }
 
-    private static double Percentile(double[] sorted, double fraction) {
-      var position = (sorted.Length - 1) * fraction;
+    private static double Percentile(double[] sorted, int count, double fraction) {
+      var position = (count - 1) * fraction;
       var lower = (int)position;
-      var upper = Math.Min(sorted.Length - 1, lower + 1);
+      var upper = Math.Min(count - 1, lower + 1);
       return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
     }
 

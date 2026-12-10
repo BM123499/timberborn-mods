@@ -68,7 +68,6 @@ namespace TimberProfiler.UI {
       PlayerPrefs.SetString(Prefs + "Collapsed", string.Join("\n", _collapsed));
     }
 
-    // ------------------------------------------------------------------ building
 
     private void BuildMethodsPage(VisualElement page) {
       _groupButtons.Clear();
@@ -212,7 +211,6 @@ namespace TimberProfiler.UI {
       for (var i = 0; i < Columns.Length; i++) Show(row[i], _tableWidth <= 0 || _tableWidth >= Columns[i].From);
     }
 
-    // ------------------------------------------------------------------ rows
 
     private void BindRow(VisualElement element, int index) {
       element.userData = index;
@@ -444,7 +442,7 @@ namespace TimberProfiler.UI {
       if (method.Unmeasured)
         note = (estimated ? "Too hot to time every call: estimated from " + method.Bursts
                 + " bursts (one game tick timed every few seconds)."
-                : "Too hot to time every call: its first burst comes within a minute.")
+                : "Too hot to time every call: no burst estimate for this recording.")
             + (method.CalledBy != null ? " Counted in its caller: " + method.CalledBy + "." : " No timed caller found.");
       else if (method.Includes != null) note = "Its own time includes too-hot methods: " + method.Includes + ".";
       _detailWarn.text = note ?? "";
@@ -454,7 +452,6 @@ namespace TimberProfiler.UI {
     private static string FormatSmall(double value) => value >= 100 ? value.ToString("F0")
         : value >= 1 ? value.ToString("F2") : value >= 0.01 ? value.ToString("F3") : value.ToString("F4");
 
-    // ------------------------------------------------------------------ other tabs
 
     private void Section(string title, string note = null) {
       var heading = _diagPool.Take("section", () => GameSkin.Text("", 13, true));
@@ -491,9 +488,9 @@ namespace TimberProfiler.UI {
       string Timing(bool available, double ms) => available ? ms.ToString("F2") + " ms" : "unavailable";
       Section("Colony", "The same mods cost more in a bigger colony and at a higher speed.");
       Line("Day " + d.Day + " · " + d.Beavers + " beavers · " + d.Bots + " bots", d.Speed.ToString("F1") + "x speed");
-      Section("Frame and thread timing", "Unity's timings are sampled and may be unavailable in this build.");
+      Section("Frame and thread timing", "Unity timings are recording averages. Observed frame time and main thread wait use the selected range.");
       Line("Observed frame average", FormatMs(_data.AverageFrameMs) + " ms");
-      Line("Unity CPU frame", Timing(d.FrameTimingAvailable, d.CpuFrameMs));
+      Line("Unity CPU frame (recording average)", Timing(d.FrameTimingAvailable, d.CpuFrameMs));
       Line("Unity main thread active", Timing(d.FrameTimingAvailable, d.CpuMainMs));
       Line("Unity render thread active", Timing(d.FrameTimingAvailable, d.CpuRenderMs));
       Line("Unity present wait", Timing(d.FrameTimingAvailable, d.CpuPresentWaitMs));

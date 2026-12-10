@@ -68,7 +68,7 @@ namespace TimberProfiler.UI {
     private readonly List<VisualElement> _graphs = new();
     private readonly List<VisualElement> _graphOnly = new();
     private readonly List<VisualElement> _sourcesOnly = new();
-    private GameButton _recordButton;
+    private GameButton _rangeButton, _recordButton;
     private readonly Dictionary<Tab, GameButton> _tabButtons = new();
 
     public VisualElement Root { get; }
@@ -105,15 +105,13 @@ namespace TimberProfiler.UI {
       Build();
     }
 
-    // ------------------------------------------------------------------ public
 
     internal void SetReadings(PanelSnapshot data) {
       if (Failed) return;
       var started = Stopwatch.GetTimestamp();
       try {
         _data = data;
-        var graphShown = _mode == Mode.Compact ? _settings.CompactLayout.Value == CompactGraph
-            : _settings.ShowFrameGraph.Value;
+        var graphShown = NeedsGraph;
         if (graphShown && (data.Recording || _graphShowingRecording)) UpdateGraph(data.Frames);
         _graphShowingRecording = graphShown && data.Recording;
         Refresh();
@@ -144,7 +142,6 @@ namespace TimberProfiler.UI {
       _graph = null;
     }
 
-    // ------------------------------------------------------------------ building
 
     private void Build() {
       _content.Clear();
@@ -243,7 +240,7 @@ namespace TimberProfiler.UI {
       var ratingRow = Row(_content, 8, 9);
       _rating = Add(ratingRow, GameSkin.Text("", 14, true));
       Spacer(ratingRow);
-      _graphOnly.Add(Add(ratingRow, GameSkin.Text("lines: 60 and 30 FPS", 11, false, GameSkin.Muted)));
+      _graphOnly.Add(Add(ratingRow, GameSkin.Text("Last 300 frames · 60 and 30 FPS", 11, false, GameSkin.Muted)));
       var graph = Add(_content, Graph(90), 0, 5);
       graph.style.flexShrink = 0;
       _graphOnly.Add(graph);
@@ -360,9 +357,8 @@ namespace TimberProfiler.UI {
       top.Add(GameSkin.Text("Timber Profiler", 14, true));
       _status = Add(top, GameSkin.Text("", 11, true), 10);
       Spacer(top);
-      Add(top, _skin.Button(_settings.Range.Value, () => {
+      _rangeButton = Add(top, _skin.Button(_settings.Range.Value, () => {
         _settings.Range.SetValue(_settings.Range.Value == "Last minute" ? "Last 10 seconds" : "Last minute");
-        Build();
         ViewChanged?.Invoke();
       }), 4);
       foreach (var (text, mode) in modes) Add(top, _skin.Button(text, () => SetMode(mode)), 4);
@@ -417,7 +413,6 @@ namespace TimberProfiler.UI {
       return graph;
     }
 
-    // ------------------------------------------------------------------ refreshing
 
     private void Refresh() {
       if (_mode == Mode.Compact && _compactLayout != _settings.CompactLayout.Value) {
@@ -425,6 +420,7 @@ namespace TimberProfiler.UI {
         return;
       }
       var d = _data;
+      if (_rangeButton != null) _rangeButton.Text = _settings.Range.Value;
       // The Compact view's graph is its layout's choice; the graph setting is for Summary and Developer.
       var showGraph = _mode == Mode.Compact || _settings.ShowFrameGraph.Value;
       var showSources = _settings.ShowSources.Value;
@@ -581,7 +577,7 @@ namespace TimberProfiler.UI {
         text = !d.Recording ? "Not recording. Press Record to measure the game and mods."
             : d.DeepMod != null ? "DEEP " + d.DeepMod + " · frame times inflated by extra timing"
             : d.HotMethods > 0 ? d.HotMethods + " methods too hot to time every call"
-            : "Last " + d.Frames.Length + " frames";
+            : "Live results: " + _settings.Range.Value;
       }
       _footer.text = text;
     }
@@ -592,7 +588,6 @@ namespace TimberProfiler.UI {
       _footer.text = "Path copied";
     }
 
-    // ------------------------------------------------------------------ modes and tabs
 
     private void SetMode(Mode mode) {
       if (_mode == mode) return;
@@ -643,7 +638,6 @@ namespace TimberProfiler.UI {
       }
     }
 
-    // ------------------------------------------------------------------ window
 
     private VisualElement ResizeGrip() {
       var grip = GameSkin.Text("◢", 14, false, GameSkin.Rim);
@@ -789,7 +783,6 @@ namespace TimberProfiler.UI {
       ReleaseInput();
     }
 
-    // ------------------------------------------------------------------ graph
 
     private void UpdateGraph(float[] frames) {
       if (_graph == null) {
@@ -820,7 +813,6 @@ namespace TimberProfiler.UI {
       _graph.Apply(false);
     }
 
-    // ------------------------------------------------------------------ helpers
 
     private static VisualElement Row(VisualElement parent, float gap = 6, float top = 0) {
       var row = new VisualElement();

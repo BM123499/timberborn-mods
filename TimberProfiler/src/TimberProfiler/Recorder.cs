@@ -91,7 +91,6 @@ namespace TimberProfiler {
     public double AverageFrameMs => _history.AverageMs;
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
-    internal FrameSummary CurrentFrames => _history.Summarize();
     internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(_history.Count - Live.StartFrame);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
     internal DiagnosticsSnapshot ReadDiagnostics() => _diagnostics.Snapshot();
@@ -99,8 +98,14 @@ namespace TimberProfiler {
     internal double ParallelWaitMsPerFrame => _frames == 0 ? 0
         : Ms(Probes.Slots.Where(slot => slot.MethodKind == Probes.Kind.ParallelTickWait)
             .Sum(slot => slot.MainSelfTicks)) / _frames;
+    private ILookup<string, Probes.Slot> _sourceGroups;
+    private int _groupSlots = -1;
     internal ModReading[] ReadSources() {
-      var groups = Probes.Slots.ToLookup(slot => slot.Source);
+      if (_groupSlots != Probes.Slots.Count) {
+        _sourceGroups = Probes.Slots.ToLookup(slot => slot.Source);
+        _groupSlots = Probes.Slots.Count;
+      }
+      var groups = _sourceGroups;
       var readings = _modColumns.Select(mod => ReadSource(mod.Name, groups[mod.Name])).ToList();
       readings.Add(ReadSource("Game", groups["Game"]));
       var self = readings.FindIndex(reading => reading.Name == _selfName);
@@ -231,7 +236,7 @@ namespace TimberProfiler {
         _diagnostics.Watch(stutterRecord);
       }
       Probes.NextFrame();
-      if (_writeCsv && Probes.Slots.Count != _slotCount) {
+      if (Probes.Slots.Count != _slotCount) {
         // Callers of too-hot methods are hooked during the recording: keep the per-mod columns' lists current.
         _slotCount = Probes.Slots.Count;
         foreach (var mod in _modColumns) mod.Slots = Probes.Slots.Where(s => s.Source == mod.Name).ToArray();
@@ -324,6 +329,7 @@ namespace TimberProfiler {
       _stutters = new StutterLog();
       _lastCollections = GC.CollectionCount(0);
       _ownRecorderTicks = _ownPanelTicks = 0;
+      _groupSlots = -1;
       _modColumns.Clear();
       try {
         _writeCsv = _recordingSettings.WriteCsv.Value;
@@ -353,7 +359,7 @@ namespace TimberProfiler {
             _probeComponents, _probePatches, _deepMod, _deepHookLimit);
         _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
         _diagnostics.Start(_timing.ReadGameTimers.Value);
-        if (_timing.CollectModMetrics.Value) _modMetrics.Start(_mods);
+        if (_timing.CollectModMetrics.Value) _modMetrics.Start(sourceMap);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()

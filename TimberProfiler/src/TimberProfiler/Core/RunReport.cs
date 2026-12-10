@@ -203,7 +203,7 @@ namespace TimberProfiler.Core {
       b.AppendLine("TOO HOT TO TIME (over " + report.HotMethodLimit + " calls/frame)");
       b.AppendLine("  " + report.CachedHotCount + " skipped from the previous recording's cache");
       foreach (var name in report.HotMethodNames) b.AppendLine("  " + name);
-      b.AppendLine("  Estimates come from bursts: each too-hot method in turn timed again for one game tick, every 5 seconds ("
+      if (report.SampleHot || report.Bursts > 0) b.AppendLine("  Estimates come from bursts: each too-hot method in turn timed again for one game tick, every 5 seconds ("
           + report.Bursts + " bursts). Hook time inside a call is taken off; still approximate.");
       b.AppendLine("  Their callers are timed instead (" + report.CallerHooks + " caller hooks, kind Caller): a caller's own time"
           + " includes the too-hot methods it calls.");

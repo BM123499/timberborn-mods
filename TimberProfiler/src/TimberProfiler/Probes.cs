@@ -63,6 +63,7 @@ namespace TimberProfiler {
     internal static readonly List<Slot> Slots = new List<Slot>();
     internal static readonly List<string> TooHot = new List<string>();
     private static HotMethodCache _hotCache;
+    internal static int MetadataVersion { get; private set; }
     internal static int CachedHotCount { get; private set; }
     private const string HarmonyId = "TimberProfiler.Probes";
     private static int _mainThreadId;
@@ -96,6 +97,7 @@ namespace TimberProfiler {
         bool probeComponents, bool probePatches, string deepMod = null, int deepHookLimit = 500) {
       Uninstall();
       _hotCache = hotCache;
+      MetadataVersion++;
       ByMethod.Clear();
       Slots.Clear();
       TooHot.Clear();
@@ -255,7 +257,8 @@ namespace TimberProfiler {
           PatchedMethods = patchedMethods
         };
         if (_hotCache != null && _hotCache.Contains(method)) {
-          slot.TooHot = true;
+          MetadataVersion++;
+        slot.TooHot = true;
           slot.CachedHot = true;
           Slots.Add(slot);
           TooHot.Add(method.DeclaringType.FullName + "." + method.Name);
@@ -334,7 +337,11 @@ namespace TimberProfiler {
 
     private static void AddIncludes(Slot slot, List<string> hotNames) {
       slot.Includes ??= new List<string>();
-      foreach (var name in hotNames) if (!slot.Includes.Contains(name)) slot.Includes.Add(name);
+      foreach (var name in hotNames) {
+        if (slot.Includes.Contains(name)) continue;
+        slot.Includes.Add(name);
+        MetadataVersion++;
+      }
     }
 
     private static IEnumerable<MethodBase> FindCallers(MethodBase target) {
@@ -500,6 +507,8 @@ namespace TimberProfiler {
           }
           return __exception;
         }
+        // Subtract the whole child call from its parent once. A burst returns above
+        // so its estimate remains included in the continuously timed caller.
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainPeak(self);
@@ -535,6 +544,7 @@ namespace TimberProfiler {
         harmony ??= new Harmony(HarmonyId);
         MarkProfilerWork("hot method removal");
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
+        MetadataVersion++;
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);
         TooHot.Add(slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
