@@ -10,6 +10,7 @@ namespace TimberProfiler {
     public string Source, Name, Kind, Unit;
     public double Total, Latest, Maximum;
     public long Calls;
+    public int LastFrame;
   }
 
   internal sealed class ModMetrics {
@@ -23,7 +24,8 @@ namespace TimberProfiler {
     public ModMetric[] Snapshot() {
       lock (_gate) return _metrics.Values.Select(m => new ModMetric {
         Source = m.Source, Name = m.Name, Kind = m.Kind, Unit = m.Unit,
-        Total = m.Total, Latest = m.Latest, Maximum = m.Maximum, Calls = m.Calls
+        Total = m.Total, Latest = m.Latest, Maximum = m.Maximum, Calls = m.Calls,
+        LastFrame = m.LastFrame
       }).OrderBy(m => m.Source).ThenBy(m => m.Name).ToArray();
     }
 
@@ -72,6 +74,7 @@ namespace TimberProfiler {
           metric.Total += value;
           metric.Maximum = Math.Max(metric.Maximum, value);
           metric.Calls++;
+          metric.LastFrame = _frame;
           if (_frame > 0) {
             _frameValues.TryGetValue(key, out var previous);
             _frameValues[key] = previous + value;

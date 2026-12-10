@@ -528,7 +528,8 @@ namespace TimberProfiler {
           DiagnosticRow(y, body.width, metric.Name,
               value.ToString(metric.Unit == "count" ? "F0" : "F2") + " " + metric.Unit
               + (metric.Kind == "worker" || metric.Kind == "main"
-                  ? " · " + metric.Calls + " calls" : ""));
+                  ? " · " + metric.Calls + " calls" : metric.Kind == "event"
+                      ? " · last frame #" + metric.LastFrame : ""));
           y += 22;
         }
         y += 7;
