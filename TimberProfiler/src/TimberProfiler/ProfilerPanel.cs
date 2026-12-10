@@ -29,8 +29,16 @@ namespace TimberProfiler {
     public readonly bool Unmeasured;
     public readonly bool Patch;
     public readonly double WorkerMs;
+    /// <summary>Measured time on worker threads, per frame.</summary>
+    public readonly double WorkerMsPerFrame;
+    /// <summary>A too-hot method with an estimate from bursts (the Est* values).</summary>
+    public readonly bool Estimated;
+    public readonly double EstMainMs, EstWorkerMs, EstMsPerCall, EstCallsPerFrame;
+    public readonly int Bursts;
+    /// <summary>For a caller: the too-hot methods its time includes. For a too-hot method: its timed callers.</summary>
+    public readonly string Includes, CalledBy;
 
-    public MethodReading(Probes.Slot slot, long frames) {
+    public MethodReading(Probes.Slot slot, long frames, string calledBy = null) {
       var method = slot.Method;
       var source = slot.Source;
       var name = method.DeclaringType.Name + "." + method.Name;
@@ -52,8 +60,25 @@ namespace TimberProfiler {
       Unmeasured = slot.TooHot;
       Patch = slot.IsPatchCode || slot.MethodKind == Probes.Kind.PatchedMethod;
       WorkerMs = Math.Max(0, slot.SelfTicks - slot.MainSelfTicks) * 1000.0 / Stopwatch.Frequency;
+      WorkerMsPerFrame = slot.TooHot ? 0 : WorkerMs / Math.Max(1, frames);
+      var estimate = default(Probes.Estimate);
+      Estimated = slot.TooHot && Probes.TryEstimate(slot, out estimate);
+      EstMainMs = Estimated ? estimate.MainMsPerFrame : 0;
+      EstWorkerMs = Estimated ? estimate.WorkerMsPerFrame : 0;
+      EstMsPerCall = Estimated ? estimate.MsPerCall : 0;
+      EstCallsPerFrame = Estimated ? estimate.CallsPerFrame : 0;
+      Bursts = Estimated ? estimate.Bursts : 0;
+      Includes = slot.Includes == null || slot.Includes.Count == 0 ? null
+          : string.Join(", ", slot.Includes.Select(ShortName));
+      CalledBy = calledBy;
       MsText = slot.TooHot ? "—" : msPerFrame.ToString("F3");
       CallsText = calls.ToString();
+    }
+
+    internal static string ShortName(string fullName) {
+      var method = fullName.LastIndexOf('.');
+      var type = method <= 0 ? -1 : fullName.LastIndexOf('.', method - 1);
+      return type < 0 ? fullName : fullName.Substring(type + 1);
     }
 
     private static string CategoryFor(string source, string name) {
@@ -179,9 +204,19 @@ namespace TimberProfiler {
       snapshot.Diagnostics = _recorder.ReadDiagnostics();
       snapshot.Frames = recent;
       snapshot.Mods = _recorder.ReadSources();
-      snapshot.Methods = Probes.Slots.Where(slot => slot.TooHot || slot.MainSelfTicks > 0)
+      var callers = new Dictionary<string, List<string>>();
+      foreach (var slot in Probes.Slots) {
+        if (slot.Includes == null || slot.TooHot) continue;
+        foreach (var name in slot.Includes) {
+          if (!callers.TryGetValue(name, out var list)) callers[name] = list = new List<string>();
+          list.Add(slot.Method.DeclaringType?.Name + "." + slot.Method.Name);
+        }
+      }
+      snapshot.Methods = Probes.Slots.Where(slot => slot.TooHot || slot.SelfTicks > 0)
           .OrderByDescending(slot => slot.MainSelfTicks)
-          .Select(slot => new MethodReading(slot, _recorder.Frames)).ToArray();
+          .Select(slot => new MethodReading(slot, _recorder.Frames,
+              callers.TryGetValue(slot.Method.DeclaringType?.FullName + "." + slot.Method.Name, out var by)
+                  ? string.Join(", ", by) : null)).ToArray();
       snapshot.ModMetrics = _recorder.ReadModMetrics();
       return snapshot;
     }

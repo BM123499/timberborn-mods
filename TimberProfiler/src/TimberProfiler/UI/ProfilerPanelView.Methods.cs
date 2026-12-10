@@ -9,7 +9,7 @@ namespace TimberProfiler.UI {
   internal sealed partial class ProfilerPanelView {
     private enum GroupMode { Category, Source, None }
     private enum RunFilter { All, EveryFrame, EveryTick, Patches }
-    private enum SortKey { Name, Source, Ms, PerCall, Calls, Share, Total }
+    private enum SortKey { Name, Source, Ms, PerCall, Calls, Share, Total, Workers }
 
     private sealed class TableRow {
       public bool Heading;
@@ -17,6 +17,7 @@ namespace TimberProfiler.UI {
       public int Depth;
       public string Text;
       public double Total;
+      public double Workers;
       public int Hot;
       public MethodReading Method;
     }
@@ -25,7 +26,7 @@ namespace TimberProfiler.UI {
     private static readonly (string Title, float Width, SortKey Key, float From)[] Columns = {
         ("Method", 0, SortKey.Name, 0), ("Source", 104, SortKey.Source, 0), ("ms/frame", 70, SortKey.Ms, 0),
         ("ms/call", 66, SortKey.PerCall, 0), ("calls/frame", 76, SortKey.Calls, 0),
-        ("share", 54, SortKey.Share, 560), ("total ms", 70, SortKey.Total, 660),
+        ("workers", 62, SortKey.Workers, 560), ("share", 54, SortKey.Share, 640), ("total ms", 70, SortKey.Total, 730),
     };
     private const float RowHeight = 22;
 
@@ -48,7 +49,7 @@ namespace TimberProfiler.UI {
 
     private void LoadMethodPrefs() {
       _groupMode = (GroupMode)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Group", 0), 0, 2);
-      _sort = (SortKey)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Sort", (int)SortKey.Ms), 0, 6);
+      _sort = (SortKey)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Sort", (int)SortKey.Ms), 0, 7);
       _ascending = PlayerPrefs.GetInt(Prefs + "SortUp", 0) != 0;
       foreach (var key in PlayerPrefs.GetString(Prefs + "Collapsed", "")
           .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) _collapsed.Add(key);
@@ -209,14 +210,15 @@ namespace TimberProfiler.UI {
       var labels = element.Children().Cast<Label>().ToArray();
       if (row.Heading) {
         labels[0].text = (_collapsed.Contains(row.Key) ? "▸ " : "▾ ") + row.Text
-            + (row.Hot > 0 ? "  ·  " + row.Hot + " not timed" : "");
+            + (row.Hot > 0 ? "  ·  " + row.Hot + " too hot" : "");
         labels[0].style.paddingLeft = row.Depth * 14;
         labels[0].EnableInClassList(GameSkin.Bold, true);
         labels[0].style.color = GameSkin.Ink;
         labels[1].text = "";
         labels[2].text = row.Total.ToString("F3");
-        labels[3].text = labels[4].text = labels[6].text = "";
-        labels[5].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
+        labels[3].text = labels[4].text = labels[7].text = "";
+        labels[5].text = row.Workers > 0 ? row.Workers.ToString("F3") : "";
+        labels[6].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
         foreach (var label in labels) {
           label.EnableInClassList(GameSkin.Bold, true);
           label.style.color = GameSkin.Ink;
@@ -233,19 +235,28 @@ namespace TimberProfiler.UI {
       labels[1].text = m.Source;
       labels[1].style.color = m.Source == "Game" ? GameSkin.Muted : GameSkin.Good;
       labels[2].EnableInClassList(GameSkin.Bold, true);
-      labels[2].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
-      if (m.Unmeasured) {
-        labels[2].text = "not timed";
-        labels[3].text = labels[5].text = labels[6].text = "—";
+      for (var i = 2; i < labels.Length; i++) labels[i].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
+      if (m.Unmeasured && m.Estimated) {
+        // Estimates from bursts, marked ≈.
+        labels[2].text = "≈" + m.EstMainMs.ToString("F3");
+        labels[3].text = "≈" + FormatSmall(m.EstMsPerCall);
+        labels[4].text = "≈" + FormatSmall(m.EstCallsPerFrame);
+        labels[5].text = "≈" + m.EstWorkerMs.ToString("F3");
+        labels[6].text = _data.AverageFrameMs > 0 ? "≈" + Percent(m.EstMainMs / _data.AverageFrameMs) : "—";
+        labels[7].text = "—";
+      } else if (m.Unmeasured) {
+        labels[2].text = "too hot";
+        labels[3].text = labels[5].text = labels[6].text = labels[7].text = "—";
         labels[4].text = "2,000+";
       } else {
         var frames = Math.Max(1, _data.FramesRecorded);
         var calls = m.Calls / (double)frames;
         labels[2].text = m.MsPerFrame.ToString("F3");
-        labels[3].text = m.Calls == 0 ? "—" : FormatSmall(m.MsPerFrame * frames / m.Calls);
+        labels[3].text = m.Calls == 0 ? "—" : FormatSmall((m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls);
         labels[4].text = FormatSmall(calls);
-        labels[5].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
-        labels[6].text = (m.MsPerFrame * frames).ToString("F0");
+        labels[5].text = m.WorkerMsPerFrame > 0 ? m.WorkerMsPerFrame.ToString("F3") : "—";
+        labels[6].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
+        labels[7].text = (m.MsPerFrame * frames).ToString("F0");
       }
       element.style.backgroundColor = index % 2 == 0 ? GameSkin.StripeRow : Color.clear;
       SetRim(element, m.Key == _selected ? GameSkin.Highlight : Color.clear);
@@ -326,7 +337,8 @@ namespace TimberProfiler.UI {
       var items = group as IList<MethodReading> ?? group.ToArray();
       _rows.Add(new TableRow {
         Heading = true, Key = key, Text = text, Depth = depth,
-        Total = items.Sum(method => method.MsPerFrame), Hot = items.Count(method => method.Unmeasured)
+        Total = items.Sum(method => method.MsPerFrame), Workers = items.Sum(method => method.WorkerMsPerFrame),
+        Hot = items.Count(method => method.Unmeasured)
       });
       return !_collapsed.Contains(key);
     }
@@ -342,9 +354,11 @@ namespace TimberProfiler.UI {
     private IEnumerable<MethodReading> Sorted(IEnumerable<MethodReading> methods) {
       var frames = Math.Max(1, _data.FramesRecorded);
       Func<MethodReading, double> value = _sort switch {
-        SortKey.PerCall => m => m.Unmeasured || m.Calls == 0 ? -1 : m.MsPerFrame * frames / m.Calls,
-        SortKey.Calls => m => m.Calls,
-        _ => m => m.Unmeasured ? -1 : m.MsPerFrame,
+        SortKey.PerCall => m => m.Unmeasured ? m.Estimated ? m.EstMsPerCall : -1
+            : m.Calls == 0 ? -1 : (m.MsPerFrame + m.WorkerMsPerFrame) * frames / m.Calls,
+        SortKey.Calls => m => m.Unmeasured ? m.Estimated ? m.EstCallsPerFrame : -1 : m.Calls / (double)frames,
+        SortKey.Workers => m => m.Unmeasured ? m.Estimated ? m.EstWorkerMs : -1 : m.WorkerMsPerFrame,
+        _ => m => m.Unmeasured ? m.Estimated ? m.EstMainMs : -1 : m.MsPerFrame,
       };
       if (_sort == SortKey.Name) return _ascending ? methods.OrderBy(m => m.Name) : methods.OrderByDescending(m => m.Name);
       if (_sort == SortKey.Source)
@@ -374,18 +388,28 @@ namespace TimberProfiler.UI {
       var frames = Math.Max(1, _data.FramesRecorded);
       _detailName.text = method.Name;
       _detailFull.text = method.FullName;
-      _detailValues[0].text = method.Unmeasured || _data.AverageFrameMs <= 0 ? "unknown"
-          : (method.MsPerFrame / _data.AverageFrameMs * 100).ToString("F1") + "%";
-      _detailValues[1].text = method.Unmeasured || method.Calls == 0 ? "unknown"
-          : FormatSmall(method.MsPerFrame * frames / method.Calls) + " ms";
+      var estimated = method.Unmeasured && method.Estimated;
+      _detailValues[0].text = _data.AverageFrameMs <= 0 || method.Unmeasured && !estimated ? "unknown"
+          : (estimated ? "≈" : "") + ((estimated ? method.EstMainMs : method.MsPerFrame) / _data.AverageFrameMs * 100)
+              .ToString("F1") + "%";
+      _detailValues[1].text = estimated ? "≈" + FormatSmall(method.EstMsPerCall) + " ms"
+          : method.Unmeasured || method.Calls == 0 ? "unknown"
+          : FormatSmall((method.MsPerFrame + method.WorkerMsPerFrame) * frames / method.Calls) + " ms";
       _detailValues[2].text = method.Kind;
-      _detailValues[3].text = method.Unmeasured ? "unknown" : method.WorkerMs <= 0 ? "none seen"
-          : method.WorkerMs.ToString("F1") + " ms";
+      _detailValues[3].text = estimated ? "≈" + method.EstWorkerMs.ToString("F3") + " ms/frame"
+          : method.Unmeasured ? "unknown" : method.WorkerMs <= 0 ? "none seen"
+          : method.WorkerMsPerFrame.ToString("F3") + " ms/frame";
       _detailMore.text = method.Category + " › " + method.Subcategory + "   ·   " + method.Source
           + "   ·   patches " + method.PatchTargets;
-      _detailWarn.text = method.Unmeasured
-          ? "Not timed: called too often, so its timing was removed. Its source's total is too low." : "";
-      Show(_detailWarn, method.Unmeasured);
+      string note = null;
+      if (method.Unmeasured)
+        note = (estimated ? "Too hot to time every call: estimated from " + method.Bursts
+                + " bursts (one game tick timed every few seconds)."
+                : "Too hot to time every call: its first burst comes within a minute.")
+            + (method.CalledBy != null ? " Counted in its caller: " + method.CalledBy + "." : " No timed caller found.");
+      else if (method.Includes != null) note = "Its own time includes too-hot methods: " + method.Includes + ".";
+      _detailWarn.text = note ?? "";
+      Show(_detailWarn, note != null);
     }
 
     private static string FormatSmall(double value) => value >= 100 ? value.ToString("F0")

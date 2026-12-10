@@ -432,7 +432,8 @@ namespace TimberProfiler.UI {
         var line = Row(row, 6);
         var name = Add(line, GameSkin.Text(mod.Name, 12));
         name.style.flexShrink = 1;
-        if (mod.HotMethods > 0) Add(line, GameSkin.Text(mod.HotMethods + " not timed", 10, false, GameSkin.Highlight), 6);
+        if (mod.HotMethods > 0) Add(line, GameSkin.Text(mod.Estimated > 0
+            ? "+≈" + mod.EstimatedMs.ToString("F3") + " est." : mod.HotMethods + " too hot", 10, false, GameSkin.Highlight), 6);
         Spacer(line);
         Add(line, GameSkin.Text(mod.MainMsPerFrame.ToString("F3") + (narrow ? "" : " ms"), 12, true), 6);
         if (!narrow && _data.AverageFrameMs > 0) {
@@ -471,7 +472,7 @@ namespace TimberProfiler.UI {
         _footer.style.color = GameSkin.Muted;
         text = !d.Recording ? "Not recording. Press Record to measure the game and mods."
             : d.DeepMod != null ? "DEEP " + d.DeepMod + " · frame times inflated by extra timing"
-            : d.HotMethods > 0 ? d.HotMethods + " methods called too often to time · totals are too low"
+            : d.HotMethods > 0 ? d.HotMethods + " methods too hot to time every call · estimated, and counted in their callers"
             : "Last " + d.Frames.Length + " frames";
       }
       _footer.text = text;

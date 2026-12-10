@@ -22,6 +22,8 @@ namespace TimberProfiler.Core {
     public ReportMethod[] WorkerMethods = Array.Empty<ReportMethod>();
     public ReportMethod[] UnmeasurablePatches = Array.Empty<ReportMethod>();
     public string[] HotMethodNames = Array.Empty<string>();
+    public int Bursts, CallerHooks;
+    public string[] CallersNotFound = Array.Empty<string>();
     public string[] InitialHookCounts = Array.Empty<string>();
     public string DeepMod;
     public int DeepCandidates, DeepHookLimit, DeepHooked, DeepLimitSkipped;
@@ -179,6 +181,11 @@ namespace TimberProfiler.Core {
       b.AppendLine("TOO HOT TO TIME (over " + report.HotMethodLimit + " calls/frame)");
       b.AppendLine("  " + report.CachedHotCount + " skipped from the previous recording's cache");
       foreach (var name in report.HotMethodNames) b.AppendLine("  " + name);
+      b.AppendLine("  Estimates come from bursts: each too-hot method in turn timed again for one game tick, every 5 seconds ("
+          + report.Bursts + " bursts). Hook time inside a call is taken off; still approximate.");
+      b.AppendLine("  Their callers are timed instead (" + report.CallerHooks + " caller hooks, kind Caller): a caller's own time"
+          + " includes the too-hot methods it calls.");
+      foreach (var name in report.CallersNotFound) b.AppendLine("  No caller found for " + name);
       b.AppendLine("ATTRIBUTION LIMITS");
       b.AppendLine("  Source totals cover measured methods only; do not treat them as total mod cost.");
       b.AppendLine("  Patched game methods remain under Game. Patch code is listed under its source; transpiler time cannot be separated.");

@@ -18,7 +18,9 @@ namespace TimberProfiler {
     internal enum Kind {
       TickSingleton, ParallelTickStart, ParallelTickWait, TickComponent,
       UpdateSingleton, LateUpdateSingleton, UpdateComponent, LateUpdateComponent,
-      MonoBehaviourUpdate, PatchedMethod, PatchCode, DeepMethod
+      MonoBehaviourUpdate, PatchedMethod, PatchCode, DeepMethod,
+      /// <summary>Timed because it calls a method too hot to time: its own time includes that method.</summary>
+      Caller
     }
     internal sealed class Slot {
       public MethodBase Method;
@@ -32,6 +34,14 @@ namespace TimberProfiler {
       public long Calls;
       public bool TooHot;
       public bool CachedHot;
+      // Bursts: a too-hot method timed again for one game tick now and then (main thread and workers apart).
+      public long BurstMainTicks, BurstWorkerTicks, BurstMainCalls, BurstWorkerCalls, BurstFrames;
+      public int Bursts;
+      // Totals of finished bursts only (a burst in progress is not counted yet).
+      public long DoneMainTicks, DoneWorkerTicks, DoneMainCalls, DoneWorkerCalls;
+      public bool BurstFailed;
+      /// <summary>For a caller: the too-hot methods its own time includes.</summary>
+      public List<string> Includes;
     }
 
     private static readonly Dictionary<MethodBase, Slot> ByMethod = new Dictionary<MethodBase, Slot>();
@@ -55,6 +65,17 @@ namespace TimberProfiler {
     internal static int DeepLimitSkipped { get; private set; }
     internal static readonly List<string> DeepSkipped = new List<string>();
     private static int _calibrationCounter;
+    private static HarmonyMethod _prefix, _finalizer;
+    private static SourceMap _sources;
+    /// <summary>Hook time counted inside a timed call (ticks per call), taken off burst estimates.</summary>
+    internal static double InsideCostTicks { get; private set; }
+    private const double BurstIntervalSeconds = 5;
+    private static Slot _burstSlot;
+    private static long _burstStartFrame, _nextBurst;
+    private static int _burstCursor;
+    internal static int BurstCount { get; private set; }
+    internal static int CallerHooks { get; private set; }
+    internal static readonly List<string> CallersNotFound = new List<string>();
 
     internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache,
         bool probeComponents, bool probePatches, string deepMod = null, int deepHookLimit = 500) {
@@ -69,6 +90,12 @@ namespace TimberProfiler {
       DeepMod = string.IsNullOrWhiteSpace(deepMod) || deepMod == "Off" ? null : deepMod;
       DeepCandidates = DeepLimitSkipped = 0;
       DeepSkipped.Clear();
+      _sources = sources;
+      _burstSlot = null;
+      _burstCursor = BurstCount = CallerHooks = 0;
+      CallersNotFound.Clear();
+      InsideCostTicks = 0;
+      _nextBurst = Stopwatch.GetTimestamp() + 3 * Stopwatch.Frequency;
       _mainThreadId = Thread.CurrentThread.ManagedThreadId;
       var targets = new Dictionary<MethodBase, Kind>();
       var patchParents = new Dictionary<MethodBase, List<MethodBase>>();
@@ -195,8 +222,8 @@ namespace TimberProfiler {
         foreach (var method in ordered.Take(limit)) AddTarget(method, Kind.DeepMethod);
       }
       var harmony = new Harmony(HarmonyId);
-      var prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
-      var finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
+      var prefix = _prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
+      var finalizer = _finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
       Active = true;
       foreach (var target in targets) {
         var method = target.Key;
@@ -234,7 +261,156 @@ namespace TimberProfiler {
         }
       }
       CalibrateHookCost();
+      foreach (var slot in Slots.Where(slot => slot.TooHot).ToArray()) HookCallers(slot);
     }
+
+    // ------------------------------------------------------------------ callers of too-hot methods
+
+    /// <summary>
+    /// Times what calls a too-hot method, so its time is still counted (inside the caller's own time). Callers are
+    /// found in the method's IL among its type's, nested types' and outer type's methods. A caller already timed
+    /// needs nothing; a caller itself too hot passes the search one level up; patch code is looked up through the
+    /// methods it patches.
+    /// </summary>
+    private static void HookCallers(Slot hot) {
+      var name = MethodName(hot.Method);
+      var names = new List<string> { name };
+      if (hot.Includes != null) names.AddRange(hot.Includes);
+      var targets = hot.IsPatchCode && hot.PatchedMethods != null ? hot.PatchedMethods : new List<MethodBase> { hot.Method };
+      var found = false;
+      foreach (var target in targets) found |= HookCallers(target, names, 0);
+      if (!found) CallersNotFound.Add(name);
+    }
+
+    private static bool HookCallers(MethodBase target, List<string> hotNames, int level) {
+      if (level > 3) return false;
+      var found = false;
+      foreach (var caller in FindCallers(target)) {
+        found = true;
+        var slot = ByMethod.TryGetValue(caller, out var known) ? known : Slots.FirstOrDefault(s => s.Method == caller);
+        if (slot != null) {
+          AddIncludes(slot, hotNames);
+          if (slot.TooHot) HookCallers(caller, new List<string>(slot.Includes) { MethodName(caller) }, level + 1);
+          continue;
+        }
+        if (caller.DeclaringType == null || caller.DeclaringType.IsGenericType || caller.ContainsGenericParameters) continue;
+        slot = new Slot { Method = caller, Source = _sources.Of(caller.DeclaringType.Assembly), MethodKind = Kind.Caller };
+        AddIncludes(slot, hotNames);
+        if (_hotCache != null && _hotCache.Contains(caller)) {
+          slot.TooHot = slot.CachedHot = true;
+          Slots.Add(slot);
+          TooHot.Add(MethodName(caller));
+          HookCallers(caller, new List<string>(slot.Includes) { MethodName(caller) }, level + 1);
+          continue;
+        }
+        ByMethod[caller] = slot;
+        try {
+          new Harmony(HarmonyId).Patch(caller, prefix: _prefix, finalizer: _finalizer);
+          Slots.Add(slot);
+          CallerHooks++;
+        } catch (Exception e) {
+          ByMethod.Remove(caller);
+          Failures++;
+          Debug.LogWarning("[TimberProfiler] Cannot time caller " + caller + ": " + e.Message);
+        }
+      }
+      return found;
+    }
+
+    private static void AddIncludes(Slot slot, List<string> hotNames) {
+      slot.Includes ??= new List<string>();
+      foreach (var name in hotNames) if (!slot.Includes.Contains(name)) slot.Includes.Add(name);
+    }
+
+    private static IEnumerable<MethodBase> FindCallers(MethodBase target) {
+      var type = target.DeclaringType;
+      if (type == null) yield break;
+      var types = new List<Type> { type };
+      types.AddRange(type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic));
+      if (type.DeclaringType != null) types.Add(type.DeclaringType);
+      foreach (var candidateType in types) {
+        foreach (var method in candidateType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)) {
+          if (method == target || method.IsAbstract || method.ContainsGenericParameters) continue;
+          var calls = false;
+          try {
+            foreach (var instruction in PatchProcessor.ReadMethodBody(method)) {
+              if (instruction.Value is MethodBase called && Same(called, target)) { calls = true; break; }
+            }
+          } catch { continue; }
+          if (calls) yield return method;
+        }
+      }
+    }
+
+    private static bool Same(MethodBase called, MethodBase target) =>
+        called == target || called.MetadataToken == target.MetadataToken && called.Module == target.Module;
+
+    // ------------------------------------------------------------------ bursts
+
+    /// <summary>
+    /// Called at each game tick (the parallel tick is finished then). Every few seconds one too-hot method, in turn,
+    /// is timed again from this tick to the next: one round of its work. Estimates come from these bursts.
+    /// </summary>
+    internal static void StepBursts(long frames) {
+      if (!Active) return;
+      var now = Stopwatch.GetTimestamp();
+      if (_burstSlot != null) {
+        var slot = _burstSlot;
+        _burstSlot = null;
+        try { new Harmony(HarmonyId).Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId); }
+        catch (Exception e) {
+          slot.BurstFailed = true;
+          Debug.LogWarning("[TimberProfiler] Cannot end burst on " + MethodName(slot.Method) + ": " + e.Message);
+        }
+        slot.BurstFrames += Math.Max(1, frames - _burstStartFrame);
+        slot.Bursts++;
+        slot.DoneMainTicks = slot.BurstMainTicks;
+        slot.DoneWorkerTicks = Interlocked.Read(ref slot.BurstWorkerTicks);
+        slot.DoneMainCalls = slot.BurstMainCalls;
+        slot.DoneWorkerCalls = Interlocked.Read(ref slot.BurstWorkerCalls);
+        _nextBurst = now + (long)(BurstIntervalSeconds * Stopwatch.Frequency);
+        return;
+      }
+      if (now < _nextBurst) return;
+      _nextBurst = now + (long)(BurstIntervalSeconds * Stopwatch.Frequency);
+      var hot = Slots.Where(slot => slot.TooHot && !slot.BurstFailed).ToArray();
+      if (hot.Length == 0) return;
+      var next = hot[_burstCursor++ % hot.Length];
+      ByMethod[next.Method] = next;
+      try {
+        new Harmony(HarmonyId).Patch(next.Method, prefix: _prefix, finalizer: _finalizer);
+        _burstSlot = next;
+        _burstStartFrame = frames;
+        BurstCount++;
+      } catch (Exception e) {
+        next.BurstFailed = true;
+        Debug.LogWarning("[TimberProfiler] Cannot time a burst of " + MethodName(next.Method) + ": " + e.Message);
+      }
+    }
+
+    internal readonly struct Estimate {
+      public readonly double MainMsPerFrame, WorkerMsPerFrame, MsPerCall, CallsPerFrame;
+      public readonly int Bursts;
+      public Estimate(double main, double worker, double perCall, double calls, int bursts) {
+        MainMsPerFrame = main; WorkerMsPerFrame = worker; MsPerCall = perCall; CallsPerFrame = calls; Bursts = bursts;
+      }
+    }
+
+    /// <summary>A too-hot method's cost from its finished bursts, hook time inside each call taken off.</summary>
+    internal static bool TryEstimate(Slot slot, out Estimate estimate) {
+      estimate = default;
+      if (slot.Bursts == 0 || slot.BurstFrames <= 0) return false;
+      var main = Math.Max(0, slot.DoneMainTicks - slot.DoneMainCalls * InsideCostTicks);
+      var worker = Math.Max(0, slot.DoneWorkerTicks - slot.DoneWorkerCalls * InsideCostTicks);
+      var calls = slot.DoneMainCalls + slot.DoneWorkerCalls;
+      var toMs = 1000.0 / Stopwatch.Frequency;
+      estimate = new Estimate(main * toMs / slot.BurstFrames, worker * toMs / slot.BurstFrames,
+          calls == 0 ? 0 : (main + worker) * toMs / calls, calls / (double)slot.BurstFrames, slot.Bursts);
+      return true;
+    }
+
+    private static string MethodName(MethodBase method) => method.DeclaringType?.FullName + "." + method.Name;
 
     private static int DeepPriority(MethodInfo method) {
       var name = method.Name;
@@ -272,6 +448,8 @@ namespace TimberProfiler {
         for (var i = 0; i < samples; i++) CalibrationMethod();
         var hookedTicks = Stopwatch.GetTimestamp() - start;
         HookCostMs = Math.Max(0, hookedTicks - bareTicks) * 1000.0 / Stopwatch.Frequency / samples;
+        var calibration = ByMethod[method];
+        InsideCostTicks = calibration.Calls == 0 ? 0 : calibration.SelfTicks / (double)calibration.Calls;
       } catch (Exception e) {
         Debug.LogWarning("[TimberProfiler] Cannot calibrate hook cost: " + e.Message);
       } finally {
@@ -294,6 +472,17 @@ namespace TimberProfiler {
         var childTicks = _childTicks[__state.Depth];
         var self = Math.Max(0, elapsed - childTicks);
         _depth = __state.Depth;
+        if (slot.TooHot) {
+          // A burst: kept apart, and left inside the caller's own time, which always includes this method.
+          if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
+            slot.BurstMainTicks += self;
+            slot.BurstMainCalls++;
+          } else {
+            Interlocked.Add(ref slot.BurstWorkerTicks, self);
+            Interlocked.Increment(ref slot.BurstWorkerCalls);
+          }
+          return __exception;
+        }
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         Interlocked.Add(ref slot.Ticks, elapsed);
         Interlocked.Add(ref slot.SelfTicks, self);
@@ -312,19 +501,21 @@ namespace TimberProfiler {
     internal static void RemoveHotMethods(long frames, int callsPerFrameLimit) {
       if (!Active || frames < 3) return;
       Harmony harmony = null;
-      foreach (var slot in Slots) {
+      foreach (var slot in Slots.ToArray()) {
         if (slot.TooHot || slot.Calls / frames <= callsPerFrameLimit) continue;
         harmony ??= new Harmony(HarmonyId);
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);
         TooHot.Add(slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
+        HookCallers(slot);
       }
     }
 
     internal static void Uninstall() {
       if (!Active) return;
       Active = false;
+      _burstSlot = null;
       new Harmony(HarmonyId).UnpatchAll(HarmonyId);
     }
   }

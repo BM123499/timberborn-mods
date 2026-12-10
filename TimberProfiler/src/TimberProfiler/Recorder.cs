@@ -18,11 +18,16 @@ namespace TimberProfiler {
     public readonly string Name;
     public readonly double MainMsPerFrame;
     public readonly int HotMethods;
+    /// <summary>Estimated main-thread ms/frame of its too-hot methods (from bursts), and how many have one.</summary>
+    public readonly double EstimatedMs;
+    public readonly int Estimated;
 
-    public ModReading(string name, double mainMsPerFrame, int hotMethods) {
+    public ModReading(string name, double mainMsPerFrame, int hotMethods, double estimatedMs = 0, int estimated = 0) {
       Name = name;
       MainMsPerFrame = mainMsPerFrame;
       HotMethods = hotMethods;
+      EstimatedMs = estimatedMs;
+      Estimated = estimated;
     }
   }
 
@@ -49,6 +54,7 @@ namespace TimberProfiler {
     private long _ticks;
     private long _frames;
     private long _lastFrameTicks;
+    private int _slotCount;
     private FrameHistory _history = new FrameHistory();
     private bool _pendingStart;
     private bool _pendingStop;
@@ -80,7 +86,7 @@ namespace TimberProfiler {
         : Ms(Probes.Slots.Where(slot => slot.MethodKind == Probes.Kind.ParallelTickWait)
             .Sum(slot => slot.MainSelfTicks)) / _frames;
     internal ModReading[] ReadSources() {
-      var readings = _modColumns.Select(mod => ReadSource(mod.Name, mod.Slots)).ToList();
+      var readings = _modColumns.Select(mod => ReadSource(mod.Name, Probes.Slots.Where(slot => slot.Source == mod.Name))).ToList();
       readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
       return readings.OrderByDescending(source => source.MainMsPerFrame).ToArray();
     }
@@ -88,11 +94,19 @@ namespace TimberProfiler {
     private ModReading ReadSource(string name, IEnumerable<Probes.Slot> slots) {
       long ticks = 0;
       var hot = 0;
+      var estimated = 0;
+      double estimatedMs = 0;
       foreach (var slot in slots) {
-        if (slot.TooHot) hot++;
-        else ticks += slot.MainSelfTicks;
+        if (!slot.TooHot) ticks += slot.MainSelfTicks;
+        else {
+          hot++;
+          if (Probes.TryEstimate(slot, out var estimate)) {
+            estimated++;
+            estimatedMs += estimate.MainMsPerFrame;
+          }
+        }
       }
-      return new ModReading(name, _frames == 0 ? 0 : Ms(ticks) / _frames, hot);
+      return new ModReading(name, _frames == 0 ? 0 : Ms(ticks) / _frames, hot, estimatedMs, estimated);
     }
     public string LastReportPath { get; private set; }
 
@@ -123,6 +137,7 @@ namespace TimberProfiler {
     public void Tick() {
       ApplyPending(insideTick: true);
       Probes.RemoveHotMethods(_frames, _hotMethodLimit);
+      if (IsRecording) Probes.StepBursts(_frames);
       if (IsRecording) _ticks++;
     }
 
@@ -157,6 +172,11 @@ namespace TimberProfiler {
       var stutter = _history.Add(ms, tickDelta);
       _frames++;
       _diagnostics.OnFrame(_frames, ms);
+      if (_writeCsv && Probes.Slots.Count != _slotCount) {
+        // Callers of too-hot methods are hooked during the recording: keep the per-mod columns' lists current.
+        _slotCount = Probes.Slots.Count;
+        foreach (var mod in _modColumns) mod.Slots = Probes.Slots.Where(s => s.Source == mod.Name).ToArray();
+      }
       if (_writeCsv) {
         FrameCsv.FramePrefix(_csv, (int)_frames, ms, _ticks, tickDelta, stutter);
         foreach (var mod in _modColumns) {
@@ -331,7 +351,9 @@ namespace TimberProfiler {
             .Select(ToReportMethod).ToArray(),
         UnmeasurablePatches = allSlots.Where(Probes.PatchHookNotMeasurable)
             .Select(ToReportMethod).ToArray(),
-        HotMethodNames = Probes.TooHot.ToArray(),
+        HotMethodNames = allSlots.Where(slot => slot.TooHot).Select(HotLine).ToArray(),
+        Bursts = Probes.BurstCount, CallerHooks = Probes.CallerHooks,
+        CallersNotFound = Probes.CallersNotFound.ToArray(),
         InitialHookCounts = allSlots.GroupBy(slot => slot.MethodKind).OrderBy(group => group.Key)
             .Select(group => group.Key + ": " + group.Count() + " methods").ToArray(),
         DeepMod = Probes.DeepMod, DeepCandidates = Probes.DeepCandidates,
@@ -352,6 +374,15 @@ namespace TimberProfiler {
       Calls = slot.Calls,
       TooHot = slot.TooHot, IsPatchCode = slot.IsPatchCode
     };
+
+    private static string HotLine(Probes.Slot slot) {
+      var name = MethodName(slot);
+      if (!Probes.TryEstimate(slot, out var e)) return name + " | no burst yet";
+      return name + " | estimated: main " + e.MainMsPerFrame.ToString("F3", CultureInfo.InvariantCulture)
+          + " ms/frame, workers " + e.WorkerMsPerFrame.ToString("F3", CultureInfo.InvariantCulture)
+          + " ms/frame, " + (e.MsPerCall * 1000).ToString("F3", CultureInfo.InvariantCulture) + " us/call, "
+          + e.CallsPerFrame.ToString("F0", CultureInfo.InvariantCulture) + " calls/frame (" + e.Bursts + " bursts)";
+    }
 
     private static string MethodName(Probes.Slot slot) =>
         slot.Method.DeclaringType?.FullName + "." + slot.Method.Name;
