@@ -242,9 +242,10 @@ namespace TimberProfiler {
 
     internal static void RemoveHotMethods(long frames, int callsPerFrameLimit) {
       if (!Active || frames < 3) return;
-      var harmony = new Harmony(HarmonyId);
-      foreach (var slot in Slots.ToArray()) {
+      Harmony harmony = null;
+      foreach (var slot in Slots) {
         if (slot.TooHot || slot.Calls / frames <= callsPerFrameLimit) continue;
+        harmony ??= new Harmony(HarmonyId);
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);
