@@ -97,6 +97,8 @@ namespace TimberProfiler {
     public double AverageFrameMs;
     public int Stutters;
     public int HotMethods;
+    public double ParallelWaitMsPerFrame;
+    public DiagnosticsSnapshot Diagnostics = new DiagnosticsSnapshot();
     public float[] Frames = Array.Empty<float>();
     public ModReading[] Mods = Array.Empty<ModReading>();
     public MethodReading[] Methods = Array.Empty<MethodReading>();
@@ -164,6 +166,8 @@ namespace TimberProfiler {
       snapshot.AverageFrameMs = _recorder.AverageFrameMs;
       snapshot.Stutters = stats.Stutters;
       snapshot.HotMethods = Probes.TooHot.Count;
+      snapshot.ParallelWaitMsPerFrame = _recorder.ParallelWaitMsPerFrame;
+      snapshot.Diagnostics = _recorder.ReadDiagnostics();
       snapshot.Frames = recent;
       snapshot.Mods = _recorder.ReadSources();
       snapshot.Methods = Probes.Slots.Where(slot => slot.TooHot || slot.MainSelfTicks > 0)
@@ -198,6 +202,7 @@ namespace TimberProfiler {
 
   public sealed class ProfilerPanelView : MonoBehaviour {
     private enum Mode { Compact, Expanded, Analyst }
+    private enum AnalystTab { Methods, System, Colony }
     private enum GroupMode { Category, Source, None }
     private enum RunFilter { All, EveryFrame, EveryTick, Patches }
     private const int GraphWidth = 300;
@@ -216,7 +221,9 @@ namespace TimberProfiler {
     private Vector2 _expandedScroll;
     private Vector2 _modScroll;
     private Vector2 _methodScroll;
+    private Vector2 _diagnosticsScroll;
     private GroupMode _groupMode = GroupMode.Category;
+    private AnalystTab _analystTab;
     private RunFilter _runFilter;
     private bool _showTinyMods;
     private string _selectedMethod;
@@ -254,6 +261,7 @@ namespace TimberProfiler {
       _rect.y = PlayerPrefs.GetFloat("TimberProfiler.Panel.Y", 80);
       _mode = (Mode)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.Mode", 0), 0, 2);
       _groupMode = (GroupMode)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.Group", 0), 0, 2);
+      _analystTab = (AnalystTab)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.AnalystTab", 0), 0, 2);
       _showTinyMods = PlayerPrefs.GetInt("TimberProfiler.Panel.ShowTiny", 0) != 0;
       foreach (var key in PlayerPrefs.GetString("TimberProfiler.Panel.Collapsed", "")
           .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) _collapsedGroups.Add(key);
@@ -305,12 +313,14 @@ namespace TimberProfiler {
           && Mathf.Abs(PlayerPrefs.GetFloat("TimberProfiler.Panel.Y", 80) - _rect.y) < 0.5f
           && PlayerPrefs.GetInt("TimberProfiler.Panel.Mode", 0) == (int)_mode
           && PlayerPrefs.GetInt("TimberProfiler.Panel.Group", 0) == (int)_groupMode
+          && PlayerPrefs.GetInt("TimberProfiler.Panel.AnalystTab", 0) == (int)_analystTab
           && PlayerPrefs.GetInt("TimberProfiler.Panel.ShowTiny", 0) == (_showTinyMods ? 1 : 0)
           && PlayerPrefs.GetString("TimberProfiler.Panel.Collapsed", "") == collapsed) return;
       PlayerPrefs.SetFloat("TimberProfiler.Panel.X", _rect.x);
       PlayerPrefs.SetFloat("TimberProfiler.Panel.Y", _rect.y);
       PlayerPrefs.SetInt("TimberProfiler.Panel.Mode", (int)_mode);
       PlayerPrefs.SetInt("TimberProfiler.Panel.Group", (int)_groupMode);
+      PlayerPrefs.SetInt("TimberProfiler.Panel.AnalystTab", (int)_analystTab);
       PlayerPrefs.SetInt("TimberProfiler.Panel.ShowTiny", _showTinyMods ? 1 : 0);
       PlayerPrefs.SetString("TimberProfiler.Panel.Collapsed", collapsed);
       PlayerPrefs.Save();
@@ -388,6 +398,7 @@ namespace TimberProfiler {
 
     private void DrawAnalyst() {
       Header(Mode.Compact, Mode.Expanded);
+      var tab = ActiveAnalystTab;
       var hasSelection = _hasSelection && Settings.ShowMethodDetails.Value;
       if (_rect.width < 720) {
         MetricCards(12, 45, (_rect.width - 33) / 4, 62);
@@ -396,6 +407,15 @@ namespace TimberProfiler {
           Graph(new Rect(13, 141, _rect.width - 26, 72));
         }
         var controlsY = Settings.ShowFrameGraph.Value ? 217 : 120;
+        DrawAnalystTabs(13, controlsY);
+        if (tab != AnalystTab.Methods) {
+          var content = new Rect(13, controlsY + 30, _rect.width - 26,
+              _rect.height - controlsY - 78);
+          if (tab == AnalystTab.System) DrawSystemDiagnostics(content);
+          else DrawColonyDiagnostics(content);
+          return;
+        }
+        controlsY += 27;
         var filterY = controlsY + 27;
         var tableY = filterY + 29;
         Choice(new Rect(13, controlsY, 75, 23), "Category", _groupMode == GroupMode.Category,
@@ -438,16 +458,120 @@ namespace TimberProfiler {
         Label(new Rect(left - 88, sourceY, 101, 18), "ms/frame", _mutedStyle);
         DrawModBars(new Rect(13, sourceY + 24, left, _rect.height - sourceY - 85));
       }
-      DrawAnalystControls(rightX, _rect.width - rightX - 14);
-      DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14,
-          _rect.height - (hasSelection ? 278 : 158)));
-      if (hasSelection) DrawMethodDetails(new Rect(rightX, _rect.height - 137,
-          _rect.width - rightX - 14, 112));
+      if (tab == AnalystTab.Methods) DrawAnalystControls(rightX, _rect.width - rightX - 14);
+      else Label(new Rect(rightX, 51, _rect.width - rightX - 14, 20),
+          tab == AnalystTab.System ? "System diagnostics" : "Colony diagnostics", _titleStyle);
+      DrawAnalystTabs(rightX, 82);
+      if (tab == AnalystTab.Methods) {
+        DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14,
+            _rect.height - (hasSelection ? 278 : 158)));
+        if (hasSelection) DrawMethodDetails(new Rect(rightX, _rect.height - 137,
+            _rect.width - rightX - 14, 112));
+      } else {
+        var content = new Rect(rightX, 133, _rect.width - rightX - 14, _rect.height - 158);
+        if (tab == AnalystTab.System) DrawSystemDiagnostics(content);
+        else DrawColonyDiagnostics(content);
+      }
       Label(new Rect(13, _rect.height - 25, left, 17),
           _data.HotMethods + " hot methods unmeasured · " + _data.Stutters + " stutters", _mutedStyle);
       Label(new Rect(_rect.width - 226, _rect.height - 25, 212, 17),
           "Panel draw CPU " + _panelDrawMsPerFrame.ToString("F2") + " ms/frame · "
               + _observedFps.ToString("F0") + " FPS", _mutedStyle);
+    }
+
+    private AnalystTab ActiveAnalystTab =>
+        _analystTab == AnalystTab.System && !Settings.ShowSystemDiagnostics.Value
+        || _analystTab == AnalystTab.Colony && !Settings.ShowColonyDiagnostics.Value
+            ? AnalystTab.Methods : _analystTab;
+
+    private void DrawAnalystTabs(float x, float y) {
+      Choice(new Rect(x, y, 70, 23), "Methods", ActiveAnalystTab == AnalystTab.Methods,
+          () => _analystTab = AnalystTab.Methods);
+      if (Settings.ShowSystemDiagnostics.Value)
+        Choice(new Rect(x + 74, y, 65, 23), "System", ActiveAnalystTab == AnalystTab.System,
+            () => _analystTab = AnalystTab.System);
+      if (Settings.ShowColonyDiagnostics.Value)
+        Choice(new Rect(x + 143, y, 65, 23), "Colony", ActiveAnalystTab == AnalystTab.Colony,
+            () => _analystTab = AnalystTab.Colony);
+    }
+
+    private void DrawSystemDiagnostics(Rect area) {
+      GUI.Box(area, GUIContent.none, _cardStyle);
+      if (!_data.Recording) {
+        Label(new Rect(area.x + 12, area.y + 12, area.width - 24, 20),
+            "Start recording to collect system diagnostics", _mutedStyle);
+        return;
+      }
+      var d = _data.Diagnostics;
+      var body = new Rect(area.x + 9, area.y + 8, area.width - 18, area.height - 16);
+      var height = Mathf.Max(body.height, 440 + d.GameTimers.Length * 18);
+      _diagnosticsScroll = GUI.BeginScrollView(body, _diagnosticsScroll,
+          new Rect(0, 0, body.width - 18, height));
+      Label(new Rect(0, 0, body.width - 22, 20), "Frame and thread timing", _titleStyle);
+      DiagnosticRow(24, body.width, "Observed frame average", FormatMs(_data.AverageFrameMs) + " ms");
+      DiagnosticRow(44, body.width, "Unity CPU frame", d.FrameTimingAvailable
+          ? d.CpuFrameMs.ToString("F2") + " ms" : "unavailable");
+      DiagnosticRow(64, body.width, "Unity main thread active", d.FrameTimingAvailable
+          ? d.CpuMainMs.ToString("F2") + " ms" : "unavailable");
+      DiagnosticRow(84, body.width, "Unity render thread active", d.FrameTimingAvailable
+          ? d.CpuRenderMs.ToString("F2") + " ms" : "unavailable");
+      DiagnosticRow(104, body.width, "Unity present wait", d.FrameTimingAvailable
+          ? d.CpuPresentWaitMs.ToString("F2") + " ms" : "unavailable");
+      DiagnosticRow(124, body.width, "Unity GPU frame", d.GpuTimingAvailable
+          ? d.GpuFrameMs.ToString("F2") + " ms" : "unavailable");
+      Label(new Rect(0, 147, body.width - 22, 20),
+          "Unity timings are sampled and may be unavailable in this build.", _mutedStyle);
+      DiagnosticRow(172, body.width, "Main thread waiting for parallel tick",
+          _data.ParallelWaitMsPerFrame.ToString("F2") + " ms/frame (method probe)");
+      DiagnosticRow(192, body.width, "Latest parallel tick duration",
+          d.ParallelTickMs.ToString("F2") + " ms (game counter)");
+      Label(new Rect(0, 224, body.width - 22, 20), "Memory and GC", _titleStyle);
+      DiagnosticRow(248, body.width, "Managed memory used", (d.MonoUsedBytes / 1048576.0).ToString("F1") + " MiB");
+      DiagnosticRow(268, body.width, "Managed heap size", (d.MonoHeapBytes / 1048576.0).ToString("F1") + " MiB");
+      DiagnosticRow(288, body.width, "Total allocated memory", (d.TotalAllocatedBytes / 1048576.0).ToString("F1") + " MiB");
+      DiagnosticRow(308, body.width, "GC allocation rate", d.AllocationAvailable
+          ? d.AllocationMiBPerSecond.ToString("F2") + " MiB/s" : "unavailable");
+      DiagnosticRow(328, body.width, "GC collections since start", d.Gc0 + " / " + d.Gc1 + " / " + d.Gc2
+          + " (gen 0 / 1 / 2)");
+      Label(new Rect(0, 362, body.width - 22, 20), "Built-in behavior and workplace timers", _titleStyle);
+      Label(new Rect(0, 382, body.width - 22, 18), d.GameTimersEnabled
+          ? "Whole-millisecond changes; the game's counters stay intact."
+          : "Unavailable. Enable -metrics at game launch and this Mod Setting.", _mutedStyle);
+      for (var i = 0; i < d.GameTimers.Length; i++) {
+        var timer = d.GameTimers[i];
+        DiagnosticRow(406 + i * 18, body.width, timer.Context + " / " + timer.Name,
+            timer.Milliseconds + " ms total");
+      }
+      GUI.EndScrollView();
+    }
+
+    private void DrawColonyDiagnostics(Rect area) {
+      GUI.Box(area, GUIContent.none, _cardStyle);
+      if (!_data.Recording) {
+        Label(new Rect(area.x + 12, area.y + 12, area.width - 24, 20),
+            "Start recording to collect colony diagnostics", _mutedStyle);
+        return;
+      }
+      var d = _data.Diagnostics;
+      Label(new Rect(area.x + 12, area.y + 11, area.width - 24, 20), "Colony context", _titleStyle);
+      Label(new Rect(area.x + 12, area.y + 40, area.width - 24, 19),
+          "Day " + d.Day + "   ·   speed " + d.Speed.ToString("F1") + "x   ·   "
+              + d.Beavers + " beavers   ·   " + d.Bots + " bots", _labelStyle);
+      Label(new Rect(area.x + 12, area.y + 79, area.width - 24, 20),
+          "Beaver activity sample", _titleStyle);
+      Label(new Rect(area.x + 12, area.y + 103, area.width - 24, 18),
+          d.SampledBeavers + " of " + d.Beavers + " beavers, rotating sample up to 64 every 5 seconds",
+          _mutedStyle);
+      for (var i = 0; i < d.Activities.Length; i++)
+        Label(new Rect(area.x + 12, area.y + 134 + i * 23, area.width - 24, 19),
+            d.Activities[i], _labelStyle);
+      Label(new Rect(area.x + 12, area.y + area.height - 31, area.width - 24, 18),
+          "Activity is a snapshot of behavior names, not time spent.", _mutedStyle);
+    }
+
+    private void DiagnosticRow(float y, float width, string name, string value) {
+      Label(new Rect(0, y, width * 0.65f, 18), name, _labelStyle);
+      Label(new Rect(width * 0.65f, y, width * 0.31f, 18), value, _rightStyle);
     }
 
     private void Header(Mode leftMode, Mode rightMode) {

@@ -10,6 +10,7 @@ namespace TimberProfiler.Settings {
     public readonly ModSetting<bool> RecheckHotMethods;
     public readonly ModSetting<bool> ShowPanelAtStart, ShowFrameGraph, ShowSources, ShowMethodDetails;
     public readonly ModSetting<bool> WriteCsv, ProbeComponents, ProbePatches;
+    public readonly ModSetting<bool> ShowSystemDiagnostics, ShowColonyDiagnostics, ReadGameTimers;
     public readonly RangeIntModSetting RecordCapMinutes, HotMethodLimit;
 
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
@@ -43,6 +44,16 @@ namespace TimberProfiler.Settings {
       ProbePatches = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Time Harmony patches")
           .SetTooltip("Include patched methods and prefix/postfix/finalizer code. Applies to the next recording."));
+      ShowSystemDiagnostics = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Show System tab")
+          .SetTooltip("Show CPU, GPU, memory, GC, parallel wait, and optional game timers in Analyst."));
+      ShowColonyDiagnostics = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Show Colony tab")
+          .SetTooltip("Show day, population, game speed, and a rotating sample of up to 64 beavers in Analyst."));
+      ReadGameTimers = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Read the game's built-in timers")
+          .SetTooltip("When Timberborn is launched with -metrics, read behavior and workplace timers by difference. "
+              + "The profiler never resets the game's timers."));
       HotMethodLimit = new RangeIntModSetting(2000, 100, 10000, ModSettingDescriptor
           .Create("Hot method calls per frame")
           .SetTooltip("Stop timing a method after its observed calls per frame exceed this limit. "
@@ -68,6 +79,9 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
       AddCustomModSetting(ProbeComponents, "TimberProfiler.ProbeComponents");
       AddCustomModSetting(ProbePatches, "TimberProfiler.ProbePatches");
+      AddCustomModSetting(ShowSystemDiagnostics, "TimberProfiler.ShowSystemDiagnostics");
+      AddCustomModSetting(ShowColonyDiagnostics, "TimberProfiler.ShowColonyDiagnostics");
+      AddCustomModSetting(ReadGameTimers, "TimberProfiler.ReadGameTimers");
       AddCustomModSetting(HotMethodLimit, "TimberProfiler.HotMethodLimit");
       AddCustomModSetting(RecheckHotMethods, "TimberProfiler.RecheckHotMethods");
     }

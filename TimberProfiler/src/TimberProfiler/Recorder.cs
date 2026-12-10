@@ -31,6 +31,7 @@ namespace TimberProfiler {
     private readonly ISingletonRepository _singletons;
     private readonly ModRepository _mods;
     private readonly RecordingSection _recordingSettings;
+    private readonly GameDiagnostics _diagnostics;
     private HotMethodCache _hotCache;
     private bool _writeCsv;
     private int _capSeconds;
@@ -69,6 +70,10 @@ namespace TimberProfiler {
     internal FrameSummary CurrentFrames => _history.Summarize();
     internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(300);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
+    internal DiagnosticsSnapshot ReadDiagnostics() => _diagnostics.Snapshot();
+    internal double ParallelWaitMsPerFrame => _frames == 0 ? 0
+        : Ms(Probes.Slots.Where(slot => slot.MethodKind == Probes.Kind.ParallelTickWait)
+            .Sum(slot => slot.MainSelfTicks)) / _frames;
     internal ModReading[] ReadSources() {
       var readings = _modColumns.Select(mod => ReadSource(mod.Name, mod.Slots)).ToList();
       readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
@@ -86,10 +91,12 @@ namespace TimberProfiler {
     }
     public string LastReportPath { get; private set; }
 
-    public Recorder(ISingletonRepository singletons, ModRepository mods, RecordingSection recordingSettings) {
+    public Recorder(ISingletonRepository singletons, ModRepository mods, RecordingSection recordingSettings,
+        GameDiagnostics diagnostics) {
       _singletons = singletons;
       _mods = mods;
       _recordingSettings = recordingSettings;
+      _diagnostics = diagnostics;
     }
 
     public void Load() {
@@ -144,6 +151,7 @@ namespace TimberProfiler {
       _lastFrameTicks = _ticks;
       var stutter = _history.Add(ms, tickDelta);
       _frames++;
+      _diagnostics.OnFrame(_frames, ms);
       if (_writeCsv) {
         FrameCsv.FramePrefix(_csv, (int)_frames, ms, _ticks, tickDelta, stutter);
         foreach (var mod in _modColumns) {
@@ -207,6 +215,7 @@ namespace TimberProfiler {
         }
         Probes.Install(_singletons, new SourceMap(_mods), _hotCache,
             _probeComponents, _probePatches);
+        _diagnostics.Start(_recordingSettings.ReadGameTimers.Value);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
@@ -228,6 +237,7 @@ namespace TimberProfiler {
             + " methods hooked, " + Probes.CachedHotCount + " previously hot methods skipped");
       } catch (Exception e) {
         Probes.Uninstall();
+        _diagnostics.Stop();
         Debug.LogError("[TimberProfiler] Recording could not start: " + e);
       }
     }
@@ -239,6 +249,7 @@ namespace TimberProfiler {
           / (double)Stopwatch.Frequency;
       IsRecording = false;
       Probes.Uninstall();
+      _diagnostics.Stop();
       try { _hotCache.Save(); }
       catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
       var report = new StringBuilder();
@@ -262,6 +273,39 @@ namespace TimberProfiler {
           + " ms | max " + frameStats.MaxMs.ToString("F3") + " ms");
       report.AppendLine("  1% low " + frameStats.OnePercentLowFps.ToString("F1")
           + " FPS (from the mean of the slowest 1% frame times); stutters " + frameStats.Stutters);
+      var diagnostics = _diagnostics.Snapshot();
+      report.AppendLine("GAME AND SYSTEM DIAGNOSTICS (sampled counters; separate from method self time)");
+      report.AppendLine("  Colony: day " + diagnostics.Day + ", " + diagnostics.Beavers + " beavers, "
+          + diagnostics.Bots + " bots; speed " + diagnostics.Speed.ToString("F1") + "x");
+      report.AppendLine("  Unity frame timing: " + (diagnostics.FrameTimingAvailable
+          ? "CPU " + diagnostics.CpuFrameMs.ToString("F3") + " ms, main active "
+              + diagnostics.CpuMainMs.ToString("F3") + " ms, render thread "
+              + diagnostics.CpuRenderMs.ToString("F3") + " ms, present wait "
+              + diagnostics.CpuPresentWaitMs.ToString("F3") + " ms (" + diagnostics.FrameTimingSamples + " samples)"
+          : "unavailable in this game build"));
+      report.AppendLine("  Unity GPU frame timing: " + (diagnostics.GpuTimingAvailable
+          ? diagnostics.GpuFrameMs.ToString("F3") + " ms (" + diagnostics.GpuTimingSamples + " samples)"
+          : "unavailable in this game build"));
+      report.AppendLine("  Parallel tick: latest game duration " + diagnostics.ParallelTickMs.ToString("F3")
+          + " ms; measured main-thread FinishParallelTick wait " + ParallelWaitMsPerFrame.ToString("F3")
+          + " ms/frame");
+      report.AppendLine("  Memory: managed used " + (diagnostics.MonoUsedBytes / 1048576.0).ToString("F1")
+          + " MiB, managed heap " + (diagnostics.MonoHeapBytes / 1048576.0).ToString("F1")
+          + " MiB, total allocated memory " + (diagnostics.TotalAllocatedBytes / 1048576.0).ToString("F1")
+          + " MiB");
+      report.AppendLine("  GC collections during recording: generation 0 " + diagnostics.Gc0
+          + ", generation 1 " + diagnostics.Gc1 + ", generation 2 " + diagnostics.Gc2);
+      report.AppendLine("  GC allocation rate: " + (diagnostics.AllocationAvailable
+          ? diagnostics.AllocationMiBPerSecond.ToString("F2") + " MiB/s (Unity frame counter)"
+          : "unavailable in this game build"));
+      report.AppendLine("  Beaver activity snapshot: " + diagnostics.SampledBeavers + " sampled (max 64)");
+      foreach (var activity in diagnostics.Activities) report.AppendLine("    " + activity);
+      report.AppendLine("  Built-in game timers: " + (diagnostics.GameTimersEnabled
+          ? "read as changes in whole milliseconds; the game's counters were not reset"
+          : "unavailable (launch with -metrics to enable)"));
+      foreach (var timer in diagnostics.GameTimers)
+        report.AppendLine("    " + timer.Context + " / " + timer.Name + ": "
+            + timer.Milliseconds + " ms during recording");
       report.AppendLine("SLOWEST FRAMES");
       foreach (var frame in _history.Slowest(10))
         report.AppendLine("  #" + frame.Frame + " | " + frame.Milliseconds.ToString("F3")

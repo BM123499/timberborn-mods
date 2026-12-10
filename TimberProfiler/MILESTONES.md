@@ -42,6 +42,8 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M4 — Game and colony diagnostics
 
+**Status:** Implemented sampled Unity CPU/GPU frame timing, memory and GC counters, parallel tick timing, optional built-in game timers read by differences, and rotating beaver activity sampling. System and Colony tabs are available in Analyst, with Mod Settings to show each tab and read game timers. The TXT report includes these counters. Build and automated tests pass; availability of Unity counters and preservation of Timberborn's `-metrics` output need an in-game check.
+
 **Build:** Add CPU/GPU frame timing, GC/heap/allocation rate, parallel-tick wait, and optional built-in behavior/workplace timers. Read built-in timers by differences; never reset the game's global timers. Add colony context and a bounded beaver activity sample. Put these in optional panel sections and the report, clearly separating whole-millisecond game timers from precise method probes.
 
 **Done when:** The UI shows whether a slowdown is in simulation, rendering/GPU, memory, or waiting. The game's own `-metrics` output still has non-zero totals when built-in timers are enabled.

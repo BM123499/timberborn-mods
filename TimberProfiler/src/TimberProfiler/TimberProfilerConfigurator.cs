@@ -7,6 +7,7 @@ namespace TimberProfiler {
     protected override void Configure() {
       Bind<RecordingSection>().AsSingleton();
       Bind<Recorder>().AsSingleton();
+      Bind<GameDiagnostics>().AsSingleton();
       Bind<ProfilerPanel>().AsSingleton();
       Bind<ProfilerHotkeys>().AsSingleton();
     }
