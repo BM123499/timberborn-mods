@@ -34,6 +34,8 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M3 — Settings, keys, and UI polish
 
+**Status:** The per-computer "Record when a save loads" setting is implemented, off by default. The remaining settings and controls are still pending.
+
 **Build:** Add per-computer Mod Settings for show-at-start, visible sections, recording cap, CSV output, component/patch hooks, and hot-method limit. Use Timberborn key bindings for rebindable panel and record actions. Add localization keys and persist panel position/collapse state.
 
 **Done when:** Settings survive a restart, bindings can be changed in Controls, and the panel works without development mode. The declared Mod Settings dependency is actually used.

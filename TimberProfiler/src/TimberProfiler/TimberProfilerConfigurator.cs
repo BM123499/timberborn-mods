@@ -1,11 +1,20 @@
 using Bindito.Core;
+using TimberProfiler.Settings;
 
 namespace TimberProfiler {
   [Context("Game")]
   public sealed class TimberProfilerConfigurator : Configurator {
     protected override void Configure() {
+      Bind<RecordingSection>().AsSingleton();
       Bind<Recorder>().AsSingleton();
       Bind<ProfilerPanel>().AsSingleton();
+    }
+  }
+
+  [Context("MainMenu")]
+  public sealed class TimberProfilerMainMenuConfigurator : Configurator {
+    protected override void Configure() {
+      Bind<RecordingSection>().AsSingleton();
     }
   }
 }

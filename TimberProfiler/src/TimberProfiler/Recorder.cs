@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using TimberProfiler.Core;
+using TimberProfiler.Settings;
 using Timberborn.Modding;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -30,6 +31,7 @@ namespace TimberProfiler {
       IUpdatableSingleton, ILateUpdatableSingleton {
     private readonly ISingletonRepository _singletons;
     private readonly ModRepository _mods;
+    private readonly RecordingSection _recordingSettings;
     private ITickableSingletonService _tickService;
     private long _start;
     private long _last;
@@ -41,6 +43,7 @@ namespace TimberProfiler {
     private FrameHistory _history = new FrameHistory();
     private bool _pendingStart;
     private bool _pendingStop;
+    private bool _checkAutoStart;
     private readonly StringBuilder _csv = new StringBuilder();
     private readonly List<ModColumn> _modColumns = new List<ModColumn>();
     private sealed class ModColumn {
@@ -71,13 +74,15 @@ namespace TimberProfiler {
     }).OrderByDescending(mod => mod.MainMsPerFrame).ToArray();
     public string LastReportPath { get; private set; }
 
-    public Recorder(ISingletonRepository singletons, ModRepository mods) {
+    public Recorder(ISingletonRepository singletons, ModRepository mods, RecordingSection recordingSettings) {
       _singletons = singletons;
       _mods = mods;
+      _recordingSettings = recordingSettings;
     }
 
     public void Load() {
       Instance = this;
+      _checkAutoStart = true;
       _focusWatcher = new GameObject("TimberProfilerFocusWatcher");
       _focusWatcher.AddComponent<ProfilerFocusWatcher>().Recorder = this;
       _tickService = _singletons.GetSingletons<ILoadableSingleton>()
@@ -98,6 +103,13 @@ namespace TimberProfiler {
     }
 
     public void UpdateSingleton() {
+      if (_checkAutoStart) {
+        _checkAutoStart = false;
+        if (_recordingSettings.AutoRecordOnLoad.Value) {
+          _pendingStart = true;
+          Debug.Log("[TimberProfiler] Automatic recording queued after game load");
+        }
+      }
       if (IsRecording) SetFocus(Application.isFocused);
       var keyboard = Keyboard.current;
       if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
