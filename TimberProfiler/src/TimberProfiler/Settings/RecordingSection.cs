@@ -1,5 +1,7 @@
 using ModSettings.Common;
 using ModSettings.Core;
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Timberborn.Modding;
 using Timberborn.SettingsSystem;
@@ -68,9 +70,7 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Forget methods previously skipped for being called too often. "
               + "The next recording measures them again and updates the saved exclusions. "
               + "This option resets itself when recording starts."));
-      var deepOptions = new[] { "Off" }.Concat(mods.EnabledMods
-          .Where(mod => mod.DisplayName != "Timber Profiler")
-          .Select(mod => mod.DisplayName).Distinct().OrderBy(name => name))
+      var deepOptions = new[] { "Off" }.Concat(AvailableDeepScanMods(mods))
           .Select(name => new NonLocalizedLimitedStringModSettingValue(name)).ToArray();
       DeepScanMod = new LimitedStringModSetting(0, deepOptions, ModSettingDescriptor
           .Create("Deep scan one mod")
@@ -79,6 +79,16 @@ namespace TimberProfiler.Settings {
       DeepHookLimit = new RangeIntModSetting(500, 100, 1500, ModSettingDescriptor
           .Create("Deep scan hook cap")
           .SetTooltip("Maximum extra methods hooked in the selected mod. Applies to the next recording."));
+    }
+
+    private static IEnumerable<string> AvailableDeepScanMods(ModRepository mods) {
+      try {
+        return mods.EnabledMods.Where(mod => mod.DisplayName != "Timber Profiler")
+            .Select(mod => mod.DisplayName).Distinct().OrderBy(name => name).ToArray();
+      } catch (NullReferenceException) {
+        // The main-menu container may be built before ModRepository initializes EnabledMods.
+        return Array.Empty<string>();
+      }
     }
 
     protected override string ModId => "TimberProfiler";
