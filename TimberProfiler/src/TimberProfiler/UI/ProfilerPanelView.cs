@@ -455,8 +455,9 @@ namespace TimberProfiler.UI {
         var line = row[0];
         SetText((Label)line[0], mod.Name);
         var hot = (Label)line[1];
-        Show(hot, mod.HotMethods > 0);
-        SetText(hot, mod.HotMethods + " too hot");
+        Show(hot, mod.HotMethods > 0 || mod.Note != null);
+        SetText(hot, mod.Note ?? mod.HotMethods + " too hot");
+        hot.style.color = mod.Note != null ? GameSkin.Muted : GameSkin.Highlight;
         SetText((Label)line[3], mod.MainMsPerFrame.ToString("F3") + (narrow ? "" : " ms"));
         var share = (Label)line[4];
         Show(share, !narrow && _data.AverageFrameMs > 0);

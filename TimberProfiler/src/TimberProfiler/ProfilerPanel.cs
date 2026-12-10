@@ -173,7 +173,9 @@ namespace TimberProfiler {
       _view.SetShown(canShow);
       if (!canShow || Time.unscaledTime - _lastRefresh < 1f) return;
       _lastRefresh = Time.unscaledTime;
+      var started = Stopwatch.GetTimestamp();
       _view.SetReadings(Snapshot());
+      _recorder.AddPanelTicks(Stopwatch.GetTimestamp() - started);
     }
 
     private PanelSnapshot Snapshot() {

@@ -44,6 +44,8 @@ namespace TimberProfiler {
       public List<string> Includes;
       /// <summary>Main-thread self time in the frame <see cref="FrameStamp"/> (older stamps mean none).</summary>
       public long FrameTicks, FrameStamp;
+      /// <summary>Timed calls on the main thread (for the hooks' own cost there).</summary>
+      public long MainCalls;
     }
 
     /// <summary>The current frame, for the per-frame self time read when a frame stutters.</summary>
@@ -503,6 +505,7 @@ namespace TimberProfiler {
         Interlocked.Add(ref slot.SelfTicks, self);
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainSelfTicks += self;
+          slot.MainCalls++;
           if (slot.FrameStamp != FrameStamp) {
             slot.FrameStamp = FrameStamp;
             slot.FrameTicks = 0;

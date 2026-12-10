@@ -12,6 +12,8 @@ namespace TimberProfiler.Core {
     public bool CsvEnabled, ComponentHooks, PatchHooks;
     public long TicksRecorded, TicksInFrames, ObservedCalls;
     public double HookCostMs;
+    /// <summary>The profiler's own main-thread cost, ms/frame (stopwatch at its entry points; hooks estimated).</summary>
+    public double OwnRecorderMs, OwnPanelMs, OwnHooksMs;
     public FrameSummary Frames;
     public SlowFrame[] SlowestFrames = Array.Empty<SlowFrame>();
     /// <summary>The recorded stutters (most recent kept), for the causes and the slowest frames' details.</summary>
@@ -190,6 +192,9 @@ namespace TimberProfiler.Core {
       b.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted)");
       b.AppendLine("  " + N(report.HookCostMs, "F6") + " ms/call; " + report.ObservedCalls
           + " observed calls; roughly " + N(report.HookCostMs * report.ObservedCalls, "F1") + " ms");
+      b.AppendLine("PROFILER OWN COST (main thread, ms/frame; never hooked, so in no method's time)");
+      b.AppendLine("  Recorder " + N(report.OwnRecorderMs) + "; panel " + N(report.OwnPanelMs)
+          + "; hooks on main-thread calls ≈" + N(report.OwnHooksMs) + " (partly inside the timed methods' times)");
       b.AppendLine("TOO HOT TO TIME (over " + report.HotMethodLimit + " calls/frame)");
       b.AppendLine("  " + report.CachedHotCount + " skipped from the previous recording's cache");
       foreach (var name in report.HotMethodNames) b.AppendLine("  " + name);

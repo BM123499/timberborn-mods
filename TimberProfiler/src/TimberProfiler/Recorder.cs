@@ -21,8 +21,12 @@ namespace TimberProfiler {
     /// <summary>Estimated main-thread ms/frame of its too-hot methods (from bursts), and how many have one.</summary>
     public readonly double EstimatedMs;
     public readonly int Estimated;
+    /// <summary>A short note shown beside the name (the profiler's own row: its parts).</summary>
+    public readonly string Note;
 
-    public ModReading(string name, double mainMsPerFrame, int hotMethods, double estimatedMs = 0, int estimated = 0) {
+    public ModReading(string name, double mainMsPerFrame, int hotMethods, double estimatedMs = 0, int estimated = 0,
+        string note = null) {
+      Note = note;
       Name = name;
       MainMsPerFrame = mainMsPerFrame;
       HotMethods = hotMethods;
@@ -58,6 +62,8 @@ namespace TimberProfiler {
     private FrameHistory _history = new FrameHistory();
     private StutterLog _stutters = new StutterLog();
     private int _lastCollections;
+    private long _ownRecorderTicks, _ownPanelTicks;
+    private string _selfName;
     private readonly StutterMethod[] _top = new StutterMethod[3];
     internal StutterLog Stutters => _stutters;
     private bool _pendingStart;
@@ -92,6 +98,12 @@ namespace TimberProfiler {
     internal ModReading[] ReadSources() {
       var readings = _modColumns.Select(mod => ReadSource(mod.Name, Probes.Slots.Where(slot => slot.Source == mod.Name))).ToList();
       readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
+      var self = readings.FindIndex(reading => reading.Name == _selfName);
+      if (self >= 0) {
+        var (recorder, panel, hooks) = OwnCost();
+        readings[self] = new ModReading(_selfName, recorder + panel + hooks, 0,
+            note: "hooks ≈" + hooks.ToString(hooks >= 1 ? "F1" : "F2"));
+      }
       return readings.OrderByDescending(source => source.MainMsPerFrame).ToArray();
     }
 
@@ -140,10 +152,31 @@ namespace TimberProfiler {
     }
 
     public void Tick() {
+      var started = Stopwatch.GetTimestamp();
+      var wasRecording = IsRecording;
       ApplyPending(insideTick: true);
       Probes.RemoveHotMethods(_frames, _hotMethodLimit);
       if (IsRecording) Probes.StepBursts(_frames);
       if (IsRecording) _ticks++;
+      if (wasRecording && IsRecording) _ownRecorderTicks += Stopwatch.GetTimestamp() - started;
+    }
+
+    /// <summary>The panel's own time while recording (reading the probes and updating its view).</summary>
+    internal void AddPanelTicks(long ticks) {
+      if (IsRecording) _ownPanelTicks += ticks;
+    }
+
+    /// <summary>
+    /// What the profiler itself costs the main thread, ms per frame: its recorder (frame bookkeeping, CSV lines,
+    /// stutter captures, bursts, unhooking too-hot methods), its panel, and its hooks (the calibrated cost of a
+    /// hooked call, times the timed calls on the main thread; part of it lands inside the timed methods' times).
+    /// None of it is hooked: the profiler never times its own methods.
+    /// </summary>
+    internal (double Recorder, double Panel, double Hooks) OwnCost() {
+      if (_frames == 0) return (0, 0, 0);
+      long calls = 0;
+      foreach (var slot in Probes.Slots) calls += slot.MainCalls;
+      return (Ms(_ownRecorderTicks) / _frames, Ms(_ownPanelTicks) / _frames, Probes.HookCostMs * calls / _frames);
     }
 
     public void UpdateSingleton() {
@@ -161,7 +194,12 @@ namespace TimberProfiler {
 
     public void LateUpdateSingleton() {
       if (!IsRecording) return;
-      var now = Stopwatch.GetTimestamp();
+      var started = Stopwatch.GetTimestamp();
+      MeasureFrame(started);
+      if (IsRecording) _ownRecorderTicks += Stopwatch.GetTimestamp() - started;
+    }
+
+    private void MeasureFrame(long now) {
       if (_focus.BeforeFrame(now, _last, _ticks - _lastFrameTicks) || _last == 0) {
         _last = now;
         _lastCollections = GC.CollectionCount(0);
@@ -274,6 +312,7 @@ namespace TimberProfiler {
       _history = new FrameHistory();
       _stutters = new StutterLog();
       _lastCollections = GC.CollectionCount(0);
+      _ownRecorderTicks = _ownPanelTicks = 0;
       _modColumns.Clear();
       try {
         _writeCsv = _recordingSettings.WriteCsv.Value;
@@ -295,7 +334,9 @@ namespace TimberProfiler {
         } else {
           _hotCache.Load();
         }
-        Probes.Install(_singletons, new SourceMap(_mods), _hotCache,
+        var sourceMap = new SourceMap(_mods);
+        _selfName = sourceMap.Of(typeof(Recorder).Assembly);
+        Probes.Install(_singletons, sourceMap, _hotCache,
             _probeComponents, _probePatches, _deepMod, _deepHookLimit);
         _diagnostics.Start(_recordingSettings.ReadGameTimers.Value);
         if (_recordingSettings.CollectModMetrics.Value) _modMetrics.Start(_mods);
@@ -350,6 +391,7 @@ namespace TimberProfiler {
 
     private RunReport BuildReport(double seconds, double excludedSeconds, FrameSummary frameStats) {
       var game = _diagnostics.Snapshot();
+      var own = OwnCost();
       var allSlots = Probes.Slots.ToArray();
       var sources = _modColumns.Select(mod => new { mod.Name, Slots = mod.Slots })
           .Concat(new[] { new { Name = "Game", Slots = allSlots.Where(s => s.Source == "Game").ToArray() } });
@@ -360,6 +402,7 @@ namespace TimberProfiler {
         CsvEnabled = _writeCsv, ComponentHooks = _probeComponents, PatchHooks = _probePatches,
         TicksRecorded = _ticks, TicksInFrames = _lastFrameTicks,
         ObservedCalls = allSlots.Sum(slot => slot.Calls), HookCostMs = Probes.HookCostMs,
+        OwnRecorderMs = own.Recorder, OwnPanelMs = own.Panel, OwnHooksMs = own.Hooks,
         Frames = frameStats, SlowestFrames = _history.Slowest(10), Stutters = _stutters,
         EnabledMods = _mods.EnabledMods.Select(mod => mod.DisplayName + " " + mod.Manifest.Version.Full).ToArray(),
         Diagnostics = new ReportDiagnostics {
