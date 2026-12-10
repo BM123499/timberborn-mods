@@ -45,4 +45,18 @@ public sealed class FrameHistoryTests {
     Assert.True(frames.IsStutter(2));
     Assert.Equal(2, frames.Slowest(2)[1].Frame);
   }
+
+  [Fact]
+  public void RecentSummaryDoesNotIncludeAnEarlierHitch() {
+    var frames = new FrameHistory();
+    frames.Add(1000, 0);
+    for (var i = 0; i < 300; i++) frames.Add(16, 1);
+
+    Assert.True(frames.Summarize().OnePercentLowFps < 10);
+    var recent = frames.SummarizeRecent(300);
+    Assert.Equal(300, recent.Count);
+    Assert.Equal(16, recent.P99Ms, 5);
+    Assert.Equal(62.5, recent.OnePercentLowFps, 5);
+    Assert.Equal(0, recent.Stutters);
+  }
 }

@@ -88,16 +88,31 @@ namespace TimberProfiler.Core {
     }
 
     public FrameSummary Summarize() {
-      if (Count == 0) return new FrameSummary(0, 0, 0, 0, 0, 0, 0, 0);
-      var sorted = new double[Count];
-      for (var i = 0; i < Count; i++) sorted[i] = Milliseconds(i);
+      return SummarizeRange(0);
+    }
+
+    public FrameSummary SummarizeRecent(int maximum) {
+      return SummarizeRange(Math.Max(0, Count - Math.Max(0, maximum)));
+    }
+
+    private FrameSummary SummarizeRange(int start) {
+      var count = Count - start;
+      if (count == 0) return new FrameSummary(0, 0, 0, 0, 0, 0, 0, 0);
+      var sorted = new double[count];
+      double sum = 0;
+      var stutters = 0;
+      for (var i = 0; i < count; i++) {
+        sorted[i] = Milliseconds(start + i);
+        sum += sorted[i];
+        if (IsStutter(start + i)) stutters++;
+      }
       Array.Sort(sorted);
-      var slowCount = Math.Max(1, (int)Math.Ceiling(Count * 0.01));
+      var slowCount = Math.Max(1, (int)Math.Ceiling(count * 0.01));
       double slowSum = 0;
-      for (var i = Count - slowCount; i < Count; i++) slowSum += sorted[i];
-      return new FrameSummary(Count, AverageMs, Percentile(sorted, 0.50), Percentile(sorted, 0.95),
-          Percentile(sorted, 0.99), sorted[Count - 1], slowSum == 0 ? 0 : 1000.0 * slowCount / slowSum,
-          _stutterCount);
+      for (var i = count - slowCount; i < count; i++) slowSum += sorted[i];
+      return new FrameSummary(count, sum / count, Percentile(sorted, 0.50), Percentile(sorted, 0.95),
+          Percentile(sorted, 0.99), sorted[count - 1], slowSum == 0 ? 0 : 1000.0 * slowCount / slowSum,
+          stutters);
     }
 
     public SlowFrame[] Slowest(int maximum) {

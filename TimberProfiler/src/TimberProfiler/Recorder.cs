@@ -60,6 +60,7 @@ namespace TimberProfiler {
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
     internal FrameSummary CurrentFrames => _history.Summarize();
+    internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(300);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
     internal ModReading[] ReadMods() => _modColumns.Select(mod => {
       long ticks = 0;

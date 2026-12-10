@@ -46,7 +46,7 @@ namespace TimberProfiler {
         return;
       }
 
-      var frames = _recorder.CurrentFrames;
+      var frames = _recorder.RecentFrameSummary;
       var recent = _recorder.RecentFrames(300);
       var recentCount = Math.Min(60, recent.Length);
       double recentTotal = 0;
@@ -58,10 +58,11 @@ namespace TimberProfiler {
       summary.Append("Recent ").Append(recentMs.ToString("F1")).Append(" ms / ")
           .Append((recentMs == 0 ? 0 : 1000 / recentMs).ToString("F0"))
           .Append(" FPS   Ticks/s ").AppendLine(_recorder.TicksPerSecond.ToString("F1"));
-      summary.Append("P50 ").Append(frames.P50Ms.ToString("F1")).Append("  P99 ")
+      summary.Append("Last ").Append(frames.Count).Append("f  P50 ")
+          .Append(frames.P50Ms.ToString("F1")).Append("  P99 ")
           .Append(frames.P99Ms.ToString("F1")).Append(" ms   1% low ")
           .Append(frames.OnePercentLowFps.ToString("F0")).AppendLine(" FPS");
-      summary.Append("Stutters ").Append(frames.Stutters);
+      summary.Append("Recent stutters ").Append(frames.Stutters);
       if (Probes.TooHot.Count > 0) summary.Append("   ").Append(Probes.TooHot.Count).Append(" hot methods skipped");
 
       var mods = new StringBuilder();
@@ -119,6 +120,7 @@ namespace TimberProfiler {
     private bool _collapsed;
     private bool _showMethods;
     private bool _inputBlocked;
+    private float _graphScale = 33.3f;
     public bool Failed { get; private set; }
 
     public void SetReadings(string summary, string mods, string methods, float[] frames) {
@@ -176,8 +178,10 @@ namespace TimberProfiler {
           } else {
             GUI.Label(new Rect(12, 130, 416, 20), "Frame time (recent 300 frames)");
             if (_graph != null) GUI.DrawTexture(new Rect(12, 151, 416, 75), _graph);
-            GUI.Label(new Rect(12, 231, 416, 20), "Mods — measured main-thread time");
-            DrawScroll(_mods, _modLines, new Rect(12, 253, 416, 116));
+            GUI.Label(new Rect(12, 229, 416, 18), "Green <16.7  Yellow <33  Red >33 ms   Top "
+                + _graphScale.ToString("F0") + " ms");
+            GUI.Label(new Rect(12, 248, 416, 20), "Mods — measured main-thread time");
+            DrawScroll(_mods, _modLines, new Rect(12, 270, 416, 99));
           }
         } else {
           GUI.Label(new Rect(12, 32, 416, 53), _summary);
@@ -211,6 +215,7 @@ namespace TimberProfiler {
         var sorted = (float[])frames.Clone();
         Array.Sort(sorted);
         var scale = Mathf.Max(33.3f, sorted[(int)((sorted.Length - 1) * 0.95f)] * 1.5f);
+        _graphScale = scale;
         for (var i = 0; i < frames.Length; i++) {
           var x = GraphWidth - frames.Length + i;
           var bar = Mathf.Clamp(Mathf.CeilToInt(frames[i] / scale * GraphHeight), 1, GraphHeight);

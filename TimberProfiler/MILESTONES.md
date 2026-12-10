@@ -13,7 +13,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M1 — Trustworthy measurements and UI data
 
-**Status:** code implemented; game verification and separate-run overhead comparison pending.
+**Status:** a game report confirms zero hook failures and matching frame rows; separate-run overhead comparison pending.
 
 **Build:** Move frame samples and calculations into a small Unity-free core. Add p50, p95, p99, 1% low, actual ms/tick, slowest frames, and a stutter flag. Measure hook cost. Distinguish main-thread and worker-thread time in results. Keep hot methods visible as *unmeasured* rather than presenting a partial per-mod total as a complete cost. Fix or explicitly skip inherited/generic hook failures. Add unit tests for arithmetic and report/CSV columns.
 
@@ -21,7 +21,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M2 — Live UI, first usable dashboard
 
-**Status:** first dashboard build implemented; in-game visual and input check pending.
+**Status:** Overview screenshot checked. Recent-window labels and graph legend updated; Methods view and pointer/input behavior still need an in-game check.
 
 **Build:** Make the panel useful without opening a report:
 
