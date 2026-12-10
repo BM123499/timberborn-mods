@@ -103,6 +103,7 @@ namespace TimberProfiler {
     public float[] Frames = Array.Empty<float>();
     public ModReading[] Mods = Array.Empty<ModReading>();
     public MethodReading[] Methods = Array.Empty<MethodReading>();
+    public ModMetric[] ModMetrics = Array.Empty<ModMetric>();
   }
 
   public sealed class ProfilerPanel : IUpdatableSingleton, IUnloadableSingleton {
@@ -175,6 +176,7 @@ namespace TimberProfiler {
       snapshot.Methods = Probes.Slots.Where(slot => slot.TooHot || slot.MainSelfTicks > 0)
           .OrderByDescending(slot => slot.MainSelfTicks)
           .Select(slot => new MethodReading(slot, _recorder.Frames)).ToArray();
+      snapshot.ModMetrics = _recorder.ReadModMetrics();
       return snapshot;
     }
 
@@ -204,7 +206,7 @@ namespace TimberProfiler {
 
   public sealed class ProfilerPanelView : MonoBehaviour {
     private enum Mode { Compact, Expanded, Analyst }
-    private enum AnalystTab { Methods, System, Colony }
+    private enum AnalystTab { Methods, System, Colony, ModMetrics }
     private enum GroupMode { Category, Source, None }
     private enum RunFilter { All, EveryFrame, EveryTick, Patches }
     private const int GraphWidth = 300;
@@ -263,7 +265,7 @@ namespace TimberProfiler {
       _rect.y = PlayerPrefs.GetFloat("TimberProfiler.Panel.Y", 80);
       _mode = (Mode)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.Mode", 0), 0, 2);
       _groupMode = (GroupMode)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.Group", 0), 0, 2);
-      _analystTab = (AnalystTab)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.AnalystTab", 0), 0, 2);
+      _analystTab = (AnalystTab)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.AnalystTab", 0), 0, 3);
       _showTinyMods = PlayerPrefs.GetInt("TimberProfiler.Panel.ShowTiny", 0) != 0;
       foreach (var key in PlayerPrefs.GetString("TimberProfiler.Panel.Collapsed", "")
           .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) _collapsedGroups.Add(key);
@@ -417,7 +419,8 @@ namespace TimberProfiler {
           var content = new Rect(13, controlsY + 30, _rect.width - 26,
               _rect.height - controlsY - 78);
           if (tab == AnalystTab.System) DrawSystemDiagnostics(content);
-          else DrawColonyDiagnostics(content);
+          else if (tab == AnalystTab.Colony) DrawColonyDiagnostics(content);
+          else DrawModMetrics(content);
           return;
         }
         controlsY += 27;
@@ -466,7 +469,8 @@ namespace TimberProfiler {
       }
       if (tab == AnalystTab.Methods) DrawAnalystControls(rightX, _rect.width - rightX - 14);
       else Label(new Rect(rightX, 51, _rect.width - rightX - 14, 20),
-          tab == AnalystTab.System ? "System diagnostics" : "Colony diagnostics", _titleStyle);
+          tab == AnalystTab.System ? "System diagnostics" : tab == AnalystTab.Colony
+              ? "Colony diagnostics" : "Mod metrics", _titleStyle);
       DrawAnalystTabs(rightX, 82);
       if (tab == AnalystTab.Methods) {
         DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14,
@@ -476,7 +480,8 @@ namespace TimberProfiler {
       } else {
         var content = new Rect(rightX, 133, _rect.width - rightX - 14, _rect.height - 158);
         if (tab == AnalystTab.System) DrawSystemDiagnostics(content);
-        else DrawColonyDiagnostics(content);
+        else if (tab == AnalystTab.Colony) DrawColonyDiagnostics(content);
+        else DrawModMetrics(content);
       }
       Label(new Rect(13, _rect.height - 25, left, 17),
           _data.DeepMod == null
@@ -501,6 +506,34 @@ namespace TimberProfiler {
       if (Settings.ShowColonyDiagnostics.Value)
         Choice(new Rect(x + 143, y, 65, 23), "Colony", ActiveAnalystTab == AnalystTab.Colony,
             () => _analystTab = AnalystTab.Colony);
+      Choice(new Rect(x + 212, y, 88, 23), "Mod metrics", ActiveAnalystTab == AnalystTab.ModMetrics,
+          () => _analystTab = AnalystTab.ModMetrics);
+    }
+
+    private void DrawModMetrics(Rect area) {
+      GUI.Box(area, GUIContent.none, _cardStyle);
+      if (!_data.Recording) return;
+      var body = new Rect(area.x + 9, area.y + 8, area.width - 18, area.height - 16);
+      var metrics = _data.ModMetrics;
+      var height = Mathf.Max(body.height, metrics.Length * 22
+          + metrics.Select(m => m.Source).Distinct().Count() * 32 + 8);
+      _diagnosticsScroll = GUI.BeginScrollView(body, _diagnosticsScroll,
+          new Rect(0, 0, body.width - 18, height));
+      var y = 2;
+      foreach (var group in metrics.GroupBy(m => m.Source)) {
+        Label(new Rect(0, y, body.width - 20, 20), group.Key, _titleStyle);
+        y += 25;
+        foreach (var metric in group) {
+          var value = metric.Kind == "value" ? metric.Latest : metric.Total;
+          DiagnosticRow(y, body.width, metric.Name,
+              value.ToString(metric.Unit == "count" ? "F0" : "F2") + " " + metric.Unit
+              + (metric.Kind == "worker" || metric.Kind == "main"
+                  ? " · " + metric.Calls + " calls" : ""));
+          y += 22;
+        }
+        y += 7;
+      }
+      GUI.EndScrollView();
     }
 
     private void DrawSystemDiagnostics(Rect area) {

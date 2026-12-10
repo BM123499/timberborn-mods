@@ -14,12 +14,12 @@ public sealed class FrameCsvTests {
       var output = new StringBuilder();
       FrameCsv.Header(output, new[] { "mod_beaver_currents_ms", "mod_other_ms" });
       FrameCsv.FramePrefix(output, 3, 16.25, 42, 2, true);
-      output.Append(",0.5000,0.0000").AppendLine();
+      output.Append(",0.5000,0.0000,Beaver Breeze/counter/Air ticks dropped=1.0000").AppendLine();
 
       var rows = output.ToString().Trim().Split('\n');
-      Assert.Equal("frame,frame_ms,cumulative_ticks,tick_delta,stutter,mod_beaver_currents_ms,mod_other_ms",
+      Assert.Equal("frame,frame_ms,cumulative_ticks,tick_delta,stutter,mod_beaver_currents_ms,mod_other_ms,mod_metrics",
           rows[0].TrimEnd('\r'));
-      Assert.Equal("3,16.2500,42,2,1,0.5000,0.0000", rows[1].TrimEnd('\r'));
+      Assert.Equal("3,16.2500,42,2,1,0.5000,0.0000,Beaver Breeze/counter/Air ticks dropped=1.0000", rows[1].TrimEnd('\r'));
     } finally {
       CultureInfo.CurrentCulture = previousCulture;
     }

@@ -10,7 +10,7 @@ namespace TimberProfiler.Settings {
     public readonly ModSetting<bool> AutoRecordOnLoad;
     public readonly ModSetting<bool> RecheckHotMethods;
     public readonly ModSetting<bool> ShowPanelAtStart, ShowFrameGraph, ShowSources, ShowMethodDetails;
-    public readonly ModSetting<bool> WriteCsv, ProbeComponents, ProbePatches;
+    public readonly ModSetting<bool> WriteCsv, ProbeComponents, ProbePatches, CollectModMetrics;
     public readonly ModSetting<bool> ShowSystemDiagnostics, ShowColonyDiagnostics, ReadGameTimers;
     public readonly RangeIntModSetting RecordCapMinutes, HotMethodLimit, DeepHookLimit;
     public readonly LimitedStringModSetting DeepScanMod;
@@ -40,6 +40,9 @@ namespace TimberProfiler.Settings {
       WriteCsv = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Write frame CSV")
           .SetTooltip("Save a per-frame CSV alongside the text report. Turn off to reduce memory use during long recordings."));
+      CollectModMetrics = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Collect mod metrics")
+          .SetTooltip("Collect counters and timers supplied by participating mods during recordings."));
       ProbeComponents = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Time component methods")
           .SetTooltip("Include component Tick and Update methods. Applies to the next recording."));
@@ -90,6 +93,7 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(ShowMethodDetails, "TimberProfiler.ShowMethodDetails");
       AddCustomModSetting(RecordCapMinutes, "TimberProfiler.RecordCapMinutes");
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
+      AddCustomModSetting(CollectModMetrics, "TimberProfiler.CollectModMetrics");
       AddCustomModSetting(ProbeComponents, "TimberProfiler.ProbeComponents");
       AddCustomModSetting(ProbePatches, "TimberProfiler.ProbePatches");
       AddCustomModSetting(ShowSystemDiagnostics, "TimberProfiler.ShowSystemDiagnostics");

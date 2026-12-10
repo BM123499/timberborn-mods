@@ -8,6 +8,7 @@
   <ItemGroup>
     <!-- Only the Unity-free code is compiled into tests. -->
     <Compile Include="..\..\src\TimberProfiler\Core\**\*.cs" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\kit\PerfKit.cs" Link="PerfKit.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

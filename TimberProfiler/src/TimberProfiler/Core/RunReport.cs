@@ -17,6 +17,7 @@ namespace TimberProfiler.Core {
     public string[] EnabledMods = Array.Empty<string>();
     public ReportDiagnostics Diagnostics = new ReportDiagnostics();
     public ReportSource[] Sources = Array.Empty<ReportSource>();
+    public ReportModMetric[] ModMetrics = Array.Empty<ReportModMetric>();
     public ReportMethod[] TimedMethods = Array.Empty<ReportMethod>();
     public ReportMethod[] WorkerMethods = Array.Empty<ReportMethod>();
     public ReportMethod[] UnmeasurablePatches = Array.Empty<ReportMethod>();
@@ -53,6 +54,11 @@ namespace TimberProfiler.Core {
     public int HotMethods;
     public ReportMethod[] TopMethods = Array.Empty<ReportMethod>();
     public string[] UnmeasuredMethods = Array.Empty<string>();
+  }
+  internal sealed class ReportModMetric {
+    public string Source, Name, Kind, Unit;
+    public double Total, Latest, Maximum;
+    public long Calls;
   }
 
   internal sealed class ReportMethod {
@@ -152,6 +158,11 @@ namespace TimberProfiler.Core {
         foreach (var name in source.UnmeasuredMethods) b.AppendLine("    UNMEASURED " + name);
         foreach (var method in source.TopMethods) WriteMethod(b, method, stopwatchFrequency, "    ");
       }
+      b.AppendLine("MOD-REPORTED METRICS (worker elapsed time can overlap frames)");
+      foreach (var metric in report.ModMetrics.OrderBy(m => m.Source).ThenBy(m => m.Name))
+        b.AppendLine("  " + metric.Source + " | " + metric.Name + " | " + metric.Kind
+            + " | " + N(metric.Kind == "value" ? metric.Latest : metric.Total)
+            + " " + metric.Unit + " | " + metric.Calls + " samples | max " + N(metric.Maximum));
       b.AppendLine("TIMED METHODS (top 100 by observed CPU self time)");
       foreach (var method in report.TimedMethods) WriteMethod(b, method, stopwatchFrequency, "  ");
       b.AppendLine("BACKGROUND THREADS (CPU self time; do not add to frame time)");

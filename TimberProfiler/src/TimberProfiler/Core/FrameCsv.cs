@@ -7,7 +7,7 @@ namespace TimberProfiler.Core {
     public static void Header(StringBuilder output, IEnumerable<string> modColumns) {
       output.Append("frame,frame_ms,cumulative_ticks,tick_delta,stutter");
       foreach (var column in modColumns) output.Append(',').Append(Escape(column));
-      output.AppendLine();
+      output.AppendLine(",mod_metrics");
     }
 
     public static void FramePrefix(StringBuilder output, int frame, double frameMs,

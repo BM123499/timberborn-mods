@@ -155,7 +155,8 @@ namespace TimberProfiler {
             .Where(assembly => sources.IsModAssembly(assembly) && sources.Of(assembly) == DeepMod)) {
           try {
             foreach (var type in AccessTools.GetTypesFromAssembly(assembly)) {
-              if (type == null) continue;
+              if (type == null || type.FullName == "TimberProfiler.Metrics.PerfKit"
+                  || type.FullName.StartsWith("TimberProfiler.Metrics.PerfKit+", StringComparison.Ordinal)) continue;
               foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
                   | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)) {
                 if (targets.ContainsKey(method) || method.IsSpecialName) continue;

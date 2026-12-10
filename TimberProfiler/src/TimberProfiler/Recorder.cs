@@ -32,6 +32,7 @@ namespace TimberProfiler {
     private readonly ModRepository _mods;
     private readonly RecordingSection _recordingSettings;
     private readonly GameDiagnostics _diagnostics;
+    private readonly ModMetrics _modMetrics = new ModMetrics();
     private HotMethodCache _hotCache;
     private bool _writeCsv;
     private int _capSeconds;
@@ -74,6 +75,7 @@ namespace TimberProfiler {
     internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(300);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
     internal DiagnosticsSnapshot ReadDiagnostics() => _diagnostics.Snapshot();
+    internal ModMetric[] ReadModMetrics() => _modMetrics.Snapshot();
     internal double ParallelWaitMsPerFrame => _frames == 0 ? 0
         : Ms(Probes.Slots.Where(slot => slot.MethodKind == Probes.Kind.ParallelTickWait)
             .Sum(slot => slot.MainSelfTicks)) / _frames;
@@ -164,8 +166,11 @@ namespace TimberProfiler {
               .ToString("F4", CultureInfo.InvariantCulture));
           mod.LastMainTicks = total;
         }
-        _csv.AppendLine();
+        _csv.Append(',').Append(FrameCsv.Escape(string.Join("|", _modMetrics.FrameValues()
+            .Select(m => m.Source + "/" + m.Kind + "/" + m.Name + "="
+                + m.Total.ToString("F4", CultureInfo.InvariantCulture))))).AppendLine();
       }
+      _modMetrics.NextFrame();
     }
 
     public void Toggle() {
@@ -222,6 +227,7 @@ namespace TimberProfiler {
         Probes.Install(_singletons, new SourceMap(_mods), _hotCache,
             _probeComponents, _probePatches, _deepMod, _deepHookLimit);
         _diagnostics.Start(_recordingSettings.ReadGameTimers.Value);
+        if (_recordingSettings.CollectModMetrics.Value) _modMetrics.Start(_mods);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
@@ -243,6 +249,7 @@ namespace TimberProfiler {
             + " methods hooked, " + Probes.CachedHotCount + " previously hot methods skipped");
       } catch (Exception e) {
         Probes.Uninstall();
+        _modMetrics.Stop();
         _diagnostics.Stop();
         Debug.LogError("[TimberProfiler] Recording could not start: " + e);
       }
@@ -254,6 +261,7 @@ namespace TimberProfiler {
       var excludedSeconds = _focus.ExcludedTicks(stoppedAt, _last, _ticks - _lastFrameTicks)
           / (double)Stopwatch.Frequency;
       IsRecording = false;
+      _modMetrics.Stop();
       Probes.Uninstall();
       _diagnostics.Stop();
       try { _hotCache.Save(); }
@@ -298,6 +306,10 @@ namespace TimberProfiler {
           GameTimers = game.GameTimers.Select(timer => new ReportTimer(
               timer.Context, timer.Name, timer.Milliseconds)).ToArray()
         },
+        ModMetrics = _modMetrics.Snapshot().Select(m => new ReportModMetric {
+          Source = m.Source, Name = m.Name, Kind = m.Kind, Unit = m.Unit,
+          Total = m.Total, Latest = m.Latest, Maximum = m.Maximum, Calls = m.Calls
+        }).ToArray(),
         Sources = sources.Select(source => {
           var measured = source.Slots.Where(slot => !slot.TooHot).ToArray();
           var hot = source.Slots.Where(slot => slot.TooHot).ToArray();
