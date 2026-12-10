@@ -22,6 +22,10 @@ namespace TimberProfiler.Core {
     public ReportMethod[] UnmeasurablePatches = Array.Empty<ReportMethod>();
     public string[] HotMethodNames = Array.Empty<string>();
     public string[] InitialHookCounts = Array.Empty<string>();
+    public string DeepMod;
+    public int DeepCandidates, DeepHookLimit, DeepHooked, DeepLimitSkipped;
+    public string[] DeepSkipped = Array.Empty<string>();
+    public string[] DeepUncalled = Array.Empty<string>();
   }
 
   internal sealed class ReportDiagnostics {
@@ -72,6 +76,17 @@ namespace TimberProfiler.Core {
           + OnOff(report.CsvEnabled) + "; component hooks " + OnOff(report.ComponentHooks)
           + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
           + report.HotMethodLimit + " calls/frame");
+      if (report.DeepMod != null) {
+        b.AppendLine("DEEP RECORDING: " + report.DeepMod + "; frame times and method costs may be inflated by extra probes.");
+        b.AppendLine("  Initial extra method hooks: " + report.DeepHooked + " / " + report.DeepHookLimit
+            + " cap; " + report.DeepCandidates + " candidates; "
+            + report.DeepLimitSkipped + " skipped by cap");
+        b.AppendLine("  Ordinary methods, lambdas, and job code are included when managed and hookable.");
+        b.AppendLine("  Skipped or failed examples:");
+        foreach (var item in report.DeepSkipped.Take(30)) b.AppendLine("    " + item);
+        b.AppendLine("  Hooked but uncalled examples (could be unused, inlined, or Burst/native):");
+        foreach (var item in report.DeepUncalled.Take(30)) b.AppendLine("    " + item);
+      }
       b.AppendLine("Recorded duration: " + N(report.ActiveSeconds, "F1")
           + " s (unfocused pauses excluded)");
       if (report.ExcludedSeconds > 0)
@@ -159,6 +174,8 @@ namespace TimberProfiler.Core {
       b.AppendLine("  Hot methods and failed or missing hooks are unmeasured. Inlined, native, and Burst code may be absent.");
       b.AppendLine("  Allocation rate is global; this recording cannot identify allocation sources.");
       b.AppendLine("  Worker CPU time is separate from frame time and may overlap with main-thread work.");
+      if (report.DeepMod != null)
+        b.AppendLine("  Deep recording adds hook overhead; compare frame times using ordinary recordings only.");
       return b.ToString();
     }
 

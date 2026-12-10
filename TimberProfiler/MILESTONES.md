@@ -58,6 +58,8 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M6 — Deep diagnosis and separate-run comparison
 
+**Status:** Implemented opt-in one-mod deep recording with a Mod Settings selector and extra-hook cap, prioritizing update/tick/job-like managed methods and including lambdas. Deep reports flag inflated timing and list coverage, skipped/failed/Burst candidates, and uncalled hooks. Added an offline separate-run comparison tool with mod-presence checks, context warnings, and ordinary-run frame/tick deltas. Automated tests and builds pass; deep-hook behavior and an on/off comparison still need in-game runs.
+
 **Build:** Allow selecting one mod for a deep recording that also probes its ordinary methods, lambdas, and job code. Limit hook count and hot calls, report failed/inlined/Burst methods, and label deep-recording frame times as inflated. Add a comparison workflow for two reports from the same save and speed, one with the target mod enabled and one disabled. Do not use live mod suspension for the initial comparison workflow.
 
 **Done when:** Deep scan identifies costly methods in a mod that has no integration code, and the comparison reports frame/tick differences without claiming that a partial method sum equals the mod's full cost.

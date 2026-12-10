@@ -83,6 +83,7 @@ namespace TimberProfiler {
 
   internal sealed class PanelSnapshot {
     public bool Recording;
+    public string DeepMod;
     public bool Starting;
     public string Status = "Ready";
     public string LastReportName;
@@ -140,6 +141,7 @@ namespace TimberProfiler {
     private PanelSnapshot Snapshot() {
       var snapshot = new PanelSnapshot {
         Recording = _recorder.IsRecording,
+        DeepMod = _recorder.IsRecording ? _recorder.DeepMod : null,
         Starting = _recorder.IsStarting,
         LastReportName = _recorder.LastReportPath == null ? null : Path.GetFileName(_recorder.LastReportPath)
       };
@@ -358,7 +360,9 @@ namespace TimberProfiler {
 
     private void DrawCompact() {
       Label(new Rect(13, 5, 190, 17), "Timber Profiler", _titleStyle);
-      Label(new Rect(_rect.width - 190, 5, 105, 17), _data.Status, _data.Recording ? _cyanStyle : _mutedStyle);
+      Label(new Rect(_rect.width - 190, 5, 105, 17),
+          _data.DeepMod == null ? _data.Status : _data.Status.Replace("REC", "DEEP"),
+          _data.Recording ? _cyanStyle : _mutedStyle);
       Label(new Rect(13, 27, 58, 28), FormatFps(_data.Fps), _valueStyle);
       Label(new Rect(13, 53, 52, 13), "FPS", _mutedStyle);
       if (Settings.ShowFrameGraph.Value) Graph(new Rect(79, 29, _rect.width - 208, 31));
@@ -392,7 +396,8 @@ namespace TimberProfiler {
           GUIUtility.systemCopyBuffer = Recorder.LastReportPath;
       } else Label(new Rect(13, _rect.height - 35, _rect.width - 26, 18),
           !_data.Recording ? "Start recording to see measured sources"
-              : _data.Stutters + " recent stutters"
+              : (_data.DeepMod == null ? "" : "DEEP " + _data.DeepMod + " · ")
+                  + _data.Stutters + " recent stutters"
                   + (_data.HotMethods > 0 ? " · unmeasured methods make totals too low" : ""), _mutedStyle);
     }
 
@@ -437,7 +442,8 @@ namespace TimberProfiler {
         if (hasSelection) DrawMethodDetails(new Rect(13, _rect.height - 137,
             _rect.width - 26, 112));
         Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
-            _data.HotMethods + " hot methods unmeasured", _mutedStyle);
+            _data.DeepMod == null ? _data.HotMethods + " hot methods unmeasured"
+                : "DEEP " + _data.DeepMod + " · frame times inflated", _mutedStyle);
         return;
       }
       var left = Mathf.Min(230, _rect.width * 0.29f);
@@ -473,7 +479,9 @@ namespace TimberProfiler {
         else DrawColonyDiagnostics(content);
       }
       Label(new Rect(13, _rect.height - 25, left, 17),
-          _data.HotMethods + " hot methods unmeasured · " + _data.Stutters + " stutters", _mutedStyle);
+          _data.DeepMod == null
+              ? _data.HotMethods + " hot methods unmeasured · " + _data.Stutters + " stutters"
+              : "DEEP " + _data.DeepMod + " · inflated frames", _mutedStyle);
       Label(new Rect(_rect.width - 226, _rect.height - 25, 212, 17),
           "Panel draw CPU " + _panelDrawMsPerFrame.ToString("F2") + " ms/frame · "
               + _observedFps.ToString("F0") + " FPS", _mutedStyle);
@@ -576,7 +584,9 @@ namespace TimberProfiler {
 
     private void Header(Mode leftMode, Mode rightMode) {
       Label(new Rect(13, 12, 116, 19), "Timber Profiler", _titleStyle);
-      Label(new Rect(130, 13, 60, 18), _data.Status, _data.Recording ? _cyanStyle : _mutedStyle);
+      Label(new Rect(130, 13, 60, 18),
+          _data.DeepMod == null ? _data.Status : _data.Status.Replace("REC", "D"),
+          _data.Recording ? _cyanStyle : _mutedStyle);
       var controlsX = _rect.width - 250;
       if (GUI.Button(new Rect(controlsX, 8, 60, 25), leftMode.ToString(), _buttonStyle)) SetMode(leftMode);
       if (GUI.Button(new Rect(controlsX + 64, 8, 70, 25), rightMode.ToString(), _buttonStyle)) SetMode(rightMode);

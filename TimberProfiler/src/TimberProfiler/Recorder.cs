@@ -36,6 +36,8 @@ namespace TimberProfiler {
     private bool _writeCsv;
     private int _capSeconds;
     private int _hotMethodLimit;
+    private int _deepHookLimit;
+    private string _deepMod;
     private bool _probeComponents;
     private bool _probePatches;
     private ITickableSingletonService _tickService;
@@ -62,6 +64,7 @@ namespace TimberProfiler {
     public bool IsRecording { get; private set; }
     public bool IsStarting => _pendingStart;
     public bool IsStopping => _pendingStop;
+    public string DeepMod => _deepMod;
     public long Frames => _frames;
     public long TicksRecorded => _ticks;
     public double AverageFrameMs => _history.AverageMs;
@@ -202,6 +205,9 @@ namespace TimberProfiler {
         _probePatches = _recordingSettings.ProbePatches.Value;
         _capSeconds = Math.Max(1, _recordingSettings.RecordCapMinutes.Value) * 60;
         _hotMethodLimit = Math.Max(1, _recordingSettings.HotMethodLimit.Value);
+        _deepMod = _recordingSettings.DeepScanMod.Value == "Off"
+            ? null : _recordingSettings.DeepScanMod.Value;
+        _deepHookLimit = _recordingSettings.DeepHookLimit.Value;
         var cacheName = _hotMethodLimit == 2000 ? "hot-methods.txt"
             : "hot-methods-" + _hotMethodLimit + ".txt";
         _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
@@ -214,7 +220,7 @@ namespace TimberProfiler {
           _hotCache.Load();
         }
         Probes.Install(_singletons, new SourceMap(_mods), _hotCache,
-            _probeComponents, _probePatches);
+            _probeComponents, _probePatches, _deepMod, _deepHookLimit);
         _diagnostics.Start(_recordingSettings.ReadGameTimers.Value);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
@@ -315,7 +321,13 @@ namespace TimberProfiler {
             .Select(ToReportMethod).ToArray(),
         HotMethodNames = Probes.TooHot.ToArray(),
         InitialHookCounts = allSlots.GroupBy(slot => slot.MethodKind).OrderBy(group => group.Key)
-            .Select(group => group.Key + ": " + group.Count() + " methods").ToArray()
+            .Select(group => group.Key + ": " + group.Count() + " methods").ToArray(),
+        DeepMod = Probes.DeepMod, DeepCandidates = Probes.DeepCandidates,
+        DeepHookLimit = _deepHookLimit, DeepLimitSkipped = Probes.DeepLimitSkipped,
+        DeepHooked = allSlots.Count(slot => slot.MethodKind == Probes.Kind.DeepMethod && !slot.CachedHot),
+        DeepSkipped = Probes.DeepSkipped.ToArray(),
+        DeepUncalled = allSlots.Where(slot => slot.MethodKind == Probes.Kind.DeepMethod
+            && slot.Calls == 0 && !slot.CachedHot).Select(MethodName).ToArray()
       };
     }
 

@@ -18,7 +18,7 @@ namespace TimberProfiler {
     internal enum Kind {
       TickSingleton, ParallelTickStart, ParallelTickWait, TickComponent,
       UpdateSingleton, LateUpdateSingleton, UpdateComponent, LateUpdateComponent,
-      MonoBehaviourUpdate, PatchedMethod, PatchCode
+      MonoBehaviourUpdate, PatchedMethod, PatchCode, DeepMethod
     }
     internal sealed class Slot {
       public MethodBase Method;
@@ -50,10 +50,14 @@ namespace TimberProfiler {
     internal static int Failures { get; private set; }
     internal static bool Active { get; private set; }
     internal static double HookCostMs { get; private set; }
+    internal static string DeepMod { get; private set; }
+    internal static int DeepCandidates { get; private set; }
+    internal static int DeepLimitSkipped { get; private set; }
+    internal static readonly List<string> DeepSkipped = new List<string>();
     private static int _calibrationCounter;
 
     internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache,
-        bool probeComponents, bool probePatches) {
+        bool probeComponents, bool probePatches, string deepMod = null, int deepHookLimit = 500) {
       Uninstall();
       _hotCache = hotCache;
       ByMethod.Clear();
@@ -62,6 +66,9 @@ namespace TimberProfiler {
       CachedHotCount = 0;
       Failures = 0;
       HookCostMs = 0;
+      DeepMod = string.IsNullOrWhiteSpace(deepMod) || deepMod == "Off" ? null : deepMod;
+      DeepCandidates = DeepLimitSkipped = 0;
+      DeepSkipped.Clear();
       _mainThreadId = Thread.CurrentThread.ManagedThreadId;
       var targets = new Dictionary<MethodBase, Kind>();
       var patchParents = new Dictionary<MethodBase, List<MethodBase>>();
@@ -142,6 +149,50 @@ namespace TimberProfiler {
           parents.Add(method);
         }
       }
+      if (DeepMod != null) {
+        var candidates = new List<MethodInfo>();
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
+            .Where(assembly => sources.IsModAssembly(assembly) && sources.Of(assembly) == DeepMod)) {
+          try {
+            foreach (var type in AccessTools.GetTypesFromAssembly(assembly)) {
+              if (type == null) continue;
+              foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                  | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)) {
+                if (targets.ContainsKey(method) || method.IsSpecialName) continue;
+                DeepCandidates++;
+                if (method.IsAbstract || method.ContainsGenericParameters || type.ContainsGenericParameters) {
+                  DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (generic or abstract)");
+                  continue;
+                }
+                try {
+                  if (method.GetMethodBody() == null) {
+                    DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (no managed body)");
+                    continue;
+                  }
+                  if (method.GetCustomAttributesData().Any(attribute =>
+                      attribute.AttributeType.Name.Contains("BurstCompile"))
+                      || type.GetCustomAttributesData().Any(attribute =>
+                          attribute.AttributeType.Name.Contains("BurstCompile"))) {
+                    DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (Burst compiled)");
+                    continue;
+                  }
+                } catch {
+                  DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (metadata unavailable)");
+                  continue;
+                }
+                candidates.Add(method);
+              }
+            }
+          } catch (Exception e) {
+            DeepSkipped.Add(assembly.GetName().Name + " (scan failed: " + e.Message + ")");
+          }
+        }
+        var limit = Math.Max(1, deepHookLimit);
+        var ordered = candidates.OrderByDescending(DeepPriority)
+            .ThenBy(method => method.DeclaringType.FullName).ThenBy(method => method.Name).ToArray();
+        DeepLimitSkipped = Math.Max(0, ordered.Length - limit);
+        foreach (var method in ordered.Take(limit)) AddTarget(method, Kind.DeepMethod);
+      }
       var harmony = new Harmony(HarmonyId);
       var prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
       var finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
@@ -175,10 +226,27 @@ namespace TimberProfiler {
         } catch (Exception e) {
           ByMethod.Remove(method);
           Failures++;
+          if (target.Value == Kind.DeepMethod)
+            DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name
+                + " (hook failed: " + e.Message + ")");
           Debug.LogWarning("[TimberProfiler] Cannot time " + method + ": " + e.Message);
         }
       }
       CalibrateHookCost();
+    }
+
+    private static int DeepPriority(MethodInfo method) {
+      var name = method.Name;
+      if (name.IndexOf("Tick", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Update", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Execute", StringComparison.OrdinalIgnoreCase) >= 0) return 3;
+      if (name.IndexOf("Calculate", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Compute", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Process", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Apply", StringComparison.OrdinalIgnoreCase) >= 0
+          || name.IndexOf("Simulate", StringComparison.OrdinalIgnoreCase) >= 0) return 2;
+      return name.Contains("<") ? 1 : 0;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

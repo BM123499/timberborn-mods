@@ -64,4 +64,20 @@ public sealed class RunReportTests {
     Assert.Contains("Frames: 1", RunReportWriter.Write(report, 1000));
     Assert.Contains("Ticks in frames: 2", RunReportWriter.Write(report, 1000));
   }
+
+  [Fact]
+  public void DeepReportWarnsThatFrameTimesAreInflatedAndListsCoverage() {
+    var report = new RunReport {
+      DeepMod = "Beaver Breeze", DeepCandidates = 620, DeepHookLimit = 500,
+      DeepHooked = 498, DeepLimitSkipped = 120,
+      DeepSkipped = new[] { "Breeze.NativeRun (no managed body)" },
+      DeepUncalled = new[] { "Breeze.OptionalRun" }
+    };
+    var text = RunReportWriter.Write(report, 1000);
+    Assert.Contains("DEEP RECORDING: Beaver Breeze", text);
+    Assert.Contains("frame times and method costs may be inflated", text);
+    Assert.Contains("Initial extra method hooks: 498 / 500 cap", text);
+    Assert.Contains("Breeze.NativeRun (no managed body)", text);
+    Assert.Contains("Breeze.OptionalRun", text);
+  }
 }

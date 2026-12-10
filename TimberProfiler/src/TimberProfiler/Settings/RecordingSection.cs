@@ -1,5 +1,6 @@
 using ModSettings.Common;
 using ModSettings.Core;
+using System.Linq;
 using Timberborn.Modding;
 using Timberborn.SettingsSystem;
 
@@ -11,7 +12,8 @@ namespace TimberProfiler.Settings {
     public readonly ModSetting<bool> ShowPanelAtStart, ShowFrameGraph, ShowSources, ShowMethodDetails;
     public readonly ModSetting<bool> WriteCsv, ProbeComponents, ProbePatches;
     public readonly ModSetting<bool> ShowSystemDiagnostics, ShowColonyDiagnostics, ReadGameTimers;
-    public readonly RangeIntModSetting RecordCapMinutes, HotMethodLimit;
+    public readonly RangeIntModSetting RecordCapMinutes, HotMethodLimit, DeepHookLimit;
+    public readonly LimitedStringModSetting DeepScanMod;
 
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
@@ -63,6 +65,17 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Forget methods previously skipped for being called too often. "
               + "The next recording measures them again and updates the saved exclusions. "
               + "This option resets itself when recording starts."));
+      var deepOptions = new[] { "Off" }.Concat(mods.EnabledMods
+          .Where(mod => mod.DisplayName != "Timber Profiler")
+          .Select(mod => mod.DisplayName).Distinct().OrderBy(name => name))
+          .Select(name => new NonLocalizedLimitedStringModSettingValue(name)).ToArray();
+      DeepScanMod = new LimitedStringModSetting(0, deepOptions, ModSettingDescriptor
+          .Create("Deep scan one mod")
+          .SetTooltip("Next recording also times ordinary methods, lambdas, and job code in this mod. "
+              + "This can make the game slower; use only for diagnosis."));
+      DeepHookLimit = new RangeIntModSetting(500, 100, 1500, ModSettingDescriptor
+          .Create("Deep scan hook cap")
+          .SetTooltip("Maximum extra methods hooked in the selected mod. Applies to the next recording."));
     }
 
     protected override string ModId => "TimberProfiler";
@@ -84,6 +97,8 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(ReadGameTimers, "TimberProfiler.ReadGameTimers");
       AddCustomModSetting(HotMethodLimit, "TimberProfiler.HotMethodLimit");
       AddCustomModSetting(RecheckHotMethods, "TimberProfiler.RecheckHotMethods");
+      AddCustomModSetting(DeepScanMod, "TimberProfiler.DeepScanMod");
+      AddCustomModSetting(DeepHookLimit, "TimberProfiler.DeepHookLimit");
     }
   }
 }
