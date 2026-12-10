@@ -26,13 +26,17 @@ namespace TimberProfiler {
       _lastRefresh = Time.unscaledTime;
       var text = new StringBuilder();
       if (_recorder.IsRecording) {
+        var frames = _recorder.CurrentFrames;
         text.AppendLine("Recording  " + _recorder.ElapsedSeconds.ToString("F1") + " s");
         text.AppendLine("Frames " + _recorder.Frames + "   Average " + _recorder.AverageFrameMs.ToString("F2") + " ms");
+        text.AppendLine("P50 " + frames.P50Ms.ToString("F1") + "  P99 " + frames.P99Ms.ToString("F1")
+            + " ms   1% low " + frames.OnePercentLowFps.ToString("F0") + " FPS");
         text.AppendLine("Ticks/s " + _recorder.TicksPerSecond.ToString("F1"));
-        text.AppendLine("Observed CPU self ms/frame (all threads)");
-        foreach (var slot in Probes.Slots.Where(s => !s.TooHot).OrderByDescending(s => s.SelfTicks).Take(8)) {
+        if (Probes.TooHot.Count > 0) text.AppendLine(Probes.TooHot.Count + " hot methods unmeasured");
+        text.AppendLine("Observed main CPU self ms/frame");
+        foreach (var slot in Probes.Slots.Where(s => !s.TooHot).OrderByDescending(s => s.MainSelfTicks).Take(8)) {
           text.AppendLine(slot.Source + "  " + slot.Method.DeclaringType.Name + "." + slot.Method.Name
-              + "  " + (slot.SelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames)).ToString("F2") + " ms");
+              + "  " + (slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames)).ToString("F2") + " ms");
         }
       } else {
         text.AppendLine(_recorder.IsStarting ? "Starting at the next safe tick…" : "Ready to record");

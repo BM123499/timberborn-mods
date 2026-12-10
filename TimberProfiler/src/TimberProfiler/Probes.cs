@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
 using Timberborn.BaseComponentSystem;
@@ -44,6 +45,8 @@ namespace TimberProfiler {
     }
     internal static int Failures { get; private set; }
     internal static bool Active { get; private set; }
+    internal static double HookCostMs { get; private set; }
+    private static int _calibrationCounter;
 
     internal static void Install(ISingletonRepository singletons, SourceMap sources) {
       Uninstall();
@@ -51,6 +54,7 @@ namespace TimberProfiler {
       Slots.Clear();
       TooHot.Clear();
       Failures = 0;
+      HookCostMs = 0;
       _mainThreadId = Thread.CurrentThread.ManagedThreadId;
       var targets = new Dictionary<MethodBase, Kind>();
       var patchParents = new Dictionary<MethodBase, List<MethodBase>>();
@@ -158,6 +162,37 @@ namespace TimberProfiler {
           Failures++;
           Debug.LogWarning("[TimberProfiler] Cannot time " + method + ": " + e.Message);
         }
+      }
+      CalibrateHookCost();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CalibrationMethod() { _calibrationCounter++; }
+
+    private static void CalibrateHookCost() {
+      const int samples = 10000;
+      const string calibrationId = "TimberProfiler.Calibration";
+      var method = AccessTools.Method(typeof(Probes), nameof(CalibrationMethod));
+      var harmony = new Harmony(calibrationId);
+      var prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
+      var finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
+      try {
+        for (var i = 0; i < 100; i++) CalibrationMethod();
+        var start = Stopwatch.GetTimestamp();
+        for (var i = 0; i < samples; i++) CalibrationMethod();
+        var bareTicks = Stopwatch.GetTimestamp() - start;
+        ByMethod[method] = new Slot { Method = method };
+        harmony.Patch(method, prefix: prefix, finalizer: finalizer);
+        for (var i = 0; i < 100; i++) CalibrationMethod();
+        start = Stopwatch.GetTimestamp();
+        for (var i = 0; i < samples; i++) CalibrationMethod();
+        var hookedTicks = Stopwatch.GetTimestamp() - start;
+        HookCostMs = Math.Max(0, hookedTicks - bareTicks) * 1000.0 / Stopwatch.Frequency / samples;
+      } catch (Exception e) {
+        Debug.LogWarning("[TimberProfiler] Cannot calibrate hook cost: " + e.Message);
+      } finally {
+        harmony.Unpatch(method, HarmonyPatchType.All, calibrationId);
+        ByMethod.Remove(method);
       }
     }
 

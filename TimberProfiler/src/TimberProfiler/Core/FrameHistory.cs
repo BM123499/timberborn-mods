@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+
+namespace TimberProfiler.Core {
+  internal readonly struct FrameSummary {
+    public readonly int Count;
+    public readonly double AverageMs;
+    public readonly double P50Ms;
+    public readonly double P95Ms;
+    public readonly double P99Ms;
+    public readonly double MaxMs;
+    // FPS calculated from the mean frame time of the slowest 1% of frames.
+    public readonly double OnePercentLowFps;
+    public readonly int Stutters;
+
+    public FrameSummary(int count, double averageMs, double p50Ms, double p95Ms,
+        double p99Ms, double maxMs, double onePercentLowFps, int stutters) {
+      Count = count;
+      AverageMs = averageMs;
+      P50Ms = p50Ms;
+      P95Ms = p95Ms;
+      P99Ms = p99Ms;
+      MaxMs = maxMs;
+      OnePercentLowFps = onePercentLowFps;
+      Stutters = stutters;
+    }
+  }
+
+  internal readonly struct SlowFrame {
+    public readonly int Frame;
+    public readonly double Milliseconds;
+    public readonly int Ticks;
+
+    public SlowFrame(int frame, double milliseconds, int ticks) {
+      Frame = frame;
+      Milliseconds = milliseconds;
+      Ticks = ticks;
+    }
+  }
+
+  // Chunked storage avoids resizing one large array during a long recording.
+  internal sealed class FrameHistory {
+    private const int ChunkSize = 4096;
+    private readonly List<float[]> _milliseconds = new List<float[]>();
+    private readonly List<int[]> _ticks = new List<int[]>();
+    private readonly List<byte[]> _stutters = new List<byte[]>();
+    private double _sumMs;
+    private int _stutterCount;
+
+    public int Count { get; private set; }
+    public double AverageMs => Count == 0 ? 0 : _sumMs / Count;
+    public int StutterCount => _stutterCount;
+
+    public bool Add(double milliseconds, int ticks) {
+      if (double.IsNaN(milliseconds) || double.IsInfinity(milliseconds) || milliseconds < 0)
+        throw new ArgumentOutOfRangeException(nameof(milliseconds));
+      if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks));
+      if (Count % ChunkSize == 0) {
+        _milliseconds.Add(new float[ChunkSize]);
+        _ticks.Add(new int[ChunkSize]);
+        _stutters.Add(new byte[ChunkSize]);
+      }
+      var stutter = milliseconds > Math.Max(33.0, 2.5 * AverageMs);
+      var chunk = Count / ChunkSize;
+      var offset = Count % ChunkSize;
+      _milliseconds[chunk][offset] = (float)milliseconds;
+      _ticks[chunk][offset] = ticks;
+      _stutters[chunk][offset] = (byte)(stutter ? 1 : 0);
+      _sumMs += milliseconds;
+      Count++;
+      if (stutter) _stutterCount++;
+      return stutter;
+    }
+
+    public double Milliseconds(int index) {
+      CheckIndex(index);
+      return _milliseconds[index / ChunkSize][index % ChunkSize];
+    }
+
+    public int Ticks(int index) {
+      CheckIndex(index);
+      return _ticks[index / ChunkSize][index % ChunkSize];
+    }
+
+    public bool IsStutter(int index) {
+      CheckIndex(index);
+      return _stutters[index / ChunkSize][index % ChunkSize] != 0;
+    }
+
+    public FrameSummary Summarize() {
+      if (Count == 0) return new FrameSummary(0, 0, 0, 0, 0, 0, 0, 0);
+      var sorted = new double[Count];
+      for (var i = 0; i < Count; i++) sorted[i] = Milliseconds(i);
+      Array.Sort(sorted);
+      var slowCount = Math.Max(1, (int)Math.Ceiling(Count * 0.01));
+      double slowSum = 0;
+      for (var i = Count - slowCount; i < Count; i++) slowSum += sorted[i];
+      return new FrameSummary(Count, AverageMs, Percentile(sorted, 0.50), Percentile(sorted, 0.95),
+          Percentile(sorted, 0.99), sorted[Count - 1], slowSum == 0 ? 0 : 1000.0 * slowCount / slowSum,
+          _stutterCount);
+    }
+
+    public SlowFrame[] Slowest(int maximum) {
+      if (maximum <= 0) return Array.Empty<SlowFrame>();
+      var top = new List<SlowFrame>(Math.Min(maximum, Count));
+      for (var i = 0; i < Count; i++) {
+        var value = Milliseconds(i);
+        if (top.Count == maximum && value <= top[top.Count - 1].Milliseconds) continue;
+        var insert = 0;
+        while (insert < top.Count && top[insert].Milliseconds >= value) insert++;
+        top.Insert(insert, new SlowFrame(i + 1, value, Ticks(i)));
+        if (top.Count > maximum) top.RemoveAt(maximum);
+      }
+      return top.ToArray();
+    }
+
+    private static double Percentile(double[] sorted, double fraction) {
+      var position = (sorted.Length - 1) * fraction;
+      var lower = (int)position;
+      var upper = Math.Min(sorted.Length - 1, lower + 1);
+      return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
+    }
+
+    private void CheckIndex(int index) {
+      if (index < 0 || index >= Count) throw new ArgumentOutOfRangeException(nameof(index));
+    }
+  }
+}

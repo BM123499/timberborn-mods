@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using TimberProfiler.Core;
 using Timberborn.Modding;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -26,7 +27,8 @@ namespace TimberProfiler {
     private GameObject _focusWatcher;
     private long _ticks;
     private long _frames;
-    private double _frameMs;
+    private long _lastFrameTicks;
+    private FrameHistory _history = new FrameHistory();
     private bool _pendingStart;
     private bool _pendingStop;
     private readonly StringBuilder _csv = new StringBuilder();
@@ -42,9 +44,10 @@ namespace TimberProfiler {
     public bool IsStarting => _pendingStart;
     public bool IsStopping => _pendingStop;
     public long Frames => _frames;
-    public double AverageFrameMs => _frames == 0 ? 0 : _frameMs / _frames;
+    public double AverageFrameMs => _history.AverageMs;
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
+    internal FrameSummary CurrentFrames => _history.Summarize();
 
     public Recorder(ISingletonRepository singletons, ModRepository mods) {
       _singletons = singletons;
@@ -93,10 +96,11 @@ namespace TimberProfiler {
       }
       var ms = (now - _last) * 1000.0 / Stopwatch.Frequency;
       _last = now;
+      var tickDelta = (int)Math.Min(int.MaxValue, _ticks - _lastFrameTicks);
+      _lastFrameTicks = _ticks;
+      var stutter = _history.Add(ms, tickDelta);
       _frames++;
-      _frameMs += ms;
-      _csv.Append(_frames).Append(',').Append(ms.ToString("F4", System.Globalization.CultureInfo.InvariantCulture))
-          .Append(',').Append(_ticks);
+      FrameCsv.FramePrefix(_csv, (int)_frames, ms, _ticks, tickDelta, stutter);
       foreach (var mod in _modColumns) {
         long total = 0;
         foreach (var slot in mod.Slots) if (!slot.TooHot) total += slot.MainSelfTicks;
@@ -146,7 +150,8 @@ namespace TimberProfiler {
 
     private void Start() {
       _ticks = _frames = 0;
-      _frameMs = 0;
+      _lastFrameTicks = 0;
+      _history = new FrameHistory();
       _modColumns.Clear();
       try {
         Probes.Install(_singletons, new SourceMap(_mods));
@@ -162,9 +167,8 @@ namespace TimberProfiler {
             Slots = Probes.Slots.Where(s => s.Source == mod.DisplayName).ToArray()
           });
         }
-        _csv.Clear().Append("frame,frame_ms,cumulative_ticks");
-        foreach (var mod in _modColumns) _csv.Append(',').Append(mod.CsvName);
-        _csv.AppendLine();
+        _csv.Clear();
+        FrameCsv.Header(_csv, _modColumns.Select(mod => mod.CsvName));
         _start = _last = Stopwatch.GetTimestamp();
         _unfocusedTicks = 0;
         _focusLostAt = Application.isFocused ? 0 : _start;
@@ -184,40 +188,71 @@ namespace TimberProfiler {
       var report = new StringBuilder();
       report.AppendLine("TIMBER PROFILER");
       report.AppendLine("Recorded duration: " + seconds.ToString("F1") + " s (unfocused pauses excluded)");
-      report.AppendLine("Frames: " + _frames + ", average: " + (_frames == 0 ? 0 : _frameMs / _frames).ToString("F3") + " ms");
-      report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2"));
+      var frameStats = _history.Summarize();
+      report.AppendLine("Frames: " + frameStats.Count + ", average: " + frameStats.AverageMs.ToString("F3") + " ms");
+      report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2")
+          + ", wall ms/tick: " + (_ticks == 0 ? 0 : seconds * 1000.0 / _ticks).ToString("F2"));
+      if (_ticks != _lastFrameTicks)
+        report.AppendLine("  Last CSV frame includes " + _lastFrameTicks + " ticks; "
+            + (_ticks - _lastFrameTicks) + " additional ticks occurred before recording stopped.");
+      report.AppendLine("FRAME DISTRIBUTION");
+      report.AppendLine("  p50 " + frameStats.P50Ms.ToString("F3") + " ms | p95 "
+          + frameStats.P95Ms.ToString("F3") + " ms | p99 " + frameStats.P99Ms.ToString("F3")
+          + " ms | max " + frameStats.MaxMs.ToString("F3") + " ms");
+      report.AppendLine("  1% low " + frameStats.OnePercentLowFps.ToString("F1")
+          + " FPS (from the mean of the slowest 1% frame times); stutters " + frameStats.Stutters);
+      report.AppendLine("SLOWEST FRAMES");
+      foreach (var frame in _history.Slowest(10))
+        report.AppendLine("  #" + frame.Frame + " | " + frame.Milliseconds.ToString("F3")
+            + " ms | " + frame.Ticks + " ticks");
       report.AppendLine("Enabled mods:");
       foreach (var mod in _mods.EnabledMods) report.AppendLine("  " + mod.DisplayName + " " + mod.Manifest.Version.Full);
       report.AppendLine("INITIAL HOOK COVERAGE (hot methods may have been removed during recording)");
       foreach (var kind in Probes.Slots.GroupBy(s => s.MethodKind).OrderBy(g => g.Key))
         report.AppendLine("  " + kind.Key + ": " + kind.Count() + " methods");
-      report.AppendLine("PER MOD (observed main-thread self time only; hot methods omitted; patch code is part of the total)");
+      report.AppendLine("PER MOD (observed self time; hot methods unmeasured after removal; patch code is part of the total)");
       report.AppendLine("  Game methods patched by mods remain under Game; time inside transpilers cannot be separated.");
+      report.AppendLine("  Worker CPU time is separate and must not be added to frame time.");
       foreach (var mod in _modColumns.OrderByDescending(m => m.Slots.Where(s => !s.TooHot).Sum(s => s.MainSelfTicks))) {
         var measured = mod.Slots.Where(s => !s.TooHot).ToArray();
         var total = measured.Sum(s => s.MainSelfTicks);
+        var worker = measured.Sum(s => Math.Max(0, s.SelfTicks - s.MainSelfTicks));
         var patches = measured.Where(s => s.IsPatchCode).Sum(s => s.MainSelfTicks);
-        report.AppendLine("  " + mod.Name + ": " + Ms(total).ToString("F3") + " ms total, "
+        var hot = mod.Slots.Where(s => s.TooHot).ToArray();
+        report.AppendLine("  " + mod.Name + ": " + Ms(total).ToString("F3") + " ms main-thread total, "
             + (_frames == 0 ? 0 : Ms(total) / _frames).ToString("F3") + " ms/frame; patch code "
-            + Ms(patches).ToString("F3") + " ms total");
+            + Ms(patches).ToString("F3") + " ms; worker CPU " + Ms(worker).ToString("F3")
+            + " ms; " + (hot.Length == 0 ? "no hot methods skipped" : hot.Length + " hot methods unmeasured"));
+        foreach (var slot in hot)
+          report.AppendLine("    UNMEASURED " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
         foreach (var slot in measured.OrderByDescending(s => s.MainSelfTicks).Take(10)) {
           report.AppendLine("    " + slot.MethodKind + " "
               + slot.Method.DeclaringType.FullName + "." + slot.Method.Name + " | "
               + Ms(slot.MainSelfTicks).ToString("F3") + " ms main-thread self | " + slot.Calls + " calls (all threads)");
         }
       }
-      report.AppendLine("TIMED METHODS (self and inclusive time across all threads; game methods patched by mods belong to Game)");
+      report.AppendLine("TIMED METHODS (main/worker CPU time; hot methods have only early, distorted samples)");
       foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(100)) {
         report.AppendLine("  " + slot.Source + " | " + slot.MethodKind + " | "
             + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
-            + " | self " + Ms(slot.SelfTicks).ToString("F3")
+            + " | main self " + Ms(slot.MainSelfTicks).ToString("F3")
+            + " ms | worker self " + Ms(Math.Max(0, slot.SelfTicks - slot.MainSelfTicks)).ToString("F3")
             + " ms | total " + Ms(slot.Ticks).ToString("F3")
             + " ms | " + slot.Calls + " calls");
       }
+      report.AppendLine("BACKGROUND THREADS (CPU self time; not added to main frame time)");
+      foreach (var slot in Probes.Slots.Where(s => !s.TooHot && s.SelfTicks > s.MainSelfTicks)
+          .OrderByDescending(s => s.SelfTicks - s.MainSelfTicks).Take(20))
+        report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
+            + " | " + Ms(slot.SelfTicks - slot.MainSelfTicks).ToString("F3") + " ms worker self");
       report.AppendLine("PATCH HOOKS WITH NO OBSERVED CALLS (may be inlined or conditionally skipped)");
       foreach (var slot in Probes.Slots.Where(Probes.PatchHookNotMeasurable))
         report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
       report.AppendLine("Hook failures: " + Probes.Failures);
+      report.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted from method times)");
+      report.AppendLine("  " + Probes.HookCostMs.ToString("F6") + " ms/call; "
+          + Probes.Slots.Sum(slot => slot.Calls) + " observed calls; roughly "
+          + (Probes.HookCostMs * Probes.Slots.Sum(slot => slot.Calls)).ToString("F1") + " ms probe overhead");
       report.AppendLine("TOO HOT TO TIME (over 2,000 calls per frame)");
       foreach (var name in Probes.TooHot) report.AppendLine("  " + name);
       var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
