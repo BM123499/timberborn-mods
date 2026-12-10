@@ -33,9 +33,7 @@ namespace TimberProfiler {
     private ITickableSingletonService _tickService;
     private long _start;
     private long _last;
-    private long _focusLostAt;
-    private long _unfocusedTicks;
-    private long _unfocusedFrames;
+    private readonly FocusTracker _focus = new FocusTracker(Stopwatch.Frequency);
     private GameObject _focusWatcher;
     private long _ticks;
     private long _frames;
@@ -113,7 +111,10 @@ namespace TimberProfiler {
     public void LateUpdateSingleton() {
       if (!IsRecording) return;
       var now = Stopwatch.GetTimestamp();
-      if (_focusLostAt != 0) _unfocusedFrames++;
+      if (_focus.BeforeFrame(now, _last, _ticks - _lastFrameTicks)) {
+        _last = now;
+        return;
+      }
       if (_last == 0) {
         _last = now;
         return;
@@ -142,22 +143,11 @@ namespace TimberProfiler {
 
     internal void SetFocus(bool focused) {
       if (!IsRecording) return;
-      var now = Stopwatch.GetTimestamp();
-      if (!focused && _focusLostAt == 0) {
-        _focusLostAt = now;
-        _unfocusedFrames = 0;
-      } else if (focused && _focusLostAt != 0) {
-        if (_unfocusedFrames == 0) {
-          _unfocusedTicks += now - _focusLostAt;
-          _last = 0;
-        }
-        _focusLostAt = 0;
-      }
+      if (_focus.SetFocus(focused, Stopwatch.GetTimestamp(), _last, _ticks - _lastFrameTicks)) _last = 0;
     }
 
     private double ActiveSeconds(long now) {
-      var inactive = _unfocusedTicks + (_focusLostAt != 0 && _unfocusedFrames == 0 ? now - _focusLostAt : 0);
-      return Math.Max(0, (now - _start - inactive) / (double)Stopwatch.Frequency);
+      return _focus.ActiveTicks(_start, now, _last, _ticks - _lastFrameTicks) / (double)Stopwatch.Frequency;
     }
 
     private void ApplyPending(bool insideTick) {
@@ -194,9 +184,7 @@ namespace TimberProfiler {
         _csv.Clear();
         FrameCsv.Header(_csv, _modColumns.Select(mod => mod.CsvName));
         _start = _last = Stopwatch.GetTimestamp();
-        _unfocusedTicks = 0;
-        _focusLostAt = Application.isFocused ? 0 : _start;
-        _unfocusedFrames = 0;
+        _focus.Reset(Application.isFocused, _start);
         IsRecording = true;
         Debug.Log("[TimberProfiler] Recording started, " + Probes.Slots.Count + " methods hooked");
       } catch (Exception e) {
@@ -206,12 +194,16 @@ namespace TimberProfiler {
     }
 
     private void Stop() {
-      var seconds = ActiveSeconds(Stopwatch.GetTimestamp());
+      var stoppedAt = Stopwatch.GetTimestamp();
+      var seconds = ActiveSeconds(stoppedAt);
+      var excludedSeconds = _focus.ExcludedTicks(stoppedAt, _last, _ticks - _lastFrameTicks)
+          / (double)Stopwatch.Frequency;
       IsRecording = false;
       Probes.Uninstall();
       var report = new StringBuilder();
       report.AppendLine("TIMBER PROFILER");
       report.AppendLine("Recorded duration: " + seconds.ToString("F1") + " s (unfocused pauses excluded)");
+      if (excludedSeconds > 0) report.AppendLine("Unfocused pause excluded: " + excludedSeconds.ToString("F1") + " s");
       var frameStats = _history.Summarize();
       report.AppendLine("Frames: " + frameStats.Count + ", average: " + frameStats.AverageMs.ToString("F3") + " ms");
       report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2")

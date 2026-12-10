@@ -11,6 +11,16 @@ using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 
 namespace TimberProfiler {
+  public readonly struct MethodReading {
+    public readonly string Label;
+    public readonly string Value;
+
+    public MethodReading(string label, string value) {
+      Label = label;
+      Value = value;
+    }
+  }
+
   public sealed class ProfilerPanel : IUpdatableSingleton, IUnloadableSingleton {
     private readonly Recorder _recorder;
     private readonly PanelStack _panels;
@@ -42,7 +52,7 @@ namespace TimberProfiler {
         var message = _recorder.IsStarting ? "Starting at the next safe tick…" : "Ready to record";
         if (_recorder.LastReportPath != null)
           message += "\nSaved: " + Path.GetFileName(_recorder.LastReportPath);
-        _view.SetReadings(message, "", "", _recorder.RecentFrames(300));
+        _view.SetReadings(message, "", Array.Empty<MethodReading>(), _recorder.RecentFrames(300));
         return;
       }
 
@@ -61,7 +71,7 @@ namespace TimberProfiler {
       summary.Append("Last ").Append(frames.Count).Append("f  P50 ")
           .Append(frames.P50Ms.ToString("F1")).Append("  P99 ")
           .Append(frames.P99Ms.ToString("F1")).Append(" ms   1% low ")
-          .Append(frames.OnePercentLowFps.ToString("F0")).AppendLine(" FPS");
+          .Append(FormatLowFps(frames.OnePercentLowFps)).AppendLine(" FPS");
       summary.Append("Recent stutters ").Append(frames.Stutters);
       if (Probes.TooHot.Count > 0) summary.Append("   ").Append(Probes.TooHot.Count).Append(" hot methods skipped");
 
@@ -72,15 +82,16 @@ namespace TimberProfiler {
         if (mod.HotMethods > 0) mods.Append("  (").Append(mod.HotMethods).Append(" unmeasured)");
         mods.AppendLine();
       }
-      var methods = new StringBuilder();
-      foreach (var slot in Probes.Slots.Where(s => !s.TooHot).OrderByDescending(s => s.MainSelfTicks).Take(20)) {
-        methods.Append(slot.Source).Append("  ").Append(slot.Method.DeclaringType.Name)
-            .Append('.').Append(slot.Method.Name).Append("  ")
-            .Append((slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames))
-                .ToString("F3")).AppendLine(" ms/frame");
-      }
-      _view.SetReadings(summary.ToString(), mods.ToString(), methods.ToString(), recent);
+      var methods = Probes.Slots.Where(s => !s.TooHot).OrderByDescending(s => s.MainSelfTicks).Take(20)
+          .Select(slot => new MethodReading(slot.Source + "  " + slot.Method.DeclaringType.Name + "." + slot.Method.Name,
+              (slot.MainSelfTicks * 1000.0 / Stopwatch.Frequency / Math.Max(1, _recorder.Frames))
+                  .ToString("F3") + " ms"))
+          .ToArray();
+      _view.SetReadings(summary.ToString(), mods.ToString(), methods, recent);
     }
+
+    private static string FormatLowFps(double fps) => fps > 0 && fps < 0.1
+        ? "<0.1" : fps < 10 ? fps.ToString("F1") : fps.ToString("F0");
 
     private void SetVisible(bool visible) {
       if (visible && _view != null && _view.Failed) return;
@@ -110,9 +121,12 @@ namespace TimberProfiler {
     public InputBlocker InputBlocker;
     private string _summary = "Ready to record";
     private string _mods = "";
-    private string _methods = "";
+    private MethodReading[] _methods = Array.Empty<MethodReading>();
+    private GUIContent[] _methodNames = Array.Empty<GUIContent>();
     private int _modLines;
-    private int _methodLines;
+    private GUIStyle _methodNameStyle;
+    private GUIStyle _methodValueStyle;
+    private GUIStyle _methodTooltipStyle;
     private Texture2D _graph;
     private Color32[] _pixels;
     private Rect _rect = new Rect(40, 80, 440, 130);
@@ -123,12 +137,12 @@ namespace TimberProfiler {
     private float _graphScale = 33.3f;
     public bool Failed { get; private set; }
 
-    public void SetReadings(string summary, string mods, string methods, float[] frames) {
+    public void SetReadings(string summary, string mods, MethodReading[] methods, float[] frames) {
       _summary = summary;
       _mods = mods;
       _methods = methods;
       _modLines = mods.Count(c => c == '\n');
-      _methodLines = methods.Count(c => c == '\n');
+      _methodNames = methods.Select(method => new GUIContent(method.Label, method.Label)).ToArray();
       try { UpdateGraph(frames); }
       catch (Exception e) { Fail(e); }
     }
@@ -154,7 +168,14 @@ namespace TimberProfiler {
 
     private void OnGUI() {
       _rect.height = _collapsed ? 30 : Recorder.IsRecording ? 420 : 130;
-      try { _rect = GUI.Window(170629, _rect, DrawWindow, "Timber Profiler"); }
+      try {
+        if (_methodNameStyle == null) {
+          _methodNameStyle = new GUIStyle(GUI.skin.label) { wordWrap = false, clipping = TextClipping.Clip };
+          _methodValueStyle = new GUIStyle(_methodNameStyle) { alignment = TextAnchor.MiddleRight };
+          _methodTooltipStyle = new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 11 };
+        }
+        _rect = GUI.Window(170629, _rect, DrawWindow, "Timber Profiler");
+      }
       catch (Exception e) { Fail(e); }
     }
 
@@ -174,7 +195,8 @@ namespace TimberProfiler {
           if (GUI.Button(new Rect(12, 100, 105, 25), "Overview")) { _showMethods = false; _scroll = Vector2.zero; }
           if (GUI.Button(new Rect(122, 100, 105, 25), "Methods")) { _showMethods = true; _scroll = Vector2.zero; }
           if (_showMethods) {
-            DrawScroll(_methods, _methodLines, new Rect(12, 132, 416, 237));
+            DrawMethods(new Rect(12, 132, 416, 198));
+            GUI.Label(new Rect(12, 334, 416, 38), GUI.tooltip, _methodTooltipStyle);
           } else {
             GUI.Label(new Rect(12, 130, 416, 20), "Frame time (recent 300 frames)");
             if (_graph != null) GUI.DrawTexture(new Rect(12, 151, 416, 75), _graph);
@@ -200,6 +222,17 @@ namespace TimberProfiler {
       var contentHeight = Math.Max(area.height - 2, lines * 17 + 6);
       _scroll = GUI.BeginScrollView(area, _scroll, new Rect(0, 0, area.width - 18, contentHeight));
       GUI.Label(new Rect(0, 0, area.width - 20, contentHeight), content);
+      GUI.EndScrollView();
+    }
+
+    private void DrawMethods(Rect area) {
+      var contentHeight = Math.Max(area.height - 2, _methods.Length * 19 + 6);
+      _scroll = GUI.BeginScrollView(area, _scroll, new Rect(0, 0, area.width - 18, contentHeight));
+      for (var i = 0; i < _methods.Length; i++) {
+        var y = i * 19;
+        GUI.Label(new Rect(0, y, area.width - 105, 18), _methodNames[i], _methodNameStyle);
+        GUI.Label(new Rect(area.width - 106, y, 84, 18), _methods[i].Value, _methodValueStyle);
+      }
       GUI.EndScrollView();
     }
 
