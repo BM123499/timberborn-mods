@@ -1,0 +1,474 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace TimberProfiler.UI {
+  /// <summary>The Developer view's method table (sort, search, group, filter, details) and its other tabs.</summary>
+  internal sealed partial class ProfilerPanelView {
+    private enum GroupMode { Category, Source, None }
+    private enum RunFilter { All, EveryFrame, EveryTick, Patches }
+    private enum SortKey { Name, Source, Ms, PerCall, Calls, Share, Total }
+
+    private sealed class TableRow {
+      public bool Heading;
+      public string Key;
+      public int Depth;
+      public string Text;
+      public double Total;
+      public int Hot;
+      public MethodReading Method;
+    }
+
+    /// <summary>Columns: title, width (0 = the rest), sort key, shown from this table width.</summary>
+    private static readonly (string Title, float Width, SortKey Key, float From)[] Columns = {
+        ("Method", 0, SortKey.Name, 0), ("Source", 104, SortKey.Source, 0), ("ms/frame", 70, SortKey.Ms, 0),
+        ("ms/call", 66, SortKey.PerCall, 0), ("calls/frame", 76, SortKey.Calls, 0),
+        ("share", 54, SortKey.Share, 560), ("total ms", 70, SortKey.Total, 660),
+    };
+    private const float RowHeight = 22;
+
+    private ListView _table;
+    private VisualElement _tableHeader;
+    private TextField _search;
+    private readonly List<TableRow> _rows = new();
+    private readonly HashSet<string> _collapsed = new();
+    private readonly Dictionary<GroupMode, GameButton> _groupButtons = new();
+    private readonly Dictionary<RunFilter, GameButton> _filterButtons = new();
+    private Label _detailName, _detailFull, _detailWarn, _detailMore;
+    private readonly Label[] _detailValues = new Label[4];
+    private GroupMode _groupMode = GroupMode.Category;
+    private RunFilter _runFilter;
+    private SortKey _sort = SortKey.Ms;
+    private bool _ascending;
+    private string _query = "";
+    private string _selected;
+    private float _tableWidth;
+
+    private void LoadMethodPrefs() {
+      _groupMode = (GroupMode)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Group", 0), 0, 2);
+      _sort = (SortKey)Mathf.Clamp(PlayerPrefs.GetInt(Prefs + "Sort", (int)SortKey.Ms), 0, 6);
+      _ascending = PlayerPrefs.GetInt(Prefs + "SortUp", 0) != 0;
+      foreach (var key in PlayerPrefs.GetString(Prefs + "Collapsed", "")
+          .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) _collapsed.Add(key);
+    }
+
+    private void SaveMethodPrefs() {
+      PlayerPrefs.SetInt(Prefs + "Group", (int)_groupMode);
+      PlayerPrefs.SetInt(Prefs + "Sort", (int)_sort);
+      PlayerPrefs.SetInt(Prefs + "SortUp", _ascending ? 1 : 0);
+      PlayerPrefs.SetString(Prefs + "Collapsed", string.Join("\n", _collapsed));
+    }
+
+    // ------------------------------------------------------------------ building
+
+    private void BuildMethodsPage(VisualElement page) {
+      _groupButtons.Clear();
+      _filterButtons.Clear();
+      var controls = Row(page, 6);
+      controls.style.flexWrap = Wrap.Wrap;
+      _search = new TextField { value = _query };
+      _search.AddToClassList(GameSkin.Normal);
+      _search.style.flexGrow = 1;
+      _search.style.minWidth = 140;
+      _search.style.height = 24;
+      _search.style.marginLeft = _search.style.marginRight = _search.style.marginTop = _search.style.marginBottom = 0;
+      _skin.Input(_search);
+      GameSkin.Padding(_search, 0, 6);
+      Tip(_search, "Search methods, sources and categories");
+      var input = _search.Q(className: TextField.inputUssClassName);
+      if (input != null) {
+        input.style.backgroundColor = Color.clear;
+        GameSkin.Rimmed(input, Color.clear, 0, 0);
+        input.style.color = GameSkin.Ink;
+        input.style.fontSize = 12;
+        input.style.marginLeft = input.style.marginRight = input.style.marginTop = input.style.marginBottom = 0;
+        input.style.paddingTop = input.style.paddingBottom = 0;
+      }
+      _search.RegisterCallback<FocusInEvent>(_ => SetTypingBlock(true));
+      _search.RegisterCallback<FocusOutEvent>(_ => SetTypingBlock(false));
+      _search.RegisterValueChangedCallback(e => {
+        _query = e.newValue ?? "";
+        RefreshMethods();
+      });
+      controls.Add(_search);
+      var group = Add(controls, Row(null), 10);
+      group.Add(GameSkin.Text("Group", 11, false, GameSkin.Muted));
+      foreach (var (mode, text) in new[] { (GroupMode.Category, "Category"), (GroupMode.Source, "Source"),
+          (GroupMode.None, "None") })
+        _groupButtons[mode] = Add(group, _skin.Button(text, () => { _groupMode = mode; Rebuilt(); }).Small(), 4);
+      var runs = Add(controls, Row(null), 10);
+      runs.Add(GameSkin.Text("Runs", 11, false, GameSkin.Muted));
+      foreach (var (filter, text, tip) in new[] {
+          (RunFilter.All, "All", "Every method"),
+          (RunFilter.EveryFrame, "Frame", "Called at least once in most frames"),
+          (RunFilter.EveryTick, "Tick", "Called at least once in most game ticks"),
+          (RunFilter.Patches, "Patch", "Harmony patches and the methods they patch") }) {
+        var button = Add(runs, _skin.Button(text, () => { _runFilter = filter; Rebuilt(); }).Small(), 4);
+        Tip(button, tip);
+        _filterButtons[filter] = button;
+      }
+
+      _tableHeader = Add(page, MakeRow(), 0, 7);
+      _tableHeader.style.height = 18;
+      for (var i = 0; i < Columns.Length; i++) {
+        var column = i;
+        var label = (Label)_tableHeader[i];
+        label.style.color = GameSkin.Muted;
+        label.style.fontSize = 11;
+        Tip(label, "Sort by " + Columns[i].Title);
+        label.RegisterCallback<ClickEvent>(_ => SortBy(Columns[column].Key));
+      }
+
+      _table = Add(page, new ListView(), 0, 2);
+      _table.fixedItemHeight = RowHeight;
+      _table.selectionType = SelectionType.None;
+      _table.style.flexGrow = 1;
+      _table.style.minHeight = 0;
+      _table.itemsSource = _rows;
+      _table.makeItem = () => {
+        var row = MakeRow();
+        row.RegisterCallback<ClickEvent>(_ => OnRowClicked(row.userData is int index ? index : -1));
+        _tooltips.Register(row, () => row.userData is int i && i < _rows.Count
+            ? _rows[i].Heading ? "Click to open or close" : _rows[i].Method.FullName : "");
+        return row;
+      };
+      _table.bindItem = BindRow;
+      // The game's stylesheets leave the list's scroll area unclipped: rows drew past the window.
+      _table.style.overflow = Overflow.Hidden;
+      var scroll = _table.Q<ScrollView>();
+      if (scroll != null) scroll.contentViewport.style.overflow = Overflow.Hidden;
+      GameSkin.ThinScroller(scroll, 8);
+      _table.RegisterCallback<GeometryChangedEvent>(e => {
+        if (Mathf.Abs(e.newRect.width - _tableWidth) < 1) return;
+        _tableWidth = e.newRect.width;
+        ApplyColumns(_tableHeader);
+        _table.RefreshItems();
+      });
+
+      _details = Add(page, Column(null), 0, 6);
+      _details.style.flexShrink = 0;
+      _skin.GreenBox(_details);
+      GameSkin.Padding(_details, 7, 10);
+      var title = Row(_details, 8);
+      _detailName = Add(title, GameSkin.Text("", 13, true));
+      _detailName.style.flexShrink = 0;
+      _detailFull = Add(title, GameSkin.Text("", 11, false, GameSkin.Muted), 8);
+      _detailFull.style.flexShrink = 1;
+      var values = Row(_details, 8, 6);
+      var names = new[] { "Share of frame", "Per call", "Runs", "Worker time" };
+      for (var i = 0; i < names.Length; i++) {
+        var cell = Add(values, Column(null), i > 0 ? 8 : 0);
+        cell.style.flexGrow = 1;
+        cell.style.flexBasis = 0;
+        cell.style.minWidth = 0;
+        cell.Add(GameSkin.Text(names[i], 11, false, GameSkin.Muted));
+        _detailValues[i] = Add(cell, GameSkin.Text("", 12, true));
+      }
+      _detailMore = Add(_details, GameSkin.Text("", 11, false, GameSkin.Muted), 0, 5);
+      _detailWarn = Add(_details, GameSkin.Text("", 11, false, GameSkin.Highlight), 0, 2);
+    }
+
+    private static VisualElement MakeRow() {
+      var row = new VisualElement();
+      row.style.flexDirection = FlexDirection.Row;
+      row.style.alignItems = Align.Center;
+      row.style.height = RowHeight;
+      row.style.flexShrink = 0;
+      GameSkin.Padding(row, 0, 6);
+      GameSkin.Rimmed(row, Color.clear, 1, 3);
+      for (var i = 0; i < Columns.Length; i++) {
+        var label = GameSkin.Text("", 12);
+        if (Columns[i].Width <= 0) {
+          label.style.flexGrow = 1;
+          label.style.flexShrink = 1;
+          label.style.minWidth = 0;
+        } else {
+          label.style.width = Columns[i].Width;
+          label.style.flexShrink = 0;
+          label.style.marginLeft = 6;
+          if (i >= 2) label.style.unityTextAlign = TextAnchor.MiddleRight;
+        }
+        row.Add(label);
+      }
+      return row;
+    }
+
+    private void ApplyColumns(VisualElement row) {
+      for (var i = 0; i < Columns.Length; i++) Show(row[i], _tableWidth <= 0 || _tableWidth >= Columns[i].From);
+    }
+
+    // ------------------------------------------------------------------ rows
+
+    private void BindRow(VisualElement element, int index) {
+      element.userData = index;
+      ApplyColumns(element);
+      if (index < 0 || index >= _rows.Count) return;
+      var row = _rows[index];
+      var labels = element.Children().Cast<Label>().ToArray();
+      if (row.Heading) {
+        labels[0].text = (_collapsed.Contains(row.Key) ? "▸ " : "▾ ") + row.Text
+            + (row.Hot > 0 ? "  ·  " + row.Hot + " not timed" : "");
+        labels[0].style.paddingLeft = row.Depth * 14;
+        labels[0].EnableInClassList(GameSkin.Bold, true);
+        labels[0].style.color = GameSkin.Ink;
+        labels[1].text = "";
+        labels[2].text = row.Total.ToString("F3");
+        labels[3].text = labels[4].text = labels[6].text = "";
+        labels[5].text = _data.AverageFrameMs > 0 ? Percent(row.Total / _data.AverageFrameMs) : "";
+        foreach (var label in labels) {
+          label.EnableInClassList(GameSkin.Bold, true);
+          label.style.color = GameSkin.Ink;
+        }
+        element.style.backgroundColor = GameSkin.GroupRow;
+        SetRim(element, Color.clear);
+        return;
+      }
+      var m = row.Method;
+      foreach (var label in labels) label.EnableInClassList(GameSkin.Bold, false);
+      labels[0].text = m.Name;
+      labels[0].style.paddingLeft = row.Depth * 14;
+      labels[0].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
+      labels[1].text = m.Source;
+      labels[1].style.color = m.Source == "Game" ? GameSkin.Muted : GameSkin.Good;
+      labels[2].EnableInClassList(GameSkin.Bold, true);
+      labels[2].style.color = m.Unmeasured ? GameSkin.Highlight : GameSkin.Ink;
+      if (m.Unmeasured) {
+        labels[2].text = "not timed";
+        labels[3].text = labels[5].text = labels[6].text = "—";
+        labels[4].text = "2,000+";
+      } else {
+        var frames = Math.Max(1, _data.FramesRecorded);
+        var calls = m.Calls / (double)frames;
+        labels[2].text = m.MsPerFrame.ToString("F3");
+        labels[3].text = m.Calls == 0 ? "—" : FormatSmall(m.MsPerFrame * frames / m.Calls);
+        labels[4].text = FormatSmall(calls);
+        labels[5].text = _data.AverageFrameMs > 0 ? Percent(m.MsPerFrame / _data.AverageFrameMs) : "—";
+        labels[6].text = (m.MsPerFrame * frames).ToString("F0");
+      }
+      element.style.backgroundColor = index % 2 == 0 ? GameSkin.StripeRow : Color.clear;
+      SetRim(element, m.Key == _selected ? GameSkin.Highlight : Color.clear);
+    }
+
+    private static void SetRim(VisualElement e, Color color) =>
+        e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = color;
+
+    private void OnRowClicked(int index) {
+      if (index < 0 || index >= _rows.Count) return;
+      var row = _rows[index];
+      if (row.Heading) {
+        if (!_collapsed.Add(row.Key)) _collapsed.Remove(row.Key);
+        Rebuilt();
+        return;
+      }
+      _selected = _selected == row.Method.Key ? null : row.Method.Key;
+      _table.RefreshItems();
+      RefreshDetails();
+    }
+
+    private void SortBy(SortKey key) {
+      if (_sort == key) _ascending = !_ascending;
+      else {
+        _sort = key;
+        _ascending = key == SortKey.Name || key == SortKey.Source;
+      }
+      Rebuilt();
+    }
+
+    /// <summary>The table's choices changed: rebuild its rows now and remember the choices.</summary>
+    private void Rebuilt() {
+      SaveMethodPrefs();
+      RefreshMethods();
+    }
+
+    private void RefreshMethods() {
+      if (_table == null) return;
+      foreach (var pair in _groupButtons) pair.Value.Selected = pair.Key == _groupMode;
+      foreach (var pair in _filterButtons) pair.Value.Selected = pair.Key == _runFilter;
+      for (var i = 0; i < Columns.Length; i++) {
+        var label = (Label)_tableHeader[i];
+        label.text = Columns[i].Title + (_sort == Columns[i].Key ? _ascending ? " ▲" : " ▼" : "");
+        label.style.color = _sort == Columns[i].Key ? GameSkin.Ink : GameSkin.Muted;
+      }
+      ApplyColumns(_tableHeader);
+      BuildRows();
+      _table.RefreshItems();
+      RefreshDetails();
+    }
+
+    private void BuildRows() {
+      _rows.Clear();
+      var methods = _data.Methods.Where(Matches).ToArray();
+      if (_groupMode == GroupMode.None) {
+        foreach (var method in Sorted(methods)) _rows.Add(new TableRow { Method = method });
+        return;
+      }
+      if (_groupMode == GroupMode.Source) {
+        foreach (var group in Groups(methods, method => method.Source)) {
+          var key = "source:" + group.Key;
+          if (Heading(key, group.Key, 0, group)) foreach (var method in Sorted(group)) _rows.Add(new TableRow { Method = method, Depth = 1 });
+        }
+        return;
+      }
+      foreach (var category in Groups(methods, method => method.Category)) {
+        var key = "category:" + category.Key;
+        if (!Heading(key, category.Key, 0, category)) continue;
+        foreach (var sub in Groups(category, method => method.Subcategory)) {
+          var subKey = key + ":" + sub.Key;
+          if (Heading(subKey, sub.Key, 1, sub)) foreach (var method in Sorted(sub)) _rows.Add(new TableRow { Method = method, Depth = 2 });
+        }
+      }
+    }
+
+    /// <summary>Adds a group's heading; true when the group is open.</summary>
+    private bool Heading(string key, string text, int depth, IEnumerable<MethodReading> group) {
+      var items = group as IList<MethodReading> ?? group.ToArray();
+      _rows.Add(new TableRow {
+        Heading = true, Key = key, Text = text, Depth = depth,
+        Total = items.Sum(method => method.MsPerFrame), Hot = items.Count(method => method.Unmeasured)
+      });
+      return !_collapsed.Contains(key);
+    }
+
+    private IEnumerable<IGrouping<string, MethodReading>> Groups(IEnumerable<MethodReading> methods,
+        Func<MethodReading, string> key) {
+      var groups = methods.GroupBy(key);
+      return _sort == SortKey.Name || _sort == SortKey.Source
+          ? _ascending ? groups.OrderBy(g => g.Key) : groups.OrderByDescending(g => g.Key)
+          : groups.OrderByDescending(g => g.Sum(method => method.MsPerFrame));
+    }
+
+    private IEnumerable<MethodReading> Sorted(IEnumerable<MethodReading> methods) {
+      var frames = Math.Max(1, _data.FramesRecorded);
+      Func<MethodReading, double> value = _sort switch {
+        SortKey.PerCall => m => m.Unmeasured || m.Calls == 0 ? -1 : m.MsPerFrame * frames / m.Calls,
+        SortKey.Calls => m => m.Calls,
+        _ => m => m.Unmeasured ? -1 : m.MsPerFrame,
+      };
+      if (_sort == SortKey.Name) return _ascending ? methods.OrderBy(m => m.Name) : methods.OrderByDescending(m => m.Name);
+      if (_sort == SortKey.Source)
+        return (_ascending ? methods.OrderBy(m => m.Source) : methods.OrderByDescending(m => m.Source))
+            .ThenByDescending(m => m.MsPerFrame);
+      return _ascending ? methods.OrderBy(value) : methods.OrderByDescending(value);
+    }
+
+    private bool Matches(MethodReading method) {
+      if (_query.Length > 0 && method.FullName.IndexOf(_query, StringComparison.OrdinalIgnoreCase) < 0
+          && method.Source.IndexOf(_query, StringComparison.OrdinalIgnoreCase) < 0
+          && method.Category.IndexOf(_query, StringComparison.OrdinalIgnoreCase) < 0) return false;
+      if (_runFilter == RunFilter.Patches) return method.Patch;
+      if (method.Unmeasured) return _runFilter == RunFilter.All;
+      if (_runFilter == RunFilter.EveryFrame) return _data.FramesRecorded > 0 && method.Calls >= _data.FramesRecorded * 0.8;
+      if (_runFilter == RunFilter.EveryTick) return _data.TicksRecorded > 0 && method.Calls >= _data.TicksRecorded * 0.8;
+      return true;
+    }
+
+    private void RefreshDetails() {
+      if (_details == null) return;
+      var method = _data.Methods.FirstOrDefault(item => item.Key == _selected);
+      var shown = method.Key != null && _settings.ShowMethodDetails.Value
+          && Height >= DetailsMinHeight;
+      Show(_details, shown);
+      if (!shown) return;
+      var frames = Math.Max(1, _data.FramesRecorded);
+      _detailName.text = method.Name;
+      _detailFull.text = method.FullName;
+      _detailValues[0].text = method.Unmeasured || _data.AverageFrameMs <= 0 ? "unknown"
+          : (method.MsPerFrame / _data.AverageFrameMs * 100).ToString("F1") + "%";
+      _detailValues[1].text = method.Unmeasured || method.Calls == 0 ? "unknown"
+          : FormatSmall(method.MsPerFrame * frames / method.Calls) + " ms";
+      _detailValues[2].text = method.Kind;
+      _detailValues[3].text = method.Unmeasured ? "unknown" : method.WorkerMs <= 0 ? "none seen"
+          : method.WorkerMs.ToString("F1") + " ms";
+      _detailMore.text = method.Category + " › " + method.Subcategory + "   ·   " + method.Source
+          + "   ·   patches " + method.PatchTargets;
+      _detailWarn.text = method.Unmeasured
+          ? "Not timed: called too often, so its timing was removed. Its source's total is too low." : "";
+      Show(_detailWarn, method.Unmeasured);
+    }
+
+    private static string FormatSmall(double value) => value >= 100 ? value.ToString("F0")
+        : value >= 1 ? value.ToString("F2") : value >= 0.01 ? value.ToString("F3") : value.ToString("F4");
+
+    // ------------------------------------------------------------------ other tabs
+
+    private void Section(string title, string note = null) {
+      Add(_diagList, GameSkin.Text(title, 13, true), 0, _diagList.childCount > 0 ? 12 : 0);
+      if (note != null) Add(_diagList, GameSkin.Text(note, 11, false, GameSkin.Muted), 0, 2);
+    }
+
+    private void Line(string name, string value) {
+      var row = Row(_diagList, 8, 4);
+      var label = Add(row, GameSkin.Text(name, 12));
+      label.style.flexShrink = 1;
+      Spacer(row);
+      Add(row, GameSkin.Text(value, 12, true), 8);
+    }
+
+    private bool NotRecording(string what) {
+      if (_data.Recording) return false;
+      _diagList.Add(GameSkin.Text("Record to collect " + what, 12, false, GameSkin.Muted));
+      return true;
+    }
+
+    private void DrawSystem() {
+      if (NotRecording("system diagnostics")) return;
+      var d = _data.Diagnostics;
+      string Timing(bool available, double ms) => available ? ms.ToString("F2") + " ms" : "unavailable";
+      Section("Frame and thread timing", "Unity's timings are sampled and may be unavailable in this build.");
+      Line("Observed frame average", FormatMs(_data.AverageFrameMs) + " ms");
+      Line("Unity CPU frame", Timing(d.FrameTimingAvailable, d.CpuFrameMs));
+      Line("Unity main thread active", Timing(d.FrameTimingAvailable, d.CpuMainMs));
+      Line("Unity render thread active", Timing(d.FrameTimingAvailable, d.CpuRenderMs));
+      Line("Unity present wait", Timing(d.FrameTimingAvailable, d.CpuPresentWaitMs));
+      Line("Unity GPU frame", Timing(d.GpuTimingAvailable, d.GpuFrameMs));
+      Line("Main thread waiting for parallel tick", _data.ParallelWaitMsPerFrame.ToString("F2") + " ms/frame");
+      Line("Latest parallel tick duration", d.ParallelTickMs.ToString("F2") + " ms");
+      Section("Memory and garbage collection");
+      Line("Managed memory used", (d.MonoUsedBytes / 1048576.0).ToString("F1") + " MiB");
+      Line("Managed heap size", (d.MonoHeapBytes / 1048576.0).ToString("F1") + " MiB");
+      Line("Total allocated memory", (d.TotalAllocatedBytes / 1048576.0).ToString("F1") + " MiB");
+      Line("Allocation rate", d.AllocationAvailable ? d.AllocationMiBPerSecond.ToString("F2") + " MiB/s" : "unavailable");
+      Line("Collections since start (gen 0 / 1 / 2)", d.Gc0 + " / " + d.Gc1 + " / " + d.Gc2);
+      Section("Game's behavior and workplace timers", d.GameTimersEnabled
+          ? "Whole-millisecond changes; the game's counters stay intact."
+          : "Unavailable. Launch the game with -metrics and turn on this mod setting.");
+      foreach (var timer in d.GameTimers) Line(timer.Context + " / " + timer.Name, timer.Milliseconds + " ms total");
+    }
+
+    private void DrawColony() {
+      if (NotRecording("colony diagnostics")) return;
+      var d = _data.Diagnostics;
+      Section("Colony");
+      Line("Day", d.Day.ToString());
+      Line("Game speed", d.Speed.ToString("F1") + "x");
+      Line("Beavers", d.Beavers.ToString());
+      Line("Bots", d.Bots.ToString());
+      Section("What beavers and bots are doing", d.SampledBeavers == 0 ? "Counting…"
+          : "All " + d.SampledBeavers + " beavers and bots, counted every 5 seconds. What they are doing now, not time spent.");
+      foreach (var activity in d.Activities) {
+        var split = activity.LastIndexOf(':');
+        if (split > 0) Line(activity.Substring(0, split), activity.Substring(split + 1).Trim());
+        else Line(activity, "");
+      }
+    }
+
+    private void DrawModMetrics() {
+      if (NotRecording("mod metrics")) return;
+      if (_data.ModMetrics.Length == 0) {
+        _diagList.Add(GameSkin.Text("No mod has sent metrics in this recording.", 12, false, GameSkin.Muted));
+        return;
+      }
+      foreach (var group in _data.ModMetrics.GroupBy(m => m.Source)) {
+        Section(group.Key);
+        foreach (var metric in group) {
+          var value = metric.Kind == "value" ? metric.Latest : metric.Total;
+          Line(metric.Name, value.ToString(metric.Unit == "count" ? "F0" : "F2") + " " + metric.Unit
+              + (metric.Kind == "worker" || metric.Kind == "main" ? " · " + metric.Calls + " calls"
+                  : metric.Kind == "event" ? " · last frame #" + metric.LastFrame : ""));
+        }
+      }
+    }
+  }
+}

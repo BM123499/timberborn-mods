@@ -1,5 +1,6 @@
 using Bindito.Core;
 using TimberProfiler.Settings;
+using TimberProfiler.UI;
 
 namespace TimberProfiler {
   [Context("Game")]
@@ -8,6 +9,7 @@ namespace TimberProfiler {
       Bind<RecordingSection>().AsSingleton();
       Bind<Recorder>().AsSingleton();
       Bind<GameDiagnostics>().AsSingleton();
+      Bind<GameSkin>().AsSingleton();
       Bind<ProfilerPanel>().AsSingleton();
       Bind<ProfilerHotkeys>().AsSingleton();
     }

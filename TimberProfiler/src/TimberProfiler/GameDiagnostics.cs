@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using Timberborn.Beavers;
 using Timberborn.BehaviorSystem;
+using Timberborn.Bots;
+using Timberborn.Characters;
 using Timberborn.Metrics;
 using Timberborn.Population;
 using Timberborn.SingletonSystem;
@@ -41,13 +43,12 @@ namespace TimberProfiler {
   /// <summary>Optional game counters. Game timers are read by differences and are never reset here.</summary>
   public sealed class GameDiagnostics {
     private readonly PopulationService _population;
-    private readonly BeaverPopulation _beaverPopulation;
+    private readonly CharacterPopulation _characters;
     private readonly IDayNightCycle _dayNightCycle;
     private readonly SpeedManager _speed;
     private readonly IMetricsService _metrics;
     private readonly ISingletonRepository _singletons;
     private ITickableSingletonService _ticks;
-    private readonly FieldInfo _beaverCollectionField;
     private readonly FrameTiming[] _frameTimings = new FrameTiming[1];
     private readonly Dictionary<string, long> _lastGameTimerMs = new Dictionary<string, long>();
     private readonly Dictionary<string, long> _gameTimerDeltas = new Dictionary<string, long>();
@@ -56,25 +57,26 @@ namespace TimberProfiler {
     private bool _allocationAvailable, _allocationRecorderCreated, _frameTimingAvailable, _collectGameTimers;
     private bool _active;
     private ulong _lastFrameTimestamp;
-    private int _frameTimingSamples, _gpuTimingSamples, _sampledBeavers, _beaverOffset;
+    private int _frameTimingSamples, _gpuTimingSamples, _sampledBeavers, _beaverIndex = -1;
     private double _cpuFrameMs, _cpuMainMs, _cpuPresentWaitMs, _cpuRenderMs, _gpuFrameMs;
     private double _activeFrameSeconds, _parallelTickMs;
     private long _allocatedBytes, _monoUsedBytes, _monoHeapBytes, _totalAllocatedBytes;
     private int _gc0Start, _gc1Start, _gc2Start;
     private long _nextSlowSample;
     private long _nextBeaverSample;
+    private const int BeaversPerFrame = 64;
+    private const string BotPrefix = "Bot · ";
+    private readonly Dictionary<string, int> _beaverPass = new(StringComparer.Ordinal);
 
-    public GameDiagnostics(PopulationService population, BeaverPopulation beaverPopulation,
+    public GameDiagnostics(PopulationService population, CharacterPopulation characters,
         IDayNightCycle dayNightCycle, SpeedManager speed, IMetricsService metrics,
         ISingletonRepository singletons) {
       _population = population;
-      _beaverPopulation = beaverPopulation;
+      _characters = characters;
       _dayNightCycle = dayNightCycle;
       _speed = speed;
       _metrics = metrics;
       _singletons = singletons;
-      _beaverCollectionField = typeof(BeaverPopulation).GetField("_beaverCollection",
-          BindingFlags.Instance | BindingFlags.NonPublic);
     }
 
     internal void Start(bool collectGameTimers) {
@@ -102,10 +104,11 @@ namespace TimberProfiler {
         _allocationAvailable = _gcAllocated.Valid;
       } catch { _allocationAvailable = false; }
       CaptureMemory();
-      TrySampleBeavers();
+      _beaverIndex = -1;
+      _beaverPass.Clear();
       if (_collectGameTimers) ReadGameTimers(accumulate: false);
       _nextSlowSample = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
-      _nextBeaverSample = Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency;
+      _nextBeaverSample = Stopwatch.GetTimestamp();
     }
 
     internal void OnFrame(long frame, double frameMs) {
@@ -134,13 +137,10 @@ namespace TimberProfiler {
         } catch { _frameTimingAvailable = false; }
       }
       if (_ticks != null) _parallelTickMs = _ticks.LastParallelTickDuration.TotalMilliseconds;
+      StepBeavers();
       if (Stopwatch.GetTimestamp() < _nextSlowSample) return;
       CaptureMemory();
       if (_collectGameTimers) ReadGameTimers(accumulate: true);
-      if (Stopwatch.GetTimestamp() >= _nextBeaverSample) {
-        TrySampleBeavers();
-        _nextBeaverSample = Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency;
-      }
       _nextSlowSample = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
     }
 
@@ -196,36 +196,50 @@ namespace TimberProfiler {
       } catch { _monoUsedBytes = _monoHeapBytes = _totalAllocatedBytes = 0; }
     }
 
-    private void TrySampleBeavers() {
-      try { SampleBeavers(); }
-      catch (Exception e) {
-        UnityEngine.Debug.LogWarning("[TimberProfiler] Beaver activity sample unavailable: " + e.Message);
+    /// <summary>
+    /// Counts what every beaver and bot is doing, <see cref="BeaversPerFrame"/> characters a frame so a large colony
+    /// never costs one long frame. A finished count replaces the shown one; the next starts 5 seconds later.
+    /// Bots' activities are counted apart, as "Bot · activity".
+    /// </summary>
+    private void StepBeavers() {
+      if (_beaverIndex < 0) {
+        if (Stopwatch.GetTimestamp() < _nextBeaverSample) return;
+        _beaverPass.Clear();
+        _beaverIndex = 0;
+      }
+      try {
+        var characters = _characters.Characters;
+        var end = Math.Min(characters.Count, _beaverIndex + BeaversPerFrame);
+        for (; _beaverIndex < end; _beaverIndex++) {
+          var character = characters[_beaverIndex];
+          if (character == null) continue;
+          string name;
+          try {
+            var behavior = character.GetComponent<BehaviorManager>();
+            name = behavior?.RunningExecutor.Name;
+            if (string.IsNullOrEmpty(name)) name = behavior?.RunningBehavior.Name;
+            if (string.IsNullOrEmpty(name)) name = "No active behavior";
+            if (character.GetComponent<BotSpec>() != null) name = BotPrefix + name;
+          } catch { continue; }
+          _beaverPass.TryGetValue(name, out var value);
+          _beaverPass[name] = value + 1;
+        }
+        if (_beaverIndex >= characters.Count) EndBeaverPass(true);
+      } catch (Exception e) {
+        UnityEngine.Debug.LogWarning("[TimberProfiler] Activity count unavailable: " + e.Message);
+        EndBeaverPass(false);
       }
     }
 
-    private void SampleBeavers() {
-      if (_beaverCollectionField?.GetValue(_beaverPopulation) is not BeaverCollection collection) return;
-      var beavers = collection.Beavers;
-      var count = Math.Min(64, beavers.Count);
-      var activities = new Dictionary<string, int>(StringComparer.Ordinal);
-      for (var i = 0; i < count; i++) {
-        var beaver = beavers[(_beaverOffset + i) % beavers.Count];
-        if (beaver == null) continue;
-        string name;
-        try {
-          var behavior = beaver.GetComponent<BehaviorManager>();
-          name = behavior?.RunningExecutor.Name;
-          if (string.IsNullOrEmpty(name)) name = behavior?.RunningBehavior.Name;
-        } catch { continue; }
-        if (string.IsNullOrEmpty(name)) name = "No active behavior";
-        activities.TryGetValue(name, out var value);
-        activities[name] = value + 1;
+    private void EndBeaverPass(bool publish) {
+      if (publish) {
+        _sampledBeavers = _beaverPass.Values.Sum();
+        _activities.Clear();
+        _activities.AddRange(_beaverPass.OrderBy(pair => pair.Key.StartsWith(BotPrefix, StringComparison.Ordinal))
+            .ThenByDescending(pair => pair.Value).Select(pair => pair.Key + ": " + pair.Value));
       }
-      _beaverOffset = beavers.Count == 0 ? 0 : (_beaverOffset + count) % beavers.Count;
-      _sampledBeavers = count;
-      _activities.Clear();
-      _activities.AddRange(activities.OrderByDescending(pair => pair.Value).Take(8)
-          .Select(pair => pair.Key + ": " + pair.Value));
+      _beaverIndex = -1;
+      _nextBeaverSample = Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency;
     }
 
     private void ReadGameTimers(bool accumulate) {

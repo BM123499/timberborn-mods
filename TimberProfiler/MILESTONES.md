@@ -21,7 +21,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M2 — Live UI, first usable dashboard
 
-**Status:** The compact strip remains for play. Expanded now follows the tidy E1 layout with game/mod totals and hidden tiny values; Analyst follows N3 with category/source/none grouping, run filters, collapsible rows, and method details. The new layout and interactions still need an in-game check.
+**Status:** The panel is rebuilt in UI Toolkit with the game's look (its stylesheets, boxes and buttons, as in Beaver Logic), in the game's absolute UI layer. Three views: Compact (FPS, graph, Smooth/Uneven/Slow rating, mods' share), Summary (FPS, slow moments, stutters, graph, where each frame goes, game and mods) and Developer (method table with sortable columns, search, category/source/none grouping, run filters, collapsible groups and details; System, Colony and Mod metrics tabs). The window drags by its top row; Summary and Developer resize from the corner and remember their size; Developer adds columns and the side column as it widens. Build passes; the look and interactions need an in-game check.
 
 **Build:** Make the panel useful without opening a report:
 
@@ -42,7 +42,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M4 — Game and colony diagnostics
 
-**Status:** Implemented sampled Unity CPU/GPU frame timing, memory and GC counters, parallel tick timing, optional built-in game timers read by differences, and rotating beaver activity sampling. System and Colony tabs are available in Analyst, with Mod Settings to show each tab and read game timers. The TXT report includes these counters. Build and automated tests pass; availability of Unity counters and preservation of Timberborn's `-metrics` output need an in-game check.
+**Status:** Implemented sampled Unity CPU/GPU frame timing, memory and GC counters, parallel tick timing, optional built-in game timers read by differences, and rotating beaver activity sampling. System and Colony tabs are available in the Developer view, with Mod Settings to show each tab and read game timers. The TXT report includes these counters. Build and automated tests pass; availability of Unity counters and preservation of Timberborn's `-metrics` output need an in-game check.
 
 **Build:** Add CPU/GPU frame timing, GC/heap/allocation rate, parallel-tick wait, and optional built-in behavior/workplace timers. Read built-in timers by differences; never reset the game's global timers. Add colony context and a bounded beaver activity sample. Put these in optional panel sections and the report, clearly separating whole-millisecond game timers from precise method probes.
 

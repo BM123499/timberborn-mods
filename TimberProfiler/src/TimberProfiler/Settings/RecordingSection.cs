@@ -29,13 +29,13 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Open the profiler panel after a game finishes loading."));
       ShowFrameGraph = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show frame graph")
-          .SetTooltip("Show the recent frame-time graph in Expanded and Analyst views."));
+          .SetTooltip("Show the recent frame-time graph in the Summary and Developer views."));
       ShowSources = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show game and mod totals")
-          .SetTooltip("Show measured main-thread time by source in Expanded and Analyst views."));
+          .SetTooltip("Show measured main-thread time by source in the Summary and Developer views."));
       ShowMethodDetails = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show selected method details")
-          .SetTooltip("Show the detail card below the Analyst method list after selecting a method."));
+          .SetTooltip("Show the detail card below the Developer method list after selecting a method."));
       RecordCapMinutes = new RangeIntModSetting(10, 1, 60, ModSettingDescriptor
           .Create("Recording cap (minutes)")
           .SetTooltip("Automatically stop and save after this many active minutes."));
@@ -53,10 +53,10 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Include patched methods and prefix/postfix/finalizer code. Applies to the next recording."));
       ShowSystemDiagnostics = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show System tab")
-          .SetTooltip("Show CPU, GPU, memory, GC, parallel wait, and optional game timers in Analyst."));
+          .SetTooltip("Show CPU, GPU, memory, GC, parallel wait, and optional game timers in the Developer view."));
       ShowColonyDiagnostics = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show Colony tab")
-          .SetTooltip("Show day, population, game speed, and a rotating sample of up to 64 beavers in Analyst."));
+          .SetTooltip("Show day, population, game speed, and what every beaver and bot is doing in the Developer view."));
       ReadGameTimers = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Read the game's built-in timers")
           .SetTooltip("When Timberborn is launched with -metrics, read behavior and workplace timers by difference. "

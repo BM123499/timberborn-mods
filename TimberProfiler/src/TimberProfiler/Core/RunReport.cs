@@ -139,7 +139,7 @@ namespace TimberProfiler.Core {
       b.AppendLine("  GC allocation rate: " + (d.AllocationAvailable
           ? N(d.AllocationMiBPerSecond, "F2") + " MiB/s" : "unavailable"));
       b.AppendLine("COLONY ACTIVITY (snapshot; not time spent)");
-      b.AppendLine("  " + d.SampledBeavers + " beavers sampled (maximum 64)");
+      b.AppendLine("  " + d.SampledBeavers + " beavers and bots counted (all of them, a few frames before the report)");
       foreach (var activity in d.Activities) b.AppendLine("  " + activity);
       b.AppendLine("BUILT-IN GAME TIMERS (whole milliseconds; read by differences, never reset)");
       if (!d.GameTimersEnabled) b.AppendLine("  Unavailable; launch with -metrics and enable the Mod Setting.");
