@@ -67,3 +67,7 @@ Everything can be adjusted in the Mod Settings screen.
 ## Performance
 
 The air flow runs on your graphics card and falls back to the processor when the card can't run it. On a slower PC, lower the visuals or the air flow steps in the settings. Big maps cost more.
+
+## Support
+
+Beaver Breeze is free and always will be. If you enjoy it and want to say thanks, you can buy me a coffee on [Ko-fi](https://ko-fi.com/123499).
