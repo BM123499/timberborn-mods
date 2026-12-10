@@ -136,7 +136,7 @@ namespace TimberProfiler {
     public int StutterTotal;
     public Stutter[] RecentStutters = Array.Empty<Stutter>();
     public (string Cause, int Count, double Ms)[] StutterCauses = Array.Empty<(string, int, double)>();
-    public int HotMethods;
+    public int HotMethods, HotMethodLimit;
     public double ParallelWaitMsPerFrame;
     public DiagnosticsSnapshot Diagnostics = new DiagnosticsSnapshot();
     public float[] Frames = Array.Empty<float>();

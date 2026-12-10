@@ -97,6 +97,7 @@ namespace TimberProfiler {
         }
       }
       snapshot.HotMethods = Probes.TooHot.Count;
+      snapshot.HotMethodLimit = _recorder.HotMethodLimit;
       if (_view.NeedsSystem && stats.Count > 0) snapshot.ParallelWaitMsPerFrame = Probes.Slots
           .Where(s => s.MethodKind == Probes.Kind.ParallelTickWait).Sum(s => live.Read(s).Main)
           * 1000.0 / Stopwatch.Frequency / stats.Count;

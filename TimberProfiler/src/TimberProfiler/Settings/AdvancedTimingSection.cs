@@ -33,7 +33,7 @@ namespace TimberProfiler.Settings {
           .Create("Read the game's built-in timers")
           .SetTooltip("When Timberborn is launched with -metrics, read behavior and workplace timers by difference. "
               + "The profiler never resets the game's timers."));
-      HotMethodLimit = new RangeIntModSetting(2000, 100, 10000, ModSettingDescriptor
+      HotMethodLimit = new RangeIntModSetting(1000, 100, 10000, ModSettingDescriptor
           .Create("Hot method calls per frame")
           .SetTooltip("Stop timing a method after its observed calls per frame exceed this limit. "
               + "Lower values reduce probe overhead. Applies to the next recording."));

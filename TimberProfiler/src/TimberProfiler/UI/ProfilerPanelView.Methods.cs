@@ -259,7 +259,7 @@ namespace TimberProfiler.UI {
         labels[ColMs].text = "too hot";
         labels[ColPerCall].text = labels[ColWorst].text = labels[ColWorkers].text = labels[ColShare].text
             = labels[ColTotal].text = "—";
-        labels[ColCalls].text = "2,000+";
+        labels[ColCalls].text = _data.HotMethodLimit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "+";
       } else {
         var frames = Math.Max(1, _data.FramesRecorded);
         var calls = m.Calls / (double)frames;

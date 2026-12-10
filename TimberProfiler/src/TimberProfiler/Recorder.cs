@@ -47,6 +47,7 @@ namespace TimberProfiler {
     private bool _writeCsv;
     private int _capSeconds;
     private int _hotMethodLimit;
+    internal int HotMethodLimit => _hotMethodLimit;
     private int _deepHookLimit;
     private string _deepMod;
     private double _installMs;
