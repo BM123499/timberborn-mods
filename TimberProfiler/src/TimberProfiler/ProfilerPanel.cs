@@ -145,7 +145,7 @@ namespace TimberProfiler {
     private readonly Recorder _recorder;
     private readonly PanelStack _panels;
     private readonly InputBlocker _inputBlocker;
-    private readonly RecordingSection _settings;
+    private readonly DisplaySection _settings;
     private readonly UILayout _layout;
     private readonly GameSkin _skin;
     private readonly ITooltipRegistrar _tooltips;
@@ -155,7 +155,7 @@ namespace TimberProfiler {
     private bool _checkShowAtStart = true;
 
     public ProfilerPanel(Recorder recorder, PanelStack panels, InputBlocker inputBlocker,
-        RecordingSection settings, UILayout layout, GameSkin skin, ITooltipRegistrar tooltips) {
+        DisplaySection settings, UILayout layout, GameSkin skin, ITooltipRegistrar tooltips) {
       _tooltips = tooltips;
       _recorder = recorder;
       _panels = panels;

@@ -39,6 +39,7 @@ namespace TimberProfiler {
       IUpdatableSingleton, ILateUpdatableSingleton {
     private readonly ISingletonRepository _singletons;
     private readonly ModRepository _mods;
+    private readonly AdvancedTimingSection _timing;
     private readonly RecordingSection _recordingSettings;
     private readonly GameDiagnostics _diagnostics;
     private readonly ModMetrics _modMetrics = new ModMetrics();
@@ -129,7 +130,8 @@ namespace TimberProfiler {
     public string LastReportPath { get; private set; }
 
     public Recorder(ISingletonRepository singletons, ModRepository mods, RecordingSection recordingSettings,
-        GameDiagnostics diagnostics) {
+        GameDiagnostics diagnostics, AdvancedTimingSection timing) {
+      _timing = timing;
       _singletons = singletons;
       _mods = mods;
       _recordingSettings = recordingSettings;
@@ -318,33 +320,33 @@ namespace TimberProfiler {
       _modColumns.Clear();
       try {
         _writeCsv = _recordingSettings.WriteCsv.Value;
-        _probeComponents = _recordingSettings.ProbeComponents.Value;
-        _probePatches = _recordingSettings.ProbePatches.Value;
+        _probeComponents = _timing.ProbeComponents.Value;
+        _probePatches = _timing.ProbePatches.Value;
         _capSeconds = Math.Max(1, _recordingSettings.RecordCapMinutes.Value) * 60;
-        _hotMethodLimit = Math.Max(1, _recordingSettings.HotMethodLimit.Value);
-        _deepMod = _recordingSettings.DeepScanMod.Value == "Off"
-            ? null : _recordingSettings.DeepScanMod.Value;
-        _deepHookLimit = _recordingSettings.DeepHookLimit.Value;
+        _hotMethodLimit = Math.Max(1, _timing.HotMethodLimit.Value);
+        _deepMod = _timing.DeepScanMod?.Value == "Off"
+            ? null : _timing.DeepScanMod?.Value;
+        _deepHookLimit = _timing.DeepHookLimit.Value;
         var cacheName = _hotMethodLimit == 2000 ? "hot-methods.txt"
             : "hot-methods-" + _hotMethodLimit + ".txt";
         _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
             "TimberProfiler", cacheName));
-        if (_recordingSettings.RecheckHotMethods.Value) {
+        if (_timing.RecheckHotMethods.Value) {
           _hotCache.Clear();
-          _recordingSettings.RecheckHotMethods.SetValue(false);
+          _timing.RecheckHotMethods.SetValue(false);
           Debug.Log("[TimberProfiler] Saved hot-method exclusions cleared");
         } else {
           _hotCache.Load();
         }
         var sourceMap = new SourceMap(_mods);
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
-        _sampleHot = _recordingSettings.SampleHot.Value;
+        _sampleHot = _timing.SampleHot.Value;
         var installStart = Stopwatch.GetTimestamp();
         Probes.Install(_singletons, sourceMap, _hotCache,
             _probeComponents, _probePatches, _deepMod, _deepHookLimit);
         _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
-        _diagnostics.Start(_recordingSettings.ReadGameTimers.Value);
-        if (_recordingSettings.CollectModMetrics.Value) _modMetrics.Start(_mods);
+        _diagnostics.Start(_timing.ReadGameTimers.Value);
+        if (_timing.CollectModMetrics.Value) _modMetrics.Start(_mods);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()

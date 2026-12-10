@@ -33,7 +33,7 @@ namespace TimberProfiler.UI {
     private readonly GameSkin _skin;
     private readonly Recorder _recorder;
     private readonly InputBlocker _inputBlocker;
-    private readonly RecordingSection _settings;
+    private readonly DisplaySection _settings;
     private readonly ITooltipRegistrar _tooltips;
     private readonly VisualElement _content;
     private readonly VisualElement _grip;
@@ -57,7 +57,7 @@ namespace TimberProfiler.UI {
     private Label _status, _fps, _fpsNote, _rating, _modsShare, _low, _stutters, _p50, _p99, _footer, _cost;
     private Label _gameShare, _modShare, _restShare, _stutterNote, _barNote, _why;
     private readonly List<VisualElement> _frameBarOnly = new();
-    /// <summary>The Compact layout the view was built with (a <see cref="RecordingSection.CompactLayouts"/> name).</summary>
+    /// <summary>The Compact layout the view was built with (a <see cref="DisplaySection.CompactLayouts"/> name).</summary>
     private string _compactLayout;
     private const string CompactGraph = "Graph", CompactBar = "Frame bar";
     private const float CompactSmallWidth = 340;
@@ -74,7 +74,7 @@ namespace TimberProfiler.UI {
     public VisualElement Root { get; }
     public bool Failed { get; private set; }
 
-    public ProfilerPanelView(GameSkin skin, Recorder recorder, InputBlocker inputBlocker, RecordingSection settings,
+    public ProfilerPanelView(GameSkin skin, Recorder recorder, InputBlocker inputBlocker, DisplaySection settings,
         ITooltipRegistrar tooltips) {
       _tooltips = tooltips;
       _skin = skin;

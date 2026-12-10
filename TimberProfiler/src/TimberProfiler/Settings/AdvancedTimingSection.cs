@@ -1,0 +1,72 @@
+using ModSettings.Common;
+using ModSettings.Core;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Timberborn.Modding;
+using Timberborn.SettingsSystem;
+
+namespace TimberProfiler.Settings {
+  public sealed class AdvancedTimingSection : ModSettingsOwner {
+    public readonly ModSetting<bool> SampleHot = new ModSetting<bool>(false, ModSettingDescriptor.Create("Sample skipped methods").SetTooltip("Briefly reinstall timing hooks to estimate hot methods. May cause stutters. Applies next recording."));
+    public readonly ModSetting<bool> RecheckHotMethods;
+    public readonly ModSetting<bool> ProbeComponents, ProbePatches, CollectModMetrics;
+    public readonly ModSetting<bool> ReadGameTimers;
+    public readonly RangeIntModSetting HotMethodLimit, DeepHookLimit;
+    public LimitedStringModSetting DeepScanMod;
+    private readonly ModRepository _mods;
+    public AdvancedTimingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
+        : base(settings, registry, mods) {
+      RecheckHotMethods = new ModSetting<bool>(false, ModSettingDescriptor
+          .Create("Recheck skipped methods next recording")
+          .SetTooltip("Forget methods previously skipped for being called too often. "
+              + "The next recording measures them again and updates the saved exclusions. "
+              + "This option resets itself when recording starts."));
+      ProbeComponents = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Time component methods")
+          .SetTooltip("Include component Tick and Update methods. Applies to the next recording."));
+      ProbePatches = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Time Harmony patches")
+          .SetTooltip("Include patched methods and prefix/postfix/finalizer code. Applies to the next recording."));
+      CollectModMetrics = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Collect mod metrics")
+          .SetTooltip("Collect counters and timers supplied by participating mods during recordings."));
+      ReadGameTimers = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Read the game's built-in timers")
+          .SetTooltip("When Timberborn is launched with -metrics, read behavior and workplace timers by difference. "
+              + "The profiler never resets the game's timers."));
+      HotMethodLimit = new RangeIntModSetting(2000, 100, 10000, ModSettingDescriptor
+          .Create("Hot method calls per frame")
+          .SetTooltip("Stop timing a method after its observed calls per frame exceed this limit. "
+              + "Lower values reduce probe overhead. Applies to the next recording."));
+      DeepHookLimit = new RangeIntModSetting(500, 100, 1500, ModSettingDescriptor
+          .Create("Deep scan hook cap")
+          .SetTooltip("Maximum extra methods hooked in the selected mod. Applies to the next recording."));
+      _mods = mods;
+    }
+    protected override string ModId => "TimberProfiler";
+    public override string HeaderLocKey => "TimberProfiler.Settings.AdvancedTiming";
+    public override ModSettingsContext ChangeableOn => ModSettingsContext.All;
+
+    public override int Order => 2;
+    protected override void OnBeforeLoad() {
+      AddCustomModSetting(RecheckHotMethods, "TimberProfiler.RecheckHotMethods");
+      AddCustomModSetting(ProbeComponents, "TimberProfiler.ProbeComponents");
+      AddCustomModSetting(ProbePatches, "TimberProfiler.ProbePatches");
+      AddCustomModSetting(CollectModMetrics, "TimberProfiler.CollectModMetrics");
+      AddCustomModSetting(ReadGameTimers, "TimberProfiler.ReadGameTimers");
+      AddCustomModSetting(HotMethodLimit, "TimberProfiler.HotMethodLimit");
+      if (!_mods.Mods.IsDefault) {
+        var deepOptions = new[] { "Off" }.Concat(_mods.EnabledMods.Where(mod => mod.Manifest.Id != ModId).Select(mod => mod.DisplayName).Distinct().OrderBy(name => name))
+            .Select(name => new NonLocalizedLimitedStringModSettingValue(name)).ToArray();
+        DeepScanMod = new LimitedStringModSetting(0, deepOptions, ModSettingDescriptor
+            .Create("Deep scan one mod")
+            .SetTooltip("Next recording also times ordinary methods, lambdas, and job code in this mod. "
+                + "This can make the game slower; use only for diagnosis."));
+        AddCustomModSetting(DeepScanMod, "TimberProfiler.DeepScanMod");
+      }
+      AddCustomModSetting(DeepHookLimit, "TimberProfiler.DeepHookLimit");
+      AddCustomModSetting(SampleHot, "TimberProfiler.SampleHot");
+    }
+  }
+}
