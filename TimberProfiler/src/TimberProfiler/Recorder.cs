@@ -11,7 +11,6 @@ using Timberborn.Modding;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using Debug = UnityEngine.Debug;
 
 namespace TimberProfiler {
@@ -33,6 +32,11 @@ namespace TimberProfiler {
     private readonly ModRepository _mods;
     private readonly RecordingSection _recordingSettings;
     private HotMethodCache _hotCache;
+    private bool _writeCsv;
+    private int _capSeconds;
+    private int _hotMethodLimit;
+    private bool _probeComponents;
+    private bool _probePatches;
     private ITickableSingletonService _tickService;
     private long _start;
     private long _last;
@@ -90,8 +94,6 @@ namespace TimberProfiler {
 
     public void Load() {
       Instance = this;
-      _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
-          "TimberProfiler", "hot-methods.txt"));
       _checkAutoStart = true;
       _focusWatcher = new GameObject("TimberProfilerFocusWatcher");
       _focusWatcher.AddComponent<ProfilerFocusWatcher>().Recorder = this;
@@ -108,7 +110,7 @@ namespace TimberProfiler {
 
     public void Tick() {
       ApplyPending(insideTick: true);
-      Probes.RemoveHotMethods(_frames);
+      Probes.RemoveHotMethods(_frames, _hotMethodLimit);
       if (IsRecording) _ticks++;
     }
 
@@ -121,12 +123,7 @@ namespace TimberProfiler {
         }
       }
       if (IsRecording) SetFocus(Application.isFocused);
-      var keyboard = Keyboard.current;
-      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
-          && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
-          && keyboard.pKey.wasPressedThisFrame) Toggle();
-      if (keyboard != null && keyboard.f9Key.wasPressedThisFrame) Toggle();
-      if (IsRecording && ElapsedSeconds > 600) _pendingStop = true;
+      if (IsRecording && ElapsedSeconds > _capSeconds) _pendingStop = true;
       ApplyPending(insideTick: false);
     }
 
@@ -147,15 +144,17 @@ namespace TimberProfiler {
       _lastFrameTicks = _ticks;
       var stutter = _history.Add(ms, tickDelta);
       _frames++;
-      FrameCsv.FramePrefix(_csv, (int)_frames, ms, _ticks, tickDelta, stutter);
-      foreach (var mod in _modColumns) {
-        long total = 0;
-        foreach (var slot in mod.Slots) if (!slot.TooHot) total += slot.MainSelfTicks;
-        _csv.Append(',').Append((Math.Max(0, total - mod.LastMainTicks) * 1000.0 / Stopwatch.Frequency)
-            .ToString("F4", CultureInfo.InvariantCulture));
-        mod.LastMainTicks = total;
+      if (_writeCsv) {
+        FrameCsv.FramePrefix(_csv, (int)_frames, ms, _ticks, tickDelta, stutter);
+        foreach (var mod in _modColumns) {
+          long total = 0;
+          foreach (var slot in mod.Slots) if (!slot.TooHot) total += slot.MainSelfTicks;
+          _csv.Append(',').Append((Math.Max(0, total - mod.LastMainTicks) * 1000.0 / Stopwatch.Frequency)
+              .ToString("F4", CultureInfo.InvariantCulture));
+          mod.LastMainTicks = total;
+        }
+        _csv.AppendLine();
       }
-      _csv.AppendLine();
     }
 
     public void Toggle() {
@@ -190,6 +189,15 @@ namespace TimberProfiler {
       _history = new FrameHistory();
       _modColumns.Clear();
       try {
+        _writeCsv = _recordingSettings.WriteCsv.Value;
+        _probeComponents = _recordingSettings.ProbeComponents.Value;
+        _probePatches = _recordingSettings.ProbePatches.Value;
+        _capSeconds = Math.Max(1, _recordingSettings.RecordCapMinutes.Value) * 60;
+        _hotMethodLimit = Math.Max(1, _recordingSettings.HotMethodLimit.Value);
+        var cacheName = _hotMethodLimit == 2000 ? "hot-methods.txt"
+            : "hot-methods-" + _hotMethodLimit + ".txt";
+        _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
+            "TimberProfiler", cacheName));
         if (_recordingSettings.RecheckHotMethods.Value) {
           _hotCache.Clear();
           _recordingSettings.RecheckHotMethods.SetValue(false);
@@ -197,7 +205,8 @@ namespace TimberProfiler {
         } else {
           _hotCache.Load();
         }
-        Probes.Install(_singletons, new SourceMap(_mods), _hotCache);
+        Probes.Install(_singletons, new SourceMap(_mods), _hotCache,
+            _probeComponents, _probePatches);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
@@ -211,7 +220,7 @@ namespace TimberProfiler {
           });
         }
         _csv.Clear();
-        FrameCsv.Header(_csv, _modColumns.Select(mod => mod.CsvName));
+        if (_writeCsv) FrameCsv.Header(_csv, _modColumns.Select(mod => mod.CsvName));
         _start = _last = Stopwatch.GetTimestamp();
         _focus.Reset(Application.isFocused, _start);
         IsRecording = true;
@@ -234,6 +243,10 @@ namespace TimberProfiler {
       catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
       var report = new StringBuilder();
       report.AppendLine("TIMBER PROFILER");
+      report.AppendLine("Recording options: cap " + (_capSeconds / 60) + " min; frame CSV "
+          + (_writeCsv ? "on" : "off") + "; component hooks " + (_probeComponents ? "on" : "off")
+          + "; patch hooks " + (_probePatches ? "on" : "off")
+          + "; hot method limit " + _hotMethodLimit + " calls/frame");
       report.AppendLine("Recorded duration: " + seconds.ToString("F1") + " s (unfocused pauses excluded)");
       if (excludedSeconds > 0) report.AppendLine("Unfocused pause excluded: " + excludedSeconds.ToString("F1") + " s");
       var frameStats = _history.Summarize();
@@ -302,14 +315,14 @@ namespace TimberProfiler {
       report.AppendLine("  " + Probes.HookCostMs.ToString("F6") + " ms/call; "
           + Probes.Slots.Sum(slot => slot.Calls) + " observed calls; roughly "
           + (Probes.HookCostMs * Probes.Slots.Sum(slot => slot.Calls)).ToString("F1") + " ms probe overhead");
-      report.AppendLine("TOO HOT TO TIME (over 2,000 calls per frame)");
+      report.AppendLine("TOO HOT TO TIME (over " + _hotMethodLimit + " calls per frame)");
       report.AppendLine("  " + Probes.CachedHotCount + " skipped from the previous recording's cache");
       foreach (var name in Probes.TooHot) report.AppendLine("  " + name);
       var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
       Directory.CreateDirectory(folder);
       var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
       File.WriteAllText(stem + ".txt", report.ToString());
-      File.WriteAllText(stem + ".csv", _csv.ToString());
+      if (_writeCsv) File.WriteAllText(stem + ".csv", _csv.ToString());
       LastReportPath = stem + ".txt";
       Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
     }

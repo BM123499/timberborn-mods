@@ -8,6 +8,7 @@ namespace TimberProfiler {
       Bind<RecordingSection>().AsSingleton();
       Bind<Recorder>().AsSingleton();
       Bind<ProfilerPanel>().AsSingleton();
+      Bind<ProfilerHotkeys>().AsSingleton();
     }
   }
 

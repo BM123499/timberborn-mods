@@ -6,6 +6,7 @@ using System.Linq;
 using Timberborn.CoreUI;
 using Timberborn.InputSystem;
 using Timberborn.SingletonSystem;
+using TimberProfiler.Settings;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
@@ -105,22 +106,26 @@ namespace TimberProfiler {
     private readonly Recorder _recorder;
     private readonly PanelStack _panels;
     private readonly InputBlocker _inputBlocker;
+    private readonly RecordingSection _settings;
     private GameObject _object;
     private ProfilerPanelView _view;
     private float _lastRefresh;
     private bool _visible;
+    private bool _checkShowAtStart = true;
 
-    public ProfilerPanel(Recorder recorder, PanelStack panels, InputBlocker inputBlocker) {
+    public ProfilerPanel(Recorder recorder, PanelStack panels, InputBlocker inputBlocker,
+        RecordingSection settings) {
       _recorder = recorder;
       _panels = panels;
       _inputBlocker = inputBlocker;
+      _settings = settings;
     }
 
     public void UpdateSingleton() {
-      var keyboard = Keyboard.current;
-      if (keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed)
-          && !keyboard.leftShiftKey.isPressed && !keyboard.rightShiftKey.isPressed
-          && keyboard.pKey.wasPressedThisFrame) SetVisible(!_visible);
+      if (_checkShowAtStart) {
+        _checkShowAtStart = false;
+        if (_settings.ShowPanelAtStart.Value) SetVisible(true);
+      }
       if (!_visible || _object == null) return;
       if (_view.Failed) { SetVisible(false); return; }
       var canShow = !_panels.ContainsPanelBlocker();
@@ -175,10 +180,13 @@ namespace TimberProfiler {
         _view = _object.AddComponent<ProfilerPanelView>();
         _view.Recorder = _recorder;
         _view.InputBlocker = _inputBlocker;
+        _view.Settings = _settings;
       }
       if (_object != null) _object.SetActive(visible);
       if (visible) _lastRefresh = -1000f;
     }
+
+    public void ToggleVisible() { SetVisible(!_visible); }
 
     public void Unload() {
       if (_object != null) Object.Destroy(_object);
@@ -201,6 +209,7 @@ namespace TimberProfiler {
     private static readonly Color32 Amber = new Color32(235, 189, 76, 255);
     public Recorder Recorder;
     public InputBlocker InputBlocker;
+    public RecordingSection Settings;
     private PanelSnapshot _data = new PanelSnapshot();
     private Mode _mode = Mode.Compact;
     private Rect _rect = new Rect(40, 80, 440, 76);
@@ -240,14 +249,25 @@ namespace TimberProfiler {
     private double _observedFps;
     public bool Failed { get; private set; }
 
+    private void Awake() {
+      _rect.x = PlayerPrefs.GetFloat("TimberProfiler.Panel.X", 40);
+      _rect.y = PlayerPrefs.GetFloat("TimberProfiler.Panel.Y", 80);
+      _mode = (Mode)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.Mode", 0), 0, 2);
+      _groupMode = (GroupMode)Mathf.Clamp(PlayerPrefs.GetInt("TimberProfiler.Panel.Group", 0), 0, 2);
+      _showTinyMods = PlayerPrefs.GetInt("TimberProfiler.Panel.ShowTiny", 0) != 0;
+      foreach (var key in PlayerPrefs.GetString("TimberProfiler.Panel.Collapsed", "")
+          .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) _collapsedGroups.Add(key);
+    }
+
     internal void SetReadings(PanelSnapshot data) {
       _data = data;
       _hasSelection = _selectedMethod != null
           && data.Methods.Any(method => method.Key == _selectedMethod);
       RebuildMethodRows();
       try {
-        if (data.Recording || _graphShowingRecording) UpdateGraph(data.Frames);
-        _graphShowingRecording = data.Recording;
+        if (Settings.ShowFrameGraph.Value && (data.Recording || _graphShowingRecording))
+          UpdateGraph(data.Frames);
+        _graphShowingRecording = Settings.ShowFrameGraph.Value && data.Recording;
       }
       catch (Exception e) { Fail(e); }
     }
@@ -274,7 +294,27 @@ namespace TimberProfiler {
       } else if (!hovered) UnblockInput();
     }
 
-    private void OnDisable() => UnblockInput();
+    private void OnDisable() {
+      SaveLayout();
+      UnblockInput();
+    }
+
+    private void SaveLayout() {
+      var collapsed = string.Join("\n", _collapsedGroups);
+      if (Mathf.Abs(PlayerPrefs.GetFloat("TimberProfiler.Panel.X", 40) - _rect.x) < 0.5f
+          && Mathf.Abs(PlayerPrefs.GetFloat("TimberProfiler.Panel.Y", 80) - _rect.y) < 0.5f
+          && PlayerPrefs.GetInt("TimberProfiler.Panel.Mode", 0) == (int)_mode
+          && PlayerPrefs.GetInt("TimberProfiler.Panel.Group", 0) == (int)_groupMode
+          && PlayerPrefs.GetInt("TimberProfiler.Panel.ShowTiny", 0) == (_showTinyMods ? 1 : 0)
+          && PlayerPrefs.GetString("TimberProfiler.Panel.Collapsed", "") == collapsed) return;
+      PlayerPrefs.SetFloat("TimberProfiler.Panel.X", _rect.x);
+      PlayerPrefs.SetFloat("TimberProfiler.Panel.Y", _rect.y);
+      PlayerPrefs.SetInt("TimberProfiler.Panel.Mode", (int)_mode);
+      PlayerPrefs.SetInt("TimberProfiler.Panel.Group", (int)_groupMode);
+      PlayerPrefs.SetInt("TimberProfiler.Panel.ShowTiny", _showTinyMods ? 1 : 0);
+      PlayerPrefs.SetString("TimberProfiler.Panel.Collapsed", collapsed);
+      PlayerPrefs.Save();
+    }
 
     private void UnblockInput() {
       if (!_inputBlocked) return;
@@ -288,7 +328,9 @@ namespace TimberProfiler {
         if (_windowStyle == null) MakeStyles();
         _rect.width = Mathf.Min(_mode == Mode.Analyst ? 880 : _mode == Mode.Expanded ? 540 : 440,
             Screen.width - 16);
-        _rect.height = Mathf.Min(_mode == Mode.Compact ? 76 : _mode == Mode.Expanded ? 545 : 600,
+        var expandedHeight = !Settings.ShowFrameGraph.Value && !Settings.ShowSources.Value ? 180
+            : !Settings.ShowSources.Value ? 300 : !Settings.ShowFrameGraph.Value ? 420 : 545;
+        _rect.height = Mathf.Min(_mode == Mode.Compact ? 76 : _mode == Mode.Expanded ? expandedHeight : 600,
             Screen.height - 16);
         _rect.x = Mathf.Clamp(_rect.x, 0, Screen.width - _rect.width);
         _rect.y = Mathf.Clamp(_rect.y, 0, Screen.height - _rect.height);
@@ -309,7 +351,9 @@ namespace TimberProfiler {
       Label(new Rect(_rect.width - 190, 5, 105, 17), _data.Status, _data.Recording ? _cyanStyle : _mutedStyle);
       Label(new Rect(13, 27, 58, 28), FormatFps(_data.Fps), _valueStyle);
       Label(new Rect(13, 53, 52, 13), "FPS", _mutedStyle);
-      Graph(new Rect(79, 29, _rect.width - 208, 31));
+      if (Settings.ShowFrameGraph.Value) Graph(new Rect(79, 29, _rect.width - 208, 31));
+      else Label(new Rect(79, 29, _rect.width - 208, 31),
+          "Recent " + FormatMs(_data.RecentMs) + " ms", _mutedStyle);
       Label(new Rect(_rect.width - 122, 26, 54, 18), FormatMs(_data.P99Ms), _rightStyle);
       Label(new Rect(_rect.width - 122, 45, 54, 13), "p99 ms", _mutedStyle);
       if (GUI.Button(new Rect(_rect.width - 62, 28, 27, 29), _data.Recording ? "■" : "●", _dangerStyle))
@@ -320,12 +364,18 @@ namespace TimberProfiler {
     private void DrawExpanded() {
       Header(Mode.Compact, Mode.Analyst);
       MetricCards(12, 45, (_rect.width - 33) / 4, 62);
-      Label(new Rect(13, 118, 230, 18), "Frame time", _titleStyle);
-      Label(new Rect(_rect.width - 170, 118, 157, 18), "lines: 60 and 30 FPS", _mutedStyle);
-      Graph(new Rect(13, 140, _rect.width - 26, 96));
-      Label(new Rect(13, 247, 230, 18), "Game and mods", _titleStyle);
-      Label(new Rect(_rect.width - 184, 247, 171, 18), "measured ms per frame", _mutedStyle);
-      DrawExpandedMods(new Rect(13, 270, _rect.width - 26, _rect.height - 315));
+      if (Settings.ShowFrameGraph.Value) {
+        Label(new Rect(13, 118, 230, 18), "Frame time", _titleStyle);
+        Label(new Rect(_rect.width - 170, 118, 157, 18), "lines: 60 and 30 FPS", _mutedStyle);
+        Graph(new Rect(13, 140, _rect.width - 26, 96));
+      }
+      if (Settings.ShowSources.Value) {
+        var sourceY = Settings.ShowFrameGraph.Value ? 247 : 121;
+        Label(new Rect(13, sourceY, 230, 18), "Game and mods", _titleStyle);
+        Label(new Rect(_rect.width - 184, sourceY, 171, 18), "measured ms per frame", _mutedStyle);
+        DrawExpandedMods(new Rect(13, sourceY + 23, _rect.width - 26,
+            _rect.height - sourceY - 68));
+      }
       if (!_data.Recording && _data.LastReportName != null) {
         if (GUI.Button(new Rect(13, _rect.height - 35, _rect.width - 26, 18),
             "Saved: " + _data.LastReportName + " · copy path", _linkStyle))
@@ -338,27 +388,32 @@ namespace TimberProfiler {
 
     private void DrawAnalyst() {
       Header(Mode.Compact, Mode.Expanded);
-      var hasSelection = _hasSelection;
+      var hasSelection = _hasSelection && Settings.ShowMethodDetails.Value;
       if (_rect.width < 720) {
         MetricCards(12, 45, (_rect.width - 33) / 4, 62);
-        Label(new Rect(13, 120, _rect.width - 26, 18), "Frame time · recent 300", _titleStyle);
-        Graph(new Rect(13, 141, _rect.width - 26, 72));
-        Choice(new Rect(13, 217, 75, 23), "Category", _groupMode == GroupMode.Category,
+        if (Settings.ShowFrameGraph.Value) {
+          Label(new Rect(13, 120, _rect.width - 26, 18), "Frame time · recent 300", _titleStyle);
+          Graph(new Rect(13, 141, _rect.width - 26, 72));
+        }
+        var controlsY = Settings.ShowFrameGraph.Value ? 217 : 120;
+        var filterY = controlsY + 27;
+        var tableY = filterY + 29;
+        Choice(new Rect(13, controlsY, 75, 23), "Category", _groupMode == GroupMode.Category,
             () => { _groupMode = GroupMode.Category; RebuildMethodRows(); });
-        Choice(new Rect(92, 217, 61, 23), "Source", _groupMode == GroupMode.Source,
+        Choice(new Rect(92, controlsY, 61, 23), "Source", _groupMode == GroupMode.Source,
             () => { _groupMode = GroupMode.Source; RebuildMethodRows(); });
-        Choice(new Rect(157, 217, 52, 23), "None", _groupMode == GroupMode.None,
+        Choice(new Rect(157, controlsY, 52, 23), "None", _groupMode == GroupMode.None,
             () => { _groupMode = GroupMode.None; RebuildMethodRows(); });
-        Choice(new Rect(13, 244, 40, 23), "All", _runFilter == RunFilter.All,
+        Choice(new Rect(13, filterY, 40, 23), "All", _runFilter == RunFilter.All,
             () => { _runFilter = RunFilter.All; RebuildMethodRows(); });
-        Choice(new Rect(57, 244, 72, 23), "Every frame", _runFilter == RunFilter.EveryFrame,
+        Choice(new Rect(57, filterY, 72, 23), "Every frame", _runFilter == RunFilter.EveryFrame,
             () => { _runFilter = RunFilter.EveryFrame; RebuildMethodRows(); });
-        Choice(new Rect(133, 244, 68, 23), "Every tick", _runFilter == RunFilter.EveryTick,
+        Choice(new Rect(133, filterY, 68, 23), "Every tick", _runFilter == RunFilter.EveryTick,
             () => { _runFilter = RunFilter.EveryTick; RebuildMethodRows(); });
-        Choice(new Rect(205, 244, 60, 23), "Patches", _runFilter == RunFilter.Patches,
+        Choice(new Rect(205, filterY, 60, 23), "Patches", _runFilter == RunFilter.Patches,
             () => { _runFilter = RunFilter.Patches; RebuildMethodRows(); });
-        DrawMethodTable(new Rect(13, 273, _rect.width - 26,
-            _rect.height - (hasSelection ? 450 : 323)));
+        DrawMethodTable(new Rect(13, tableY, _rect.width - 26,
+            _rect.height - tableY - (hasSelection ? 145 : 50)));
         if (hasSelection) DrawMethodDetails(new Rect(13, _rect.height - 137,
             _rect.width - 26, 112));
         Label(new Rect(13, _rect.height - 42, _rect.width - 26, 17),
@@ -372,12 +427,17 @@ namespace TimberProfiler {
       Metric(16 + card, 47, card, 54, "p50", FormatMs(_data.P50Ms));
       Metric(13, 104, card, 54, "p99", FormatMs(_data.P99Ms));
       Metric(16 + card, 104, card, 54, "1% low", FormatLowFps(_data.LowFps));
-      Label(new Rect(13, 170, 110, 18), "Frame time", _titleStyle);
-      Label(new Rect(left - 70, 170, 83, 18), "recent 300", _mutedStyle);
-      Graph(new Rect(13, 193, left, 102));
-      Label(new Rect(13, 305, 110, 18), "By source", _titleStyle);
-      Label(new Rect(left - 88, 305, 101, 18), "ms/frame", _mutedStyle);
-      DrawModBars(new Rect(13, 329, left, _rect.height - 390));
+      if (Settings.ShowFrameGraph.Value) {
+        Label(new Rect(13, 170, 110, 18), "Frame time", _titleStyle);
+        Label(new Rect(left - 70, 170, 83, 18), "recent 300", _mutedStyle);
+        Graph(new Rect(13, 193, left, 102));
+      }
+      if (Settings.ShowSources.Value) {
+        var sourceY = Settings.ShowFrameGraph.Value ? 305 : 170;
+        Label(new Rect(13, sourceY, 110, 18), "By source", _titleStyle);
+        Label(new Rect(left - 88, sourceY, 101, 18), "ms/frame", _mutedStyle);
+        DrawModBars(new Rect(13, sourceY + 24, left, _rect.height - sourceY - 85));
+      }
       DrawAnalystControls(rightX, _rect.width - rightX - 14);
       DrawMethodTable(new Rect(rightX, 133, _rect.width - rightX - 14,
           _rect.height - (hasSelection ? 278 : 158)));
@@ -780,6 +840,7 @@ namespace TimberProfiler {
     }
 
     private void OnDestroy() {
+      SaveLayout();
       UnblockInput();
       if (_graph != null) Destroy(_graph);
       foreach (var texture in _textures) if (texture != null) Destroy(texture);

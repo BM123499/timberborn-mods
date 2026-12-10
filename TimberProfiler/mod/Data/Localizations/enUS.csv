@@ -1,2 +1,4 @@
 ID,Text,Comment
 TimberProfiler.Settings.Recording,Recording,Timber Profiler settings section
+KeyBinding.ToggleTimberProfilerPanel,Show or hide Timber Profiler,Timber Profiler key binding
+KeyBinding.ToggleTimberProfilerRecording,Start or stop Timber Profiler recording,Timber Profiler key binding

@@ -52,7 +52,8 @@ namespace TimberProfiler {
     internal static double HookCostMs { get; private set; }
     private static int _calibrationCounter;
 
-    internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache) {
+    internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache,
+        bool probeComponents, bool probePatches) {
       Uninstall();
       _hotCache = hotCache;
       ByMethod.Clear();
@@ -98,7 +99,7 @@ namespace TimberProfiler {
       var service = AccessTools.TypeByName("Timberborn.TickSystem.TickableSingletonService");
       var wait = service == null ? null : AccessTools.Method(service, "FinishParallelTick");
       AddTarget(wait, Kind.ParallelTickWait);
-      foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
+      if (probeComponents) foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
         if (assembly.IsDynamic || !sources.IsGameOrModAssembly(assembly)
             || assembly == typeof(Probes).Assembly) continue;
         IEnumerable<Type> types;
@@ -128,7 +129,7 @@ namespace TimberProfiler {
           }
         }
       }
-      foreach (var method in Harmony.GetAllPatchedMethods()) {
+      if (probePatches) foreach (var method in Harmony.GetAllPatchedMethods()) {
         AddTarget(method, Kind.PatchedMethod);
         var patchInfo = Harmony.GetPatchInfo(method);
         foreach (var patch in patchInfo.Prefixes.Concat(patchInfo.Postfixes).Concat(patchInfo.Finalizers)) {
@@ -239,11 +240,11 @@ namespace TimberProfiler {
       return slot.PatchedMethods.Any(parent => ByMethod.TryGetValue(parent, out var parentSlot) && parentSlot.Calls > 0);
     }
 
-    internal static void RemoveHotMethods(long frames) {
+    internal static void RemoveHotMethods(long frames, int callsPerFrameLimit) {
       if (!Active || frames < 3) return;
       var harmony = new Harmony(HarmonyId);
       foreach (var slot in Slots.ToArray()) {
-        if (slot.TooHot || slot.Calls / frames <= 2000) continue;
+        if (slot.TooHot || slot.Calls / frames <= callsPerFrameLimit) continue;
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);

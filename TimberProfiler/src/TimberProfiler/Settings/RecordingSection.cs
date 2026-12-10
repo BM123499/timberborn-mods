@@ -8,14 +8,45 @@ namespace TimberProfiler.Settings {
   public sealed class RecordingSection : ModSettingsOwner {
     public readonly ModSetting<bool> AutoRecordOnLoad;
     public readonly ModSetting<bool> RecheckHotMethods;
+    public readonly ModSetting<bool> ShowPanelAtStart, ShowFrameGraph, ShowSources, ShowMethodDetails;
+    public readonly ModSetting<bool> WriteCsv, ProbeComponents, ProbePatches;
+    public readonly RangeIntModSetting RecordCapMinutes, HotMethodLimit;
 
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
       AutoRecordOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
           .Create("Record when a save loads")
           .SetTooltip("Start a detailed recording when a game finishes loading. "
-              + "Stop and save from the profiler panel or F9. "
-              + "Recording stops and saves automatically after 10 minutes."));
+              + "Stop and save from the profiler panel or the recording key. "
+              + "The recording cap below also stops and saves it."));
+      ShowPanelAtStart = new ModSetting<bool>(false, ModSettingDescriptor
+          .Create("Show panel when a save loads")
+          .SetTooltip("Open the profiler panel after a game finishes loading."));
+      ShowFrameGraph = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Show frame graph")
+          .SetTooltip("Show the recent frame-time graph in Expanded and Analyst views."));
+      ShowSources = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Show game and mod totals")
+          .SetTooltip("Show measured main-thread time by source in Expanded and Analyst views."));
+      ShowMethodDetails = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Show selected method details")
+          .SetTooltip("Show the detail card below the Analyst method list after selecting a method."));
+      RecordCapMinutes = new RangeIntModSetting(10, 1, 60, ModSettingDescriptor
+          .Create("Recording cap (minutes)")
+          .SetTooltip("Automatically stop and save after this many active minutes."));
+      WriteCsv = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Write frame CSV")
+          .SetTooltip("Save a per-frame CSV alongside the text report. Turn off to reduce memory use during long recordings."));
+      ProbeComponents = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Time component methods")
+          .SetTooltip("Include component Tick and Update methods. Applies to the next recording."));
+      ProbePatches = new ModSetting<bool>(true, ModSettingDescriptor
+          .Create("Time Harmony patches")
+          .SetTooltip("Include patched methods and prefix/postfix/finalizer code. Applies to the next recording."));
+      HotMethodLimit = new RangeIntModSetting(2000, 100, 10000, ModSettingDescriptor
+          .Create("Hot method calls per frame")
+          .SetTooltip("Stop timing a method after its observed calls per frame exceed this limit. "
+              + "Lower values reduce probe overhead. Applies to the next recording."));
       RecheckHotMethods = new ModSetting<bool>(false, ModSettingDescriptor
           .Create("Recheck skipped methods next recording")
           .SetTooltip("Forget methods previously skipped for being called too often. "
@@ -29,6 +60,15 @@ namespace TimberProfiler.Settings {
 
     protected override void OnBeforeLoad() {
       AddCustomModSetting(AutoRecordOnLoad, "TimberProfiler.AutoRecordOnLoad");
+      AddCustomModSetting(ShowPanelAtStart, "TimberProfiler.ShowPanelAtStart");
+      AddCustomModSetting(ShowFrameGraph, "TimberProfiler.ShowFrameGraph");
+      AddCustomModSetting(ShowSources, "TimberProfiler.ShowSources");
+      AddCustomModSetting(ShowMethodDetails, "TimberProfiler.ShowMethodDetails");
+      AddCustomModSetting(RecordCapMinutes, "TimberProfiler.RecordCapMinutes");
+      AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
+      AddCustomModSetting(ProbeComponents, "TimberProfiler.ProbeComponents");
+      AddCustomModSetting(ProbePatches, "TimberProfiler.ProbePatches");
+      AddCustomModSetting(HotMethodLimit, "TimberProfiler.HotMethodLimit");
       AddCustomModSetting(RecheckHotMethods, "TimberProfiler.RecheckHotMethods");
     }
   }

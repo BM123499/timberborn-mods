@@ -34,7 +34,7 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M3 — Settings, keys, and UI polish
 
-**Status:** Per-computer settings now include "Record when a save loads" (off by default) and a one-shot recheck of saved hot-method exclusions. Hot methods are remembered by module build and skipped before hooking on later recordings. The remaining settings and controls are still pending.
+**Status:** Implemented per-computer settings for auto show/record, visible panel sections, recording cap, CSV output, component/patch hooks, hot-method limit, and one-shot recheck of saved hot methods. Added game key bindings for panel and recording actions, plus saved panel position, view, and collapsed groups. Build and automated tests pass; restart, Controls rebinding, and in-game panel behavior still need a game check.
 
 **Build:** Add per-computer Mod Settings for show-at-start, visible sections, recording cap, CSV output, component/patch hooks, and hot-method limit. Use Timberborn key bindings for rebindable panel and record actions. Add localization keys and persist panel position/collapse state.
 
