@@ -1,4 +1,5 @@
 using System;
+using TimberProfiler.Metrics;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -329,6 +330,7 @@ namespace BeaverBreeze.Wind {
         TickGpu(_airFlowService.Gpu);
         return;
       }
+      if (_pendingSteps == MaxCatchUpSteps) PerfKit.Count("Smog ticks dropped");
       _pendingSteps = Math.Min(_pendingSteps + 1, MaxCatchUpSteps);
       if (_job != null) {
         if (!_job.IsCompleted) {
@@ -360,6 +362,7 @@ namespace BeaverBreeze.Wind {
       smog.Params = StepParams(substeps);
       var log = _ticks == 50;
       _job = Task.Run(() => {
+        using var metric = PerfKit.Measure("Smog worker job", worker: true);
         var sw = Stopwatch.StartNew();
         for (var i = 0; i < steps; i++) {
           smog.Step();

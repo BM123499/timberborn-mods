@@ -1,4 +1,5 @@
 using System;
+using TimberProfiler.Metrics;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using BeaverBreeze.Core;
@@ -121,6 +122,7 @@ namespace BeaverBreeze.Wind {
 
     public void Tick() {
       if (_settings.LiveAirFlow.Value) {
+        if (_pendingTicks == MaxCatchUpTicks) PerfKit.Count("Air ticks dropped");
         _pendingTicks = Math.Min(_pendingTicks + 1, MaxCatchUpTicks);
       }
     }
@@ -204,6 +206,7 @@ namespace BeaverBreeze.Wind {
       var logCost = _warmedUp && steps > 0 && ++_liveJobs == 20;
       var pins = TakeNewPins(grid);
       _job = Task.Run(() => {
+        using var metric = PerfKit.Measure("Air worker job", worker: true);
         var sw = Stopwatch.StartNew();
         simulation.Params = airParams;
         if (pins != null) {
@@ -218,6 +221,7 @@ namespace BeaverBreeze.Wind {
         for (var s = 0; s < steps; s++) {
           simulation.Step();
         }
+        metric.Count("CPU air steps completed", steps);
         LastJobMs = sw.Elapsed.TotalMilliseconds;
         if (logCost) {
           Debug.Log($"[BeaverBreeze] Air flow live: {steps} steps in {LastJobMs:F0} ms "
@@ -248,6 +252,7 @@ namespace BeaverBreeze.Wind {
       };
       _simulation = simulation;
       _job = Task.Run(() => {
+        using var metric = PerfKit.Measure("Air warm-up worker", worker: true);
         var sw = Stopwatch.StartNew();
         simulation.SetReference(sweep, angle);
         simulation.ResetToReference();
@@ -256,6 +261,8 @@ namespace BeaverBreeze.Wind {
         simulation.Params = p;
         var steps = simulation.Settle();
         LastJobMs = sw.Elapsed.TotalMilliseconds;
+        metric.Value("Air warm-up duration", "ms", LastJobMs);
+        metric.Event("Air warm-up completed");
         _warmedUp = true;
         Debug.Log($"[BeaverBreeze] Air flow warmed up: {grid.Nx}x{grid.Ny}x{grid.Nz} cells, {steps} steps "
                   + $"in {LastJobMs:F0} ms (residual {simulation.LastResidual:E1})");
@@ -424,6 +431,8 @@ namespace BeaverBreeze.Wind {
             _pendingTicks = 0;
             Version++;
             LastJobMs = _gpuWarmupWatch.Elapsed.TotalMilliseconds;
+            PerfKit.Value("Air warm-up duration", "ms", LastJobMs);
+            PerfKit.Event("Air warm-up completed");
             Debug.Log($"[BeaverBreeze] Air flow warmed up on the GPU: {WarmupSteps} steps, {LastJobMs:F0} ms "
                       + "(including the reference sampling on the CPU)");
           });
@@ -440,6 +449,7 @@ namespace BeaverBreeze.Wind {
         _gpuUploadReference = newReference;
         var simulation = _simulation;
         _job = Task.Run(() => {
+          using var metric = PerfKit.Measure("GPU air host preparation", worker: true);
           if (refreshSolidity) {
             simulation.RefreshSolidity();
           }
@@ -461,6 +471,7 @@ namespace BeaverBreeze.Wind {
       }
       if (steps > 0) {
         _gpu.Step(steps, LiveParams());
+        PerfKit.Count("GPU air steps submitted", steps);
       }
       if (Time.unscaledTime - _lastGpuReadback >= _settings.AirReadbackInterval && !_gpu.FlowReadbackPending) {
         _lastGpuReadback = Time.unscaledTime;
