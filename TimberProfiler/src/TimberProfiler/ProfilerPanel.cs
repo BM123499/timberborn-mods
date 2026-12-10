@@ -105,7 +105,7 @@ namespace TimberProfiler {
       snapshot.Stutters = stats.Stutters;
       snapshot.HotMethods = Probes.TooHot.Count;
       snapshot.Frames = recent;
-      snapshot.Mods = _recorder.ReadMods();
+      snapshot.Mods = _recorder.ReadSources();
       snapshot.Methods = Probes.Slots.Where(slot => !slot.TooHot && slot.MainSelfTicks > 0)
           .OrderByDescending(slot => slot.MainSelfTicks)
           .Select(slot => new MethodReading(slot.Source,
@@ -241,7 +241,7 @@ namespace TimberProfiler {
       Label(new Rect(13, 221, _rect.width - 26, 16),
           "Recent " + FormatMs(_data.RecentMs) + " ms   ·   graph top " + _graphScale.ToString("F0") + " ms",
           _mutedStyle);
-      Label(new Rect(13, 243, 300, 18), "Mods · measured ms per frame", _titleStyle);
+      Label(new Rect(13, 243, 300, 18), "Game and mods · measured ms per frame", _titleStyle);
       DrawExpandedMods(new Rect(13, 266, _rect.width - 26, _rect.height - 325));
       Label(new Rect(13, _rect.height - 54, _rect.width - 26, 18),
           !_data.Recording && _data.LastReportName != null ? "Saved: " + _data.LastReportName
@@ -273,7 +273,7 @@ namespace TimberProfiler {
       Graph(new Rect(13, 193, left, 79));
       Label(new Rect(13, 276, left, 16), "Recent " + FormatMs(_data.RecentMs)
           + " ms   ·   top " + _graphScale.ToString("F0") + " ms", _mutedStyle);
-      Label(new Rect(13, 304, left, 18), "By mod · ms/frame measured", _titleStyle);
+      Label(new Rect(13, 304, left, 18), "By source · ms/frame measured", _titleStyle);
       DrawModBars(new Rect(13, 329, left, _rect.height - 383));
       Label(new Rect(rightX, 48, _rect.width - rightX - 14, 23), "Timed methods · main thread", _titleStyle);
       MethodGroupButton(new Rect(_rect.width - 128, 47, 114, 23));

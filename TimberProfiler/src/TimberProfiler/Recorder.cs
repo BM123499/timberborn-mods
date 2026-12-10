@@ -63,15 +63,21 @@ namespace TimberProfiler {
     internal FrameSummary CurrentFrames => _history.Summarize();
     internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(300);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
-    internal ModReading[] ReadMods() => _modColumns.Select(mod => {
+    internal ModReading[] ReadSources() {
+      var readings = _modColumns.Select(mod => ReadSource(mod.Name, mod.Slots)).ToList();
+      readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
+      return readings.OrderByDescending(source => source.MainMsPerFrame).ToArray();
+    }
+
+    private ModReading ReadSource(string name, IEnumerable<Probes.Slot> slots) {
       long ticks = 0;
       var hot = 0;
-      foreach (var slot in mod.Slots) {
+      foreach (var slot in slots) {
         if (slot.TooHot) hot++;
         else ticks += slot.MainSelfTicks;
       }
-      return new ModReading(mod.Name, _frames == 0 ? 0 : Ms(ticks) / _frames, hot);
-    }).OrderByDescending(mod => mod.MainMsPerFrame).ToArray();
+      return new ModReading(name, _frames == 0 ? 0 : Ms(ticks) / _frames, hot);
+    }
     public string LastReportPath { get; private set; }
 
     public Recorder(ISingletonRepository singletons, ModRepository mods, RecordingSection recordingSettings) {
