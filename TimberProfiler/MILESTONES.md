@@ -50,6 +50,8 @@ The prototype has since gained frame percentiles, stutter and slow-frame data, a
 
 ## M5 — Reports that explain a run
 
+**Status:** Implemented a Unity-free report model and writer with invariant numbers, run context, frame and tick reconciliation, stutter clues, source and method totals, patch targets, worker CPU, hook limits, game timers, and attribution limits. CSV headers are escaped and its existing columns are unchanged. Build and 13 automated tests pass; the newly formatted report needs an in-game recording check.
+
 **Build:** Use a plain report model and writers. Add context, frame percentiles, slowest frames and likely stutter causes, per-mod top methods and patch code, worker-thread totals, allocation sources, hook overhead, missing/hot hooks, and game-timer sections. Keep CSV columns stable and use invariant numbers. Document what cannot be attributed, including transpilers and skipped hot methods.
 
 **Done when:** A TXT report answers *when it slowed*, *what was measured*, *which mod/method was involved*, and *what remains unknown*. CSV and TXT agree on frame/tick totals. Unit tests cover report layout and CSV escaping.

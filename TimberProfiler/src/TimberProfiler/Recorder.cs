@@ -252,124 +252,85 @@ namespace TimberProfiler {
       _diagnostics.Stop();
       try { _hotCache.Save(); }
       catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
-      var report = new StringBuilder();
-      report.AppendLine("TIMBER PROFILER");
-      report.AppendLine("Recording options: cap " + (_capSeconds / 60) + " min; frame CSV "
-          + (_writeCsv ? "on" : "off") + "; component hooks " + (_probeComponents ? "on" : "off")
-          + "; patch hooks " + (_probePatches ? "on" : "off")
-          + "; hot method limit " + _hotMethodLimit + " calls/frame");
-      report.AppendLine("Recorded duration: " + seconds.ToString("F1") + " s (unfocused pauses excluded)");
-      if (excludedSeconds > 0) report.AppendLine("Unfocused pause excluded: " + excludedSeconds.ToString("F1") + " s");
       var frameStats = _history.Summarize();
-      report.AppendLine("Frames: " + frameStats.Count + ", average: " + frameStats.AverageMs.ToString("F3") + " ms");
-      report.AppendLine("Ticks: " + _ticks + ", actual ticks/s: " + (seconds == 0 ? 0 : _ticks / seconds).ToString("F2")
-          + ", wall ms/tick: " + (_ticks == 0 ? 0 : seconds * 1000.0 / _ticks).ToString("F2"));
-      if (_ticks != _lastFrameTicks)
-        report.AppendLine("  Last CSV frame includes " + _lastFrameTicks + " ticks; "
-            + (_ticks - _lastFrameTicks) + " additional ticks occurred before recording stopped.");
-      report.AppendLine("FRAME DISTRIBUTION");
-      report.AppendLine("  p50 " + frameStats.P50Ms.ToString("F3") + " ms | p95 "
-          + frameStats.P95Ms.ToString("F3") + " ms | p99 " + frameStats.P99Ms.ToString("F3")
-          + " ms | max " + frameStats.MaxMs.ToString("F3") + " ms");
-      report.AppendLine("  1% low " + frameStats.OnePercentLowFps.ToString("F1")
-          + " FPS (from the mean of the slowest 1% frame times); stutters " + frameStats.Stutters);
-      var diagnostics = _diagnostics.Snapshot();
-      report.AppendLine("GAME AND SYSTEM DIAGNOSTICS (sampled counters; separate from method self time)");
-      report.AppendLine("  Colony: day " + diagnostics.Day + ", " + diagnostics.Beavers + " beavers, "
-          + diagnostics.Bots + " bots; speed " + diagnostics.Speed.ToString("F1") + "x");
-      report.AppendLine("  Unity frame timing: " + (diagnostics.FrameTimingAvailable
-          ? "CPU " + diagnostics.CpuFrameMs.ToString("F3") + " ms, main active "
-              + diagnostics.CpuMainMs.ToString("F3") + " ms, render thread "
-              + diagnostics.CpuRenderMs.ToString("F3") + " ms, present wait "
-              + diagnostics.CpuPresentWaitMs.ToString("F3") + " ms (" + diagnostics.FrameTimingSamples + " samples)"
-          : "unavailable in this game build"));
-      report.AppendLine("  Unity GPU frame timing: " + (diagnostics.GpuTimingAvailable
-          ? diagnostics.GpuFrameMs.ToString("F3") + " ms (" + diagnostics.GpuTimingSamples + " samples)"
-          : "unavailable in this game build"));
-      report.AppendLine("  Parallel tick: latest game duration " + diagnostics.ParallelTickMs.ToString("F3")
-          + " ms; measured main-thread FinishParallelTick wait " + ParallelWaitMsPerFrame.ToString("F3")
-          + " ms/frame");
-      report.AppendLine("  Memory: managed used " + (diagnostics.MonoUsedBytes / 1048576.0).ToString("F1")
-          + " MiB, managed heap " + (diagnostics.MonoHeapBytes / 1048576.0).ToString("F1")
-          + " MiB, total allocated memory " + (diagnostics.TotalAllocatedBytes / 1048576.0).ToString("F1")
-          + " MiB");
-      report.AppendLine("  GC collections during recording: generation 0 " + diagnostics.Gc0
-          + ", generation 1 " + diagnostics.Gc1 + ", generation 2 " + diagnostics.Gc2);
-      report.AppendLine("  GC allocation rate: " + (diagnostics.AllocationAvailable
-          ? diagnostics.AllocationMiBPerSecond.ToString("F2") + " MiB/s (Unity frame counter)"
-          : "unavailable in this game build"));
-      report.AppendLine("  Beaver activity snapshot: " + diagnostics.SampledBeavers + " sampled (max 64)");
-      foreach (var activity in diagnostics.Activities) report.AppendLine("    " + activity);
-      report.AppendLine("  Built-in game timers: " + (diagnostics.GameTimersEnabled
-          ? "read as changes in whole milliseconds; the game's counters were not reset"
-          : "unavailable (launch with -metrics to enable)"));
-      foreach (var timer in diagnostics.GameTimers)
-        report.AppendLine("    " + timer.Context + " / " + timer.Name + ": "
-            + timer.Milliseconds + " ms during recording");
-      report.AppendLine("SLOWEST FRAMES");
-      foreach (var frame in _history.Slowest(10))
-        report.AppendLine("  #" + frame.Frame + " | " + frame.Milliseconds.ToString("F3")
-            + " ms | " + frame.Ticks + " ticks");
-      report.AppendLine("Enabled mods:");
-      foreach (var mod in _mods.EnabledMods) report.AppendLine("  " + mod.DisplayName + " " + mod.Manifest.Version.Full);
-      report.AppendLine("INITIAL HOOK CANDIDATES (includes " + Probes.CachedHotCount
-          + " previously hot methods skipped before hooking; others may be removed during recording)");
-      foreach (var kind in Probes.Slots.GroupBy(s => s.MethodKind).OrderBy(g => g.Key))
-        report.AppendLine("  " + kind.Key + ": " + kind.Count() + " methods");
-      report.AppendLine("PER MOD (observed self time; hot methods unmeasured after removal; patch code is part of the total)");
-      report.AppendLine("  Game methods patched by mods remain under Game; time inside transpilers cannot be separated.");
-      report.AppendLine("  Worker CPU time is separate and must not be added to frame time.");
-      foreach (var mod in _modColumns.OrderByDescending(m => m.Slots.Where(s => !s.TooHot).Sum(s => s.MainSelfTicks))) {
-        var measured = mod.Slots.Where(s => !s.TooHot).ToArray();
-        var total = measured.Sum(s => s.MainSelfTicks);
-        var worker = measured.Sum(s => Math.Max(0, s.SelfTicks - s.MainSelfTicks));
-        var patches = measured.Where(s => s.IsPatchCode).Sum(s => s.MainSelfTicks);
-        var hot = mod.Slots.Where(s => s.TooHot).ToArray();
-        report.AppendLine("  " + mod.Name + ": " + Ms(total).ToString("F3") + " ms main-thread total, "
-            + (_frames == 0 ? 0 : Ms(total) / _frames).ToString("F3") + " ms/frame; patch code "
-            + Ms(patches).ToString("F3") + " ms; worker CPU " + Ms(worker).ToString("F3")
-            + " ms; " + (hot.Length == 0 ? "no hot methods skipped" : hot.Length + " hot methods unmeasured"));
-        foreach (var slot in hot)
-          report.AppendLine("    UNMEASURED " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
-        foreach (var slot in measured.OrderByDescending(s => s.MainSelfTicks).Take(10)) {
-          report.AppendLine("    " + slot.MethodKind + " "
-              + slot.Method.DeclaringType.FullName + "." + slot.Method.Name + " | "
-              + Ms(slot.MainSelfTicks).ToString("F3") + " ms main-thread self | " + slot.Calls + " calls (all threads)");
-        }
-      }
-      report.AppendLine("TIMED METHODS (main/worker CPU time; hot methods have only early, distorted samples)");
-      foreach (var slot in Probes.Slots.OrderByDescending(s => s.SelfTicks).Take(100)) {
-        report.AppendLine("  " + slot.Source + " | " + slot.MethodKind + " | "
-            + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
-            + " | main self " + Ms(slot.MainSelfTicks).ToString("F3")
-            + " ms | worker self " + Ms(Math.Max(0, slot.SelfTicks - slot.MainSelfTicks)).ToString("F3")
-            + " ms | total " + Ms(slot.Ticks).ToString("F3")
-            + " ms | " + slot.Calls + " calls");
-      }
-      report.AppendLine("BACKGROUND THREADS (CPU self time; not added to main frame time)");
-      foreach (var slot in Probes.Slots.Where(s => !s.TooHot && s.SelfTicks > s.MainSelfTicks)
-          .OrderByDescending(s => s.SelfTicks - s.MainSelfTicks).Take(20))
-        report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name
-            + " | " + Ms(slot.SelfTicks - slot.MainSelfTicks).ToString("F3") + " ms worker self");
-      report.AppendLine("PATCH HOOKS WITH NO OBSERVED CALLS (may be inlined or conditionally skipped)");
-      foreach (var slot in Probes.Slots.Where(Probes.PatchHookNotMeasurable))
-        report.AppendLine("  " + slot.Source + " | " + slot.Method.DeclaringType.FullName + "." + slot.Method.Name);
-      report.AppendLine("Hook failures: " + Probes.Failures);
-      report.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted from method times)");
-      report.AppendLine("  " + Probes.HookCostMs.ToString("F6") + " ms/call; "
-          + Probes.Slots.Sum(slot => slot.Calls) + " observed calls; roughly "
-          + (Probes.HookCostMs * Probes.Slots.Sum(slot => slot.Calls)).ToString("F1") + " ms probe overhead");
-      report.AppendLine("TOO HOT TO TIME (over " + _hotMethodLimit + " calls per frame)");
-      report.AppendLine("  " + Probes.CachedHotCount + " skipped from the previous recording's cache");
-      foreach (var name in Probes.TooHot) report.AppendLine("  " + name);
       var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
       Directory.CreateDirectory(folder);
       var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
-      File.WriteAllText(stem + ".txt", report.ToString());
+      File.WriteAllText(stem + ".txt", RunReportWriter.Write(
+          BuildReport(seconds, excludedSeconds, frameStats), Stopwatch.Frequency));
       if (_writeCsv) File.WriteAllText(stem + ".csv", _csv.ToString());
       LastReportPath = stem + ".txt";
       Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
     }
+
+    private RunReport BuildReport(double seconds, double excludedSeconds, FrameSummary frameStats) {
+      var game = _diagnostics.Snapshot();
+      var allSlots = Probes.Slots.ToArray();
+      var sources = _modColumns.Select(mod => new { mod.Name, Slots = mod.Slots })
+          .Concat(new[] { new { Name = "Game", Slots = allSlots.Where(s => s.Source == "Game").ToArray() } });
+      return new RunReport {
+        ActiveSeconds = seconds, ExcludedSeconds = excludedSeconds,
+        CapMinutes = _capSeconds / 60, HotMethodLimit = _hotMethodLimit,
+        CachedHotCount = Probes.CachedHotCount, HookFailures = Probes.Failures,
+        CsvEnabled = _writeCsv, ComponentHooks = _probeComponents, PatchHooks = _probePatches,
+        TicksRecorded = _ticks, TicksInFrames = _lastFrameTicks,
+        ObservedCalls = allSlots.Sum(slot => slot.Calls), HookCostMs = Probes.HookCostMs,
+        Frames = frameStats, SlowestFrames = _history.Slowest(10),
+        EnabledMods = _mods.EnabledMods.Select(mod => mod.DisplayName + " " + mod.Manifest.Version.Full).ToArray(),
+        Diagnostics = new ReportDiagnostics {
+          Day = game.Day, Beavers = game.Beavers, Bots = game.Bots, Speed = game.Speed,
+          FrameSamples = game.FrameTimingSamples, GpuSamples = game.GpuTimingSamples,
+          Gc0 = game.Gc0, Gc1 = game.Gc1, Gc2 = game.Gc2, SampledBeavers = game.SampledBeavers,
+          FrameTimingAvailable = game.FrameTimingAvailable, GpuTimingAvailable = game.GpuTimingAvailable,
+          AllocationAvailable = game.AllocationAvailable, GameTimersEnabled = game.GameTimersEnabled,
+          CpuFrameMs = game.CpuFrameMs, CpuMainMs = game.CpuMainMs, CpuRenderMs = game.CpuRenderMs,
+          CpuPresentWaitMs = game.CpuPresentWaitMs, GpuFrameMs = game.GpuFrameMs,
+          ParallelTickMs = game.ParallelTickMs, ParallelWaitMsPerFrame = ParallelWaitMsPerFrame,
+          AllocationMiBPerSecond = game.AllocationMiBPerSecond,
+          MonoUsedBytes = game.MonoUsedBytes, MonoHeapBytes = game.MonoHeapBytes,
+          TotalAllocatedBytes = game.TotalAllocatedBytes, Activities = game.Activities,
+          GameTimers = game.GameTimers.Select(timer => new ReportTimer(
+              timer.Context, timer.Name, timer.Milliseconds)).ToArray()
+        },
+        Sources = sources.Select(source => {
+          var measured = source.Slots.Where(slot => !slot.TooHot).ToArray();
+          var hot = source.Slots.Where(slot => slot.TooHot).ToArray();
+          return new ReportSource {
+            Name = source.Name,
+            MainSelfTicks = measured.Sum(slot => slot.MainSelfTicks),
+            WorkerSelfTicks = measured.Sum(slot => Math.Max(0, slot.SelfTicks - slot.MainSelfTicks)),
+            PatchSelfTicks = measured.Where(slot => slot.IsPatchCode).Sum(slot => slot.MainSelfTicks),
+            HotMethods = hot.Length,
+            UnmeasuredMethods = hot.Select(slot => MethodName(slot)).ToArray(),
+            TopMethods = measured.OrderByDescending(slot => slot.MainSelfTicks).Take(10)
+                .Select(ToReportMethod).ToArray()
+          };
+        }).ToArray(),
+        TimedMethods = allSlots.OrderByDescending(slot => slot.SelfTicks).Take(100)
+            .Select(ToReportMethod).ToArray(),
+        WorkerMethods = allSlots.Where(slot => !slot.TooHot && slot.SelfTicks > slot.MainSelfTicks)
+            .OrderByDescending(slot => slot.SelfTicks - slot.MainSelfTicks).Take(20)
+            .Select(ToReportMethod).ToArray(),
+        UnmeasurablePatches = allSlots.Where(Probes.PatchHookNotMeasurable)
+            .Select(ToReportMethod).ToArray(),
+        HotMethodNames = Probes.TooHot.ToArray(),
+        InitialHookCounts = allSlots.GroupBy(slot => slot.MethodKind).OrderBy(group => group.Key)
+            .Select(group => group.Key + ": " + group.Count() + " methods").ToArray()
+      };
+    }
+
+    private static ReportMethod ToReportMethod(Probes.Slot slot) => new ReportMethod {
+      Source = slot.Source, Kind = slot.MethodKind.ToString(), Name = MethodName(slot),
+      PatchTargets = slot.PatchedMethods == null ? null : string.Join(", ",
+          slot.PatchedMethods.Select(method => method.DeclaringType?.FullName + "." + method.Name)),
+      MainSelfTicks = slot.MainSelfTicks,
+      WorkerSelfTicks = Math.Max(0, slot.SelfTicks - slot.MainSelfTicks),
+      Calls = slot.Calls,
+      TooHot = slot.TooHot, IsPatchCode = slot.IsPatchCode
+    };
+
+    private static string MethodName(Probes.Slot slot) =>
+        slot.Method.DeclaringType?.FullName + "." + slot.Method.Name;
 
     private static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
   }

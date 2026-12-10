@@ -1,0 +1,178 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace TimberProfiler.Core {
+  // The test project compiles Core alone; runtime assignments live in Recorder.
+#pragma warning disable CS0649
+  internal sealed class RunReport {
+    public double ActiveSeconds, ExcludedSeconds;
+    public int CapMinutes, HotMethodLimit, CachedHotCount, HookFailures;
+    public bool CsvEnabled, ComponentHooks, PatchHooks;
+    public long TicksRecorded, TicksInFrames, ObservedCalls;
+    public double HookCostMs;
+    public FrameSummary Frames;
+    public SlowFrame[] SlowestFrames = Array.Empty<SlowFrame>();
+    public string[] EnabledMods = Array.Empty<string>();
+    public ReportDiagnostics Diagnostics = new ReportDiagnostics();
+    public ReportSource[] Sources = Array.Empty<ReportSource>();
+    public ReportMethod[] TimedMethods = Array.Empty<ReportMethod>();
+    public ReportMethod[] WorkerMethods = Array.Empty<ReportMethod>();
+    public ReportMethod[] UnmeasurablePatches = Array.Empty<ReportMethod>();
+    public string[] HotMethodNames = Array.Empty<string>();
+    public string[] InitialHookCounts = Array.Empty<string>();
+  }
+
+  internal sealed class ReportDiagnostics {
+    public int Day, Beavers, Bots, FrameSamples, GpuSamples, Gc0, Gc1, Gc2, SampledBeavers;
+    public float Speed;
+    public bool FrameTimingAvailable, GpuTimingAvailable, AllocationAvailable, GameTimersEnabled;
+    public double CpuFrameMs, CpuMainMs, CpuRenderMs, CpuPresentWaitMs, GpuFrameMs;
+    public double ParallelTickMs, ParallelWaitMsPerFrame, AllocationMiBPerSecond;
+    public long MonoUsedBytes, MonoHeapBytes, TotalAllocatedBytes;
+    public string[] Activities = Array.Empty<string>();
+    public ReportTimer[] GameTimers = Array.Empty<ReportTimer>();
+  }
+
+  internal readonly struct ReportTimer {
+    public readonly string Context, Name;
+    public readonly long Milliseconds;
+    public ReportTimer(string context, string name, long milliseconds) {
+      Context = context; Name = name; Milliseconds = milliseconds;
+    }
+  }
+
+  internal sealed class ReportSource {
+    public string Name;
+    public long MainSelfTicks, WorkerSelfTicks, PatchSelfTicks;
+    public int HotMethods;
+    public ReportMethod[] TopMethods = Array.Empty<ReportMethod>();
+    public string[] UnmeasuredMethods = Array.Empty<string>();
+  }
+
+  internal sealed class ReportMethod {
+    public string Source, Kind, Name, PatchTargets;
+    public long MainSelfTicks, WorkerSelfTicks, Calls;
+    public bool TooHot, IsPatchCode;
+  }
+
+  internal static class RunReportWriter {
+#pragma warning restore CS0649
+    private static string N(double value, string format = "F3") =>
+        value.ToString(format, CultureInfo.InvariantCulture);
+    private static string Ms(long ticks, long frequency) => N(ticks * 1000.0 / frequency);
+
+    public static string Write(RunReport report, long stopwatchFrequency) {
+      var b = new StringBuilder();
+      var f = report.Frames;
+      var d = report.Diagnostics;
+      b.AppendLine("TIMBER PROFILER");
+      b.AppendLine("Recording options: cap " + report.CapMinutes + " min; frame CSV "
+          + OnOff(report.CsvEnabled) + "; component hooks " + OnOff(report.ComponentHooks)
+          + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
+          + report.HotMethodLimit + " calls/frame");
+      b.AppendLine("Recorded duration: " + N(report.ActiveSeconds, "F1")
+          + " s (unfocused pauses excluded)");
+      if (report.ExcludedSeconds > 0)
+        b.AppendLine("Unfocused pause excluded: " + N(report.ExcludedSeconds, "F1") + " s");
+      b.AppendLine("CONTEXT");
+      b.AppendLine("  Day " + d.Day + "; speed " + N(d.Speed, "F1") + "x; "
+          + d.Beavers + " beavers; " + d.Bots + " bots");
+      b.AppendLine("  Enabled mods:");
+      foreach (var mod in report.EnabledMods) b.AppendLine("    " + mod);
+      b.AppendLine("FRAME AND TICK TOTALS");
+      b.AppendLine("  Frames: " + f.Count + "; average " + N(f.AverageMs) + " ms");
+      b.AppendLine("  Ticks in frames: " + report.TicksInFrames
+          + (report.CsvEnabled && f.Count > 0 ? " (matches the final CSV cumulative_ticks value)" : ""));
+      b.AppendLine("  Ticks recorded: " + report.TicksRecorded + "; after final frame: "
+          + Math.Max(0, report.TicksRecorded - report.TicksInFrames));
+      b.AppendLine("  Actual ticks/s: " + N(report.ActiveSeconds <= 0 ? 0
+          : report.TicksRecorded / report.ActiveSeconds, "F2"));
+      b.AppendLine("FRAME DISTRIBUTION");
+      b.AppendLine("  p50 " + N(f.P50Ms) + " ms | p95 " + N(f.P95Ms)
+          + " ms | p99 " + N(f.P99Ms) + " ms | max " + N(f.MaxMs) + " ms");
+      b.AppendLine("  1% low " + N(f.OnePercentLowFps, "F1") + " FPS; stutters " + f.Stutters);
+      b.AppendLine("SLOWEST FRAMES");
+      foreach (var frame in report.SlowestFrames)
+        b.AppendLine("  #" + frame.Frame + " | " + N(frame.Milliseconds)
+            + " ms | " + frame.Ticks + " ticks | "
+            + (frame.Ticks > 1 ? "multiple game ticks in this frame" : "cause not resolved per frame"));
+      b.AppendLine("STUTTER CLUES (run averages, not per-frame attribution)");
+      b.AppendLine("  " + (d.GpuTimingAvailable ? "GPU " + N(d.GpuFrameMs)
+          + " ms; CPU " + N(d.CpuFrameMs) + " ms" : "GPU timing unavailable"));
+      b.AppendLine("  Parallel tick main-thread wait " + N(d.ParallelWaitMsPerFrame) + " ms/frame");
+      b.AppendLine("  GC collections gen 0/1/2: " + d.Gc0 + "/" + d.Gc1 + "/" + d.Gc2);
+      b.AppendLine("  A slow frame cannot be assigned to a method, GPU, or GC event from these run totals alone.");
+      b.AppendLine("SYSTEM DIAGNOSTICS (sampled counters; separate from method self time)");
+      b.AppendLine("  Unity CPU frame: " + (d.FrameTimingAvailable
+          ? N(d.CpuFrameMs) + " ms; main active " + N(d.CpuMainMs)
+              + " ms; render thread " + N(d.CpuRenderMs) + " ms; present wait "
+              + N(d.CpuPresentWaitMs) + " ms (" + d.FrameSamples + " samples)" : "unavailable"));
+      b.AppendLine("  Unity GPU frame: " + (d.GpuTimingAvailable
+          ? N(d.GpuFrameMs) + " ms (" + d.GpuSamples + " samples)" : "unavailable"));
+      b.AppendLine("  Latest parallel tick duration: " + N(d.ParallelTickMs) + " ms");
+      b.AppendLine("  Memory: managed used " + N(d.MonoUsedBytes / 1048576.0, "F1")
+          + " MiB; heap " + N(d.MonoHeapBytes / 1048576.0, "F1")
+          + " MiB; total allocated " + N(d.TotalAllocatedBytes / 1048576.0, "F1") + " MiB");
+      b.AppendLine("  GC allocation rate: " + (d.AllocationAvailable
+          ? N(d.AllocationMiBPerSecond, "F2") + " MiB/s" : "unavailable"));
+      b.AppendLine("COLONY ACTIVITY (snapshot; not time spent)");
+      b.AppendLine("  " + d.SampledBeavers + " beavers sampled (maximum 64)");
+      foreach (var activity in d.Activities) b.AppendLine("  " + activity);
+      b.AppendLine("BUILT-IN GAME TIMERS (whole milliseconds; read by differences, never reset)");
+      if (!d.GameTimersEnabled) b.AppendLine("  Unavailable; launch with -metrics and enable the Mod Setting.");
+      foreach (var timer in d.GameTimers)
+        b.AppendLine("  " + timer.Context + " / " + timer.Name + ": " + timer.Milliseconds + " ms");
+      b.AppendLine("INITIAL HOOK CANDIDATES (" + report.CachedHotCount + " cached hot methods skipped)");
+      foreach (var count in report.InitialHookCounts) b.AppendLine("  " + count);
+      b.AppendLine("PER SOURCE (observed self time; partial coverage)");
+      foreach (var source in report.Sources.OrderByDescending(s => s.MainSelfTicks)) {
+        b.AppendLine("  " + source.Name + ": " + Ms(source.MainSelfTicks, stopwatchFrequency)
+            + " ms main self total; " + N(f.Count == 0 ? 0
+                : source.MainSelfTicks * 1000.0 / stopwatchFrequency / f.Count)
+            + " ms/frame; patch code " + Ms(source.PatchSelfTicks, stopwatchFrequency)
+            + " ms; worker CPU " + Ms(source.WorkerSelfTicks, stopwatchFrequency)
+            + " ms; " + source.HotMethods + " hot methods unmeasured");
+        foreach (var name in source.UnmeasuredMethods) b.AppendLine("    UNMEASURED " + name);
+        foreach (var method in source.TopMethods) WriteMethod(b, method, stopwatchFrequency, "    ");
+      }
+      b.AppendLine("TIMED METHODS (top 100 by observed CPU self time)");
+      foreach (var method in report.TimedMethods) WriteMethod(b, method, stopwatchFrequency, "  ");
+      b.AppendLine("BACKGROUND THREADS (CPU self time; do not add to frame time)");
+      foreach (var method in report.WorkerMethods.Where(m => !m.TooHot && m.WorkerSelfTicks > 0)
+          .OrderByDescending(m => m.WorkerSelfTicks).Take(20))
+        b.AppendLine("  " + method.Source + " | " + method.Name + " | "
+            + Ms(method.WorkerSelfTicks, stopwatchFrequency) + " ms worker self");
+      b.AppendLine("PATCH HOOKS WITH NO OBSERVED CALLS");
+      foreach (var method in report.UnmeasurablePatches) WriteMethod(b, method, stopwatchFrequency, "  ");
+      b.AppendLine("Hook failures: " + report.HookFailures);
+      b.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted)");
+      b.AppendLine("  " + N(report.HookCostMs, "F6") + " ms/call; " + report.ObservedCalls
+          + " observed calls; roughly " + N(report.HookCostMs * report.ObservedCalls, "F1") + " ms");
+      b.AppendLine("TOO HOT TO TIME (over " + report.HotMethodLimit + " calls/frame)");
+      b.AppendLine("  " + report.CachedHotCount + " skipped from the previous recording's cache");
+      foreach (var name in report.HotMethodNames) b.AppendLine("  " + name);
+      b.AppendLine("ATTRIBUTION LIMITS");
+      b.AppendLine("  Source totals cover measured methods only; do not treat them as total mod cost.");
+      b.AppendLine("  Patched game methods remain under Game. Patch code is listed under its source; transpiler time cannot be separated.");
+      b.AppendLine("  Hot methods and failed or missing hooks are unmeasured. Inlined, native, and Burst code may be absent.");
+      b.AppendLine("  Allocation rate is global; this recording cannot identify allocation sources.");
+      b.AppendLine("  Worker CPU time is separate from frame time and may overlap with main-thread work.");
+      return b.ToString();
+    }
+
+    private static void WriteMethod(StringBuilder b, ReportMethod method, long frequency, string indent) {
+      b.Append(indent).Append(method.Source).Append(" | ").Append(method.Kind).Append(" | ")
+          .Append(method.Name).Append(" | main self ").Append(Ms(method.MainSelfTicks, frequency))
+          .Append(" ms | worker self ").Append(Ms(method.WorkerSelfTicks, frequency))
+          .Append(" ms | ").Append(method.Calls).Append(" calls");
+      if (method.TooHot) b.Append(" | UNMEASURED after hot-method removal");
+      if (method.IsPatchCode) b.Append(" | patch code");
+      if (!string.IsNullOrEmpty(method.PatchTargets)) b.Append(" | targets: ").Append(method.PatchTargets);
+      b.AppendLine();
+    }
+
+    private static string OnOff(bool value) => value ? "on" : "off";
+  }
+}
