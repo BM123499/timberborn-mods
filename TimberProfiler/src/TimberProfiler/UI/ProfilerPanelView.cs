@@ -26,6 +26,8 @@ namespace TimberProfiler.UI {
     private static readonly Vector2[] MinSize = { new(430, 0), new(380, 300), new(600, 380) };
     private const float SideBreakpoint = 860;
     private const float DetailsMinHeight = 470;
+    /// <summary>Pixels a mouse-wheel step scrolls: one table row.</summary>
+    private const float WheelStep = 22;
 
     private readonly GameSkin _skin;
     private readonly Recorder _recorder;
@@ -54,6 +56,9 @@ namespace TimberProfiler.UI {
     private Label _status, _fps, _fpsNote, _rating, _modsShare, _low, _stutters, _p50, _p99, _footer, _cost;
     private Label _gameShare, _modShare, _restShare;
     private VisualElement _frameBar, _sourceList, _diagList, _side, _methodsPage, _otherPage, _details;
+    private ElementPool _sourcePool, _diagPool;
+    private ScrollView _otherScroll;
+    private int _tinyHidden;
     private readonly List<VisualElement> _graphs = new();
     private readonly List<VisualElement> _graphOnly = new();
     private readonly List<VisualElement> _sourcesOnly = new();
@@ -142,6 +147,8 @@ namespace TimberProfiler.UI {
       _status = _fps = _fpsNote = _rating = _modsShare = _low = _stutters = _p50 = _p99 = _footer = _cost = null;
       _gameShare = _modShare = _restShare = null;
       _frameBar = _sourceList = _diagList = _side = _methodsPage = _otherPage = _details = null;
+      _sourcePool = _diagPool = null;
+      _otherScroll = null;
       _recordButton = null;
       _table = null;
       _tableWidth = 0;
@@ -218,8 +225,10 @@ namespace TimberProfiler.UI {
       scroll.style.flexGrow = 1;
       scroll.style.minHeight = 0;
       GameSkin.ThinScroller(scroll, 8);
+      scroll.mouseWheelScrollSize = WheelStep;
       _sourcesOnly.Add(scroll);
       _sourceList = scroll.contentContainer;
+      _sourcePool = new ElementPool(_sourceList);
 
       var foot = Row(_content, 8, 8);
       _footer = Add(foot, GameSkin.Text("", 11, false, GameSkin.Muted));
@@ -239,6 +248,8 @@ namespace TimberProfiler.UI {
       var body = Row(_content, 12, 8);
       body.style.alignItems = Align.Stretch;
       body.style.flexGrow = 1;
+      // Rows don't shrink by default (Row): this one must, or it grows to its content and nothing scrolls.
+      body.style.flexShrink = 1;
       body.style.minHeight = 0;
 
       _side = Column(body);
@@ -267,8 +278,10 @@ namespace TimberProfiler.UI {
       sources.style.flexGrow = 1;
       sources.style.minHeight = 0;
       GameSkin.ThinScroller(sources, 8);
+      sources.mouseWheelScrollSize = WheelStep;
       _sourcesOnly.Add(sources);
       _sourceList = sources.contentContainer;
+      _sourcePool = new ElementPool(_sourceList);
 
       var main = Add(body, Column(null), 12);
       main.style.flexGrow = 1;
@@ -283,8 +296,10 @@ namespace TimberProfiler.UI {
       _skin.GreenBox(other);
       GameSkin.Padding(other, 8, 10);
       GameSkin.ThinScroller(other, 8);
-      _otherPage = other;
+      other.mouseWheelScrollSize = WheelStep;
+      _otherPage = _otherScroll = other;
       _diagList = other.contentContainer;
+      _diagPool = new ElementPool(_diagList);
 
       var foot = Row(_content, 8, 8);
       _footer = Add(foot, GameSkin.Text("", 11, false, GameSkin.Muted));
@@ -416,51 +431,69 @@ namespace TimberProfiler.UI {
     }
 
     private void RefreshSources() {
-      _sourceList.Clear();
+      _sourcePool.Begin();
       var mods = _data.Mods;
       if (mods.Length == 0) {
-        _sourceList.Add(GameSkin.Text(_data.Recording ? "Waiting for data" : "Record to see measured sources",
-            11, false, GameSkin.Muted));
+        Message(_sourcePool, _data.Recording ? "Waiting for data" : "Record to see measured sources", 11);
+        _sourcePool.End();
         return;
       }
       var visible = mods.Where(mod => mod.Name == "Game" || mod.MainMsPerFrame >= 0.001 || _showTinyMods).ToArray();
-      var hidden = mods.Length - visible.Length;
+      _tinyHidden = mods.Length - visible.Length;
       var largest = mods.Max(mod => mod.MainMsPerFrame);
       var narrow = _mode == Mode.Developer;
       foreach (var mod in visible) {
-        var row = Add(_sourceList, Column(null), 0, _sourceList.childCount > 0 ? 8 : 0);
-        var line = Row(row, 6);
-        var name = Add(line, GameSkin.Text(mod.Name, 12));
-        name.style.flexShrink = 1;
-        if (mod.HotMethods > 0) Add(line, GameSkin.Text(mod.Estimated > 0
-            ? "+≈" + mod.EstimatedMs.ToString("F3") + " est." : mod.HotMethods + " too hot", 10, false, GameSkin.Highlight), 6);
-        Spacer(line);
-        Add(line, GameSkin.Text(mod.MainMsPerFrame.ToString("F3") + (narrow ? "" : " ms"), 12, true), 6);
-        if (!narrow && _data.AverageFrameMs > 0) {
-          var share = Add(line, GameSkin.Text(Percent(mod.MainMsPerFrame / _data.AverageFrameMs), 11, false,
-              GameSkin.Muted), 6);
-          share.style.width = 42;
-          share.style.unityTextAlign = TextAnchor.MiddleRight;
-        }
-        var track = Add(row, new VisualElement(), 0, 3);
-        track.style.height = 4;
-        track.style.backgroundColor = GameSkin.Track;
-        if (largest > 0 && mod.MainMsPerFrame > 0) {
-          var fill = new VisualElement();
-          fill.style.height = 4;
-          fill.style.minWidth = 2;
-          fill.style.width = Length.Percent((float)(mod.MainMsPerFrame / largest * 100));
-          fill.style.backgroundColor = mod.Name == "Game" ? GameSkin.Rim : GameSkin.Good;
-          track.Add(fill);
-        }
+        var row = _sourcePool.Take("source", MakeSourceRow);
+        row.style.marginTop = _sourcePool.Count > 1 ? 8 : 0;
+        var line = row[0];
+        SetText((Label)line[0], mod.Name);
+        var hot = (Label)line[1];
+        Show(hot, mod.HotMethods > 0);
+        SetText(hot, mod.HotMethods + " too hot");
+        SetText((Label)line[3], mod.MainMsPerFrame.ToString("F3") + (narrow ? "" : " ms"));
+        var share = (Label)line[4];
+        Show(share, !narrow && _data.AverageFrameMs > 0);
+        if (_data.AverageFrameMs > 0) SetText(share, Percent(mod.MainMsPerFrame / _data.AverageFrameMs));
+        var fill = row[1][0];
+        Show(fill, largest > 0 && mod.MainMsPerFrame > 0);
+        fill.style.width = Length.Percent(largest > 0 ? (float)(mod.MainMsPerFrame / largest * 100) : 0);
+        fill.style.backgroundColor = mod.Name == "Game" ? GameSkin.Rim : GameSkin.Good;
       }
       var tiny = visible.Any(mod => mod.Name != "Game" && mod.MainMsPerFrame < 0.001);
-      if (hidden > 0 || tiny) {
-        var link = Add(_sourceList, GameSkin.Text(hidden > 0 ? hidden + " more mods use under 0.001 ms · show"
-            : "Hide small values", 11, false, GameSkin.Good), 0, 8);
-        link.RegisterCallback<ClickEvent>(_ => { _showTinyMods = hidden > 0; RefreshSources(); });
+      if (_tinyHidden > 0 || tiny) {
+        var link = _sourcePool.Take("link", () => {
+          var label = GameSkin.Text("", 11, false, GameSkin.Good);
+          label.style.marginTop = 8;
+          label.RegisterCallback<ClickEvent>(_ => { _showTinyMods = _tinyHidden > 0; RefreshSources(); });
+          return label;
+        });
+        SetText(link, _tinyHidden > 0 ? _tinyHidden + " more mods use under 0.001 ms · show" : "Hide small values");
       }
+      _sourcePool.End();
     }
+
+    private static VisualElement MakeSourceRow() {
+      var row = Column(null);
+      var line = Row(row, 6);
+      Add(line, GameSkin.Text("", 12)).style.flexShrink = 1;
+      Add(line, GameSkin.Text("", 10, false, GameSkin.Highlight), 6);
+      Spacer(line);
+      Add(line, GameSkin.Text("", 12, true), 6);
+      var share = Add(line, GameSkin.Text("", 11, false, GameSkin.Muted), 6);
+      share.style.width = 42;
+      share.style.unityTextAlign = TextAnchor.MiddleRight;
+      var track = Add(row, new VisualElement(), 0, 3);
+      track.style.height = 4;
+      track.style.backgroundColor = GameSkin.Track;
+      var fill = new VisualElement();
+      fill.style.height = 4;
+      fill.style.minWidth = 2;
+      track.Add(fill);
+      return row;
+    }
+
+    private static void Message(ElementPool pool, string text, float size) =>
+        SetText(pool.Take("message", () => GameSkin.Text("", size, false, GameSkin.Muted)), text);
 
     private void RefreshFooter() {
       var d = _data;
@@ -494,6 +527,7 @@ namespace TimberProfiler.UI {
     }
 
     private void SetTab(Tab tab) {
+      if (_tab != tab && _otherScroll != null) _otherScroll.scrollOffset = Vector2.zero;
       _tab = tab;
       ShowTab();
       Refresh();
@@ -520,10 +554,11 @@ namespace TimberProfiler.UI {
       var tab = ActiveTab;
       if (tab == Tab.Methods) RefreshMethods();
       else {
-        _diagList.Clear();
+        _diagPool.Begin();
         if (tab == Tab.System) DrawSystem();
         else if (tab == Tab.Colony) DrawColony();
         else DrawModMetrics();
+        _diagPool.End();
       }
     }
 

@@ -31,6 +31,7 @@ namespace TimberProfiler.UI {
     private const float RowHeight = 22;
 
     private ListView _table;
+    private ScrollView _tableScroll;
     private VisualElement _tableHeader;
     private TextField _search;
     private readonly List<TableRow> _rows = new();
@@ -139,7 +140,11 @@ namespace TimberProfiler.UI {
       // The game's stylesheets leave the list's scroll area unclipped: rows drew past the window.
       _table.style.overflow = Overflow.Hidden;
       var scroll = _table.Q<ScrollView>();
-      if (scroll != null) scroll.contentViewport.style.overflow = Overflow.Hidden;
+      if (scroll != null) {
+        scroll.contentViewport.style.overflow = Overflow.Hidden;
+        scroll.mouseWheelScrollSize = WheelStep;
+      }
+      _tableScroll = scroll;
       GameSkin.ThinScroller(scroll, 8);
       _table.RegisterCallback<GeometryChangedEvent>(e => {
         if (Mathf.Abs(e.newRect.width - _tableWidth) < 1) return;
@@ -303,8 +308,15 @@ namespace TimberProfiler.UI {
         label.style.color = _sort == Columns[i].Key ? GameSkin.Ink : GameSkin.Muted;
       }
       ApplyColumns(_tableHeader);
+      var offset = _tableScroll?.scrollOffset ?? Vector2.zero;
       BuildRows();
       _table.RefreshItems();
+      // Kept across the once-a-second refresh, within the rows there are now.
+      var viewport = _tableScroll?.contentViewport.layout.height ?? float.NaN;
+      if (_tableScroll != null && !float.IsNaN(viewport) && !float.IsNaN(offset.y)) {
+        offset.y = Mathf.Min(offset.y, Mathf.Max(0, _rows.Count * RowHeight - viewport));
+        if (_tableScroll.scrollOffset != offset) _tableScroll.scrollOffset = offset;
+      }
       RefreshDetails();
     }
 
@@ -418,21 +430,31 @@ namespace TimberProfiler.UI {
     // ------------------------------------------------------------------ other tabs
 
     private void Section(string title, string note = null) {
-      Add(_diagList, GameSkin.Text(title, 13, true), 0, _diagList.childCount > 0 ? 12 : 0);
-      if (note != null) Add(_diagList, GameSkin.Text(note, 11, false, GameSkin.Muted), 0, 2);
+      var heading = _diagPool.Take("section", () => GameSkin.Text("", 13, true));
+      heading.style.marginTop = _diagPool.Count > 1 ? 12 : 0;
+      SetText(heading, title);
+      if (note == null) return;
+      var label = _diagPool.Take("note", () => GameSkin.Text("", 11, false, GameSkin.Muted));
+      label.style.marginTop = 2;
+      SetText(label, note);
     }
 
     private void Line(string name, string value) {
-      var row = Row(_diagList, 8, 4);
-      var label = Add(row, GameSkin.Text(name, 12));
-      label.style.flexShrink = 1;
-      Spacer(row);
-      Add(row, GameSkin.Text(value, 12, true), 8);
+      var row = _diagPool.Take("line", () => {
+        var line = Row(null, 8);
+        line.style.marginTop = 4;
+        Add(line, GameSkin.Text("", 12)).style.flexShrink = 1;
+        Spacer(line);
+        Add(line, GameSkin.Text("", 12, true), 8);
+        return line;
+      });
+      SetText((Label)row[0], name);
+      SetText((Label)row[2], value);
     }
 
     private bool NotRecording(string what) {
       if (_data.Recording) return false;
-      _diagList.Add(GameSkin.Text("Record to collect " + what, 12, false, GameSkin.Muted));
+      Message(_diagPool, "Record to collect " + what, 12);
       return true;
     }
 
@@ -481,7 +503,7 @@ namespace TimberProfiler.UI {
     private void DrawModMetrics() {
       if (NotRecording("mod metrics")) return;
       if (_data.ModMetrics.Length == 0) {
-        _diagList.Add(GameSkin.Text("No mod has sent metrics in this recording.", 12, false, GameSkin.Muted));
+        Message(_diagPool, "No mod has sent metrics in this recording.", 12);
         return;
       }
       foreach (var group in _data.ModMetrics.GroupBy(m => m.Source)) {
