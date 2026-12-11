@@ -116,7 +116,10 @@ namespace TimberProfiler {
   }
 
   internal sealed class PanelSnapshot {
+    /// <summary>Measuring (live or recording).</summary>
     public bool Recording;
+    /// <summary>The session is a recording that writes a report.</summary>
+    public bool Saving;
     public string DeepMod;
     public bool Starting;
     public string Status = "Ready";

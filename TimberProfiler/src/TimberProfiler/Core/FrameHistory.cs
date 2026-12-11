@@ -48,7 +48,12 @@ namespace TimberProfiler.Core {
     private double _sumMs;
     private int _stutterCount;
 
+    /// <summary>Chunks dropped from the front by <see cref="Trim"/>: indices stay counted from the first frame.</summary>
+    private int _droppedChunks;
+
     public int Count { get; private set; }
+    /// <summary>The oldest frame still kept.</summary>
+    public int First => _droppedChunks * ChunkSize;
     public double AverageMs => Count == 0 ? 0 : _sumMs / Count;
     public int StutterCount => _stutterCount;
 
@@ -62,7 +67,7 @@ namespace TimberProfiler.Core {
         _stutters.Add(new byte[ChunkSize]);
       }
       var stutter = milliseconds > Math.Max(33.0, 2.5 * AverageMs);
-      var chunk = Count / ChunkSize;
+      var chunk = Count / ChunkSize - _droppedChunks;
       var offset = Count % ChunkSize;
       _milliseconds[chunk][offset] = (float)milliseconds;
       _ticks[chunk][offset] = ticks;
@@ -73,27 +78,40 @@ namespace TimberProfiler.Core {
       return stutter;
     }
 
+    /// <summary>
+    /// Drops the oldest whole chunks while more than <paramref name="keep"/> frames would remain: a live session
+    /// keeps its memory bounded however long it runs. The average and stutter count still cover every frame.
+    /// </summary>
+    public void Trim(int keep) {
+      while (Count - (First + ChunkSize) >= keep && _milliseconds.Count > 1) {
+        _milliseconds.RemoveAt(0);
+        _ticks.RemoveAt(0);
+        _stutters.RemoveAt(0);
+        _droppedChunks++;
+      }
+    }
+
     public double Milliseconds(int index) {
       CheckIndex(index);
-      return _milliseconds[index / ChunkSize][index % ChunkSize];
+      return _milliseconds[index / ChunkSize - _droppedChunks][index % ChunkSize];
     }
 
     public int Ticks(int index) {
       CheckIndex(index);
-      return _ticks[index / ChunkSize][index % ChunkSize];
+      return _ticks[index / ChunkSize - _droppedChunks][index % ChunkSize];
     }
 
     public bool IsStutter(int index) {
       CheckIndex(index);
-      return _stutters[index / ChunkSize][index % ChunkSize] != 0;
+      return _stutters[index / ChunkSize - _droppedChunks][index % ChunkSize] != 0;
     }
 
     public FrameSummary Summarize() {
-      return SummarizeRange(0);
+      return SummarizeRange(First);
     }
 
     public FrameSummary SummarizeRecent(int maximum) {
-      return SummarizeRange(Math.Max(0, Count - Math.Max(0, maximum)));
+      return SummarizeRange(Math.Max(First, Count - Math.Max(0, maximum)));
     }
 
     private FrameSummary SummarizeRange(int start) {
@@ -120,7 +138,7 @@ namespace TimberProfiler.Core {
     public SlowFrame[] Slowest(int maximum) {
       if (maximum <= 0) return Array.Empty<SlowFrame>();
       var top = new List<SlowFrame>(Math.Min(maximum, Count));
-      for (var i = 0; i < Count; i++) {
+      for (var i = First; i < Count; i++) {
         var value = Milliseconds(i);
         if (top.Count == maximum && value <= top[top.Count - 1].Milliseconds) continue;
         var insert = 0;
@@ -132,7 +150,7 @@ namespace TimberProfiler.Core {
     }
 
     public float[] Recent(int maximum) {
-      var count = Math.Max(0, Math.Min(maximum, Count));
+      var count = Math.Max(0, Math.Min(maximum, Count - First));
       var recent = new float[count];
       for (var i = 0; i < count; i++) recent[i] = (float)Milliseconds(Count - count + i);
       return recent;
@@ -146,7 +164,7 @@ namespace TimberProfiler.Core {
     }
 
     private void CheckIndex(int index) {
-      if (index < 0 || index >= Count) throw new ArgumentOutOfRangeException(nameof(index));
+      if (index < First || index >= Count) throw new ArgumentOutOfRangeException(nameof(index));
     }
   }
 }

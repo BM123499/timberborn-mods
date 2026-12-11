@@ -15,7 +15,7 @@ namespace TimberProfiler.Settings {
     private static NonLocalizedLimitedStringModSettingValue[] Options(IEnumerable<string> names) =>
         names.Select(name => new NonLocalizedLimitedStringModSettingValue(name)).ToArray();
 
-    public readonly LimitedStringModSetting Range = new LimitedStringModSetting(0,
+    public readonly LimitedStringModSetting Range = new LimitedStringModSetting(1,
         Options(new[] { "Last 10 seconds", "Last minute" }), ModSettingDescriptor.Create("Live results"));
     public DisplaySection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
@@ -27,8 +27,9 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Game: Timberborn's wood and leaves. Classic: dark and plain. Light: light and plain."));
       CompactLayout = new LimitedStringModSetting(0, Options(CompactLayouts), ModSettingDescriptor
           .Create("Compact view shows")
-          .SetTooltip("Graph: FPS and the recent frame times. Frame bar: how each frame splits between the game, "
-              + "mods and untimed work. Small box: FPS and the rating only."));
+          .SetTooltip("The small strip to keep at the side of the screen. Graph: with the recent frame times. "
+              + "Frame bar: with how each frame splits between the game, mods and untimed work. "
+              + "Small box: numbers only."));
       ShowFrameGraph = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show frame graph")
           .SetTooltip("Show the recent frame-time graph in the Summary and Detailed views."));

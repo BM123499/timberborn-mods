@@ -14,6 +14,16 @@ namespace TimberProfiler.Core {
     public long IntervalPeak => Math.Max(_mainPeak, Interlocked.Read(ref _workerPeak));
     public long WorstTicks => Math.Max(_recordPeak, IntervalPeak);
 
+    /// <summary>Back to zero for a new session (at a safe moment: no worker is running a hooked method).</summary>
+    public void ResetCounters() {
+      MainCalls = MainSelfTicks = 0;
+      Interlocked.Exchange(ref WorkerSelfTicks, 0);
+      Interlocked.Exchange(ref WorkerCalls, 0);
+      _mainPeak = _recordPeak = 0;
+      Interlocked.Exchange(ref _workerPeak, 0);
+      Index = -1;
+    }
+
     public void MainPeak(long ticks) { if (ticks > _mainPeak) _mainPeak = ticks; }
     public void WorkerPeak(long ticks) {
       var previous = Interlocked.Read(ref _workerPeak);

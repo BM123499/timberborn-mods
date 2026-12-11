@@ -478,7 +478,7 @@ namespace TimberProfiler.UI {
 
     private bool NotRecording(string what) {
       if (_data.Recording) return false;
-      Message(_diagPool, "Record to collect " + what, 12);
+      Message(_diagPool, "Not measuring: press Record to collect " + what, 12);
       return true;
     }
 

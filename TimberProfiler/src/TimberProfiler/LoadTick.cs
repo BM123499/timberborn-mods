@@ -30,10 +30,10 @@ namespace TimberProfiler {
         _done = true;
         return;
       }
-      if (_settings.AutoRecordOnLoad.Value && !_recorder.IsRecording && ++_waited < MaxWaitFrames) return;
+      if (_settings.AutoRecordOnLoad.Value && !_recorder.SavesReport && ++_waited < MaxWaitFrames) return;
       _done = true;
       _ticker.TickOnce();
-      Debug.Log("[TimberProfiler] Ran one tick after loading" + (_recorder.IsRecording ? " (recorded)" : ""));
+      Debug.Log("[TimberProfiler] Ran one tick after loading" + (_recorder.SavesReport ? " (recorded)" : ""));
     }
   }
 }

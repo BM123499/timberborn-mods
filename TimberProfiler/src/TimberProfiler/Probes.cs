@@ -552,6 +552,14 @@ namespace TimberProfiler {
       }
     }
 
+    /// <summary>Zeroes every hook's totals for a new session on the same hooks (too-hot methods stay skipped).</summary>
+    internal static void ResetCounters() {
+      foreach (var slot in Slots) {
+        slot.ResetCounters();
+        slot.FrameTicks = 0;
+      }
+    }
+
     internal static void Uninstall() {
       if (!Active) return;
       Active = false;

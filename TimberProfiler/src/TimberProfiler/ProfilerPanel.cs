@@ -19,6 +19,7 @@ namespace TimberProfiler {
     private readonly PanelStack _panels;
     private readonly InputBlocker _inputBlocker;
     private readonly DisplaySection _settings;
+    private readonly RecordingSection _recording;
     private readonly UILayout _layout;
     private readonly GameSkin _skin;
     private readonly ITooltipRegistrar _tooltips;
@@ -28,7 +29,9 @@ namespace TimberProfiler {
     private bool _checkShowAtStart = true;
 
     public ProfilerPanel(Recorder recorder, PanelStack panels, InputBlocker inputBlocker,
-        DisplaySection settings, UILayout layout, GameSkin skin, ITooltipRegistrar tooltips) {
+        DisplaySection settings, RecordingSection recording, UILayout layout, GameSkin skin,
+        ITooltipRegistrar tooltips) {
+      _recording = recording;
       _tooltips = tooltips;
       _recorder = recorder;
       _panels = panels;
@@ -43,8 +46,10 @@ namespace TimberProfiler {
         _checkShowAtStart = false;
         if (_settings.ShowPanelAtStart.Value) SetVisible(true);
       }
+      if (_view != null && _view.Failed) SetVisible(false);
+      // Live measuring runs while the panel is open (hidden behind a game menu counts as open).
+      _recorder.SetLive(_visible && _recording.LiveWhileOpen.Value);
       if (!_visible || _view == null) return;
-      if (_view.Failed) { SetVisible(false); return; }
       if (_settings.PanelTheme.Value != GameSkin.Theme) {
         // A new theme: the window is rebuilt in it, keeping its place, view and table choices (saved prefs).
         _view.Dispose();
@@ -63,12 +68,13 @@ namespace TimberProfiler {
     private PanelSnapshot Snapshot() {
       var snapshot = new PanelSnapshot {
         Recording = _recorder.IsRecording,
-        DeepMod = _recorder.IsRecording ? _recorder.DeepMod : null,
+        Saving = _recorder.SavesReport,
+        DeepMod = _recorder.SavesReport ? _recorder.DeepMod : null,
         Starting = _recorder.IsStarting,
         LastReportName = _recorder.LastReportPath == null ? null : Path.GetFileName(_recorder.LastReportPath)
       };
       if (!snapshot.Recording) {
-        snapshot.Status = snapshot.Starting ? "Starting" : "Ready";
+        snapshot.Status = snapshot.Starting || _recorder.IsStartingLive ? "Starting" : "Ready";
         return snapshot;
       }
 
@@ -76,8 +82,8 @@ namespace TimberProfiler {
       var live = _recorder.Live;
       live.Select(seconds);
       var stats = _recorder.RecentFrameSummary;
-      snapshot.Status = "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss")
-          + " · " + Math.Min(seconds, (int)live.Duration) + "s";
+      snapshot.Status = (snapshot.Saving ? "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss")
+          : "LIVE") + " · " + Math.Min(seconds, (int)live.Duration) + "s";
       snapshot.RecentMs = snapshot.AverageFrameMs = stats.AverageMs;
       snapshot.Fps = stats.AverageMs > 0 ? 1000 / stats.AverageMs : 0;
       snapshot.P50Ms = stats.P50Ms;

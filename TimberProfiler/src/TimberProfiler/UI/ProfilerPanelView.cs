@@ -23,8 +23,8 @@ namespace TimberProfiler.UI {
     private const string Prefs = "TimberProfiler.Panel.";
     private const int GraphWidth = 300;
     private const int GraphHeight = 72;
-    private static readonly Vector2[] DefaultSize = { new(430, 0), new(470, 520), new(940, 620) };
-    private static readonly Vector2[] MinSize = { new(430, 0), new(440, 300), new(600, 380) };
+    private static readonly Vector2[] DefaultSize = { new(CompactWidth, 0), new(470, 520), new(940, 620) };
+    private static readonly Vector2[] MinSize = { new(CompactWidth, 0), new(440, 300), new(600, 380) };
     private const float SideBreakpoint = 860;
     private const float DetailsMinHeight = 470;
     /// <summary>Pixels a mouse-wheel step scrolls: one table row.</summary>
@@ -60,7 +60,9 @@ namespace TimberProfiler.UI {
     /// <summary>The Compact layout the view was built with (a <see cref="DisplaySection.CompactLayouts"/> name).</summary>
     private string _compactLayout;
     private const string CompactGraph = "Graph", CompactBar = "Frame bar";
-    private const float CompactSmallWidth = 340;
+    /// <summary>The Compact strip's fixed width: small enough to leave at the side of the screen.</summary>
+    private const float CompactWidth = 200;
+    private string _whyTip = "";
     private VisualElement _frameBar, _sourceList, _diagList, _side, _methodsPage, _otherPage, _details;
     private ElementPool _sourcePool, _diagPool;
     private ScrollView _otherScroll;
@@ -159,6 +161,8 @@ namespace TimberProfiler.UI {
       _recordButton = null;
       _table = null;
       _tableWidth = 0;
+      if (_mode == Mode.Compact) GameSkin.Padding(Root, 5, 8);
+      else GameSkin.Padding(Root, 9, 12);
       if (_mode == Mode.Compact) BuildCompact();
       else if (_mode == Mode.Summary) BuildSummary();
       else BuildDeveloper();
@@ -168,60 +172,69 @@ namespace TimberProfiler.UI {
       Refresh();
     }
 
+    /// <summary>
+    /// A small strip to leave at the side of the screen: FPS, the rating, the record and expand buttons, the
+    /// layout's graph or frame bar, and one line on the slowest frames, the mods' share and stutters.
+    /// </summary>
     private void BuildCompact() {
-      var top = Row(_content, 8);
-      Draggable(top);
-      top.Add(GameSkin.Text("Timber Profiler", 13, true));
-      _status = Add(top, GameSkin.Text("", 11, true), 8);
-      Spacer(top);
-
       _compactLayout = _settings.CompactLayout.Value;
-      var small = _compactLayout != CompactGraph && _compactLayout != CompactBar;
-      var main = Row(_content, 10, 6);
-      var fps = Column(main);
-      fps.style.width = 56;
-      _fps = Add(fps, GameSkin.Text("—", 26, true));
-      _fpsNote = Add(fps, GameSkin.Text("FPS", 11, false, GameSkin.Muted));
+      // The whole strip drags (its buttons excepted): it has no title row.
+      var strip = Add(_content, Column(null));
+      Draggable(strip);
+      var top = Row(strip, 0);
+      _fps = Add(top, GameSkin.Text("—", 20, true));
+      _fps.style.flexShrink = 0;
+      _fpsNote = Add(top, GameSkin.Text("FPS", 10, false, GameSkin.Muted), 3);
+      _fpsNote.style.alignSelf = Align.FlexEnd;
+      _fpsNote.style.marginBottom = 4;
+      _rating = Add(top, GameSkin.Text("", 11, true), 8);
+      _rating.style.flexShrink = 1;
+      _rating.style.minWidth = 0;
+      _rating.style.overflow = Overflow.Hidden;
+      _rating.style.textOverflow = TextOverflow.Ellipsis;
+      Spacer(top);
+      _recordButton = Add(top, SmallButton("●", _recorder.Toggle), 4);
+      Tip(_recordButton, "Record a report file; press again to stop and save it");
+      var expand = Add(top, SmallButton("▾", () => SetMode(Mode.Summary)), 3);
+      Tip(expand, "Show game and mods");
       if (_compactLayout == CompactBar) {
-        // Where each frame goes, in one bar with its shares written below.
-        var where = Add(main, Column(null), 10);
-        where.style.flexGrow = 1;
-        where.style.minWidth = 0;
-        _frameBar = Add(where, FrameBar());
-        _barNote = Add(where, GameSkin.Text("", 10, false, GameSkin.Muted), 0, 4);
-        Tip(where, "Each frame: the game's timed code, mods, and the rest (graphics, Unity's own work, "
+        _frameBar = Add(strip, FrameBar(), 0, 4);
+        _frameBar.style.height = 6;
+        Tip(_frameBar, "Each frame: the game's timed code, mods, and the rest (graphics, Unity's own work, "
             + "and code called too often to time)");
       } else if (_compactLayout == CompactGraph) {
-        var graph = Add(main, Graph(34), 10);
-        graph.style.flexGrow = 1;
-        _graphOnly.Add(graph);
+        _graphOnly.Add(Add(strip, Graph(26), 0, 4));
       }
-      var word = Add(main, Column(null), 10);
-      if (small) {
-        word.style.flexGrow = 1;
-        word.style.minWidth = 0;
-      } else word.style.width = 86;
-      _rating = Add(word, GameSkin.Text("", 13, true));
-      _modsShare = Add(word, GameSkin.Text("", 11, false, GameSkin.Muted));
-      _recordButton = Add(main, _skin.Button("●", _recorder.Toggle), 8);
-      Tip(_recordButton, "Start or stop and save a recording");
-      var expand = Add(main, _skin.Button("▾", () => SetMode(Mode.Summary)), 4);
-      Tip(expand, "Show game and mods");
-      // Why the rating: the slow moments and the stutters behind them.
-      _why = Add(_content, GameSkin.Text("", 11, false, GameSkin.Muted), 0, 6);
-      _tooltips.Register(_why, () => _why?.text ?? "");
+      _why = Add(strip, GameSkin.Text("", 10, false, GameSkin.Muted), 0, 3);
+      _why.style.overflow = Overflow.Hidden;
+      _why.style.textOverflow = TextOverflow.Ellipsis;
+      _tooltips.Register(_why, () => _whyTip);
     }
 
-    /// <summary>The Compact view's reason line: what the rating comes from.</summary>
-    private static string Why(PanelSnapshot d) {
-      if (!d.Recording) return d.Starting ? "Starting…" : "Press ● to measure the game and mods";
-      if (d.Fps <= 0) return "Waiting for data";
-      var text = "Slowest 1%: " + FormatLowFps(d.LowFps) + " FPS";
-      if (d.Stutters > 0)
-        text += " · " + d.Stutters + (d.Stutters == 1 ? " stutter" : " stutters")
-            + (d.RecentStutterCause != null ? ", mostly " + ShortCause(d.RecentStutterCause) : "");
-      else text += " · no stutters";
-      return text;
+    private GameButton SmallButton(string text, Action onClick) {
+      var button = _skin.Button(text, onClick);
+      button.style.height = 20;
+      GameSkin.Padding(button, 0, 6);
+      return button;
+    }
+
+    /// <summary>The Compact strip's line under the FPS (short) and its hover text (the whole reason).</summary>
+    private static (string Line, string Tip) Why(PanelSnapshot d, double modMs) {
+      if (!d.Recording) {
+        var idle = d.Starting ? "Starting…" : "Press ● to record a report";
+        return (idle, d.Starting ? idle : "Not measuring. Turn on \"Measure live while the panel is open\" "
+            + "in the settings, or press ● to record a report file.");
+      }
+      if (d.Fps <= 0) return ("Waiting for data", "Waiting for data");
+      var mods = d.AverageFrameMs > 0 ? Percent(modMs / d.AverageFrameMs) : "—";
+      var line = "Low " + FormatLowFps(d.LowFps) + " · Mods " + mods
+          + (d.Stutters > 0 ? " · " + d.Stutters + (d.Stutters == 1 ? " stutter" : " stutters") : "");
+      var tip = (d.Saving ? "Recording to a file" : "Live, nothing saved") + " · " + d.Status + "\n"
+          + "Slowest 1% of frames: " + FormatLowFps(d.LowFps) + " FPS\n"
+          + "Mods: " + mods + " of each frame (" + modMs.ToString("F2") + " ms)\n"
+          + (d.Stutters > 0 ? d.Stutters + (d.Stutters == 1 ? " stutter" : " stutters")
+              + (d.RecentStutterCause != null ? ", mostly " + ShortCause(d.RecentStutterCause) : "") : "No stutters");
+      return (line, tip);
     }
 
     private void BuildSummary() {
@@ -367,7 +380,8 @@ namespace TimberProfiler.UI {
       Tip(_rangeButton, "Results over the last minute or the last 10 seconds. Click to switch.");
       foreach (var (text, mode) in modes) Add(top, _skin.Button(text, () => SetMode(mode)), 4);
       _recordButton = Add(top, _skin.Button("● Record", _recorder.Toggle), 8);
-      Tip(_recordButton, "Start a recording; press again to stop and save its report");
+      Tip(_recordButton, "Record a report file; press again to stop and save it. "
+          + "Without recording, the panel measures live and keeps nothing.");
     }
 
     private string RangeText => _settings.Range.Value == "Last minute" ? "1 min" : "10 s";
@@ -441,13 +455,13 @@ namespace TimberProfiler.UI {
 
       if (_status != null) {
         _status.text = d.DeepMod == null ? d.Status : d.Status.Replace("REC", "DEEP");
-        _status.style.color = d.Recording ? GameSkin.Good : GameSkin.Muted;
+        _status.style.color = d.Saving ? GameSkin.Highlight : d.Recording ? GameSkin.Good : GameSkin.Muted;
       }
       if (_recordButton != null) {
         var compact = _mode == Mode.Compact;
-        _recordButton.Text = d.Recording ? compact ? "■" : "■ Save"
+        _recordButton.Text = d.Saving ? compact ? "■" : "■ Save"
             : d.Starting ? compact ? "…" : "Cancel" : compact ? "●" : "● Record";
-        _recordButton.Amber = d.Recording;
+        _recordButton.Amber = d.Saving;
       }
       SetText(_fps, FormatFps(d.Fps));
       SetText(_low, FormatLowFps(d.LowFps));
@@ -459,16 +473,15 @@ namespace TimberProfiler.UI {
       if (_fpsNote != null) _fpsNote.text = d.Recording ? "FPS" : "Ready";
       if (_rating != null) {
         var (word, color) = Rating(d);
+        if (_mode == Mode.Compact && d.Saving) word = "REC " + word.Substring(2);
         _rating.text = word;
         _rating.style.color = color;
       }
       var modMs = d.Mods.Where(mod => mod.Name != "Game").Sum(mod => mod.MainMsPerFrame);
       var gameMs = d.Mods.Where(mod => mod.Name == "Game").Sum(mod => mod.MainMsPerFrame);
-      // The small box has room for the mods' time too.
-      var small = _compactLayout != null && _compactLayout != CompactGraph && _compactLayout != CompactBar;
       if (_modsShare != null) _modsShare.text = d.Recording && d.AverageFrameMs > 0
-          ? "Mods " + Percent(modMs / d.AverageFrameMs) + (small ? " · " + modMs.ToString("F2") + " ms" : "") : "";
-      SetText(_why, Why(d));
+          ? "Mods " + Percent(modMs / d.AverageFrameMs) : "";
+      if (_why != null) (_why.text, _whyTip) = Why(d, modMs);
       if (_frameBar != null) RefreshFrameBar(gameMs, modMs);
       if (_sourceList != null && showSources) RefreshSources();
       if (_footer != null) RefreshFooter();
@@ -477,7 +490,8 @@ namespace TimberProfiler.UI {
     }
 
     private static (string, Color) Rating(PanelSnapshot d) {
-      if (!d.Recording || d.Fps <= 0) return (d.Starting ? "Starting…" : "Not recording", GameSkin.Muted);
+      if (!d.Recording || d.Fps <= 0) return (d.Starting ? "Starting…" : d.Recording ? "Measuring…" : "Not measuring",
+          GameSkin.Muted);
       if (d.Fps < 30) return ("■ Slow", GameSkin.Bad);
       if (d.Fps >= 50 && (d.LowFps <= 0 || d.LowFps >= 30)) return ("● Smooth", GameSkin.Good);
       return ("▲ Uneven", GameSkin.Highlight);
@@ -511,7 +525,7 @@ namespace TimberProfiler.UI {
       _sourcePool.Begin();
       var mods = _data.Mods;
       if (mods.Length == 0) {
-        Message(_sourcePool, _data.Recording ? "Waiting for data" : "Record to see measured sources", 11);
+        Message(_sourcePool, _data.Recording ? "Waiting for data" : "Not measuring: press Record", 11);
         _sourcePool.End();
         return;
       }
@@ -576,21 +590,21 @@ namespace TimberProfiler.UI {
     private void RefreshFooter() {
       var d = _data;
       string text;
-      if (!d.Recording && d.LastReportName != null) {
+      if (!d.Saving && d.LastReportName != null) {
         text = "Saved " + d.LastReportName + " · click to copy its path";
         _footer.style.color = GameSkin.Good;
       } else {
         _footer.style.color = GameSkin.Muted;
-        text = !d.Recording ? "Not recording. Press Record to measure the game and mods."
+        text = !d.Recording ? "Not measuring. Press Record to record a report."
             : d.DeepMod != null ? "DEEP " + d.DeepMod + " · frame times inflated by extra timing"
             : d.HotMethods > 0 ? d.HotMethods + " methods too hot to time every call"
-            : "Live results: " + _settings.Range.Value;
+            : (d.Saving ? "Recording · live results: " : "Live, nothing saved · ") + _settings.Range.Value;
       }
       _footer.text = text;
     }
 
     private void CopyReportPath() {
-      if (_data.Recording || _recorder.LastReportPath == null) return;
+      if (_data.Saving || _recorder.LastReportPath == null) return;
       GUIUtility.systemCopyBuffer = _recorder.LastReportPath;
       _footer.text = "Path copied";
     }
@@ -722,8 +736,7 @@ namespace TimberProfiler.UI {
       var size = _size[mode];
       var w = Mathf.Max(size.x, MinSize[mode].x);
       var h = Mathf.Max(size.y, MinSize[mode].y);
-      if (_mode == Mode.Compact && _compactLayout != null && _compactLayout != CompactGraph
-          && _compactLayout != CompactBar) w = CompactSmallWidth;
+      if (_mode == Mode.Compact) w = CompactWidth;
       if (known) {
         w = Mathf.Min(w, width - 8);
         h = Mathf.Min(h, height - 8);

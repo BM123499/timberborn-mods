@@ -71,8 +71,15 @@ namespace TimberProfiler {
     private string _selfName;
     private readonly StutterMethod[] _top = new StutterMethod[3];
     internal StutterLog Stutters => _stutters;
-    private bool _pendingStart;
+    /// <summary>A recording to a report file is wanted (the record button or key, or the setting at load).</summary>
+    private bool _pendingRecord;
     private bool _pendingStop;
+    /// <summary>The panel is open: measure live (no file, no time limit) when no recording runs.</summary>
+    private bool _wantLive;
+    /// <summary>The hook options the installed hooks were made with: a session with the same ones reuses them.</summary>
+    private string _hookConfig;
+    /// <summary>Frames kept in a live session (older ones are dropped; the live results need only the last minute).</summary>
+    private const int LiveKeptFrames = 40000;
     private bool _checkAutoStart;
     private readonly StringBuilder _csv = new StringBuilder();
     private readonly List<ModColumn> _modColumns = new List<ModColumn>();
@@ -83,9 +90,14 @@ namespace TimberProfiler {
       public long LastMainTicks;
     }
     public static Recorder Instance { get; private set; }
+    /// <summary>Measuring: a live session or a recording to a file.</summary>
     public bool IsRecording { get; private set; }
-    public bool IsStarting => _pendingStart;
-    public bool IsStopping => _pendingStop;
+    /// <summary>The session is a recording that writes a report when it stops (else it is live only).</summary>
+    public bool SavesReport { get; private set; }
+    /// <summary>A recording to a file was asked for and starts at the next safe moment.</summary>
+    public bool IsStarting => _pendingRecord;
+    /// <summary>The panel asked for live measuring that has not started yet.</summary>
+    public bool IsStartingLive => _wantLive && !IsRecording;
     public string DeepMod => _deepMod;
     public long Frames => _frames;
     public long TicksRecorded => _ticks;
@@ -198,12 +210,12 @@ namespace TimberProfiler {
       if (_checkAutoStart) {
         _checkAutoStart = false;
         if (_recordingSettings.AutoRecordOnLoad.Value) {
-          _pendingStart = true;
+          _pendingRecord = true;
           Debug.Log("[TimberProfiler] Automatic recording queued after game load");
         }
       }
       if (IsRecording) SetFocus(Application.isFocused);
-      if (IsRecording && ElapsedSeconds > _capSeconds) _pendingStop = true;
+      if (IsRecording && SavesReport && ElapsedSeconds > _capSeconds) _pendingStop = true;
       ApplyPending(insideTick: false);
     }
 
@@ -226,6 +238,7 @@ namespace TimberProfiler {
       var tickDelta = (int)Math.Min(int.MaxValue, _ticks - _lastFrameTicks);
       _lastFrameTicks = _ticks;
       var stutter = _history.Add(ms, tickDelta);
+      if (!SavesReport) _history.Trim(LiveKeptFrames);
       _frames++;
       var collections = GC.CollectionCount(0);
       var collectionsInFrame = collections - _lastCollections;
@@ -296,10 +309,14 @@ namespace TimberProfiler {
       return stutter;
     }
 
+    /// <summary>The record button and key: start a recording to a file, cancel one about to start, or stop and save.</summary>
     public void Toggle() {
-      if (IsRecording) _pendingStop = true;
-      else _pendingStart = !_pendingStart;
+      if (SavesReport) _pendingStop = true;
+      else _pendingRecord = !_pendingRecord;
     }
+
+    /// <summary>Measure live while the panel is open; nothing is written and there is no time limit.</summary>
+    internal void SetLive(bool live) { _wantLive = live; }
 
     internal void SetFocus(bool focused) {
       if (!IsRecording) return;
@@ -311,18 +328,39 @@ namespace TimberProfiler {
     }
 
     private void ApplyPending(bool insideTick) {
-      if (!_pendingStart && !_pendingStop) return;
+      var startLive = _wantLive && !IsRecording && !_pendingRecord;
+      var stopLive = !_wantLive && IsRecording && !SavesReport && !_pendingRecord;
+      if (!_pendingRecord && !_pendingStop && !startLive && !stopLive) return;
       if (!insideTick && _tickService != null && !_tickService.ParalleTicklIsFinished) return;
       if (_pendingStop) {
+        // Saving a recording: back to live measuring if the panel is open, on the same hooks.
         _pendingStop = false;
-        Stop();
+        if (!IsRecording) return;
+        if (_wantLive) Start(false);
+        else Stop();
+      } else if (_pendingRecord) {
+        _pendingRecord = false;
+        Start(true);
+      } else if (startLive) {
+        Start(false);
       } else {
-        _pendingStart = false;
-        Start();
+        Stop();
       }
     }
 
-    private void Start() {
+    /// <summary>
+    /// Starts a session: a recording to a file (<paramref name="save"/>) or live measuring. A running session ends
+    /// first (a recording writes its report); its hooks are kept and their counters zeroed when the hook options
+    /// are the same, so switching between live and recording does not stall the game while Harmony patches again.
+    /// </summary>
+    private void Start(bool save) {
+      var deepChoice = _timing.DeepScanMod?.Value;
+      var deep = save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
+      var limit = Math.Max(1, _timing.HotMethodLimit.Value);
+      var config = string.Join("|", _timing.ProbeComponents.Value, _timing.ProbePatches.Value, deep, limit,
+          _timing.DeepHookLimit.Value);
+      var reuse = IsRecording && Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value;
+      if (IsRecording) Stop(keepHooks: reuse);
       _ticks = _frames = 0;
       _lastFrameTicks = 0;
       Live = new LiveHistory();
@@ -333,32 +371,37 @@ namespace TimberProfiler {
       _groupSlots = -1;
       _modColumns.Clear();
       try {
-        _writeCsv = _recordingSettings.WriteCsv.Value;
+        SavesReport = save;
+        _writeCsv = save && _recordingSettings.WriteCsv.Value;
         _probeComponents = _timing.ProbeComponents.Value;
         _probePatches = _timing.ProbePatches.Value;
         _capSeconds = Math.Max(1, _recordingSettings.RecordCapMinutes.Value) * 60;
-        _hotMethodLimit = Math.Max(1, _timing.HotMethodLimit.Value);
-        _deepMod = _timing.DeepScanMod?.Value == "Off"
-            ? null : _timing.DeepScanMod?.Value;
+        _hotMethodLimit = limit;
+        _deepMod = deep;
         _deepHookLimit = _timing.DeepHookLimit.Value;
-        var cacheName = _hotMethodLimit == 2000 ? "hot-methods.txt"
-            : "hot-methods-" + _hotMethodLimit + ".txt";
-        _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
-            "TimberProfiler", cacheName));
-        if (_timing.RecheckHotMethods.Value) {
-          _hotCache.Clear();
-          _timing.RecheckHotMethods.SetValue(false);
-          Debug.Log("[TimberProfiler] Saved hot-method exclusions cleared");
-        } else {
-          _hotCache.Load();
-        }
         var sourceMap = new SourceMap(_mods);
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
         _sampleHot = _timing.SampleHot.Value;
-        var installStart = Stopwatch.GetTimestamp();
-        Probes.Install(_singletons, sourceMap, _hotCache,
-            _probeComponents, _probePatches, _deepMod, _deepHookLimit);
-        _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
+        if (reuse) {
+          Probes.ResetCounters();
+        } else {
+          var cacheName = _hotMethodLimit == 2000 ? "hot-methods.txt"
+              : "hot-methods-" + _hotMethodLimit + ".txt";
+          _hotCache = new HotMethodCache(Path.Combine(Application.persistentDataPath,
+              "TimberProfiler", cacheName));
+          if (_timing.RecheckHotMethods.Value) {
+            _hotCache.Clear();
+            _timing.RecheckHotMethods.SetValue(false);
+            Debug.Log("[TimberProfiler] Saved hot-method exclusions cleared");
+          } else {
+            _hotCache.Load();
+          }
+          var installStart = Stopwatch.GetTimestamp();
+          Probes.Install(_singletons, sourceMap, _hotCache,
+              _probeComponents, _probePatches, _deepMod, _deepHookLimit);
+          _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
+          _hookConfig = config;
+        }
         _diagnostics.Start(_timing.ReadGameTimers.Value);
         if (_timing.CollectModMetrics.Value) _modMetrics.Start(sourceMap);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -378,9 +421,12 @@ namespace TimberProfiler {
         _start = _last = Stopwatch.GetTimestamp();
         _focus.Reset(Application.isFocused, _start);
         IsRecording = true;
-        Debug.Log("[TimberProfiler] Recording started, " + (Probes.Slots.Count - Probes.CachedHotCount)
-            + " methods hooked, " + Probes.CachedHotCount + " previously hot methods skipped");
+        Debug.Log("[TimberProfiler] " + (save ? "Recording" : "Live measuring") + " started, "
+            + (reuse ? "on the hooks already installed" : (Probes.Slots.Count - Probes.CachedHotCount)
+                + " methods hooked, " + Probes.CachedHotCount + " previously hot methods skipped"));
       } catch (Exception e) {
+        SavesReport = false;
+        _hookConfig = null;
         Probes.Uninstall();
         _modMetrics.Stop();
         _diagnostics.Stop();
@@ -388,17 +434,27 @@ namespace TimberProfiler {
       }
     }
 
-    private void Stop() {
+    /// <summary>Ends the session; a recording writes its report. <paramref name="keepHooks"/>: the next session reuses them.</summary>
+    private void Stop(bool keepHooks = false) {
       var stoppedAt = Stopwatch.GetTimestamp();
       var seconds = ActiveSeconds(stoppedAt);
       var excludedSeconds = _focus.ExcludedTicks(stoppedAt, _last, _ticks - _lastFrameTicks)
           / (double)Stopwatch.Frequency;
+      var save = SavesReport;
       IsRecording = false;
+      SavesReport = false;
       _modMetrics.Stop();
-      Probes.Uninstall();
+      if (!keepHooks) {
+        Probes.Uninstall();
+        _hookConfig = null;
+      }
       _diagnostics.Stop();
       try { _hotCache.Save(); }
       catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
+      if (!save) {
+        Debug.Log("[TimberProfiler] Live measuring stopped");
+        return;
+      }
       var frameStats = _history.Summarize();
       var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
       Directory.CreateDirectory(folder);

@@ -24,6 +24,25 @@ public sealed class FrameHistoryTests {
   }
 
   [Fact]
+  public void TrimKeepsRecentFramesAndTheirIndices() {
+    var frames = new FrameHistory();
+    for (var i = 0; i < 20000; i++) {
+      frames.Add(i, 0);
+      frames.Trim(5000);
+    }
+    Assert.Equal(20000, frames.Count);
+    Assert.True(frames.First > 0);
+    Assert.True(frames.Count - frames.First >= 5000);
+    Assert.True(frames.Count - frames.First < 5000 + 4096);
+    Assert.Equal(19999, frames.Milliseconds(19999), 3);
+    Assert.Equal(frames.First, frames.Milliseconds(frames.First), 3);
+    Assert.Equal(100, frames.SummarizeRecent(100).Count);
+    Assert.Equal(19950, frames.Recent(100)[50], 3);
+    Assert.Equal(20000, frames.Slowest(1)[0].Frame);
+    Assert.Equal(frames.Count - frames.First, frames.Summarize().Count);
+  }
+
+  [Fact]
   public void CrossesChunkBoundaryWithoutLosingSamples() {
     var frames = new FrameHistory();
     for (var i = 0; i < 4097; i++) frames.Add(16, i % 2);
