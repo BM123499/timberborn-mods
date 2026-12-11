@@ -14,7 +14,14 @@ namespace BeaverLogic.Logic {
     private readonly List<LogicBuilding>[] _slots = CreateSlots();
     private readonly Dictionary<LogicBuilding, int> _assigned = new();
     private readonly List<LogicBuilding> _due = new();
+    private readonly HashSet<LogicBuilding> _finished = new();
     private int _tick;
+
+    public IEnumerable<LogicBuilding> Finished => _finished;
+
+    public void RegisterFinished(LogicBuilding building) => _finished.Add(building);
+
+    public void UnregisterFinished(LogicBuilding building) => _finished.Remove(building);
 
     private static List<LogicBuilding>[] CreateSlots() {
       var slots = new List<LogicBuilding>[TicksPerRound];

@@ -65,6 +65,11 @@ namespace BeaverLogic.Logic {
     /// <summary>How many buildings set it.</summary>
     public int Writers(string name) => _values.TryGetValue(name, out var byOwner) ? byOwner.Count : 0;
 
+    public IEnumerable<(object Owner, float Value)> Contributors(string name) =>
+        _values.TryGetValue(name, out var byOwner)
+            ? byOwner.Select(p => (p.Key, p.Value)).ToList()
+            : Enumerable.Empty<(object Owner, float Value)>();
+
     /// <summary>Every name some building sets, sorted.</summary>
     public IEnumerable<string> Names => _values.Keys.OrderBy(n => n, System.StringComparer.CurrentCultureIgnoreCase);
   }

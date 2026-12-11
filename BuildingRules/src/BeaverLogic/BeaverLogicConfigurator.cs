@@ -35,6 +35,7 @@ namespace BeaverLogic {
       Bind<BlockText>().AsSingleton();
       Bind<Skin>().AsSingleton();
       Bind<LogicEditor>().AsSingleton();
+      Bind<LogicOverview>().AsSingleton();
       Bind<LogicFragment>().AsSingleton();
       MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
       MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();

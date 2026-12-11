@@ -391,11 +391,13 @@ namespace BeaverLogic.Logic {
     }
 
     public void OnEnterFinishedState() {
+      _logicService.RegisterFinished(this);
       UpdateSchedule();
     }
 
     public void OnExitFinishedState() {
       _logicService.Unregister(this);
+      _logicService.UnregisterFinished(this);
       _services.Globals.RemoveAll(this);
       SetBlocked(false);
       _notice.Set(NoticeState.None);
@@ -404,6 +406,7 @@ namespace BeaverLogic.Logic {
 
     public void DeleteEntity() {
       _logicService.Unregister(this);
+      _logicService.UnregisterFinished(this);
       _services.Globals.RemoveAll(this);
       _notice.Set(NoticeState.None);
     }
@@ -729,5 +732,7 @@ namespace BeaverLogic.Logic {
     }
 
     public string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
+    public string DistrictName => GetComponent<DistrictBuilding>() is { } building
+        && building.GetInstantOrConstructionDistrict() is { } district ? district.DistrictName : "";
   }
 }

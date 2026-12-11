@@ -22,6 +22,7 @@ namespace BeaverLogic.UI {
     private readonly Skin _skin;
     private readonly BlockText _text;
     private readonly LogicEditor _editor;
+    private readonly LogicOverview _overview;
 
     private VisualElement _root;
     private VisualElement _content;
@@ -40,11 +41,13 @@ namespace BeaverLogic.UI {
     private LogicBuilding _building;
     private string _shownTree;
 
-    public LogicFragment(VisualElementLoader visualElementLoader, Skin skin, BlockText text, LogicEditor editor) {
+    public LogicFragment(VisualElementLoader visualElementLoader, Skin skin, BlockText text, LogicEditor editor,
+                         LogicOverview overview) {
       _visualElementLoader = visualElementLoader;
       _skin = skin;
       _text = text;
       _editor = editor;
+      _overview = overview;
     }
 
     public VisualElement InitializeFragment() {
@@ -88,6 +91,7 @@ namespace BeaverLogic.UI {
         }
       }));
       _toggle.style.minHeight = 30;
+      Layout.Add(_content, _skin.Button(_text.T("Overview.Open"), _overview.Open));
       _storagePreset = Layout.Add(_content, _skin.Button(_text.T("Panel.StoragePreset"), () => {
         if (_building) _editor.OpenStoragePreset(_building);
       }));
