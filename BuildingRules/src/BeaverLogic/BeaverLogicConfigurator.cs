@@ -65,6 +65,7 @@ namespace BeaverLogic {
       builder.AddDecorator<UnstableCore, LogicBuilding>();
       builder.AddDecorator<WaterSourceRegulator, LogicBuilding>();
       builder.AddDecorator<WaterSource, LogicBuilding>();
+      builder.AddDecorator<StreamGauge, LogicBuilding>();
       // Workshops' power use (every workshop has the switch; only powered ones use it).
       builder.AddDecorator<WorkplacePowerConsumptionSwitch, PowerUse>();
       return builder.Build();

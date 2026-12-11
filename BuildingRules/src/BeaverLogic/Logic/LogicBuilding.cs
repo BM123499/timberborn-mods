@@ -297,7 +297,7 @@ namespace BeaverLogic.Logic {
           StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>(),
           YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>(),
           name => _locals.TryGetValue(name, out var value) ? value : 0f, GetComponent<Stockpile>(),
-          () => _finishedBatches);
+          () => _finishedBatches, GetComponent<StreamGauge>());
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;

@@ -19,6 +19,7 @@ using Timberborn.HazardousWeatherSystem;
 using Timberborn.ResourceCountingSystem;
 using Timberborn.TimeSystem;
 using Timberborn.WaterSystem;
+using Timberborn.WaterBuildings;
 using Timberborn.WeatherSystem;
 using Timberborn.WorkSystem;
 using Timberborn.Workshops;
@@ -76,6 +77,7 @@ namespace BeaverLogic.Logic {
     private readonly DistrictBuilding _districtBuilding;
     private readonly Manufactory _manufactory;
     private readonly Stockpile _stockpile;
+    private readonly StreamGauge _streamGauge;
     private readonly System.Func<float?> _finishedBatches;
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
@@ -100,7 +102,8 @@ namespace BeaverLogic.Logic {
                             Enterable enterable = null, GoodConsumingBuilding consuming = null,
                             YieldCounter yields = null, WorkshopProductivityCounter productivity = null,
                             System.Func<string, float?> local = null, Stockpile stockpile = null,
-                            System.Func<float?> finishedBatches = null) {
+                            System.Func<float?> finishedBatches = null, StreamGauge streamGauge = null) {
+      _streamGauge = streamGauge;
       _finishedBatches = finishedBatches;
       _stockpile = stockpile;
       _local = local;
@@ -123,7 +126,7 @@ namespace BeaverLogic.Logic {
     public bool HasRecipes => _manufactory && _manufactory.ProductionRecipes.Length > 0;
     public bool HasStockpile => _stockpile && _stockpile.Inventory != null;
     /// <summary>Only buildings that touch water read it (<see cref="WaterSpots"/>).</summary>
-    public bool HasIntakeWater => _water?.Intake != null;
+    public bool HasIntakeWater => _water?.Intake != null || _streamGauge;
     public bool HasOutletWater => _water?.Outlet != null;
     public WaterNaming WaterNaming => _water?.Naming ?? WaterNaming.Single;
     public bool HasPower => _mechanicalNode;
@@ -428,6 +431,13 @@ namespace BeaverLogic.Logic {
     /// water. A floodgate's upstream is its deeper side, downstream the other.
     /// </summary>
     private float? Water(Measure measure) {
+      if (_streamGauge) {
+        return WaterMeasures.Base(measure) switch {
+          Measure.WaterDepth => _streamGauge.WaterLevel,
+          Measure.WaterFlow => _streamGauge.WaterCurrent,
+          _ => _streamGauge.ContaminationLevel * 100f,
+        };
+      }
       var outlet = WaterMeasures.IsOutlet(measure);
       var spot = _water == null ? null : outlet ? _water.Outlet : _water.Intake;
       if (spot == null) {
