@@ -12,26 +12,27 @@ namespace TimberProfiler.Settings {
         : base(settings, registry, mods) {
       LiveWhileOpen = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Measure live while the panel is open")
-          .SetTooltip("While the panel is open, measure the game and mods and show the last minute. "
-              + "Nothing is written to a file and there is no time limit; closing the panel stops it. "
+          .SetTooltip("While the panel is open, measure the game and mods and show the last minute.\n"
+              + "No file or time limit. Closing the panel stops live measuring.\n"
               + "Press Record to save a report."));
       AutoRecordOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
           .Create("Record when a save loads")
-          .SetTooltip("Start a detailed recording when a game finishes loading. "
-              + "Stop and save from the profiler panel or the recording key. "
+          .SetTooltip("Start a detailed recording when a game finishes loading.\n"
+              + "Stop and save from the profiler panel or the recording key.\n"
               + "The recording cap below also stops and saves it."));
       HookOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
           .Create("Hook on save load")
-          .SetTooltip("Install timing hooks when a colony save loads, then run one measured game tick even while paused. "
-              + "Without automatic recording, this is a brief live measurement and writes no file. "
+          .SetTooltip("Install timing hooks when a colony save loads, then run one measured game tick even while paused.\n"
+              + "Without automatic recording: brief live measurement, no file.\n"
               + "With \"Record when a save loads\" on, the tick is included in that recording."));
       RecordCapMinutes = new RangeIntModSetting(10, 1, 60, ModSettingDescriptor
           .Create("Recording cap (minutes)")
-          .SetTooltip("Automatically stop and save a recording after this many active minutes. "
+          .SetTooltip("Automatically stop and save a recording after this many active minutes.\n"
               + "Live measuring has no limit."));
       WriteCsv = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Write frame CSV")
-          .SetTooltip("Save a per-frame CSV alongside the text report. Turn off to reduce memory use during long recordings."));
+          .SetTooltip("Save a per-frame CSV alongside the text report.\n"
+              + "Turn off to reduce memory use during long recordings."));
     }
     protected override string ModId => "TimberProfiler";
     public override string HeaderLocKey => "TimberProfiler.Settings.Recording";

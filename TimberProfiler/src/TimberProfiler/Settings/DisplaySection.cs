@@ -24,11 +24,14 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Open the profiler panel after a game finishes loading."));
       PanelTheme = new LimitedStringModSetting(0, Options(Themes), ModSettingDescriptor
           .Create("Panel theme")
-          .SetTooltip("Game: Timberborn's wood and leaves. Classic: dark and plain. Light: light and plain."));
+          .SetTooltip("Game: Timberborn's wood and leaves.\n"
+              + "Classic: dark and plain.\n"
+              + "Light: light and plain."));
       CompactLayout = new LimitedStringModSetting(0, Options(CompactLayouts), ModSettingDescriptor
           .Create("Compact view shows")
-          .SetTooltip("The small strip to keep at the side of the screen. Graph: with the recent frame times. "
-              + "Frame bar: with how each frame splits between the game, mods and untimed work. "
+          .SetTooltip("The small strip to keep at the side of the screen.\n"
+              + "Graph: recent frame times.\n"
+              + "Frame bar: game, mods and untimed work per frame.\n"
               + "Small box: numbers only."));
       ShowFrameGraph = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show frame graph")
@@ -44,8 +47,9 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Show the detail card below the Detailed method list after selecting a method."));
       ShowSystemDiagnostics = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Show System tab")
-          .SetTooltip("Show the colony (day, population, speed), CPU, GPU, memory, GC, parallel wait, "
-              + "and optional game timers in the Detailed view."));
+          .SetTooltip("Show diagnostics in the Detailed view:\n"
+              + "Colony day, population and speed; CPU and GPU; memory and GC;\n"
+              + "parallel wait and optional game timers."));
     }
     protected override string ModId => "TimberProfiler";
     public override string HeaderLocKey => "TimberProfiler.Settings.Display";
