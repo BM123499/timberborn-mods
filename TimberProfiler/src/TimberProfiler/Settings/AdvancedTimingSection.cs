@@ -19,7 +19,7 @@ namespace TimberProfiler.Settings {
     private readonly ModRepository _mods;
     public AdvancedTimingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
-      HookOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
+      HookOnLoad = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Hook on save load")
           .SetTooltip("Install timing hooks when a colony save loads, then run one measured game tick even while paused.\n"
               + "Without automatic recording: brief live measurement, no file.\n"
