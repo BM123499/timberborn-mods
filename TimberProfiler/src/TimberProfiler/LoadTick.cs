@@ -10,7 +10,8 @@ namespace TimberProfiler {
     private const int MaxWaitFrames = 600;
 
     private readonly Ticker _ticker;
-    private readonly RecordingSection _settings;
+    private readonly RecordingSection _recordingSettings;
+    private readonly AdvancedTimingSection _timingSettings;
     private readonly Recorder _recorder;
     private bool _done;
     private bool _requested;
@@ -18,9 +19,11 @@ namespace TimberProfiler {
     private int _waited;
     private long _tickFrame;
 
-    public LoadTick(Ticker ticker, RecordingSection settings, Recorder recorder) {
+    public LoadTick(Ticker ticker, RecordingSection recordingSettings,
+        AdvancedTimingSection timingSettings, Recorder recorder) {
       _ticker = ticker;
-      _settings = settings;
+      _recordingSettings = recordingSettings;
+      _timingSettings = timingSettings;
       _recorder = recorder;
     }
 
@@ -33,16 +36,16 @@ namespace TimberProfiler {
         _done = true;
         return;
       }
-      if (!_settings.HookOnLoad.Value) {
+      if (!_timingSettings.HookOnLoad.Value) {
         _recorder.ReleaseLoadHook();
         _done = true;
         return;
       }
-      if (!_settings.AutoRecordOnLoad.Value && !_requested) {
+      if (!_recordingSettings.AutoRecordOnLoad.Value && !_requested) {
         _recorder.RequestLoadHook();
         _requested = true;
       }
-      var ready = _settings.AutoRecordOnLoad.Value ? _recorder.SavesReport : _recorder.IsRecording;
+      var ready = _recordingSettings.AutoRecordOnLoad.Value ? _recorder.SavesReport : _recorder.IsRecording;
       if (!ready) {
         if (++_waited < MaxWaitFrames) return;
         _recorder.ReleaseLoadHook();

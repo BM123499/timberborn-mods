@@ -11,6 +11,7 @@ namespace TimberProfiler.Settings {
         .SetTooltip("Briefly reinstall timing hooks to estimate hot methods.\n"
             + "May cause stutters. Applies to the next recording."));
     public readonly ModSetting<bool> RecheckHotMethods;
+    public readonly ModSetting<bool> HookOnLoad;
     public readonly ModSetting<bool> ProbeComponents, ProbePatches, CollectModMetrics;
     public readonly ModSetting<bool> ReadGameTimers;
     public readonly RangeIntModSetting HotMethodLimit, DeepHookLimit;
@@ -18,6 +19,11 @@ namespace TimberProfiler.Settings {
     private readonly ModRepository _mods;
     public AdvancedTimingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
+      HookOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
+          .Create("Hook on save load")
+          .SetTooltip("Install timing hooks when a colony save loads, then run one measured game tick even while paused.\n"
+              + "Without automatic recording: brief live measurement, no file.\n"
+              + "With \"Record when a save loads\" on, the tick is included in that recording."));
       RecheckHotMethods = new ModSetting<bool>(false, ModSettingDescriptor
           .Create("Recheck skipped methods next recording")
           .SetTooltip("Forget methods previously skipped for being called too often.\n"
@@ -55,6 +61,8 @@ namespace TimberProfiler.Settings {
 
     public override int Order => 2;
     protected override void OnBeforeLoad() {
+      // Keep the existing key so moving this setting retains its saved value.
+      AddCustomModSetting(HookOnLoad, "TimberProfiler.TickOnLoad");
       AddCustomModSetting(RecheckHotMethods, "TimberProfiler.RecheckHotMethods");
       AddCustomModSetting(ProbeComponents, "TimberProfiler.ProbeComponents");
       AddCustomModSetting(ProbePatches, "TimberProfiler.ProbePatches");
