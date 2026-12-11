@@ -7,24 +7,18 @@ using Timberborn.WaterSystem;
 
 namespace BeaverCurrents.Water {
   /// <summary>
-  /// What the game's water threads need for the river bed's friction (<see cref="Core.BedFriction"/>, applied in
+  /// What the game's water threads need for the river bed's friction (<see cref="Core.Friction"/>, applied in
   /// <see cref="Patches.OutflowPatch"/>): the roughness setting and the water columns' floors and depths. Written
   /// on the main thread once a tick, read by the water threads: the columns are the game's thread-safe copy (one
   /// tick old at most, harmless for friction), indexed like the water simulation (3D column index).
   /// </summary>
-  public class BedFrictionState : ILoadableSingleton, ITickableSingleton, IUnloadableSingleton {
+  public class FrictionState : ILoadableSingleton, ITickableSingleton, IUnloadableSingleton {
 
-    /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off or outside a game.</summary>
+    /// <summary>Manning's n of the bed, walls and wetted ceilings (s/m^(1/3)); 0 = off or outside a game.</summary>
     public static volatile float Roughness;
 
-    /// <summary>Manning's n of the walls and wetted ceilings (s/m^(1/3)); 0 = off or outside a game.</summary>
-    public static volatile float WallRoughness;
-
-    /// <summary>
-    /// Worked out once a tick for the water threads (<see cref="Core.BedFriction.Power"/>): n_bed^1.5, n_wall^1.5,
-    /// and the loss coefficient with no wall. A setting change may reach a face a call apart from these: harmless.
-    /// </summary>
-    public static volatile float BedPower, WallPower, BedCoefficient;
+    /// <summary>n², worked out once a tick for the water threads (<see cref="Core.Friction.CoefficientFromSquare"/>).</summary>
+    public static volatile float RoughnessSquared;
 
     /// <summary>The water columns (floor, depth) by 3D column index, and how many there are.</summary>
     public static ReadOnlyArray<ReadOnlyWaterColumn> Columns;
@@ -40,7 +34,7 @@ namespace BeaverCurrents.Water {
     private readonly MapIndexService _mapIndexService;
     private readonly CurrentsSettings _settings;
 
-    public BedFrictionState(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService, CurrentsSettings settings) {
+    public FrictionState(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService, CurrentsSettings settings) {
       _waterMap = waterMap;
       _mapIndexService = mapIndexService;
       _settings = settings;
@@ -60,28 +54,42 @@ namespace BeaverCurrents.Water {
       ColumnCounts = _waterMap.ColumnCounts;
       Columns = columns;
       ColumnCount = columns.AsSpan.Length;
-      Roughness = _settings.BedRoughness;
-      WallRoughness = _settings.WallRoughness;
-      BedPower = Core.BedFriction.Power(Roughness);
-      WallPower = Core.BedFriction.Power(WallRoughness);
-      BedCoefficient = Core.BedFriction.CoefficientFromPowers(BedPower, 0f, 0f);
+      var roughness = _settings.Roughness;
+      Roughness = roughness;
+      RoughnessSquared = roughness * roughness;
     }
 
     // The arrays are kept on unload: a call still running never sees a missing one.
     public void Unload() {
       Roughness = 0f;
-      WallRoughness = 0f;
-      BedPower = 0f;
-      WallPower = 0f;
-      BedCoefficient = 0f;
+      RoughnessSquared = 0f;
       ColumnCount = 0;
       Stride = 0;
       OpenSkyCeiling = 0;
     }
 
+    /// <summary>The game's OverflowPressureFactor, caught from its outflow task.</summary>
+    public static volatile float PressureFactor = 8f;
+
+    /// <summary>
+    /// <see cref="Core.PressureShare"/> of a face: the part of a head loss to take out of its flow. 1 when the
+    /// columns aren't known. Called from the water threads.
+    /// </summary>
+    public static float PressureShare(int originIndex3D, int targetIndex3D) {
+      var count = ColumnCount;
+      if ((uint) originIndex3D >= (uint) count || (uint) targetIndex3D >= (uint) count) {
+        return 1f;
+      }
+      var columns = Columns;
+      ref readonly var o = ref columns[originIndex3D];
+      ref readonly var t = ref columns[targetIndex3D];
+      return Core.PressureShare.Of(o.Floor, o.Ceiling, o.WaterDepth, o.Overflow,
+                                   t.Floor, t.Ceiling, t.WaterDepth, t.Overflow, PressureFactor);
+    }
+
     /// <summary>
     /// The wall the water at a face wets beside it (m per m of width, both sides together; <see
-    /// cref="Core.BedFriction"/>), the mean of the two tiles' rows: for a face along x, the tiles above and below
+    /// cref="Core.Friction"/>), the mean of the two tiles' rows: for a face along x, the tiles above and below
     /// the origin and the target (2D indices). Water from <paramref name="floor"/> (the face's, from
     /// <see cref="FaceDepth"/>) up <paramref name="depth"/>; 0 when unknown.
     /// </summary>
@@ -122,7 +130,7 @@ namespace BeaverCurrents.Water {
         if (c.Floor >= top) {
           break;
         }
-        open += Core.BedFriction.OpenOverlap(depth, floor, c.Floor, c.Ceiling);
+        open += Core.Friction.OpenOverlap(depth, floor, c.Floor, c.Ceiling);
       }
       return open < depth ? depth - open : 0f;
     }
@@ -144,8 +152,8 @@ namespace BeaverCurrents.Water {
       ref readonly var target = ref columns[targetIndex3D];
       floor = origin.Floor > target.Floor ? origin.Floor : target.Floor;
       var sky = OpenSkyCeiling;
-      ceiling = 0.5f * (Core.BedFriction.CeilingContact(origin.Floor, origin.Ceiling, origin.WaterDepth, sky)
-                        + Core.BedFriction.CeilingContact(target.Floor, target.Ceiling, target.WaterDepth, sky));
+      ceiling = 0.5f * (Core.Friction.CeilingContact(origin.Floor, origin.Ceiling, origin.WaterDepth, sky)
+                        + Core.Friction.CeilingContact(target.Floor, target.Ceiling, target.WaterDepth, sky));
       return origin.Floor + origin.WaterDepth - floor;
     }
   }

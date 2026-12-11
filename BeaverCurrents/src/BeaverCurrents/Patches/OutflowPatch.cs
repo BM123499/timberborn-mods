@@ -15,7 +15,8 @@ namespace BeaverCurrents.Patches {
   /// 1. Momentum (Core/WaterMomentum): the flow carried over comes from upstream, plus sideways mixing, and a fall's
   ///    momentum at its foot. Base-level columns on the same floor only; dams, gates and pressure keep the game's rules.
   /// 2. Water wheels hold the water back by their head loss (WheelDragMap, Core/WheelBetz).
-  /// 3. Bed, wall and ceiling friction (Core/BedFriction), solved implicitly so it never reverses the flow.
+  /// 3. Bed, wall and ceiling friction (Core/Friction), solved implicitly so it never reverses the flow.
+  /// Under pressure, 2 and 3 are scaled like the game's own push (Core/PressureShare).
   /// Steps 2 and 3 change only positive flows (dam corrections, never positive, are left alone).
   /// <see cref="AcceptedFlowsPatch"/> records the outflows the game accepts, for momentum's next step.
   /// </summary>
@@ -182,6 +183,8 @@ namespace BeaverCurrents.Patches {
       if (factor <= 0f) {
         return;
       }
+      // Under pressure the game moves water on a share of the level difference: our head losses take the same share.
+      factor *= FrictionState.PressureShare(index3D, targetIndex3D);
       var map = WheelDragMap.Current;
       if (map != null) {
         // A face into, through or out of wheels' footprints: their losses added up.
@@ -197,16 +200,13 @@ namespace BeaverCurrents.Patches {
           }
         }
       }
-      var bedPower = BedFrictionState.BedPower;
-      var wallPower = BedFrictionState.WallPower;
-      if ((bedPower > 0f || wallPower > 0f) && __result > 0f) {
-        var depth = BedFrictionState.FaceDepth(index3D, targetIndex3D, out var floor, out var ceiling);
+      var roughnessSquared = FrictionState.RoughnessSquared;
+      if (roughnessSquared > 0f && __result > 0f) {
+        var depth = FrictionState.FaceDepth(index3D, targetIndex3D, out var floor, out var ceiling);
         if (depth >= 0f) {
-          var walls = wallPower > 0f ? BedFrictionState.FaceWalls(origin, target, floor, depth) + ceiling : 0f;
-          var k = walls > 0f
-              ? BedFriction.CoefficientFromPowers(bedPower, walls, wallPower)
-              : BedFrictionState.BedCoefficient;
-          __result = BedFriction.ApplyWithCoefficient(__result, depth, k, factor);
+          var walls = FrictionState.FaceWalls(origin, target, floor, depth) + ceiling;
+          var k = Friction.CoefficientFromSquare(roughnessSquared, walls);
+          __result = Friction.ApplyWithCoefficient(__result, depth, k, factor);
         }
       }
     }
@@ -294,6 +294,33 @@ namespace BeaverCurrents.Patches {
         WaterMomentumState.Record(cell, f[0], f[1], f[2], f[3]);
       }
     }
+  }
+
+  /// <summary>Catches the game's pressure factor when it builds its outflow task.</summary>
+  [HarmonyPatch]
+  internal static class PressureFactorPatch {
+
+    private static MethodBase TargetMethod() {
+      var type = AccessTools.TypeByName("Timberborn.WaterSystem.OutflowsUpdateTask");
+      return type == null ? null : AccessTools.FirstConstructor(type, c => c.GetParameters().Length > 5);
+    }
+
+    private static bool Prepare() {
+      var ctor = TargetMethod();
+      if (ctor != null) {
+        foreach (var p in ctor.GetParameters()) {
+          if (p.Name == "overflowPressureFactor" && p.ParameterType == typeof(float)) {
+            return true;
+          }
+        }
+      }
+      UnityEngine.Debug.LogWarning("[BeaverCurrents] OutflowsUpdateTask(overflowPressureFactor) not found: "
+                                   + "friction under pressure assumes the game's 8");
+      return false;
+    }
+
+    private static void Postfix(float overflowPressureFactor) =>
+        FrictionState.PressureFactor = overflowPressureFactor;
   }
 
   /// <summary>Catches the game's balancing of opposite flows when it builds its water parameters task.</summary>

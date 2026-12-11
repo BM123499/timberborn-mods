@@ -120,15 +120,15 @@ namespace BeaverCurrents.Diagnostics {
                     + $"(owners: {(info == null ? "-" : string.Join(", ", info.Owners))})");
       sb.AppendLine($"wheel drag: flows changed {OutflowPatch.Changed}, last change "
                     + $"{F(OutflowPatch.LastBefore)} -> {F(OutflowPatch.LastAfter)} (head loss per face {F(OutflowPatch.LastLoss)})");
-      var n = BedFrictionState.Roughness;
+      var n = FrictionState.Roughness;
       history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
                              _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
                              _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent,
                              _settings.WaterMomentumPercent));
       sb.AppendLine(n > 0f
-          ? $"bed friction: n {F(n)}, columns known {BedFrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
-            + $"{F(Core.BedFriction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.BedFriction.HeadLoss(1f, 0.5f, n))} m; "
-            + $"Manning-only speed in 1 m on a 1:1000 slope {F(Core.BedFriction.SteadySpeed(0.001f, 1f, n))} m/s"
+          ? $"bed friction: n {F(n)}, columns known {FrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
+            + $"{F(Core.Friction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.Friction.HeadLoss(1f, 0.5f, n))} m; "
+            + $"Manning-only speed in 1 m on a 1:1000 slope {F(Core.Friction.SteadySpeed(0.001f, 1f, n))} m/s"
           : "bed friction: off");
       sb.AppendLine(WaterMomentumState.Strength > 0f
           ? $"water momentum: {_settings.WaterMomentumPercent}%, water step {WaterMomentumState.Step}, dt "

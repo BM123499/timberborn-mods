@@ -18,7 +18,7 @@ In the base game, water runs downhill but forgets where it was heading. Beaver C
 [list]
 [*]The river bed slows shallow water, while deep water runs faster. A wide, shallow river is slow, and a deep, narrow channel is fast.
 [*]Banks and walls beside the water slow it too. A narrow channel loses more of its speed than a wide river, where only the water along the banks slows down.
-[*]Choose the bed roughness (smooth, earth, natural or rough; earth is the default) and the wall roughness. Set either to 0 to turn it off.
+[*]Choose one roughness for the bed and walls (smooth, earth, natural or rough; earth is the default), or 0 to turn it off.
 [/list]
 
 [h2]Water wheels[/h2]

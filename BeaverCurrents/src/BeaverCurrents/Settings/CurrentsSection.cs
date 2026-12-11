@@ -82,11 +82,11 @@ namespace BeaverCurrents.Settings {
   /// <summary>The water itself: saved with each game; in the main menu, the defaults for new games.</summary>
   public class WaterSection : CurrentsSection {
 
-    /// <summary>Manning's n of the river bed in thousandths (25 = 0.025); 0 = off.</summary>
-    public readonly RangeIntModSetting BedRoughnessThousandths;
-
-    /// <summary>Manning's n of side walls and wetted ceilings in thousandths; 0 = off (Core/BedFriction).</summary>
-    public readonly RangeIntModSetting WallRoughnessThousandths;
+    /// <summary>
+    /// Manning's n of the bed, walls and wetted ceilings in thousandths (25 = 0.025); 0 = off (Core/Friction).
+    /// Under the bed's old key: a save keeps its bed roughness; the old wall setting is no longer read.
+    /// </summary>
+    public readonly RangeIntModSetting RoughnessThousandths;
 
     /// <summary>How much of the flow is carried along with the water, in % (0 = off, the game's water).</summary>
     public readonly RangeIntModSetting WaterMomentumPercent;
@@ -120,19 +120,13 @@ namespace BeaverCurrents.Settings {
 
     public WaterSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 0, "Water") {
-      BedRoughnessThousandths = Slider("BedRoughnessThousandths", 25, 0, 60, Describe(
-          "Bed roughness (0.001)",
-          "The river bed slows the water, most where it is shallow and fast.\n"
-          + "Deep water runs fast; a thin sheet barely moves.\n"
+      RoughnessThousandths = Slider("BedRoughnessThousandths", 25, 0, 60, Describe(
+          "Roughness (0.001)",
+          "The ground the water touches slows it: the bed, the banks and walls beside it,\n"
+          + "and a ceiling when water reaches it. Shallow, fast water is held back most; deep water runs fast.\n"
+          + "A 1-tile channel 1 m deep runs at about half the speed of a wide river.\n"
           + "15 = smooth, 25 = earth, 35 = natural river, 50 = rough and weedy.\n"
           + "0 = off (the game's water)."));
-      WallRoughnessThousandths = Slider("WallRoughnessThousandths", 25, 0, 60, Describe(
-          "Wall and ceiling roughness (0.001)",
-          "Banks and walls beside the water hold it back; a ceiling does too when water reaches it.\n"
-          + "At 25 like the bed, a 1-tile channel 1 m deep runs at about half the speed of a wide river;\n"
-          + "in an open wide river only the water along the banks slows down.\n"
-          + "15 = smooth, 25 = earth, 35 = rough stone.\n"
-          + "0 = off (only the bed slows the water)."));
       // Its own key: under the old dev one ("WaterMomentumPercent") every save already holds the test default, 0.
       WaterMomentumPercent = Slider("WaterMomentum", 100, 0, 300, Describe(
           "Momentum (%)",
@@ -156,11 +150,8 @@ namespace BeaverCurrents.Settings {
           Eased));
     }
 
-    /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>
-    public float BedRoughnessValue => Math.Max(0, BedRoughnessThousandths.Value) / 1000f;
-
-    /// <summary>Manning's n of the walls (s/m^(1/3)); 0 = off.</summary>
-    public float WallRoughnessValue => Math.Max(0, WallRoughnessThousandths.Value) / 1000f;
+    /// <summary>Manning's n of the bed, walls and ceilings (s/m^(1/3)); 0 = off.</summary>
+    public float RoughnessValue => Math.Max(0, RoughnessThousandths.Value) / 1000f;
   }
 
   /// <summary>Water wheels: saved with each game; in the main menu, the defaults for new games.</summary>

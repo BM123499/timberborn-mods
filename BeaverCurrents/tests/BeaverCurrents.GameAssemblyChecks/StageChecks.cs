@@ -36,14 +36,17 @@ static partial class Checks {
         int changed=0;
         float max=0;
         for(int i=0;i<100000;i++){
-            float n=rng.Next(61)/1000f, wall=rng.Next(61)/1000f, wetted=rng.NextSingle()*10f, depth=rng.NextSingle()*6f, flow=rng.NextSingle()*12f;
-            float bedPower=n>0?n*MathF.Sqrt(n):0;
-            float oldWall=wetted>0&&wall>0?wetted*wall*MathF.Sqrt(wall):0;
-            float sum=bedPower+oldWall, k=sum>0?sum*MathF.Cbrt(sum):0;
-            float before=BedFriction.ApplyWithCoefficient(flow,depth,k,.675f);
-            float after=BedFriction.Apply(flow,depth,n,.675f,wetted,wall);
-            if(before!=after){changed++;max=Math.Max(max,Math.Abs(before-after));}
+            float n=rng.Next(61)/1000f, wetted=rng.NextSingle()*10f, depth=rng.NextSingle()*6f, flow=rng.NextSingle()*12f;
+            // One roughness for bed and walls: K = n² (1 + w)^(4/3), worked out exactly.
+            double k=(double)n*n*Math.Pow(1+wetted,4.0/3.0), h=Math.Max(Friction.MinDepth,depth);
+            double a=.675*k/Math.Pow(h,10.0/3.0);
+            double exact=n>0?2*flow/(1+Math.Sqrt(1+4*a*flow)):flow;
+            float after=Friction.Apply(flow,depth,n,.675f,wetted);
+            double error=Math.Abs(after-exact)/Math.Max(1e-6,exact);
+            if(error>1e-5)changed++;
+            max=(float)Math.Max(max,error);
         }
-        Console.WriteLine($"friction old wall multiplication vs staged: {changed} of 100000 differ, max absolute {max:G9}");
+        Console.WriteLine($"one-roughness friction vs exact: {changed} of 100000 off by more than 1e-5, max relative {max:G3}");
+        if(changed!=0)throw new Exception("friction differs from Manning with one roughness");
     }
 }

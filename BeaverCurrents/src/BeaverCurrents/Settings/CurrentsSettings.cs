@@ -29,10 +29,8 @@ namespace BeaverCurrents.Settings {
     /// <summary>True when the water wheel settings come from the save (always, in a game).</summary>
     public bool PerGame => _store.PerGame;
 
-    /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = no friction.</summary>
-    public float BedRoughness => _water.BedRoughnessValue;
-    /// <summary>Manning's n of side walls and wetted ceilings (s/m^(1/3)); 0 = they don't slow it.</summary>
-    public float WallRoughness => _water.WallRoughnessValue;
+    /// <summary>Manning's n of the bed, walls and wetted ceilings (s/m^(1/3)); 0 = no friction.</summary>
+    public float Roughness => _water.RoughnessValue;
 
     /// <summary>The game's dev mode is on (Alt+Shift+Z): the settings for testing the mod show and act.</summary>
     public bool DevMode => _devMode.Enabled;

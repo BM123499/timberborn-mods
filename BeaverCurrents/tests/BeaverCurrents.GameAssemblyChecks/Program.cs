@@ -53,10 +53,10 @@ static partial class Checks {
             Set(typeof(ReadOnlyWaterColumn),ro,"<WaterDepth>k__BackingField",1f);
             readCols[i]=(ReadOnlyWaterColumn)ro;
         }
-        BedFrictionState.Columns = new ReadOnlyArray<ReadOnlyWaterColumn>(readCols);
-        BedFrictionState.ColumnCount=Size;
-        BedFrictionState.Roughness=0;
-        BedFrictionState.WallRoughness=0;
+        FrictionState.Columns = new ReadOnlyArray<ReadOnlyWaterColumn>(readCols);
+        FrictionState.ColumnCount=Size;
+        FrictionState.Roughness=0;
+        FrictionState.RoughnessSquared=0;
         WaterMomentumState.Stride=Stride; WaterMomentumState.VerticalStride=Size;
         WaterMomentumState.Strength=1; WaterMomentumState.DeltaTime=.3f;
         WheelDragMap.FlowFactor=.675f;
@@ -171,6 +171,8 @@ static partial class Checks {
         Lanes("sealed separate levels",true,1,0);
         Lanes("threshold example",false,.28f,-1.01f);
         CeilingFriction();
+        PressureFriction();
+        FrictionRoundoff();
         Bench();
         WheelIntegration();
         Geometry();

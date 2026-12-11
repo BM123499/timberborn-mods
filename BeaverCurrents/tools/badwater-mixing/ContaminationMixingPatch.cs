@@ -39,7 +39,7 @@ namespace BeaverCurrents.Patches {
         return;
       }
       __result += Math.Min(1f, strength)
-                  * ContaminationMixing.CellChange(cells, index, stride, BedFrictionState.Roughness, dt);
+                  * ContaminationMixing.CellChange(cells, index, stride, FrictionState.Roughness, dt);
     }
 
     /// <summary>The water around a cell as the mixing reads it: last step's flows, this step's contamination.</summary>

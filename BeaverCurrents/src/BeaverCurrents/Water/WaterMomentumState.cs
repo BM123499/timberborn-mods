@@ -251,9 +251,9 @@ namespace BeaverCurrents.Water {
 
       /// <summary>The record as it stands (water threads; the buffers only swap between the game's water tasks).</summary>
       public static LastFlows Capture(int stride) {
-        // The count first, then the array (BedFrictionState publishes them the other way round).
-        var count = BedFrictionState.ColumnCount;
-        return new LastFlows(_read, _step - 1, BedFrictionState.Columns, count, stride);
+        // The count first, then the array (FrictionState publishes them the other way round).
+        var count = FrictionState.ColumnCount;
+        return new LastFlows(_read, _step - 1, FrictionState.Columns, count, stride);
       }
 
       /// <summary>The water step being run (the one this record is read in).</summary>

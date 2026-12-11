@@ -21,7 +21,7 @@ namespace BeaverCurrents {
       Bind<MapNotice>().AsSingleton();
       Bind<WheelDragMap>().AsSingleton();
       Bind<WheelDemandService>().AsSingleton();
-      Bind<BedFrictionState>().AsSingleton();
+      Bind<FrictionState>().AsSingleton();
       Bind<WaterMomentumState>().AsSingleton();
       Bind<WaterFlowOverlay>().AsSingleton();
       Bind<OverlayModeButton>().AsSingleton();

@@ -13,27 +13,25 @@ static partial class Checks {
             return (ReadOnlyWaterColumn)box;
         }
         var columns = new[] { Column(3), Column(3) };
-        BedFrictionState.Columns = new ReadOnlyArray<ReadOnlyWaterColumn>(columns);
-        BedFrictionState.ColumnCount = columns.Length;
-        BedFrictionState.OpenSkyCeiling = 9;
-        BedFrictionState.Stride = 14;
-        BedFrictionState.VerticalStride = 56;
-        BedFrictionState.ColumnCounts = new ReadOnlyArray<byte>(Array.Empty<byte>());
+        FrictionState.Columns = new ReadOnlyArray<ReadOnlyWaterColumn>(columns);
+        FrictionState.ColumnCount = columns.Length;
+        FrictionState.OpenSkyCeiling = 9;
+        FrictionState.Stride = 14;
+        FrictionState.VerticalStride = 56;
+        FrictionState.ColumnCounts = new ReadOnlyArray<byte>(Array.Empty<byte>());
         const float n = 0.03f, factor = 0.675f;
-        BedFrictionState.BedPower = BedFriction.Power(n);
-        BedFrictionState.WallPower = BedFriction.Power(n);
-        BedFrictionState.BedCoefficient = BedFriction.Coefficient(n, 0f, 0f);
+        FrictionState.RoughnessSquared = n * n;
         WheelDragMap.FlowFactor = factor;
         var drag = Mod.GetType("BeaverCurrents.Patches.OutflowPatch", true)!
             .GetMethod("DragAndFriction", All)!.CreateDelegate<Post>();
 
         void Check(float expectedPerimeter) {
-            float depth = BedFrictionState.FaceDepth(0, 1, out var floor, out var ceiling);
+            float depth = FrictionState.FaceDepth(0, 1, out var floor, out var ceiling);
             if (floor != 2 || depth != 1f || ceiling != expectedPerimeter)
                 throw new Exception("incorrect ceiling contact at a water face");
             float result = 1f;
             drag(0, 0, 1, 1, ref result);
-            float expected = BedFriction.Apply(1f, 1f, n, factor, expectedPerimeter, n);
+            float expected = Friction.Apply(1f, 1f, n, factor, expectedPerimeter);
             if (Math.Abs(result - expected) > 1e-6f)
                 throw new Exception("ceiling drag was not applied to the outflow");
         }
