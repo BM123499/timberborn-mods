@@ -256,12 +256,34 @@ namespace BeaverLogic.Core.Blocks {
     public readonly Dictionary<string, SettingResult> Results = new();
   }
 
+  /// <summary>Stable rule order and settings for a committed program. Rebuild after editing the rules.</summary>
+  public sealed class PreparedRules {
+    public RuleSet Source { get; }
+    public List<RuleEntry> Entries { get; }
+    public List<string> Settings { get; }
+    public List<string> Variables { get; }
+
+    public PreparedRules(RuleSet source) {
+      Source = source;
+      Entries = source.Walk();
+      Settings = Entries.SelectMany(e => e.Rule.Actions).Select(a => a.Setting).Distinct()
+          .OrderBy(SettingsRank).ThenBy(x => x, StringComparer.Ordinal).ToList();
+      Variables = Entries.SelectMany(e => e.Rule.Actions).Concat(source.Otherwise)
+          .Select(a => a.Setting).Where(SettingsIsVariable).Distinct().ToList();
+    }
+
+    private static int SettingsRank(string setting) => BeaverLogic.Core.Blocks.Settings.Rank(setting);
+    private static bool SettingsIsVariable(string setting) => BeaverLogic.Core.Blocks.Settings.IsVariable(setting);
+  }
+
   public static class RuleEvaluator {
 
     /// <summary>Evaluates every rule (no short-cut: every latch and light stays current) and picks each setting's state.</summary>
-    public static RuleEvaluation Evaluate(RuleSet set, IReadings readings) {
+    public static RuleEvaluation Evaluate(RuleSet set, IReadings readings) => Evaluate(new PreparedRules(set), readings);
+
+    public static RuleEvaluation Evaluate(PreparedRules prepared, IReadings readings) {
       var result = new RuleEvaluation();
-      var entries = set.Walk();
+      var entries = prepared.Entries;
       foreach (var entry in entries) {
         var value = entry.Rule.Condition != null && Evaluator.Eval(entry.Rule.Condition, readings, result);
         result.RuleValues.Add(value);
@@ -270,8 +292,8 @@ namespace BeaverLogic.Core.Blocks {
       var winners = new Dictionary<string, int>();
       var cursor = 0;
       PickAll(entries, result, -1, ref cursor, winners);
-      foreach (var setting in set.UsedSettings()) {
-        var picked = new SettingResult { State = set.Default(setting)?.State };
+      foreach (var setting in prepared.Settings) {
+        var picked = new SettingResult { State = prepared.Source.Default(setting)?.State };
         if (winners.TryGetValue(setting, out var index)) {
           var rule = entries[index].Rule;
           picked.State = rule.Find(setting).State;

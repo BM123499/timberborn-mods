@@ -102,6 +102,7 @@ namespace BeaverLogic.Logic {
     private readonly Dictionary<string, SettingRun> _runs = new();
     /// <summary>This building's own variables (one never set reads 0).</summary>
     private readonly Dictionary<string, float> _locals = new();
+    private PreparedRules _prepared;
     private int _finishedBatches;
     private string _unreadableProgram;
     private string _unreadableSettings;
@@ -151,6 +152,7 @@ namespace BeaverLogic.Logic {
       _goods = goods;
       _services = services;
       _logicService = logicService;
+      _prepared = new PreparedRules(Rules);
     }
 
     public void Awake() {
@@ -448,6 +450,7 @@ namespace BeaverLogic.Logic {
     /// <summary>Commits an editor draft once, using its final enabled state.</summary>
     public void SetProgram(RuleSet rules, bool enabled) {
       Rules = Supported(rules);
+      _prepared = new PreparedRules(Rules);
       _unreadableProgram = null;
       _unreadableSettings = null;
       _unreadableVariables = null;
@@ -503,7 +506,7 @@ namespace BeaverLogic.Logic {
       using var whole = PerfKit.Measure("Beaver Logic evaluation");
       PerfKit.Count("Beaver Logic evaluations");
       using (PerfKit.Measure("Beaver Logic rule engine")) {
-        Last = RuleEvaluator.Evaluate(Rules, Readings);
+        Last = RuleEvaluator.Evaluate(_prepared, Readings);
       }
       RunVariables();
       var blocked = false;
@@ -538,12 +541,7 @@ namespace BeaverLogic.Logic {
     /// dropped (a global one: this building stops giving it a value).
     /// </summary>
     private void RunVariables() {
-      var named = new List<string>();
-      foreach (var action in Rules.Walk().SelectMany(e => e.Rule.Actions).Concat(Rules.Otherwise)) {
-        if (Settings.IsVariable(action.Setting) && !named.Contains(action.Setting)) {
-          named.Add(action.Setting);
-        }
-      }
+      var named = _prepared.Variables;
       foreach (var setting in named) {
         if (!Last.Results.TryGetValue(setting, out var result) || !ValueExpr.TryParse(result.State, out var expr)) {
           continue;
@@ -676,6 +674,7 @@ namespace BeaverLogic.Logic {
           return;
         }
         Rules = Supported(rules);
+        _prepared = new PreparedRules(Rules);
       }
       LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
       UpdateSchedule();

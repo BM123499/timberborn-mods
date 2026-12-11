@@ -173,6 +173,25 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void PreparedRulesMatchOrdinaryEvaluationAcrossChangesInReadings() {
+      var set = Lumberjack();
+      var prepared = new PreparedRules(set);
+      foreach (var logs in new[] { 50, 150, 250 }) {
+        var readings = new FakeReadings().Set(Measure.DistrictStock, "Log", logs);
+        var ordinary = RuleEvaluator.Evaluate(set, readings);
+        var cached = RuleEvaluator.Evaluate(prepared, readings);
+        Assert.Equal(ordinary.RuleValues, cached.RuleValues);
+        Assert.Equal(ordinary.Active, cached.Active);
+        Assert.Equal(ordinary.Results.Keys.OrderBy(x => x), cached.Results.Keys.OrderBy(x => x));
+        foreach (var setting in ordinary.Results.Keys) {
+          Assert.Equal(ordinary.Results[setting].State, cached.Results[setting].State);
+          Assert.Equal(ordinary.Results[setting].Rule, cached.Results[setting].Rule);
+          Assert.Equal(ordinary.Results[setting].Number, cached.Results[setting].Number);
+        }
+      }
+    }
+
+    [Fact]
     public void FalseRulesInnerRulesDontCount() {
       // Logs 50 make the inner rule true, but its rule is checked with a different good: it is false.
       var set = Lumberjack();
