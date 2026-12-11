@@ -65,6 +65,9 @@ namespace TimberProfiler {
     private int _slotCount;
     internal LiveHistory Live { get; private set; } = new LiveHistory();
     private FrameHistory _history = new FrameHistory();
+    private FrameHistory _idleFrames = new FrameHistory();
+    private long _idleLastFrame;
+    private long _idleSamplingStarted;
     private StutterLog _stutters = new StutterLog();
     private int _lastCollections;
     private long _ownRecorderTicks, _ownPanelTicks;
@@ -105,6 +108,8 @@ namespace TimberProfiler {
     public double ElapsedSeconds => IsRecording ? ActiveSeconds(Stopwatch.GetTimestamp()) : 0;
     public double TicksPerSecond => ElapsedSeconds <= 0 ? 0 : _ticks / ElapsedSeconds;
     internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(_history.Count - Live.StartFrame);
+    internal FrameSummary IdleFrameSummary => _idleFrames.SummarizeRecent(300);
+    internal float[] IdleFrames => _idleFrames.Recent(300);
     internal float[] RecentFrames(int maximum) => _history.Recent(maximum);
     internal DiagnosticsSnapshot ReadDiagnostics() => _diagnostics.Snapshot();
     internal ModMetric[] ReadModMetrics() => _modMetrics.Snapshot();
@@ -220,7 +225,20 @@ namespace TimberProfiler {
     }
 
     public void LateUpdateSingleton() {
-      if (!IsRecording) return;
+      if (!IsRecording) {
+        var now = Stopwatch.GetTimestamp();
+        if (_idleLastFrame != 0) {
+          var ms = Ms(now - _idleLastFrame);
+          if (ms < 1000) {
+            if (_idleSamplingStarted == 0) _idleSamplingStarted = _idleLastFrame;
+            _idleFrames.Add(ms, 0);
+            _idleFrames.Trim(300);
+          }
+        }
+        _idleLastFrame = now;
+        return;
+      }
+      _idleLastFrame = 0;
       var started = Stopwatch.GetTimestamp();
       MeasureFrame(started);
       if (IsRecording) _ownRecorderTicks += Stopwatch.GetTimestamp() - started;
@@ -332,6 +350,10 @@ namespace TimberProfiler {
       var stopLive = !_wantLive && IsRecording && !SavesReport && !_pendingRecord;
       if (!_pendingRecord && !_pendingStop && !startLive && !stopLive) return;
       if (!insideTick && _tickService != null && !_tickService.ParalleTicklIsFinished) return;
+      // Let the panel refresh with sampled FPS before installing hooks.
+      if (!IsRecording && (_pendingRecord || startLive)
+          && (_idleSamplingStarted == 0
+              || Stopwatch.GetTimestamp() - _idleSamplingStarted < Stopwatch.Frequency * 3 / 2)) return;
       if (_pendingStop) {
         // Saving a recording: back to live measuring if the panel is open, on the same hooks.
         _pendingStop = false;
@@ -354,6 +376,9 @@ namespace TimberProfiler {
     /// are the same, so switching between live and recording does not stall the game while Harmony patches again.
     /// </summary>
     private void Start(bool save) {
+      _idleFrames = new FrameHistory();
+      _idleLastFrame = 0;
+      _idleSamplingStarted = 0;
       var deepChoice = _timing.DeepScanMod?.Value;
       var deep = save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
       var limit = Math.Max(1, _timing.HotMethodLimit.Value);

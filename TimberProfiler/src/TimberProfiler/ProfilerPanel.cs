@@ -75,6 +75,14 @@ namespace TimberProfiler {
       };
       if (!snapshot.Recording) {
         snapshot.Status = snapshot.Starting || _recorder.IsStartingLive ? "Starting" : "Ready";
+        var idle = _recorder.IdleFrameSummary;
+        snapshot.Fps = idle.AverageMs > 0 ? 1000 / idle.AverageMs : 0;
+        snapshot.RecentMs = snapshot.AverageFrameMs = idle.AverageMs;
+        snapshot.P50Ms = idle.P50Ms;
+        snapshot.P99Ms = idle.P99Ms;
+        snapshot.LowFps = idle.OnePercentLowFps;
+        snapshot.Stutters = idle.Stutters;
+        if (_view.NeedsGraph) snapshot.Frames = _recorder.IdleFrames;
         return snapshot;
       }
 

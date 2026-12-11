@@ -48,7 +48,6 @@ namespace TimberProfiler.UI {
     private Vector2 _dragOffset;
     private Texture2D _graph;
     private Color32[] _graphPixels;
-    private bool _graphShowingRecording;
     private long _refreshTicks;
     private int _refreshCount;
     private double _refreshMs;
@@ -116,8 +115,7 @@ namespace TimberProfiler.UI {
       try {
         _data = data;
         var graphShown = NeedsGraph;
-        if (graphShown && (data.Recording || _graphShowingRecording)) UpdateGraph(data.Frames);
-        _graphShowingRecording = graphShown && data.Recording;
+        if (graphShown && data.Frames.Length > 0) UpdateGraph(data.Frames);
         Refresh();
       } catch (Exception e) {
         Fail(e);
@@ -467,12 +465,12 @@ namespace TimberProfiler.UI {
       }
       SetText(_fps, FormatFps(d.Fps));
       SetText(_low, FormatLowFps(d.LowFps));
-      SetText(_stutters, d.Recording ? d.Stutters.ToString() : "—");
+      SetText(_stutters, d.Recording || d.Fps > 0 ? d.Stutters.ToString() : "—");
       SetText(_stutterNote, d.Recording && d.RecentStutterCause != null
           ? "mostly " + ShortCause(d.RecentStutterCause) : "in recent frames");
       SetText(_p50, FormatMs(d.P50Ms));
       SetText(_p99, FormatMs(d.P99Ms));
-      if (_fpsNote != null) _fpsNote.text = d.Recording ? "FPS" : "Ready";
+      if (_fpsNote != null) _fpsNote.text = d.Fps > 0 ? "FPS" : "Ready";
       if (_rating != null) {
         var (word, color) = Rating(d);
         if (_mode == Mode.Compact && d.Saving) word = "REC " + word.Substring(2);
