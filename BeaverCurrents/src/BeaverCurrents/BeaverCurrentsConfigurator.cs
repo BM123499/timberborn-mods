@@ -18,6 +18,7 @@ namespace BeaverCurrents {
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<SavedGameplaySettings>().AsSingleton();
       Bind<CurrentsSettings>().AsSingleton();
+      Bind<MapNotice>().AsSingleton();
       Bind<WheelDragMap>().AsSingleton();
       Bind<WheelDemandService>().AsSingleton();
       Bind<BedFrictionState>().AsSingleton();

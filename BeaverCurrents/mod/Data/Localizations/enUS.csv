@@ -44,3 +44,11 @@ BeaverCurrents.WaterWheel.Deeper,"More with deeper water, up to {0} on the paddl
 BeaverCurrents.WaterWheel.Rate,Rate: {0} hp/(m/s)³ per {1} of water,"Water wheel build tooltip, last line: power = rate x current³; {1} = depth (e.g. 0.5 m), like the game's hp/m³/s"
 BeaverCurrents.WaterWheel.FollowsDemand,"Gives only the power its network uses; all of it while a battery charges.","Water wheel build tooltip, last line, with Follow demand on"
 BeaverCurrents.WheelPanel.MinTorque,Minimum output: {0}%,"Water wheel panel slider: {0} = the wheel's own minimum in %"
+BeaverCurrents.MapNotice.Message,"Beaver Currents changes how water moves. Water keeps its momentum, while river beds and water wheels slow it down. Maps were made for the game's own water, so on some, rivers may flood your starting area before you can build dams.
+
+If the water rises too quickly, open Mod Settings > Beaver Currents. Lower ""Water at the start"" to begin with weaker water sources, and use ""Full strength on day"" to choose when they reach full strength. Lowering ""Momentum"" also brings the water closer to the game's own.
+
+These settings are saved with this game and can be changed at any time.","Beaver Currents notice, shown once per save the first time it is played with the mod"
+BeaverCurrents.MapNotice.Title,Beaver Currents,Beaver Currents notice: title above the message
+BeaverCurrents.MapNotice.Ok,Got it,Beaver Currents notice: close button
+BeaverCurrents.MapNotice.Never,Don't show again,Beaver Currents notice: button that hides it in every game on this computer
