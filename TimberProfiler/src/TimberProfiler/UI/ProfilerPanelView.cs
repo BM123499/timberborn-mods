@@ -95,6 +95,8 @@ namespace TimberProfiler.UI {
       Root.RegisterCallback<PointerLeaveEvent>(_ => SetHoverBlock(false));
       Root.RegisterCallback<AttachToPanelEvent>(_ => {
         Root.parent?.RegisterCallback<GeometryChangedEvent>(__ => ApplyLayout());
+        // The window's own size changes too (the Compact strip's height, a new view): keep it on screen.
+        Root.RegisterCallback<GeometryChangedEvent>(__ => ApplyLayout());
         ApplyLayout();
       });
       _content = new VisualElement();
@@ -738,10 +740,19 @@ namespace TimberProfiler.UI {
       var h = Mathf.Max(size.y, MinSize[mode].y);
       if (_mode == Mode.Compact) w = CompactWidth;
       if (known) {
-        w = Mathf.Min(w, width - 8);
-        h = Mathf.Min(h, height - 8);
-        _position.x = Mathf.Clamp(_position.x, 0, Mathf.Max(0, width - Mathf.Min(w, 120)));
-        _position.y = Mathf.Clamp(_position.y, 0, Mathf.Max(0, height - 40));
+        // The whole window stays on screen: no larger than the screen, then moved in from any edge it crosses.
+        // While resizing, the window keeps its place and the size stops at the screen's edge instead.
+        w = Mathf.Min(w, width);
+        h = Mathf.Min(h, height);
+        if (_resizing) {
+          w = Mathf.Min(w, Mathf.Max(MinSize[mode].x, width - _position.x));
+          h = Mathf.Min(h, Mathf.Max(MinSize[mode].y, height - _position.y));
+        }
+        // The Compact strip sizes its own height: use the laid-out one.
+        var shownHeight = _mode == Mode.Compact
+            ? float.IsNaN(Root.resolvedStyle.height) ? 0 : Root.resolvedStyle.height : h;
+        _position.x = Mathf.Clamp(_position.x, 0, Mathf.Max(0, width - w));
+        _position.y = Mathf.Clamp(_position.y, 0, Mathf.Max(0, height - shownHeight));
       }
       Root.style.width = w;
       if (_mode == Mode.Compact) Root.style.height = StyleKeyword.Auto;
