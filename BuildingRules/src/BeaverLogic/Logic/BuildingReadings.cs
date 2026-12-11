@@ -76,6 +76,7 @@ namespace BeaverLogic.Logic {
     private readonly DistrictBuilding _districtBuilding;
     private readonly Manufactory _manufactory;
     private readonly Stockpile _stockpile;
+    private readonly System.Func<float?> _finishedBatches;
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
     private readonly Workplace _workplace;
@@ -98,7 +99,9 @@ namespace BeaverLogic.Logic {
                             WaterSpots water, System.Func<string, string> stateOf, Attraction attraction = null,
                             Enterable enterable = null, GoodConsumingBuilding consuming = null,
                             YieldCounter yields = null, WorkshopProductivityCounter productivity = null,
-                            System.Func<string, float?> local = null, Stockpile stockpile = null) {
+                            System.Func<string, float?> local = null, Stockpile stockpile = null,
+                            System.Func<float?> finishedBatches = null) {
+      _finishedBatches = finishedBatches;
       _stockpile = stockpile;
       _local = local;
       _yields = yields;
@@ -138,6 +141,8 @@ namespace BeaverLogic.Logic {
 
     public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
       switch (measure) {
+        case Measure.FinishedBatches:
+          return _manufactory ? _finishedBatches?.Invoke() : null;
         case Measure.StockpileStock:
           return HasStockpile ? _stockpile.Inventory.TotalAmountInStock : null;
         case Measure.StockpileFill:

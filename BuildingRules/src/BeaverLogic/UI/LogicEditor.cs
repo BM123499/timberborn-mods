@@ -360,6 +360,8 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.InputStock), () => new MeasureCondition(Measure.InputStock, good, Direction.Above, 0));
         yield return (_text.MeasureName(Measure.ProductionProgress),
             () => new MeasureCondition(Measure.ProductionProgress, "", Direction.Above, 90));
+        yield return (_text.MeasureName(Measure.FinishedBatches),
+            () => new MeasureCondition(Measure.FinishedBatches, "", Direction.Above, 10));
       }
       if (readings.HasStockpile) {
         yield return (_text.MeasureName(Measure.StockpileFill),
@@ -1665,7 +1667,7 @@ namespace BeaverLogic.UI {
     private static float Step(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictStock => 10f,
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => 1f,
-      Measure.OutputStock or Measure.InputStock or Measure.ReadyToCollect => 1f,
+      Measure.OutputStock or Measure.InputStock or Measure.ReadyToCollect or Measure.FinishedBatches => 1f,
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.DistrictNeed => 5f,
       Measure.WaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,

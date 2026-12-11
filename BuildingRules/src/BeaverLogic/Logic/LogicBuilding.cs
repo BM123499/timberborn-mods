@@ -58,6 +58,7 @@ namespace BeaverLogic.Logic {
     private static readonly PropertyKey<string> LastSetKey = new("LastSet");
     private static readonly PropertyKey<string> SettingsKey = new("Settings");
     private static readonly PropertyKey<string> VariablesKey = new("Variables");
+    private static readonly PropertyKey<int> FinishedBatchesKey = new("FinishedBatches");
 
     /// <summary>The "paused" state of the first saves' recipe programs (now a "works" action).</summary>
     private const string OldPausedState = "paused";
@@ -99,6 +100,7 @@ namespace BeaverLogic.Logic {
     private readonly Dictionary<string, SettingRun> _runs = new();
     /// <summary>This building's own variables (one never set reads 0).</summary>
     private readonly Dictionary<string, float> _locals = new();
+    private int _finishedBatches;
     private string _unreadableProgram;
     private string _unreadableSettings;
     private string _unreadableVariables;
@@ -164,6 +166,12 @@ namespace BeaverLogic.Logic {
       _pausedStatus = StatusToggle.CreatePriorityStatusWithFloatingIcon("PausedByAutomation", _loc.T("BeaverLogic.Status.Paused"));
 
       var manufactory = GetComponent<Manufactory>();
+      if (manufactory) {
+        manufactory.RecipeChanged += (_, _) => _finishedBatches = 0;
+        manufactory.ProductionFinished += (_, _) => {
+          if (_finishedBatches < int.MaxValue) _finishedBatches++;
+        };
+      }
       if (manufactory && manufactory.ProductionRecipes.Length > 1) {
         Add(new RecipeTarget(manufactory, _loc));
       }
@@ -288,7 +296,8 @@ namespace BeaverLogic.Logic {
           GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),
           StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>(),
           YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>(),
-          name => _locals.TryGetValue(name, out var value) ? value : 0f, GetComponent<Stockpile>());
+          name => _locals.TryGetValue(name, out var value) ? value : 0f, GetComponent<Stockpile>(),
+          () => _finishedBatches);
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;
@@ -614,6 +623,7 @@ namespace BeaverLogic.Logic {
       }
       saver.Set(ProgramKey, RuleText.Write(Rules));
       saver.Set(EnabledKey, LogicOn);
+      saver.Set(FinishedBatchesKey, _finishedBatches);
       var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
           .Select(p => $"{Uri.EscapeDataString(p.Key)}|{(p.Value.LastSet == null ? "" : "=" + Uri.EscapeDataString(p.Value.LastSet))}|{(p.Value.Stopped ? 1 : 0)}");
       saver.Set(SettingsKey, string.Join("\n", runs));
@@ -628,6 +638,7 @@ namespace BeaverLogic.Logic {
       if (!entityLoader.TryGetComponent(Key, out var loader)) {
         return;
       }
+      _finishedBatches = loader.Has(FinishedBatchesKey) ? loader.Get(FinishedBatchesKey) : 0;
       if (loader.Has(ProgramKey)) {
         var text = loader.Get(ProgramKey);
         if (!RuleText.TryRead(text, out var rules, FirstSaveSetting)) {
@@ -697,6 +708,7 @@ namespace BeaverLogic.Logic {
     public void DuplicateFrom(LogicBuilding source) {
       // The rules, not the values: its variables start again.
       _locals.Clear();
+      _finishedBatches = 0;
       _services.Globals.RemoveAll(this);
       SetProgram(RuleText.Copy(source.Rules), source.LogicOn);
     }

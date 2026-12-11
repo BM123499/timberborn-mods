@@ -156,7 +156,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>Counts: whole numbers with no unit.</summary>
     public static bool IsCount(Measure measure) =>
-        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.StockpileStock or Measure.DistrictBeavers
+        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.StockpileStock or Measure.FinishedBatches or Measure.DistrictBeavers
             or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
             or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing
             or Measure.ReadyToCollect;

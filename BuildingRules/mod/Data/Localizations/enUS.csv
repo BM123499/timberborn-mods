@@ -26,6 +26,7 @@ BeaverLogic.Value.False,"false ({0} of {1})","Container result, {0} children tru
 BeaverLogic.Measure.DistrictStock,Stock of,"Condition: the district's stock of a good"
 BeaverLogic.Measure.StockpileStock,This storage holds,
 BeaverLogic.Measure.StockpileFill,This storage is filled,
+BeaverLogic.Measure.FinishedBatches,Batches completed for this recipe,
 BeaverLogic.Unit.StockpileFill,%,
 BeaverLogic.Measure.DistrictFillRate,Storage filled with,"Condition: how full the district's storage of a good is"
 BeaverLogic.Measure.DistrictProduced,Daily production of,"Condition: a good made per day (the game's statistics, at each dawn)"

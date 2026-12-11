@@ -248,8 +248,10 @@ grill2 = grill(68, "GrilledChestnut", "Grill 2, wired to the lever")
 logic(grill2, "works when the lever is On and it's not drought or badtide; haulers prioritized while inputs are missing",
       [(ALL(wire(True), NONE(season(DROUGHT | BADTIDE))), {"works": "work"}),
        (NONE(INPUTS), {"haulers": "on"}),
+       (measure("FinishedBatches", "", False, 10),
+        {"notice": notice("icon", "", "More than 10 batches of this recipe completed")}),
        (hours(0, 24), {var("SchedulerTicks"): value(measure("Variable", "SchedulerTicks", False, 0), "+", 1)})],
-      {"works": "pause", "haulers": "off", var("SchedulerTicks"): KEEP})
+      {"works": "pause", "haulers": "off", "notice": "none", var("SchedulerTicks"): KEEP})
 labels.append("    SchedulerTicks on Grill 2 counts evaluations; it should rise once per 10 simulation ticks")
 lever_id = new_id()
 take(71, ROAD + 1, 1, 1, "lever")

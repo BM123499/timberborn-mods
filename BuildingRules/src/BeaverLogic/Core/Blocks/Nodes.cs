@@ -128,6 +128,8 @@ namespace BeaverLogic.Core.Blocks {
     StockpileStock,
     /// <summary>How full this building's storage is, 0..100 %.</summary>
     StockpileFill,
+    /// <summary>Completed production cycles since this workshop's recipe last changed.</summary>
+    FinishedBatches,
   }
 
   public static class VariableMeasures {
