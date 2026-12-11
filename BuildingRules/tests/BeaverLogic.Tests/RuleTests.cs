@@ -253,5 +253,22 @@ namespace BeaverLogic.Tests {
       Assert.Equal("forced", read.Rules[0].Find(water).State);
       Assert.Equal(new[] { water, "export/Water" }, read.UsedSettings());
     }
+    [Fact]
+    public void DisabledRulesAndTheirChildrenStayInactiveAfterReload() {
+      var set = new RuleSet();
+      var parent = new Rule(new HoursCondition(0, 24), new RuleAction(Settings.Works, Settings.Pause));
+      parent.Children.Add(new Rule(new HoursCondition(0, 24), new RuleAction(Settings.Works, Settings.Pause)));
+      parent.Enabled = false;
+      set.Rules.Add(parent);
+      set.Otherwise.Add(new RuleAction(Settings.Works, Settings.Work));
+
+      var loaded = RuleText.Read(RuleText.Write(set));
+      var result = RuleEvaluator.Evaluate(loaded, new FakeReadings());
+
+      Assert.False(loaded.Rules[0].Enabled);
+      Assert.Equal(new[] { true, true }, result.RuleValues);
+      Assert.Equal(new[] { false, false }, result.Active);
+      Assert.Equal(Settings.Work, result.Results[Settings.Works].State);
+    }
   }
 }

@@ -123,6 +123,7 @@ namespace BeaverLogic.Core.Blocks {
   /// </summary>
   public sealed class Rule {
     public Node Condition;
+    public bool Enabled = true;
     public readonly List<RuleAction> Actions = new();
     public readonly List<Rule> Children = new();
 
@@ -264,7 +265,7 @@ namespace BeaverLogic.Core.Blocks {
       foreach (var entry in entries) {
         var value = entry.Rule.Condition != null && Evaluator.Eval(entry.Rule.Condition, readings, result);
         result.RuleValues.Add(value);
-        result.Active.Add(value && (entry.Parent < 0 || result.Active[entry.Parent]));
+        result.Active.Add(entry.Rule.Enabled && value && (entry.Parent < 0 || result.Active[entry.Parent]));
       }
       foreach (var setting in set.UsedSettings()) {
         var picked = new SettingResult { State = set.Default(setting)?.State };
@@ -319,7 +320,9 @@ namespace BeaverLogic.Core.Blocks {
     public static string Write(RuleSet set) {
       var sb = new StringBuilder(Version);
       foreach (var entry in set.Walk()) {
-        sb.Append("\nR").Append('>', entry.Depth).Append('|');
+        sb.Append("\nR").Append('>', entry.Depth);
+        if (!entry.Rule.Enabled) sb.Append('!');
+        sb.Append('|');
         WriteActions(sb, entry.Rule.Actions);
         sb.Append('|');
         ProgramText.WriteNode(sb, entry.Rule.Condition);
@@ -353,12 +356,14 @@ namespace BeaverLogic.Core.Blocks {
       var open = new List<Rule>();
       for (var i = 1; i < lines.Length; i++) {
         var parts = lines[i].Split(new[] { '|' }, 3);
-        if (parts[0].Length > 0 && parts[0][0] == 'R' && parts[0].Skip(1).All(c => c == '>') && parts.Length == 3) {
-          var depth = parts[0].Length - 1;
+        var disabled = parts[0].EndsWith("!", StringComparison.Ordinal);
+        var depth = parts[0].Length - 1 - (disabled ? 1 : 0);
+        if (depth >= 0 && parts[0][0] == 'R' && parts[0].Skip(1).Take(depth).All(c => c == '>') && parts.Length == 3) {
           if (depth > open.Count) {
             throw new FormatException($"Rule inside no rule: {lines[i]}");
           }
           var rule = new Rule(ProgramText.ReadNodeOrEmpty(parts[2]));
+          rule.Enabled = !disabled;
           rule.Actions.AddRange(ReadActions(parts[1]));
           (depth == 0 ? set.Rules : open[depth - 1].Children).Add(rule);
           open.RemoveRange(depth, open.Count - depth);

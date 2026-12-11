@@ -613,6 +613,10 @@ namespace BeaverLogic.UI {
       head.style.alignItems = Align.FlexStart;
       // The rule's ↑ ↓ ✕ at the end of its condition's band, after "+ condition" / "+ logic".
       void RuleButtons(VisualElement band) {
+        Layout.Add(band, _skin.Button(_text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable"), () => {
+          rule.Enabled = !rule.Enabled;
+          Render();
+        }));
         Layout.Add(band, _skin.Button(_text.T("Rule.Duplicate"), () => {
           FlushValues();
           var copy = new RuleSet();
