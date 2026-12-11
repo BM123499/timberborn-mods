@@ -430,18 +430,22 @@ for x, kind, top, height in ((140, "Floodgate", 1, 0.5), (165, "DoubleFloodgate"
     elif kind == "TripleFloodgate":
         for g in gates:
             # A floodgate reads the water on its deeper (upstream) side.
-            logic(g, "1.5 m (holding water) while the water upstream is under 1.0 m, else 0.0 m"
-                  if g is gates[0] else "the same",
-                  [(measure("WaterDepth", "", True, 1.0), {"floodgate": "1.5"})], {"floodgate": "0.0"})
+            if g is gates[0]:
+                logic(g, "follow the water wheel's shared canal depth",
+                      [(hours(0, 24), {"floodgate": "global/canal depth"})], {"floodgate": "0.0"})
+            else:
+                logic(g, "1.5 m (holding water) while the water upstream is under 1.0 m, else 0.0 m",
+                      [(measure("WaterDepth", "", True, 1.0), {"floodgate": "1.5"})], {"floodgate": "0.0"})
 
 # ---- A water wheel in the canal and a water pump on its north bank ---------------------------------------------
 # WaterWheel.Folktails: 3 x 2, unrotated = water along +x (the canal's flow), on the canal floor; its tiles stay water.
 take(120, CANAL, 3, 2, "water wheel")
 labels.append(f"Water wheel: x 120-122, y {CANAL}-{CANAL + 1} in the canal")
 logic(entity("WaterWheel.Folktails", 120, CANAL, FLOOR, cost(("Log", 50))),
-      "warning (not enough water icon) while the water under it flows slower than 0.3 m/s",
-      [(measure("WaterFlow", "", True, 0.3), {"notice": "icon|NotEnoughWater|Slow water: little power"})],
-      {"notice": "none"})
+      "warning while water flows slowly; publish canal depth for the triple floodgate",
+      [(measure("WaterFlow", "", True, 0.3), {"notice": "icon|NotEnoughWater|Slow water: little power"}),
+       (hours(0, 24), {var("canal depth", True): value(measure("WaterDepth", "", False, 0))})],
+      {"notice": "none", var("canal depth", True): KEEP})
 # WaterPump.Folktails: 2 x 3, BaseZ 1; local rows y 0-1 stand on the ground, row y 2 overhangs the water with the
 # intake at local (0, 2, -1) (its pipe goes down up to 2); entrance local (1, -1). Turned Cw180 (local (x, y) ->
 # (-x, -y) + corner): corner (134, 103) covers x 133-134, y 101-103, overhangs the canal at y 101, and its

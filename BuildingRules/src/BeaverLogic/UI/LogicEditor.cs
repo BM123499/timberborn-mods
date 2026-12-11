@@ -768,6 +768,24 @@ namespace BeaverLogic.UI {
     /// − value + (typed or stepped, any value from 0 to the building's maximum) while it is a number.
     /// </summary>
     private void NumberAction(VisualElement line, RuleAction action, INumberTarget number) {
+      if (action.Setting == Settings.Floodgate) {
+        var globals = KnownVariables(true);
+        var name = action.State.StartsWith(LogicBuilding.GlobalHeightPrefix, StringComparison.Ordinal)
+            ? action.State.Substring(LogicBuilding.GlobalHeightPrefix.Length) : null;
+        if (name != null) {
+          Layout.Add(line, Skin.Text(_text.T("State.GlobalHeight", name), Skin.Small));
+          Layout.Add(line, _skin.Button(_text.T("State.FixedHeight"), () => {
+            action.State = number.IdOf(number.ValueOf(_building.Observed(action.Setting)) ?? 0f);
+            Render();
+          }));
+          return;
+        }
+        if (globals.Count > 0) {
+          Layout.Add(line, Choice(_text.T("State.UseGlobal"), _text.T("State.UseGlobal"),
+              () => globals.Select(n => (n, (VisualElement) null,
+                  (Action) (() => action.State = LogicBuilding.GlobalHeightPrefix + n))), amber: true));
+        }
+      }
       var value = number.ValueOf(action.State);
       if (number.Other != null) {
         Layout.Add(line, _skin.Button(number.Label(number.Other), () => {

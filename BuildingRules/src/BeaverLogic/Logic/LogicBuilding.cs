@@ -62,6 +62,7 @@ namespace BeaverLogic.Logic {
 
     /// <summary>The "paused" state of the first saves' recipe programs (now a "works" action).</summary>
     private const string OldPausedState = "paused";
+    public const string GlobalHeightPrefix = "global/";
 
     /// <summary>What the logic last did to a setting (to notice the player changing it by hand).</summary>
     public sealed class SettingRun {
@@ -338,7 +339,12 @@ namespace BeaverLogic.Logic {
     public IReadOnlyList<StateOption> Options(string setting) =>
         setting == Settings.Works ? _worksOptions : Target(setting)?.Options ?? Array.Empty<StateOption>();
 
-    public string StateLabel(string setting, string state) => setting == Settings.Notice ? _notice.Label(state)
+    public string StateLabel(string setting, string state) => setting == Settings.Floodgate
+            && state != null && state.StartsWith(GlobalHeightPrefix, StringComparison.Ordinal)
+                ? _loc.T(_services.Globals.Writers(state.Substring(GlobalHeightPrefix.Length)) > 0
+                    ? "BeaverLogic.State.GlobalHeight" : "BeaverLogic.State.GlobalHeightMissing",
+                    state.Substring(GlobalHeightPrefix.Length))
+        : setting == Settings.Notice ? _notice.Label(state)
         : Target(setting) is INumberTarget number ? number.Label(state)
         : Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
 
@@ -562,6 +568,15 @@ namespace BeaverLogic.Logic {
       var target = Target(setting);
       if (target == null || string.IsNullOrEmpty(state)) {
         return false;
+      }
+      if (setting == Settings.Floodgate && state.StartsWith(GlobalHeightPrefix, StringComparison.Ordinal)) {
+        var name = state.Substring(GlobalHeightPrefix.Length);
+        var height = _services.Globals.Read(name, Combine.Average);
+        if (!height.HasValue || float.IsNaN(height.Value) || float.IsInfinity(height.Value)) {
+          return false;
+        }
+        var number = (INumberTarget) target;
+        state = number.IdOf(Mathf.Clamp(height.Value, number.Min, number.Max));
       }
       if (!_runs.TryGetValue(setting, out var run)) {
         _runs[setting] = run = new SettingRun();
