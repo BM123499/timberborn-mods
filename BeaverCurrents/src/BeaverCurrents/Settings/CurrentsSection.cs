@@ -91,6 +91,33 @@ namespace BeaverCurrents.Settings {
     /// <summary>How much of the flow is carried along with the water, in % (0 = off, the game's water).</summary>
     public readonly RangeIntModSetting WaterMomentumPercent;
 
+    /// <summary>Water sources start weaker and grow to full strength (Core/EasedStart).</summary>
+    public readonly RangeIntModSetting EasedStartPercent;
+    public readonly StepSliderModSetting EasedStartFullDay;
+
+    /// <summary>"Full strength on day" choices: days 2..150, then never (the last step).</summary>
+    public const int EasedStartFirstDay = 2, EasedStartLastDay = 150;
+    private const int EasedStartDefaultStep = 60 - EasedStartFirstDay;
+    private static readonly string[] EasedStartDayLabels = MakeDayLabels();
+
+    private static string[] MakeDayLabels() {
+      var labels = new string[EasedStartLastDay - EasedStartFirstDay + 2];
+      for (var i = 0; i < labels.Length - 1; i++) {
+        labels[i] = (EasedStartFirstDay + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
+      }
+      labels[labels.Length - 1] = "Never";
+      return labels;
+    }
+
+    /// <summary>The day the sources reach full strength; infinity = never.</summary>
+    public float EasedStartFullDayValue {
+      get {
+        var step = Math.Max(0, EasedStartFullDay.Value);
+        var day = EasedStartFirstDay + step;
+        return day > EasedStartLastDay ? float.PositiveInfinity : day;
+      }
+    }
+
     public WaterSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 0, "Water") {
       BedRoughnessThousandths = Slider("BedRoughnessThousandths", 25, 0, 60, Describe(
@@ -114,6 +141,19 @@ namespace BeaverCurrents.Settings {
           + "0 = off (the game's water).\n"
           + "Water falling off a ledge keeps its speed into the water below.\n"
           + "Floodgates, dams and water under bridges keep the game's rules."));
+      EasedStartPercent = Slider("EasedStartPercent", 100, 0, 100, Describe(
+          "Water at the start (%)",
+          "The map's water sources (clean and badwater) start at this share of their strength\n"
+          + "and grow day by day to full strength, so you can build before the rivers run at full force.\n"
+          + "Drought and badtide still apply on top. Drilled underground sources aren't eased.\n"
+          + "0 = dry until they grow. 100 = off (the map's water from the start)."));
+      bool Eased() => EasedStartPercent.Value < 100;
+      EasedStartFullDay = Steps("EasedStartFullDayStep", EasedStartDefaultStep, EasedStartDayLabels, Describe(
+          "Full strength on day",
+          "The day the water sources reach the map's strength; they grow evenly until then.\n"
+          + "Never = they stay at the starting share for the whole game.\n"
+          + "A change in a running game moves the sources to the new strength at once.",
+          Eased));
     }
 
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off.</summary>

@@ -41,6 +41,13 @@ namespace BeaverCurrents.Settings {
     public int WaterMomentumPercent => _water.WaterMomentumPercent.Value;
     public float WaterMomentum => System.Math.Max(0, System.Math.Min(300, WaterMomentumPercent)) / 100f;
 
+    /// <summary>"Water at the start": the map's water sources grow from a share to full strength; off at 100%.</summary>
+    public bool EasedStartOn => _water.EasedStartPercent.Value < 100;
+    /// <summary>The sources' strength on day 1 (0 .. 1 of the map's).</summary>
+    public float EasedStartShare => System.Math.Max(0, System.Math.Min(100, _water.EasedStartPercent.Value)) / 100f;
+    /// <summary>The day the sources reach full strength; infinity = never.</summary>
+    public float EasedStartFullDay => _water.EasedStartFullDayValue;
+
     public bool WheelDragOn => _wheels.WheelDragEnabled.Value;
     /// <summary>How hard wheels load the water, in % of the Betz optimum (100 = a 1/3, the most power).</summary>
     public int WheelLoadingPercent => _wheels.WheelLoadingPercent.Value;

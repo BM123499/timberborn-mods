@@ -28,6 +28,7 @@ namespace BeaverCurrents {
       Bind<Diagnostics.StateDump>().AsSingleton();
       Bind<WheelDragComponent>().AsTransient();
       Bind<WheelMinTorque>().AsTransient();
+      Bind<EasedStartModifier>().AsTransient();
       Bind<WheelMinTorqueFragment>().AsSingleton();
       MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
       MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();
@@ -37,6 +38,7 @@ namespace BeaverCurrents {
       var builder = new TemplateModule.Builder();
       builder.AddDecorator<WaterPoweredGenerator, WheelMinTorque>();
       builder.AddDecorator<WaterPoweredGenerator, WheelDragComponent>();
+      builder.AddDecorator<Timberborn.WaterSourceSystem.WaterSource, EasedStartModifier>();
       return builder.Build();
     }
 
