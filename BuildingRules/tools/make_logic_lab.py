@@ -435,9 +435,12 @@ for x, kind, top, height in ((140, "Floodgate", 1, 0.5), (165, "DoubleFloodgate"
                   [(season(DROUGHT), {"floodgate": "1.0"})], {"floodgate": "0.0"})
     elif kind == "DoubleFloodgate":
         for g in gates:
-            logic(g, "1.0 m (holding water) when the drought or badtide is less than 3 days away, else 0.0 m"
-                  if g is gates[0] else "the same",
-                  [(measure("DaysUntilHazard", "", True, 3), {"floodgate": "1.0"})], {"floodgate": "0.0"})
+            if g is gates[0]:
+                logic(g, "1.0 m when the drought or badtide is less than 3 days away, else 0.0 m",
+                      [(measure("DaysUntilHazard", "", True, 3), {"floodgate": "1.0"})], {"floodgate": "0.0"})
+            else:
+                logic(g, "follow the manual shared value canal target (starts at 0.75 m)",
+                      [(hours(0, 24), {"floodgate": "global/canal target"})], {"floodgate": "0.0"})
     elif kind == "TripleFloodgate":
         for g in gates:
             # A floodgate reads the water on its deeper (upstream) side.
@@ -727,6 +730,7 @@ s["BuildingUnlockingService"] = {"UnlockedBuildings": sorted({
     e["Template"] for e in entities if "." in e["Template"] and not e["Template"].startswith("DistrictCenter")})}
 s["CameraService"]["CameraState"]["Target"] = {"X": 100.0, "Y": float(G), "Z": 118.0}
 s["CameraService"]["CameraState"]["ZoomLevel"] = 6.0
+s["BeaverLogic.ManualValues"] = {"Values": "canal%20target|0.75"}
 
 files["world.json"] = json.dumps(world, separators=(",", ":")).encode()
 meta = json.loads(files["save_metadata.json"])

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using BeaverLogic.Core;
 using BeaverLogic.Core.Blocks;
 using BeaverLogic.Logic;
 using Timberborn.CoreUI;
@@ -20,6 +21,10 @@ namespace BeaverLogic.UI {
     private VisualElement _root;
     private VisualElement _rows;
     private VisualElement _shared;
+    private TextField _search;
+    private TextField _manualName;
+    private TextField _manualValue;
+    private Label _manualMessage;
     private string _query = "";
     private int _filter;
 
@@ -53,12 +58,12 @@ namespace BeaverLogic.UI {
       Layout.Add(header, Skin.Text(_text.T("Overview.Title"), Skin.Title));
       Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), Close));
 
-      var search = new TextField(_text.T("Overview.Search"));
-      search.RegisterValueChangedCallback(e => {
+      _search = new TextField(_text.T("Overview.Search"));
+      _search.RegisterValueChangedCallback(e => {
         _query = e.newValue ?? "";
         Render();
       });
-      frame.Add(search);
+      frame.Add(_search);
 
       var filters = Layout.Add(frame, Layout.Row(8));
       var names = new[] { "Overview.All", "Overview.Active", "Overview.Disabled", "Overview.Overrides" };
@@ -77,14 +82,40 @@ namespace BeaverLogic.UI {
       frame.Add(scroll);
       _rows = Layout.Add(scroll, Layout.Column());
       Layout.Add(frame, Skin.Text(_text.T("Overview.Shared"), Skin.Heading, Skin.Bold));
-      _shared = Layout.Add(frame, Layout.Column());
+      var manualRow = Layout.Add(frame, Layout.Row(8));
+      _manualName = new TextField(_text.T("Overview.Name"));
+      _manualValue = new TextField(_text.T("Overview.Value"));
+      Layout.Add(manualRow, _manualName);
+      Layout.Add(manualRow, _manualValue);
+      Layout.Add(manualRow, _skin.Button(_text.T("Overview.Set"), SetManual));
+      _manualMessage = Layout.Add(frame, Skin.Text("", Skin.Small, Skin.Yellow));
+      var sharedScroll = new ScrollView(ScrollViewMode.Vertical);
+      sharedScroll.style.height = 130;
+      frame.Add(sharedScroll);
+      _shared = Layout.Add(sharedScroll, Layout.Column());
     }
 
     public void Open() {
       _filter = 0;
       _query = "";
+      _search.SetValueWithoutNotify("");
+      _manualMessage.text = "";
       Render();
       _panels.PushOverlay(this);
+    }
+
+    private void SetManual() {
+      var name = _manualName.value?.Trim() ?? "";
+      if (name.Length == 0 || !NumberInput.TryParse(_manualValue.value, false, out var value)
+          || float.IsNaN(value) || float.IsInfinity(value)) {
+        _manualMessage.text = _text.T("Overview.InvalidValue");
+        return;
+      }
+      _globals.SetManual(name, value);
+      _manualName.SetValueWithoutNotify("");
+      _manualValue.SetValueWithoutNotify("");
+      _manualMessage.text = "";
+      Render();
     }
 
     private void Render() {
@@ -110,6 +141,18 @@ namespace BeaverLogic.UI {
         var value = _globals.Read(name, Combine.Total) ?? 0f;
         Layout.Add(_shared, Skin.Text(name + " = " + BlockText.VariableNumber(value)
             + " · " + _globals.Writers(name) + " " + _text.T("Overview.Contributors"), Skin.Small));
+        if (_globals.TryGetManual(name, out var manual)) {
+          var row = Layout.Add(_shared, Layout.Row(8));
+          Layout.Add(row, Skin.Text(_text.T("Overview.Manual") + " · " + BlockText.VariableNumber(manual), Skin.Small));
+          Layout.Add(row, _skin.Button(_text.T("Overview.Edit"), () => {
+            _manualName.SetValueWithoutNotify(name);
+            _manualValue.SetValueWithoutNotify(BlockText.VariableNumber(manual));
+          }));
+          Layout.Add(row, _skin.Button(_text.T("Overview.Remove"), () => {
+            _globals.RemoveManual(name);
+            Render();
+          }));
+        }
         foreach (var (owner, contribution) in _globals.Contributors(name)) {
           if (owner is LogicBuilding building && building) {
             Layout.Add(_shared, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {

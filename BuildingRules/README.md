@@ -17,7 +17,8 @@ setting until you choose **Resume logic**, edit the rules, or turn the program o
 
 Rules can set local counters and shared numeric values. A floodgate can follow a named shared value, such as water
 depth published by a water wheel or stream gauge. If the source disappears, the building panel reports that the
-value is unavailable. An unfinished construction site's panel also offers **Notify when finished**.
+value is unavailable. The settlement overview can also create a manual shared value that is saved with the
+settlement. An unfinished construction site's panel offers **Notify when finished**.
 
 Each active building checks its rules once every ten simulation ticks. A counter such as `x = x + 1` advances once
 per check. Completed workshop batches are counted from production events, including batches between checks.
