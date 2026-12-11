@@ -39,6 +39,7 @@ using Timberborn.Workshops;
 using Timberborn.WorkSystem;
 using Timberborn.WorldPersistence;
 using UnityEngine;
+using TimberProfiler.Metrics;
 
 namespace BeaverLogic.Logic {
 
@@ -499,7 +500,11 @@ namespace BeaverLogic.Logic {
         ClearOutputs();
         return;
       }
-      Last = RuleEvaluator.Evaluate(Rules, Readings);
+      using var whole = PerfKit.Measure("Beaver Logic evaluation");
+      PerfKit.Count("Beaver Logic evaluations");
+      using (PerfKit.Measure("Beaver Logic rule engine")) {
+        Last = RuleEvaluator.Evaluate(Rules, Readings);
+      }
       RunVariables();
       var blocked = false;
       var stopped = false;

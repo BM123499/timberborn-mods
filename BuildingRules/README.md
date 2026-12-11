@@ -22,6 +22,8 @@ settlement. An unfinished construction site's panel offers **Notify when finishe
 
 Each active building checks its rules once every ten simulation ticks. A counter such as `x = x + 1` advances once
 per check. Completed workshop batches are counted from production events, including batches between checks.
+TimberProfiler can record Beaver Logic evaluation, rule engine, district need reading, building panel, and editor
+render timings. The mod runs without TimberProfiler installed.
 
 ## Build and test
 

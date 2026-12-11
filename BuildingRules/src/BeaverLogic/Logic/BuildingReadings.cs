@@ -24,6 +24,7 @@ using Timberborn.WeatherSystem;
 using Timberborn.WorkSystem;
 using Timberborn.Workshops;
 using UnityEngine;
+using TimberProfiler.Metrics;
 
 namespace BeaverLogic.Logic {
 
@@ -302,6 +303,7 @@ namespace BeaverLogic.Logic {
     /// wellbeing window ("12 / 30"); for a need that only ever hurts (IsNeverPositive), those it hurts now.
     /// </summary>
     private float? NeedMet(string need, DistrictScope scope) {
+      using var timing = PerfKit.Measure("Beaver Logic district need reading");
       if (string.IsNullOrEmpty(need)) {
         return null;
       }

@@ -13,6 +13,7 @@ using Timberborn.StatusSystem;
 using Timberborn.Workshops;
 using UnityEngine;
 using UnityEngine.UIElements;
+using TimberProfiler.Metrics;
 
 namespace BeaverLogic.UI {
 
@@ -316,6 +317,7 @@ namespace BeaverLogic.UI {
     // ---------------------------------------------------------------- rendering
 
     private void Render() {
+      using var timing = PerfKit.Measure("Beaver Logic editor render");
       StopTyping();
       if (_building == null) {
         return;

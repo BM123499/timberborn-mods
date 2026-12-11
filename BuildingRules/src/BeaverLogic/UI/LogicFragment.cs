@@ -7,6 +7,7 @@ using Timberborn.CoreUI;
 using Timberborn.EntityPanelSystem;
 using UnityEngine;
 using UnityEngine.UIElements;
+using TimberProfiler.Metrics;
 
 namespace BeaverLogic.UI {
 
@@ -205,6 +206,7 @@ namespace BeaverLogic.UI {
     /// it shows changed.
     /// </summary>
     private void RenderTree(RuleSet rules, RuleEvaluation last) {
+      using var timing = PerfKit.Measure("Beaver Logic building panel");
       var lines = new List<(int Depth, string Text, bool? Value, bool Bold)>();
       foreach (var setting in rules.UsedSettings()) {
         var name = _text.SettingName(setting);
