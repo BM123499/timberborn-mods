@@ -3,6 +3,7 @@ using BeaverLogic.Logic;
 using BeaverLogic.UI;
 using Bindito.Core;
 using Timberborn.DistributionSystem;
+using Timberborn.ConstructionSites;
 using Timberborn.Explosions;
 using Timberborn.FireworkSystem;
 using Timberborn.InventorySystem;
@@ -32,11 +33,13 @@ namespace BeaverLogic {
       Bind<GlobalVariables>().AsSingleton();
       Bind<LogicBuilding>().AsTransient();
       Bind<PowerUse>().AsTransient();
+      Bind<ConstructionNotice>().AsTransient();
       Bind<BlockText>().AsSingleton();
       Bind<Skin>().AsSingleton();
       Bind<LogicEditor>().AsSingleton();
       Bind<LogicOverview>().AsSingleton();
       Bind<LogicFragment>().AsSingleton();
+      Bind<ConstructionNoticeFragment>().AsSingleton();
       MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
       MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();
     }
@@ -66,6 +69,7 @@ namespace BeaverLogic {
       builder.AddDecorator<UnstableCore, LogicBuilding>();
       builder.AddDecorator<WaterSourceRegulator, LogicBuilding>();
       builder.AddDecorator<WaterSource, LogicBuilding>();
+      builder.AddDecorator<ConstructionSite, ConstructionNotice>();
       builder.AddDecorator<StreamGauge, LogicBuilding>();
       // Workshops' power use (every workshop has the switch; only powered ones use it).
       builder.AddDecorator<WorkplacePowerConsumptionSwitch, PowerUse>();
@@ -74,15 +78,18 @@ namespace BeaverLogic {
 
     private class EntityPanelModuleProvider : IProvider<EntityPanelModule> {
       private readonly LogicFragment _fragment;
+      private readonly ConstructionNoticeFragment _construction;
 
-      public EntityPanelModuleProvider(LogicFragment fragment) {
+      public EntityPanelModuleProvider(LogicFragment fragment, ConstructionNoticeFragment construction) {
         _fragment = fragment;
+        _construction = construction;
       }
 
       public EntityPanelModule Get() {
         var builder = new EntityPanelModule.Builder();
         // Next to the game's automation section (bottom, order 100).
         builder.AddBottomFragment(_fragment, 101);
+        builder.AddBottomFragment(_construction, 102);
         return builder.Build();
       }
     }

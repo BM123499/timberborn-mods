@@ -4,7 +4,7 @@ Usage: python make_logic_lab.py <base.timber> <out.timber>
 (base = Saves/BreezeLab/BreezeLab.timber: flat 256x256 Folktails map with a district centre at (101, 130) and
 beavers; out = Saves/LogicLab/LogicLab.timber.)
 
-Everything is placed finished, on flat ground (top z = G), Folktails:
+Everything except the completion-notice site is placed finished, on flat ground (top z = G), Folktails:
   - Main road y 129 (x 60-150) past the district centre's entrance (102, 129). North of it, entrances on the road:
     two grills (3 recipes each: recipe states, inputs), an explosives factory (the old crash case), warehouses of
     logs, potatoes, chestnuts, spadderdock, planks and grilled potatoes (district stock conditions).
@@ -305,6 +305,17 @@ stock("MediumWarehouse.Folktails", 106, 3, 2, [("Log", 15)], "GrilledChestnut", 
 logic(stock("SmallWarehouse.Folktails", 97, 1, 1, [("Log", 3)], "Chestnut", 10),
       "stored good: chestnuts 6:00-18:00, spadderdock otherwise (haulers empty out the other good)",
       [(hours(6, 18), {"storedgood": "Chestnut"})], {"storedgood": "Spadderdock"})
+# An unfinished site with a one-time completion notice, accessible from the east end of the main road.
+for x in range(151, 156):
+    path(x, ROAD)
+take(155, ROAD + 1, 1, 1, "completion-notice site")
+entity("SmallWarehouse.Folktails", 155, ROAD + 1, G, {
+    **cost(("Log", 3)),
+    "BlockObjectState": {"Finished": False},
+    "ConstructionSite": {"BuildTimeProgressInHours": 0.0},
+    "BeaverLogic.ConstructionNotice": {"Enabled": True},
+})
+labels.append("Unfinished small warehouse with completion notice: (155, 130)")
 # Firework launcher: 1 x 1, entrance south (on the road); wired to the lever like grill 2, so it fires while it's On.
 launcher = building("FireworkLauncher.Folktails", 99, ROAD + 1, 1, 1, [("Gear", 1), ("TreatedPlank", 2)], {
     "FireworkLauncher": {"FireworkId": "Firework.CometBlue", "Heading": 0, "Pitch": 0, "FlightDistance": 20,
