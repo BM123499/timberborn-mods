@@ -267,10 +267,12 @@ namespace BeaverLogic.Core.Blocks {
         result.RuleValues.Add(value);
         result.Active.Add(entry.Rule.Enabled && value && (entry.Parent < 0 || result.Active[entry.Parent]));
       }
+      var winners = new Dictionary<string, int>();
+      var cursor = 0;
+      PickAll(entries, result, -1, ref cursor, winners);
       foreach (var setting in set.UsedSettings()) {
         var picked = new SettingResult { State = set.Default(setting)?.State };
-        var index = Pick(entries, result, setting, -1);
-        if (index >= 0) {
+        if (winners.TryGetValue(setting, out var index)) {
           var rule = entries[index].Rule;
           picked.State = rule.Find(setting).State;
           picked.Rule = index;
@@ -285,23 +287,20 @@ namespace BeaverLogic.Core.Blocks {
     }
 
     /// <summary>
-    /// The rule that sets <paramref name="setting"/> among the rules inside <paramref name="parent"/> (-1: the top
-    /// rules): the first true one whose inner rules, else its own actions, name it. -1 when none does.
+    /// Visits each rule once in decision order: children before their parent, earlier siblings before later ones.
+    /// The first active action for each setting wins.
     /// </summary>
-    private static int Pick(List<RuleEntry> entries, RuleEvaluation result, string setting, int parent) {
-      foreach (var entry in entries) {
-        if (entry.Parent != parent || !result.Active[entry.Index]) {
-          continue;
-        }
-        var inner = Pick(entries, result, setting, entry.Index);
-        if (inner >= 0) {
-          return inner;
-        }
-        if (entry.Rule.Find(setting) != null) {
-          return entry.Index;
+    private static void PickAll(List<RuleEntry> entries, RuleEvaluation result, int parent, ref int cursor,
+                                Dictionary<string, int> winners) {
+      while (cursor < entries.Count && entries[cursor].Parent == parent) {
+        var entry = entries[cursor++];
+        PickAll(entries, result, entry.Index, ref cursor, winners);
+        if (result.Active[entry.Index]) {
+          foreach (var action in entry.Rule.Actions) {
+            winners.TryAdd(action.Setting, entry.Index);
+          }
         }
       }
-      return -1;
     }
   }
 
