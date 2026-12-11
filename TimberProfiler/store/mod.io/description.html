@@ -1,0 +1,58 @@
+<p>Your colony slows down and you don't know why. Is it the game, a big map, or one of your mods? Timber Profiler shows your FPS and how much of every frame each mod costs, live, in a small panel that looks like part of the game. It works with any mod, with nothing for mod authors to add.</p>
+<p><img alt="" src="{{10-summary-live.gif}}" /></p>
+<h2>See it at a glance</h2>
+<ul>
+<li>Press <strong>Alt+P</strong> to open the panel. While it's open, it measures live and keeps the last minute, with no file and no time limit.</li>
+<li><strong>Compact</strong>: a small strip for the side of the screen with your FPS, a rating (Smooth, Uneven or Slow), the slowest 1% of frames, the mods' share and the number of stutters.</li>
+</ul>
+<p><img alt="" src="{{01-compact-strip.png}}" /></p>
+<ul>
+<li><strong>Summary</strong>: FPS, slow moments, stutters, a graph of the last 300 frames, where each frame goes (game, mods, untimed) and what the game and each mod cost in milliseconds per frame.</li>
+</ul>
+<p><img alt="" src="{{02-summary.png}}" /></p>
+<h2>Find the cause</h2>
+<p>The <strong>Detailed</strong> view is for when you want to know exactly what is slow.</p>
+<ul>
+<li><strong>Methods</strong>: every timed method with its cost per frame and per call, its slowest single call and how often it runs. Sort, search, and group by category or by mod.</li>
+</ul>
+<p><img alt="" src="{{03-methods.png}}" /></p>
+<p><img alt="" src="{{06-methods-by-category.png}}" /></p>
+<ul>
+<li><strong>Stutters</strong>: each long frame with its likely cause, such as a slow method, garbage collection or time spent outside timed code.</li>
+</ul>
+<p><img alt="" src="{{04-stutters.png}}" /></p>
+<ul>
+<li><strong>System</strong>: your colony's size and speed, CPU and GPU frame time, memory and garbage collection, and the game's own behavior and workplace timers.</li>
+</ul>
+<p><img alt="" src="{{05-system.png}}" /></p>
+<ul>
+<li><strong>Mod metrics</strong>: extra counters from mods that report them, such as Beaver Breeze's air simulation.</li>
+</ul>
+<p><img alt="" src="{{07-mod-metrics.png}}" /></p>
+<h2>Record a report</h2>
+<ul>
+<li>Press <strong>Record</strong> (or <strong>Alt+Shift+P</strong>) and play through the slowdown. Press <strong>Save</strong> to write a text report, and optionally a frame-by-frame CSV.</li>
+<li>The report tells you when the game slowed down, what was measured, which mod and method were involved, and what couldn't be measured. Attach it when you report a performance problem to a mod author.</li>
+<li>Reports are saved in <em>AppData\LocalLow\Mechanistry\Timberborn\TimberProfiler</em>. Click the line at the bottom of the panel to copy the path.</li>
+<li>For modders: a deep recording also times every method of one mod you pick.</li>
+</ul>
+<h2>Themes</h2>
+<p>Game (the default, the game's own wood look), Classic (dark) or Light.</p>
+<p><img alt="" src="{{08-theme-classic.png}}" /></p>
+<p><img alt="" src="{{09-theme-light.png}}" /></p>
+<h2>Settings</h2>
+<p>Everything is in the Mod Settings screen: the theme, what the compact strip shows, which parts of the panel appear, opening the panel or recording when a save loads, the recording time limit, and advanced timing options. Both keys can be changed in Controls.</p>
+<h2>Good to know</h2>
+<ul>
+<li>Opening the panel pauses the game for about a second while the timing hooks are installed.</li>
+<li>Timing costs a little time itself. The panel shows how much (usually about 0.3 ms per frame) and doesn't count it against your mods.</li>
+<li>Methods called thousands of times per frame are too fast to time on every call. Their time is counted in the methods that call them.</li>
+<li>Much of a frame is spent drawing it, which no mod can time. The panel shows it as "Not timed".</li>
+</ul>
+<h2>Requirements</h2>
+<ul>
+<li><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3284904751">Harmony</a></li>
+<li><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3283831040">Mod Settings</a></li>
+</ul>
+<h2>Support</h2>
+<p>Timber Profiler is free and always will be. If you enjoy it and want to say thanks, you can buy me a coffee on <a href="https://ko-fi.com/123499">Ko-fi</a>.</p>

@@ -1,0 +1,7 @@
+Version 1.0.0
+- First release: live FPS and per-mod frame cost in a panel styled like the game, for any mod.
+- Three views: Compact (a strip for the side of the screen), Summary and Detailed (methods, stutters, system and mod metrics).
+- Live measuring while the panel is open: the last minute, no file, no time limit.
+- Record a text report (and an optional frame CSV) that says when the game slowed down, which mod and method were involved, and what couldn't be measured.
+- Deep recording of one chosen mod's methods, for modders.
+- Game, Classic and Light themes. Settings in Mod Settings; Alt+P and Alt+Shift+P can be changed in Controls.
