@@ -161,7 +161,7 @@ namespace TimberProfiler.UI {
 
       _details = Add(page, Column(null), 0, 6);
       _details.style.flexShrink = 0;
-      _skin.GreenBox(_details);
+      _skin.CardBox(_details);
       GameSkin.Padding(_details, 7, 10);
       var title = Row(_details, 8);
       _detailName = Add(title, GameSkin.Text("", 13, true));

@@ -161,15 +161,15 @@ namespace TimberProfiler.UI {
       e.style.unityBackgroundImageTintColor = Color.white;
     }
 
-    /// <summary>The window: dark brown with a tan rim in the game theme.</summary>
-    public void BrownBox(VisualElement e) {
-      if (Images) Nine(e, Backgrounds + "bg-square-3", 10);
+    /// <summary>The main window background.</summary>
+    public void WindowBox(VisualElement e) {
+      if (Images) Nine(e, Backgrounds + "bg-square-1", 10);
       else Flat(e, _window, 6);
     }
 
-    /// <summary>Cards: dark green with a tan rim in the game theme.</summary>
-    public void GreenBox(VisualElement e) {
-      if (Images) Nine(e, Backgrounds + "bg-square-1", 10);
+    /// <summary>Cards and inset panels.</summary>
+    public void CardBox(VisualElement e) {
+      if (Images) Nine(e, Backgrounds + "bg-square-3", 10);
       else Flat(e, _card, 4);
     }
 

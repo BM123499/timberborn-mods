@@ -85,7 +85,7 @@ namespace TimberProfiler.UI {
       LoadPrefs();
       Root = new VisualElement { name = "TimberProfilerPanel" };
       skin.AddStyles(Root);
-      skin.BrownBox(Root);
+      skin.WindowBox(Root);
       Root.style.position = Position.Absolute;
       Root.style.flexDirection = FlexDirection.Column;
       Root.style.overflow = Overflow.Hidden;
@@ -346,7 +346,7 @@ namespace TimberProfiler.UI {
       var other = Add(main, new ScrollView(ScrollViewMode.Vertical));
       other.style.flexGrow = 1;
       other.style.minHeight = 0;
-      _skin.GreenBox(other);
+      _skin.CardBox(other);
       GameSkin.Padding(other, 8, 10);
       GameSkin.ThinScroller(other, 8);
       other.mouseWheelScrollSize = WheelStep;
@@ -395,7 +395,7 @@ namespace TimberProfiler.UI {
         card.style.flexGrow = 1;
         card.style.flexBasis = 0;
       }
-      _skin.GreenBox(card);
+      _skin.CardBox(card);
       GameSkin.Padding(card, 5, 9);
       card.Add(GameSkin.Text(name, 11, false, GameSkin.Muted));
       var value = Add(card, GameSkin.Text("—", 22, true));
