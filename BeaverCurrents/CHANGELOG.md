@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
-- One "Roughness" setting for the river bed, banks, walls and ceilings (it was "Bed roughness" and "Wall and
-  ceiling roughness"). A save keeps its bed roughness for all of them.
-- Water touching a solid ceiling now feels its drag. Open water and water below a ceiling are unchanged.
-- Fixed: in water under pressure (full tunnels and pipes), bed and wall friction was 8x too strong. Wheel drag
-  there is scaled the same way.
+## 1.4.0 (2026-12-11)
+- One "Roughness" setting for the river bed, banks, walls and ceilings (it was "Bed roughness" and "Wall
+  roughness"). A save keeps its bed roughness for all of them; its old wall roughness is no longer used.
+- Water touching a solid ceiling now feels its drag. Open water, and water that doesn't reach the ceiling, feel none.
+- Fixed: in water under pressure (full tunnels and pipes), bed and wall friction was 8x too strong, so they now
+  carry more water. Wheel drag there is scaled the same way.
 
 ## 1.3.0 (2026-12-10)
 - New settings "Water at the start" (0-100%) and "Full strength on day" (2-150, or Never): the map's water sources,

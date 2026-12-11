@@ -1,3 +1,8 @@
+1.4.0
+- One "Roughness" setting for the river bed, banks, walls and ceilings, replacing "Bed roughness" and "Wall roughness". A save keeps its bed roughness for all of them.
+- Water touching a solid ceiling now feels its drag.
+- Fixed: in full tunnels and pipes, bed and wall friction was 8x too strong, so they now carry more water. Wheel drag there is scaled the same way.
+
 1.3.0
 - New settings "Water at the start" (0-100%, default 100% = off) and "Full strength on day" (2-150, or Never): the map's water sources start weaker and grow to full strength, so you can build before the rivers run at full force. Drought and badtide still apply on top; drilled underground sources aren't affected.
 - A message the first time you play a save with the mod, pointing to these settings.
