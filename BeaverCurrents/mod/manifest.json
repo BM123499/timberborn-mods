@@ -1,9 +1,9 @@
 {
   "Name": "Beaver Currents",
-  "Version": "1.2.1",
+  "Version": "1.3.0",
   "Id": "BeaverCurrents",
   "MinimumGameVersion": "1.0.0.0",
-  "Description": "Water keeps its momentum: jets cross lakes and bends throw the current to the outer bank. The river bed and banks slow the water. Water wheels draw their power from the current, give only what their network uses, and slow the stream they turn in. Overlays show the current, the depth, water power, contamination and momentum, and pointing at the water shows its readings.",
+  "Description": "Water keeps its momentum: jets cross lakes and bends throw the current to the outer bank. The river bed and banks slow the water. Water wheels draw their power from the current, give only what their network uses, and slow the stream they turn in. Overlays show the current, the depth, water power, contamination and momentum, and pointing at the water shows its readings. Maps with strong rivers can start with weaker water sources that grow to full strength.",
   "RequiredMods": [
     { "Id": "Harmony", "MinimumVersion": "2.4.1" },
     { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (2026-12-10)
+- New settings "Water at the start" (0-100%) and "Full strength on day" (2-150, or Never): the map's water sources,
+  clean and badwater, start weaker and grow evenly to their full strength, so you can build before the rivers run
+  at full force. Off by default (100%). Drought and badtide still apply on top; drilled underground sources aren't
+  affected.
+- A message the first time a save is played with the mod: some maps may need these settings or "Momentum" lowered.
+  "Don't show again" hides it for every save.
+
 ## 1.2.1 (2026-12-09)
 - Sideways momentum mixing now uses only the water span shared by neighbouring channels and changes the net
   flow once. It no longer creates opposing outflows or transfers momentum through a wall between water levels.

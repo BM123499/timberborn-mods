@@ -1,5 +1,12 @@
 [h1]Changelog[/h1]
 
+[h2]1.3.0: ease into strong rivers[/h2]
+[list]
+[*]New settings [b]Water at the start[/b] (0-100%) and [b]Full strength on day[/b] (2-150, or Never): the map's water sources, clean and badwater, start weaker and grow evenly to their full strength, so you can build before the rivers run at full force. Drought and badtide still apply on top; drilled underground sources aren't affected.
+[*]A message the first time you play a save with the mod, pointing to these settings if a map's water is too much. [b]Don't show again[/b] hides it for every save.
+[/list]
+[b]Existing saves:[/b] the water is unchanged unless you lower Water at the start (default 100% = off).
+
 [h2]1.2.1: fixes for currents, wheels and overlays[/h2]
 [list]
 [*]Water wheels slow each lane across their width by its own current, so a fast lane is held back more than a slow one. Water too slow to turn a wheel gives neither power nor drag.

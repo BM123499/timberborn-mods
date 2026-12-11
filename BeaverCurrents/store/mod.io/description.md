@@ -54,6 +54,14 @@ One overlay with five modes. **J** shows or hides it, **Shift+J** goes to the ne
 
 ![](https://images.steamusercontent.com/ugc/14709071087484923741/31667C4EF0FB819EDE49D4D490B966359D6376C3/)
 
+## Water at the start
+
+Maps were made for the base game's water, and on some a strong river can flood your start. The map's water sources, clean and badwater, can start weaker and grow evenly to their full strength, so you can build dams and levees before the rivers run at full force.
+
+- **Water at the start** sets how strong the sources are on day 1, from 0% to 100%. The default, 100%, leaves the map's water as it is.
+- **Full strength on day** sets when they reach full strength (day 60 by default), or Never to keep them at the starting share.
+- Drought and badtide still apply on top. Drilled underground sources aren't affected.
+
 ## Existing saves
 
 Water wheels make a different amount of power than in the base game, so a mill that worked before may need a faster or deeper stream. Wheels with nothing using their power hold the water back less than at full power.
