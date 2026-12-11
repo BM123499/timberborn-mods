@@ -554,7 +554,11 @@ namespace TimberProfiler.UI {
         var link = _sourcePool.Take("link", () => {
           var label = GameSkin.Text("", 11, false, GameSkin.Good);
           label.style.marginTop = 8;
-          label.RegisterCallback<ClickEvent>(_ => { _showTinyMods = _tinyHidden > 0; RefreshSources(); });
+          label.RegisterCallback<ClickEvent>(_ => {
+            _skin.ClickSound();
+            _showTinyMods = _tinyHidden > 0;
+            RefreshSources();
+          });
           return label;
         });
         SetText(link, _tinyHidden > 0 ? _tinyHidden + " more mods use under 0.001 ms · show" : "Hide small values");
@@ -603,6 +607,7 @@ namespace TimberProfiler.UI {
 
     private void CopyReportPath() {
       if (_data.Saving || _recorder.LastReportPath == null) return;
+      _skin.ClickSound();
       GUIUtility.systemCopyBuffer = _recorder.LastReportPath;
       _footer.text = "Path copied";
     }

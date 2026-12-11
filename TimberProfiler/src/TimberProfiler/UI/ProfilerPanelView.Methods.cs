@@ -126,7 +126,10 @@ namespace TimberProfiler.UI {
         Tip(label, i == 0 ? "Sort by name, then click again for source"
             : i == ColWorst ? "The slowest single call's own time: averages hide hitches. Click to sort."
             : "Sort by " + Columns[i].Title);
-        label.RegisterCallback<ClickEvent>(_ => SortBy(Columns[column].Key));
+        label.RegisterCallback<ClickEvent>(_ => {
+          _skin.ClickSound();
+          SortBy(Columns[column].Key);
+        });
       }
 
       _table = Add(page, new ListView(), 0, 2);
@@ -283,6 +286,7 @@ namespace TimberProfiler.UI {
     private void OnRowClicked(int index) {
       if (index < 0 || index >= _rows.Count) return;
       var row = _rows[index];
+      _skin.ClickSound();
       if (row.Heading) {
         if (!_collapsed.Add(row.Key)) _collapsed.Remove(row.Key);
         Rebuilt();

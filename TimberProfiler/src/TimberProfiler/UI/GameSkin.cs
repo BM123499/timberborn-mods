@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Timberborn.AssetSystem;
+using Timberborn.UISound;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -123,9 +124,15 @@ namespace TimberProfiler.UI {
     private readonly IAssetLoader _assets;
     private readonly Dictionary<string, Texture2D> _images = new();
 
-    public GameSkin(IAssetLoader assets) {
+    private readonly UISoundController _sound;
+
+    public GameSkin(IAssetLoader assets, UISoundController sound) {
       _assets = assets;
+      _sound = sound;
     }
+
+    /// <summary>The game's click sound (its own UI plays it through styles the panel's elements don't have).</summary>
+    public void ClickSound() => _sound.PlayClickSound();
 
     /// <summary>A flat box: fill and a one-pixel edge (Classic and Light).</summary>
     private static void Flat(VisualElement e, Color fill, float radius) {
@@ -249,7 +256,10 @@ namespace TimberProfiler.UI {
       _label.pickingMode = PickingMode.Ignore;
       Add(_label);
       _selected = selected;
-      if (onClick != null) this.AddManipulator(new Clickable(onClick));
+      if (onClick != null) this.AddManipulator(new Clickable(() => {
+        skin.ClickSound();
+        onClick();
+      }));
       RegisterCallback<PointerEnterEvent>(_ => { _hover = true; Paint(); });
       RegisterCallback<PointerLeaveEvent>(_ => { _hover = false; Paint(); });
       Paint();
