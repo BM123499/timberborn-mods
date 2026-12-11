@@ -226,6 +226,19 @@ namespace BeaverLogic.UI {
       Render();
     }
 
+    /// <summary>Runs a gatherer while it has something ready to collect.</summary>
+    public void OpenGathererPreset(LogicBuilding building) {
+      Open(building);
+      var rules = new RuleSet();
+      rules.Rules.Add(new Rule(
+          new Group(GroupKind.All, new MeasureCondition(Measure.ReadyToCollect, "", Direction.Above, 0)),
+          new RuleAction(Settings.Works, Settings.Work)));
+      rules.Otherwise.Add(new RuleAction(Settings.Works, Settings.Pause));
+      _edit = rules;
+      _enabled = true;
+      Render();
+    }
+
     /// <summary>A rule's condition is always a container (same meaning: "All of these" around a lone block).</summary>
     private static void WrapConditions(RuleSet rules) {
       foreach (var entry in rules.Walk()) {
@@ -1995,6 +2008,7 @@ namespace BeaverLogic.UI {
     private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
                             string accept = null) {
       ClosePicker();
+      var allChoices = choices.ToList();
       _picker = new VisualElement();
       _picker.style.position = Position.Absolute;
       _picker.style.left = _picker.style.right = _picker.style.top = _picker.style.bottom = 0;
@@ -2040,6 +2054,13 @@ namespace BeaverLogic.UI {
       scroll.AddToClassList("game-scroll-view");
       scroll.style.marginTop = 16;
       Skin.ThinScroller(scroll, ScrollerWidth);
+      var grid = new VisualElement();
+      var search = new TextField(_text.T("Picker.Search"));
+      search.style.marginTop = 12;
+      search.style.minHeight = 26;
+      search.tooltip = _text.T("Picker.Search");
+      search.RegisterValueChangedCallback(e => ShowChoices(e.newValue));
+      box.Add(search);
       box.Add(scroll);
       if (accept != null) {
         var footer = Layout.Add(box, Layout.Row(0));
@@ -2050,11 +2071,19 @@ namespace BeaverLogic.UI {
         // Added last: drawn over the list and first to get the clicks.
         box.Add(close);
       }
-      var grid = new VisualElement();
       grid.style.flexDirection = FlexDirection.Row;
       grid.style.flexWrap = Wrap.Wrap;
       scroll.Add(grid);
-      foreach (var (label, icon, pick) in choices) {
+      ShowChoices("");
+      _root.Add(_picker);
+
+      void ShowChoices(string query) {
+        grid.Clear();
+        var searching = !string.IsNullOrWhiteSpace(query);
+        foreach (var (label, icon, pick) in allChoices) {
+        if (searching && (pick == null || label.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) < 0)) {
+          continue;
+        }
         if (pick == null) {
           var caption = Caption(label);
           caption.style.width = Length.Percent(100);
@@ -2081,7 +2110,7 @@ namespace BeaverLogic.UI {
         }
         grid.Add(item);
       }
-      _root.Add(_picker);
+      }
     }
 
     private void ClosePicker() {

@@ -144,6 +144,8 @@ BeaverLogic.Panel.CopyOriginal,Copy original program,
 BeaverLogic.Panel.Resume,Resume logic,
 BeaverLogic.Panel.StoragePreset,Empty this storage above 70% and stop below 30%,
 BeaverLogic.Panel.PumpPreset,Pause this pump when intake contamination exceeds 5%,
+BeaverLogic.Panel.GathererPreset,Run this gatherer when goods are ready,
+BeaverLogic.Picker.Search,Type to filter choices,
 BeaverLogic.Setting.works,Works,A setting a rule can set
 BeaverLogic.Setting.recipe,Recipe,
 BeaverLogic.Setting.gate,Gate,
