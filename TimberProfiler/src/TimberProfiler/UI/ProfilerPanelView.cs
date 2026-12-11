@@ -43,7 +43,7 @@ namespace TimberProfiler.UI {
     private Tab _tab;
     private Vector2 _position;
     private bool _showTinyMods;
-    private bool _hoverBlocked, _typingBlocked;
+    private bool _typingBlocked;
     private bool _dragging, _resizing;
     private Vector2 _dragOffset;
     private Texture2D _graph;
@@ -90,8 +90,6 @@ namespace TimberProfiler.UI {
       Root.style.flexDirection = FlexDirection.Column;
       Root.style.overflow = Overflow.Hidden;
       GameSkin.Padding(Root, 9, 12);
-      Root.RegisterCallback<PointerEnterEvent>(_ => SetHoverBlock(true));
-      Root.RegisterCallback<PointerLeaveEvent>(_ => SetHoverBlock(false));
       Root.RegisterCallback<AttachToPanelEvent>(_ => {
         Root.parent?.RegisterCallback<GeometryChangedEvent>(__ => ApplyLayout());
         // The window's own size changes too (the Compact strip's height, a new view): keep it on screen.
@@ -759,13 +757,6 @@ namespace TimberProfiler.UI {
       Root.style.top = _position.y;
     }
 
-    private void SetHoverBlock(bool hovered) {
-      if (hovered == _hoverBlocked) return;
-      _hoverBlocked = hovered;
-      if (hovered) _inputBlocker.Block();
-      else _inputBlocker.Unblock();
-    }
-
     private void SetTypingBlock(bool typing) {
       if (typing == _typingBlocked) return;
       _typingBlocked = typing;
@@ -774,7 +765,6 @@ namespace TimberProfiler.UI {
     }
 
     private void ReleaseInput() {
-      SetHoverBlock(false);
       SetTypingBlock(false);
       _dragging = _resizing = false;
     }
