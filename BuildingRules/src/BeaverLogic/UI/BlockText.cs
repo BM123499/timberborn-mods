@@ -156,7 +156,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>Counts: whole numbers with no unit.</summary>
     public static bool IsCount(Measure measure) =>
-        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.DistrictBeavers
+        measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.StockpileStock or Measure.DistrictBeavers
             or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
             or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing
             or Measure.ReadyToCollect;
@@ -168,7 +168,7 @@ namespace BeaverLogic.UI {
     public static string Number(Measure measure, float value) => WaterMeasures.Base(measure) switch {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
       Measure.Variable or Measure.GlobalVariable => VariableNumber(value),
-      Measure.DistrictFillRate or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerMet or Measure.PowerSupply
+      Measure.DistrictFillRate or Measure.StockpileFill or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerMet or Measure.PowerSupply
           or Measure.PowerDemand or Measure.Productivity or Measure.ProductionProgress => value.ToString("0", CultureInfo.CurrentCulture),
       // Averages per day: 12.3.
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => value.ToString("0.#", CultureInfo.CurrentCulture),

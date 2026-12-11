@@ -10,6 +10,7 @@ using Timberborn.DwellingSystem;
 using Timberborn.MechanicalSystem;
 using Timberborn.PopulationWorkStatistics;
 using Timberborn.ScienceSystem;
+using Timberborn.Stockpiles;
 using Timberborn.GameCycleSystem;
 using Timberborn.GameDistricts;
 using Timberborn.Goods;
@@ -74,6 +75,7 @@ namespace BeaverLogic.Logic {
     private readonly BlockObject _blockObject;
     private readonly DistrictBuilding _districtBuilding;
     private readonly Manufactory _manufactory;
+    private readonly Stockpile _stockpile;
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
     private readonly Workplace _workplace;
@@ -96,7 +98,8 @@ namespace BeaverLogic.Logic {
                             WaterSpots water, System.Func<string, string> stateOf, Attraction attraction = null,
                             Enterable enterable = null, GoodConsumingBuilding consuming = null,
                             YieldCounter yields = null, WorkshopProductivityCounter productivity = null,
-                            System.Func<string, float?> local = null) {
+                            System.Func<string, float?> local = null, Stockpile stockpile = null) {
+      _stockpile = stockpile;
       _local = local;
       _yields = yields;
       _productivity = productivity ? productivity : null;
@@ -115,6 +118,7 @@ namespace BeaverLogic.Logic {
 
     public bool HasDistrict => _districtBuilding;
     public bool HasRecipes => _manufactory && _manufactory.ProductionRecipes.Length > 0;
+    public bool HasStockpile => _stockpile && _stockpile.Inventory != null;
     /// <summary>Only buildings that touch water read it (<see cref="WaterSpots"/>).</summary>
     public bool HasIntakeWater => _water?.Intake != null;
     public bool HasOutletWater => _water?.Outlet != null;
@@ -134,6 +138,11 @@ namespace BeaverLogic.Logic {
 
     public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
       switch (measure) {
+        case Measure.StockpileStock:
+          return HasStockpile ? _stockpile.Inventory.TotalAmountInStock : null;
+        case Measure.StockpileFill:
+          return HasStockpile && _stockpile.Inventory.Capacity > 0
+              ? 100f * _stockpile.Inventory.TotalAmountInStock / _stockpile.Inventory.Capacity : null;
         case Measure.DistrictStock:
         case Measure.DistrictFillRate: {
           if (string.IsNullOrEmpty(good) || !_s.Goods.HasGood(good)) {

@@ -124,6 +124,10 @@ namespace BeaverLogic.Core.Blocks {
     /// combined as <see cref="MeasureCondition.Combine"/> says.
     /// </summary>
     GlobalVariable,
+    /// <summary>All goods currently in this building's storage.</summary>
+    StockpileStock,
+    /// <summary>How full this building's storage is, 0..100 %.</summary>
+    StockpileFill,
   }
 
   public static class VariableMeasures {

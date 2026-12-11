@@ -24,6 +24,9 @@ BeaverLogic.Picker.Kind,Pick a kind,Picker title (click on a container's title)
 BeaverLogic.Value.True,"true ({0} of {1})","Container result, {0} children true of {1}"
 BeaverLogic.Value.False,"false ({0} of {1})","Container result, {0} children true of {1}"
 BeaverLogic.Measure.DistrictStock,Stock of,"Condition: the district's stock of a good"
+BeaverLogic.Measure.StockpileStock,This storage holds,
+BeaverLogic.Measure.StockpileFill,This storage is filled,
+BeaverLogic.Unit.StockpileFill,%,
 BeaverLogic.Measure.DistrictFillRate,Storage filled with,"Condition: how full the district's storage of a good is"
 BeaverLogic.Measure.DistrictProduced,Daily production of,"Condition: a good made per day (the game's statistics, at each dawn)"
 BeaverLogic.Measure.DistrictConsumed,Daily use of,Condition: a good used per day
@@ -139,6 +142,7 @@ BeaverLogic.Panel.Waiting,Waiting for the first simulation tick,
 BeaverLogic.Panel.Unreadable,This saved program cannot be read by this version. Its original data is preserved when saving.,
 BeaverLogic.Panel.CopyOriginal,Copy original program,
 BeaverLogic.Panel.Resume,Resume logic,
+BeaverLogic.Panel.StoragePreset,Empty this storage above 70% and stop below 30%,
 BeaverLogic.Setting.works,Works,A setting a rule can set
 BeaverLogic.Setting.recipe,Recipe,
 BeaverLogic.Setting.gate,Gate,

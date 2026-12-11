@@ -289,10 +289,10 @@ logic(stock("MediumWarehouse.Folktails", 82, 3, 2, [("Log", 15)], "Potato", 120)
        (measure("DistrictStock", "Potato", True, 40, 60), {"emptying": "supply"})],
       {"emptying": "keep"})
 logic(stock("MediumWarehouse.Folktails", 86, 3, 2, [("Log", 15)], "Plank", 100),
-      "emptied while the district's plank storage is over 90% full (keeps goods again under 70%); obtains planks "
+      "emptied while this warehouse is over 70% full (keeps goods again under 30%); obtains planks "
       "while the district used more planks than it made, on average over the last 3 days; warning while the total "
       "of the global \"logs wanted\" (set by the lumberjack) is over 10",
-      [(measure("DistrictFillRate", "Plank", False, 90, 70), {"emptying": "empty"}),
+      [(measure("StockpileFill", "", False, 70, 30), {"emptying": "empty"}),
        (measure("DistrictNet", "Plank", True, 0, days=3), {"emptying": "obtain"}),
        (measure("GlobalVariable", "logs wanted", False, 10), {"notice": notice("icon", "", "Lumberjacks want logs")})],
       {"emptying": "keep", "notice": "none"})

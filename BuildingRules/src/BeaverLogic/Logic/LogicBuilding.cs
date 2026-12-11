@@ -288,7 +288,7 @@ namespace BeaverLogic.Logic {
           GetComponent<Automatable>(), GetComponent<MechanicalNode>(), GetComponent<Workplace>(), WaterSpots.For(this, _blockObject),
           StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>(),
           YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>(),
-          name => _locals.TryGetValue(name, out var value) ? value : 0f);
+          name => _locals.TryGetValue(name, out var value) ? value : 0f, GetComponent<Stockpile>());
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;

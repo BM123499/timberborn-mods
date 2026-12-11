@@ -34,6 +34,7 @@ namespace BeaverLogic.UI {
     private string _shownOverrides;
     private GameButton _toggle;
     private GameButton _copyOriginal;
+    private GameButton _storagePreset;
     private LogicBuilding _building;
     private string _shownTree;
 
@@ -85,6 +86,10 @@ namespace BeaverLogic.UI {
         }
       }));
       _toggle.style.minHeight = 30;
+      _storagePreset = Layout.Add(_content, _skin.Button(_text.T("Panel.StoragePreset"), () => {
+        if (_building) _editor.OpenStoragePreset(_building);
+      }));
+      _storagePreset.ToggleDisplayStyle(false);
       _copyOriginal = Layout.Add(_content, _skin.Button(_text.T("Panel.CopyOriginal"), () => {
         if (_building?.UnreadableProgram != null) {
           GUIUtility.systemCopyBuffer = _building.UnreadableProgram;
@@ -114,6 +119,8 @@ namespace BeaverLogic.UI {
       }
       _root.ToggleDisplayStyle(true);
       var rules = _building.Rules;
+      _storagePreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.HasStockpile
+          && _building.Has(Settings.Emptying) && _building.UnreadableProgram == null);
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
       if (_building.UnreadableProgram != null) {
         _overrides.Clear();

@@ -200,6 +200,19 @@ namespace BeaverLogic.UI {
       _panelStack.PushOverlay(this);
     }
 
+    /// <summary>Shows a storage automation example as an editable draft.</summary>
+    public void OpenStoragePreset(LogicBuilding building) {
+      Open(building);
+      var rules = new RuleSet();
+      rules.Rules.Add(new Rule(
+          new Group(GroupKind.All, new MeasureCondition(Measure.StockpileFill, "", Direction.Above, 70, 30)),
+          new RuleAction(Settings.Emptying, "empty")));
+      rules.Otherwise.Add(new RuleAction(Settings.Emptying, "keep"));
+      _edit = rules;
+      _enabled = true;
+      Render();
+    }
+
     /// <summary>A rule's condition is always a container (same meaning: "All of these" around a lone block).</summary>
     private static void WrapConditions(RuleSet rules) {
       foreach (var entry in rules.Walk()) {
@@ -306,7 +319,7 @@ namespace BeaverLogic.UI {
       var readings = _building.Readings;
       var good = DefaultGood();
       if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply
-          || readings.Yields != null || readings.HasProductivity) {
+          || readings.Yields != null || readings.HasProductivity || readings.HasStockpile) {
         yield return (_text.T("Picker.ThisBuilding"), null);
       }
       if (readings.HasRecipes) {
@@ -317,6 +330,12 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.InputStock), () => new MeasureCondition(Measure.InputStock, good, Direction.Above, 0));
         yield return (_text.MeasureName(Measure.ProductionProgress),
             () => new MeasureCondition(Measure.ProductionProgress, "", Direction.Above, 90));
+      }
+      if (readings.HasStockpile) {
+        yield return (_text.MeasureName(Measure.StockpileFill),
+            () => new MeasureCondition(Measure.StockpileFill, "", Direction.Above, 70, 30));
+        yield return (_text.MeasureName(Measure.StockpileStock),
+            () => new MeasureCondition(Measure.StockpileStock, "", Direction.Above, 100));
       }
       if (readings.HasProductivity) {
         yield return (_text.MeasureName(Measure.Productivity),
