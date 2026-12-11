@@ -99,9 +99,15 @@ namespace BeaverLogic.Logic {
     private readonly Dictionary<string, SettingRun> _runs = new();
     /// <summary>This building's own variables (one never set reads 0).</summary>
     private readonly Dictionary<string, float> _locals = new();
+    private string _unreadableProgram;
+    private string _unreadableSettings;
+    private string _unreadableVariables;
+    private string _unreadableLastSet;
+    private bool _unreadableEnabled;
 
     public RuleSet Rules { get; private set; } = new();
     public bool LogicOn { get; private set; }
+    public string UnreadableProgram => _unreadableProgram;
     public BuildingReadings Readings { get; private set; }
 
     /// <summary>The last evaluation: null before the first, or while off.</summary>
@@ -352,10 +358,25 @@ namespace BeaverLogic.Logic {
 
     public SettingRun Run(string setting) => _runs.TryGetValue(setting, out var run) ? run : null;
 
+    public string Observed(string setting) => StateNow(setting);
+
     public bool AnyStopped => _runs.Values.Any(r => r.Stopped);
 
+    /// <summary>Returns just one manually changed setting to this program's control.</summary>
+    public void Resume(string setting) {
+      if (!LogicOn || !_runs.TryGetValue(setting, out var run) || !run.Stopped) {
+        return;
+      }
+      run.Stopped = false;
+      run.LastSet = null;
+      if (Last != null && Last.Results.TryGetValue(setting, out var result)) {
+        Apply(setting, result.State);
+      }
+      ProgramChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void OnEnterFinishedState() {
-      _logicService.Register(this);
+      UpdateSchedule();
     }
 
     public void OnExitFinishedState() {
@@ -392,31 +413,62 @@ namespace BeaverLogic.Logic {
 
     /// <summary>Replaces the rules (from the editor): every setting runs again. Keeps the logic on or off.</summary>
     public void SetRules(RuleSet rules) {
+      SetProgram(rules, LogicOn);
+    }
+
+    /// <summary>Commits an editor draft once, using its final enabled state.</summary>
+    public void SetProgram(RuleSet rules, bool enabled) {
       Rules = Supported(rules);
+      _unreadableProgram = null;
+      _unreadableSettings = null;
+      _unreadableVariables = null;
+      _unreadableLastSet = null;
+      LogicOn = enabled;
       _runs.Clear();
-      Evaluate();
+      UpdateSchedule();
+      if (LogicOn) {
+        Evaluate();
+      } else {
+        ClearOutputs();
+      }
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void SetEnabled(bool enabled) {
-      if (LogicOn == enabled) {
+      if (LogicOn == enabled || enabled && _unreadableProgram != null) {
         return;
       }
       LogicOn = enabled;
       _runs.Clear();
-      Evaluate();
+      UpdateSchedule();
+      if (LogicOn) {
+        Evaluate();
+      } else {
+        ClearOutputs();
+      }
       ProgramChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateSchedule() {
+      if (LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null) {
+        _logicService.Register(this);
+      } else {
+        _logicService.Unregister(this);
+      }
+    }
+
+    private void ClearOutputs() {
+      Last = null;
+      SetBlocked(false);
+      _notice.Set(NoticeState.None);
+      SetPowerUse(null);
+      _services.Globals.RemoveAll(this);
     }
 
     /// <summary>Runs the rules and applies them. Called by <see cref="LogicService"/> about once a second.</summary>
     public void Evaluate() {
       if (!LogicOn || !IsFinished || Rules.IsEmpty) {
-        Last = null;
-        SetBlocked(false);
-        _notice.Set(NoticeState.None);
-        SetPowerUse(null);
-        // It sets no global variable while its logic is off (its own ones keep their values).
-        _services.Globals.RemoveAll(this);
+        ClearOutputs();
         return;
       }
       Last = RuleEvaluator.Evaluate(Rules, Readings);
@@ -542,6 +594,14 @@ namespace BeaverLogic.Logic {
 
     public void Save(IEntitySaver entitySaver) {
       var saver = entitySaver.GetComponent(Key);
+      if (_unreadableProgram != null) {
+        saver.Set(ProgramKey, _unreadableProgram);
+        saver.Set(EnabledKey, _unreadableEnabled);
+        if (_unreadableSettings != null) saver.Set(SettingsKey, _unreadableSettings);
+        if (_unreadableVariables != null) saver.Set(VariablesKey, _unreadableVariables);
+        if (_unreadableLastSet != null) saver.Set(LastSetKey, _unreadableLastSet);
+        return;
+      }
       saver.Set(ProgramKey, RuleText.Write(Rules));
       saver.Set(EnabledKey, LogicOn);
       var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
@@ -561,12 +621,20 @@ namespace BeaverLogic.Logic {
       if (loader.Has(ProgramKey)) {
         var text = loader.Get(ProgramKey);
         if (!RuleText.TryRead(text, out var rules, FirstSaveSetting)) {
-          Debug.LogWarning($"[BeaverLogic] {DisplayName} has logic this version can't read; it is kept off: {text}");
+          _unreadableProgram = text;
+          _unreadableSettings = loader.Has(SettingsKey) ? loader.Get(SettingsKey) : null;
+          _unreadableVariables = loader.Has(VariablesKey) ? loader.Get(VariablesKey) : null;
+          _unreadableLastSet = loader.Has(LastSetKey) ? loader.Get(LastSetKey) : null;
+          _unreadableEnabled = loader.Has(EnabledKey) && loader.Get(EnabledKey);
+          LogicOn = false;
+          UpdateSchedule();
+          Debug.LogWarning($"[BeaverLogic] {DisplayName} has logic this version can't read; its saved program is preserved.");
           return;
         }
         Rules = Supported(rules);
       }
       LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
+      UpdateSchedule();
       _runs.Clear();
       if (loader.Has(SettingsKey)) {
         foreach (var line in loader.Get(SettingsKey).Split('\n')) {
@@ -617,14 +685,10 @@ namespace BeaverLogic.Logic {
     }
 
     public void DuplicateFrom(LogicBuilding source) {
-      Rules = Supported(RuleText.Copy(source.Rules));
-      LogicOn = source.LogicOn;
-      _runs.Clear();
       // The rules, not the values: its variables start again.
       _locals.Clear();
       _services.Globals.RemoveAll(this);
-      Evaluate();
-      ProgramChanged?.Invoke(this, EventArgs.Empty);
+      SetProgram(RuleText.Copy(source.Rules), source.LogicOn);
     }
 
     public string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";

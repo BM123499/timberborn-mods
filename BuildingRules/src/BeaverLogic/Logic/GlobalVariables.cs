@@ -39,8 +39,28 @@ namespace BeaverLogic.Logic {
     /// <summary>The names <paramref name="owner"/> holds a value for.</summary>
     public List<string> NamesOf(object owner) => _values.Where(p => p.Value.ContainsKey(owner)).Select(p => p.Key).ToList();
 
-    public float? Read(string name, Combine combine) =>
-        Combines.Of(combine, _values.TryGetValue(name, out var byOwner) ? byOwner.Values.ToList() : new List<float>());
+    public float? Read(string name, Combine combine) {
+      if (!_values.TryGetValue(name, out var byOwner) || byOwner.Count == 0) {
+        return combine is Combine.Total or Combine.Count ? 0f : null;
+      }
+      if (combine == Combine.Count) {
+        return byOwner.Count;
+      }
+      var total = 0f;
+      var lowest = float.PositiveInfinity;
+      var highest = float.NegativeInfinity;
+      foreach (var value in byOwner.Values) {
+        total += value;
+        if (value < lowest) lowest = value;
+        if (value > highest) highest = value;
+      }
+      return combine switch {
+        Combine.Total => total,
+        Combine.Lowest => lowest,
+        Combine.Highest => highest,
+        _ => total / byOwner.Count,
+      };
+    }
 
     /// <summary>How many buildings set it.</summary>
     public int Writers(string name) => _values.TryGetValue(name, out var byOwner) ? byOwner.Count : 0;

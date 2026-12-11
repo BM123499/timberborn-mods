@@ -249,8 +249,7 @@ namespace BeaverLogic.UI {
       var building = _building;
       FlushValues();
       Close();
-      building.SetRules(_edit);
-      building.SetEnabled(_enabled);
+      building.SetProgram(_edit, _enabled);
       return true;
     }
 

@@ -30,7 +30,10 @@ namespace BeaverLogic.UI {
     private bool? _chipState;
     private Label _reason;
     private VisualElement _tree;
+    private VisualElement _overrides;
+    private string _shownOverrides;
     private GameButton _toggle;
+    private GameButton _copyOriginal;
     private LogicBuilding _building;
     private string _shownTree;
 
@@ -59,6 +62,8 @@ namespace BeaverLogic.UI {
 
       _reason = Layout.Add(_content, Skin.Text("", "entity-panel__text", Skin.Normal));
 
+      _overrides = Layout.Add(_content, Layout.Column());
+
       _tree = Layout.Add(_content, Layout.Column());
       _skin.BrownBox(_tree);
       Skin.Padding(_tree, 6, 8);
@@ -80,6 +85,12 @@ namespace BeaverLogic.UI {
         }
       }));
       _toggle.style.minHeight = 30;
+      _copyOriginal = Layout.Add(_content, _skin.Button(_text.T("Panel.CopyOriginal"), () => {
+        if (_building?.UnreadableProgram != null) {
+          GUIUtility.systemCopyBuffer = _building.UnreadableProgram;
+        }
+      }));
+      _copyOriginal.ToggleDisplayStyle(false);
 
       _root.ToggleDisplayStyle(false);
       return _root;
@@ -88,6 +99,7 @@ namespace BeaverLogic.UI {
     public void ShowFragment(BaseComponent entity) {
       _building = entity.GetComponent<LogicBuilding>();
       _shownTree = null;
+      _shownOverrides = null;
     }
 
     public void ClearFragment() {
@@ -102,9 +114,18 @@ namespace BeaverLogic.UI {
       }
       _root.ToggleDisplayStyle(true);
       var rules = _building.Rules;
-      if (_building.LogicOn && _building.Last == null) {
-        // Not run yet (loaded while the game is paused): run it now rather than show nothing until the next tick.
-        _building.Evaluate();
+      _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
+      if (_building.UnreadableProgram != null) {
+        _overrides.Clear();
+        _shownOverrides = null;
+        SetChip(_text.T("Chip.Disabled"), null);
+        _reason.text = _text.T("Panel.Unreadable");
+        _reason.ToggleDisplayStyle(true);
+        _tree.Clear();
+        _tree.ToggleDisplayStyle(false);
+        _toggle.SetEnabled(false);
+        _toggle.Text = _text.T("Panel.TurnOn");
+        return;
       }
       var hasRules = !rules.IsEmpty;
       _toggle.Text = _text.T(_building.LogicOn ? "Panel.TurnOff" : "Panel.TurnOn");
@@ -114,10 +135,36 @@ namespace BeaverLogic.UI {
         _reason.text = _text.T(hasRules ? "Panel.Off" : "Panel.Empty");
       } else {
         SetChip(_text.T("Chip.Running"), _building.AnyStopped ? null : true);
-        _reason.text = _building.AnyStopped ? _text.T("Panel.StoppedByPlayer") : "";
+        _reason.text = _building.AnyStopped ? _text.T("Panel.StoppedByPlayer")
+            : _building.Last == null ? _text.T("Panel.Waiting") : "";
       }
       _reason.ToggleDisplayStyle(_reason.text.Length > 0);
+      RenderOverrides(rules);
       RenderTree(rules, _building.Last);
+    }
+
+    private void RenderOverrides(RuleSet rules) {
+      var stopped = rules.UsedSettings().Where(s => _building.Run(s)?.Stopped == true).ToArray();
+      var key = string.Join("|", stopped.Select(s => s + "=" + _building.Observed(s) + ">"
+          + (_building.Last != null && _building.Last.Results.TryGetValue(s, out var result) ? result.State : "")));
+      if (key == _shownOverrides) return;
+      _shownOverrides = key;
+      _overrides.Clear();
+      foreach (var setting in stopped) {
+        var row = Layout.Add(_overrides, Layout.Row(6));
+        var observed = _building.Observed(setting);
+        var requested = _building.Last != null && _building.Last.Results.TryGetValue(setting, out var result)
+            ? result.State : null;
+        var detail = _text.SettingName(setting) + " · "
+            + (observed == null ? _text.T("Reading.None") : _building.StateLabel(setting, observed))
+            + " → " + (requested == null ? _text.T("Reading.None") : _building.StateLabel(setting, requested));
+        Layout.Add(row, Skin.Text(detail, Skin.Small));
+        Layout.Add(row, _skin.Button(_text.T("Panel.Resume"), () => {
+          _building?.Resume(setting);
+          _shownTree = null;
+          _shownOverrides = null;
+        }));
+      }
     }
 
     private void SetChip(string text, bool? on) {
