@@ -213,6 +213,19 @@ namespace BeaverLogic.UI {
       Render();
     }
 
+    /// <summary>Shows an intake-water safety rule as an editable draft.</summary>
+    public void OpenPumpPreset(LogicBuilding building) {
+      Open(building);
+      var rules = new RuleSet();
+      rules.Rules.Add(new Rule(
+          new Group(GroupKind.All, new MeasureCondition(Measure.WaterContamination, "", Direction.Above, 5, 0)),
+          new RuleAction(Settings.Works, Settings.Pause)));
+      rules.Otherwise.Add(new RuleAction(Settings.Works, Settings.Work));
+      _edit = rules;
+      _enabled = true;
+      Render();
+    }
+
     /// <summary>A rule's condition is always a container (same meaning: "All of these" around a lone block).</summary>
     private static void WrapConditions(RuleSet rules) {
       foreach (var entry in rules.Walk()) {

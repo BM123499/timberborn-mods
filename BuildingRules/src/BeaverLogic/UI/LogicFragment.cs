@@ -35,6 +35,7 @@ namespace BeaverLogic.UI {
     private GameButton _toggle;
     private GameButton _copyOriginal;
     private GameButton _storagePreset;
+    private GameButton _pumpPreset;
     private LogicBuilding _building;
     private string _shownTree;
 
@@ -90,6 +91,10 @@ namespace BeaverLogic.UI {
         if (_building) _editor.OpenStoragePreset(_building);
       }));
       _storagePreset.ToggleDisplayStyle(false);
+      _pumpPreset = Layout.Add(_content, _skin.Button(_text.T("Panel.PumpPreset"), () => {
+        if (_building) _editor.OpenPumpPreset(_building);
+      }));
+      _pumpPreset.ToggleDisplayStyle(false);
       _copyOriginal = Layout.Add(_content, _skin.Button(_text.T("Panel.CopyOriginal"), () => {
         if (_building?.UnreadableProgram != null) {
           GUIUtility.systemCopyBuffer = _building.UnreadableProgram;
@@ -121,6 +126,8 @@ namespace BeaverLogic.UI {
       var rules = _building.Rules;
       _storagePreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.HasStockpile
           && _building.Has(Settings.Emptying) && _building.UnreadableProgram == null);
+      _pumpPreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.HasIntakeWater
+          && _building.Has(Settings.PumpDepth) && _building.CanPause);
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
       if (_building.UnreadableProgram != null) {
         _overrides.Clear();
