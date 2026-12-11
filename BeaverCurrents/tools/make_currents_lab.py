@@ -6,15 +6,15 @@ Folktails. IronTeeth switches the save's faction and district centre and tests t
 
 Flat 256x256 map (ground top z = G). Water lanes run west -> east from water sources at x = 150 and drain off the
 east edge (the game removes water there), so they settle into steady currents:
-  - five 2-wide test channels, 3 deep (floor G - 3), side by side (north part of the map, y 150-190):
-    reference (no wheel), one wheel, four wheels in a row, a wheel with a bypass around it, and a strong
-    current where the backed-up water can flood the wheel (it floods when the water is over 2 m above its base);
+  - four 2-wide test channels, 3 deep (floor G - 3), side by side (north part of the map, y 150-180):
+    reference (no wheel), one wheel, four wheels in a row, and a wheel with a bypass around it;
   - an overlay showcase (south, y 60-125): a river with a 2 m waterfall, a lake with an inlet and an outlet,
     and a still pond.
   - water structures (north, y 196-247): dams, a staircase of floodgates at fractional heights, a weir (levee),
     a cascade of waterfalls off a plateau, a narrows, two bends, a wheel 6 tiles below a waterfall and one at its foot.
   - waterfall momentum (south, y 2-54): two pools fed by the same inlet, one over a 2 m step, one on the pool's floor.
   - wall friction (y 128-143): the same flow per metre in 1, 3 and 8 wide channels.
+  - water under pressure (y 79-81): a U, two open shafts joined by a full 30-tile tunnel under solid ground.
 Stream gauges sit before and after the wheels. Water wheels: WaterWheel.Folktails (3 x 2 x 3, water tiles = its
 middle column, water expected along x), placed finished on the channel floor. Keeps the district centre and
 beavers of the base save; everything else is rebuilt. The save requires only Harmony, Mod Settings and Beaver Currents.
@@ -49,6 +49,7 @@ N = X * Y
 Z = len(s["TerrainMap"]["Voxels"]["Array"].split(" ")) // N
 H = [[G] * Y for _ in range(X)]   # H[x][y] = terrain top
 water = {}                         # (x, y) -> depth
+roofs = {}                         # (x, y) -> (from, to): solid voxels from <= z < to above a tunnel
 occupied = set()                   # (x, y) tiles taken by buildings/sources on the floor
 entities = []
 labels = []
@@ -178,11 +179,6 @@ def folktails_lanes():
     gauge(200, 178, "D bypass (beside the wheel)")
     gauge(220, 174, "D after the join")
 
-    lane(186, "E. Strong current: can the backed-up water flood the wheel? (over 2 m above its base)", 3.0)
-    gauge(190, 186, "E before")
-    wheel(199, 186, "E")
-    gauge(215, 186, "E after")
-
 
 def iron_teeth_lanes():
     floor = G - 2  # 2 deep: the large wheel's axle needs the bank 2 above its base
@@ -217,12 +213,6 @@ def iron_teeth_lanes():
     compact_wheel(199, 182, "F")
     gauge(200, 183, "F beside the wheel")
     gauge(215, 182, "F after")
-
-    lane(188, "G. Strong current: can the backed-up water flood the large wheel? (over 3 m deep)", 3.0,
-         floor=floor)
-    gauge(190, 188, "G before")
-    large_wheel(199, 188, "G")
-    gauge(215, 188, "G after")
 
 
 if FACTION == "IronTeeth":
@@ -400,6 +390,27 @@ for y, width in ((128, 1), (131, 3), (136, 8)):
     if width > 1:
         gauge(200, y, f"S {width} wide, at the bank (x 200)")
 
+# T. Water under pressure: a U. A source fills shaft A, the water goes through a 1 x 1 tunnel into shaft B and leaves
+# over an outlet raised 1 m (to the tunnel's ceiling, so the tunnel stays full). A stands above B by what it takes to
+# push the water through. Expected A - B at 1 m3/s: about 0.36 m with roughness 0 (the game's own: under pressure it
+# pushes with 1/8 of the level difference), about 0.48 m at roughness 25 (friction adds ~0.12 m). Without the pressure
+# scaling of our friction: about 1.3 m with the ceiling's drag, 1.0 m in 1.3.0 (which has none).
+T_TUNNEL = 30
+tx0 = X0 + 4                  # first tunnel tile
+tx1 = tx0 + T_TUNNEL          # first tile of shaft B
+assert all(H[x][y] == G and (x, y) not in water for x in range(X0 - 1, X) for y in range(77, 84)), "T area taken"
+channel(X0, tx0 - 1, 79, 81, FLOOR, 1.5)
+channel(tx0, tx1 - 1, 80, 80, FLOOR, 1.0)
+for x in range(tx0, tx1):
+    roofs[(x, 80)] = (FLOOR + 1, G)
+channel(tx1, tx1 + 2, 79, 81, FLOOR, 1.4)
+channel(tx1 + 3, X - 1, 79, 81, FLOOR + 1, 0.4)
+source(X0, 80, LANE_STRENGTH)
+gauge(X0 + 2, 80, "T shaft A (before the tunnel)")
+gauge(tx1 + 1, 80, "T shaft B (after the tunnel)")
+labels.append(f"T. U with a full tunnel: shafts x {X0}-{tx0 - 1} and {tx1}-{tx1 + 2} (y 79-81), "
+              f"tunnel x {tx0}-{tx1 - 1} at y 80, source 1 x {LANE_STRENGTH}")
+
 # Goods only the other faction has (the game's GoodCollectionSpec "Folktails" / "IronTeeth", minus the shared ones).
 OTHER_FACTION_GOODS = {
     "IronTeeth": {"Antidote", "Biofuel", "Book", "Bread", "Carrot", "Catalyst", "CattailCracker", "CattailFlour",
@@ -445,9 +456,13 @@ for x in range(X):
     for y in range(Y):
         for k in range(H[x][y]):
             voxels[k * N + y * X + x] = "1"
+for (x, y), (z0, z1) in roofs.items():
+    for k in range(z0, z1):
+        voxels[k * N + y * X + x] = "1"
 s["TerrainMap"]["Voxels"]["Array"] = " ".join(voxels)
 
 levels = s["WaterMapNew"]["Levels"]
+assert levels >= 2 or not roofs, "a tunnel needs two water levels in the base save"
 cols = ["0"] * (N * levels)
 for (x, y), depth in water.items():
     cols[y * X + x] = f"{depth}:0:0:{H[x][y]}:{depth}"  # depth:contamination:overflow:floor:old depth
