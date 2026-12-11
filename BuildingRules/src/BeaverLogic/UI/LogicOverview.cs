@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core;
 using BeaverLogic.Core.Blocks;
@@ -10,7 +11,7 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
-  /// <summary>A read-only list of configured buildings and shared values.</summary>
+  /// <summary>Configured buildings and editable shared values.</summary>
   internal sealed class LogicOverview : IPanelController, ILoadableSingleton {
     private readonly PanelStack _panels;
     private readonly LogicService _logic;
@@ -25,6 +26,7 @@ namespace BeaverLogic.UI {
     private TextField _manualName;
     private TextField _manualValue;
     private Label _manualMessage;
+    private readonly List<(string Name, Label Label)> _sharedLabels = new();
     private string _query = "";
     private int _filter;
 
@@ -49,7 +51,8 @@ namespace BeaverLogic.UI {
 
       var frame = Layout.Column();
       frame.style.width = 800;
-      frame.style.maxHeight = 690;
+      frame.style.height = Length.Percent(96);
+      frame.style.maxHeight = 900;
       _skin.Dialog(frame);
       Skin.Padding(frame, 20, 24);
       _root.Add(frame);
@@ -58,12 +61,15 @@ namespace BeaverLogic.UI {
       Layout.Add(header, Skin.Text(_text.T("Overview.Title"), Skin.Title));
       Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), Close));
 
-      _search = new TextField(_text.T("Overview.Search"));
+      var searchRow = Layout.Add(frame, Layout.Row(8));
+      Layout.Add(searchRow, Skin.Text(_text.T("Overview.Search"), Skin.Normal));
+      _search = Input(250);
+      _search.style.flexGrow = 1;
       _search.RegisterValueChangedCallback(e => {
         _query = e.newValue ?? "";
         Render();
       });
-      frame.Add(_search);
+      Layout.Add(searchRow, _search);
 
       var filters = Layout.Add(frame, Layout.Row(8));
       var names = new[] { "Overview.All", "Overview.Active", "Overview.Disabled", "Overview.Overrides" };
@@ -77,22 +83,41 @@ namespace BeaverLogic.UI {
 
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.style.flexGrow = 1;
-      scroll.style.minHeight = 0;
-      scroll.style.height = 390;
+      scroll.style.minHeight = 100;
       frame.Add(scroll);
       _rows = Layout.Add(scroll, Layout.Column());
       Layout.Add(frame, Skin.Text(_text.T("Overview.Shared"), Skin.Heading, Skin.Bold));
       var manualRow = Layout.Add(frame, Layout.Row(8));
-      _manualName = new TextField(_text.T("Overview.Name"));
-      _manualValue = new TextField(_text.T("Overview.Value"));
+      Layout.Add(manualRow, Skin.Text(_text.T("Overview.Name"), Skin.Normal));
+      _manualName = Input(170);
       Layout.Add(manualRow, _manualName);
+      Layout.Add(manualRow, Skin.Text(_text.T("Overview.Value"), Skin.Normal));
+      _manualValue = Input(90);
       Layout.Add(manualRow, _manualValue);
       Layout.Add(manualRow, _skin.Button(_text.T("Overview.Set"), SetManual));
       _manualMessage = Layout.Add(frame, Skin.Text("", Skin.Small, Skin.Yellow));
       var sharedScroll = new ScrollView(ScrollViewMode.Vertical);
-      sharedScroll.style.height = 130;
+      sharedScroll.style.height = 170;
+      sharedScroll.style.flexShrink = 0;
       frame.Add(sharedScroll);
       _shared = Layout.Add(sharedScroll, Layout.Column());
+      _root.schedule.Execute(RefreshValues).Every(1000);
+    }
+
+    private TextField Input(float minWidth) {
+      var field = new TextField();
+      field.AddToClassList(Skin.Normal);
+      field.style.minWidth = minWidth;
+      _skin.Input(field);
+      Skin.Padding(field, 2, 6);
+      var input = field.Q(className: TextField.inputUssClassName);
+      if (input != null) {
+        input.style.backgroundColor = Color.clear;
+        input.style.color = Color.white;
+        input.style.borderLeftWidth = input.style.borderRightWidth = 0;
+        input.style.borderTopWidth = input.style.borderBottomWidth = 0;
+      }
+      return field;
     }
 
     public void Open() {
@@ -125,7 +150,7 @@ namespace BeaverLogic.UI {
       foreach (var building in buildings) {
         if (_filter == 1 && !building.LogicOn || _filter == 2 && building.LogicOn
             || _filter == 3 && !building.AnyStopped) continue;
-        var label = building.DisplayName + " · " + building.DistrictName;
+        var label = building.DisplayName + (building.DistrictName.Length == 0 ? "" : " · " + building.DistrictName);
         if (_query.Length > 0 && label.IndexOf(_query, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
         var row = Layout.Add(_rows, Layout.Row(8));
         Layout.Add(row, Skin.Text(label, Skin.Normal)).style.flexGrow = 1;
@@ -137,10 +162,10 @@ namespace BeaverLogic.UI {
         }));
       }
       _shared.Clear();
+      _sharedLabels.Clear();
       foreach (var name in _globals.Names) {
-        var value = _globals.Read(name, Combine.Total) ?? 0f;
-        Layout.Add(_shared, Skin.Text(name + " = " + BlockText.VariableNumber(value)
-            + " · " + _globals.Writers(name) + " " + _text.T("Overview.Contributors"), Skin.Small));
+        var sharedLabel = Layout.Add(_shared, Skin.Text("", Skin.Small));
+        _sharedLabels.Add((name, sharedLabel));
         if (_globals.TryGetManual(name, out var manual)) {
           var row = Layout.Add(_shared, Layout.Row(8));
           Layout.Add(row, Skin.Text(_text.T("Overview.Manual") + " · " + BlockText.VariableNumber(manual), Skin.Small));
@@ -161,6 +186,15 @@ namespace BeaverLogic.UI {
             }));
           }
         }
+      }
+      RefreshValues();
+    }
+
+    private void RefreshValues() {
+      foreach (var (name, label) in _sharedLabels) {
+        var value = _globals.Read(name, Combine.Total) ?? 0f;
+        label.text = name + " = " + BlockText.VariableNumber(value) + " · " + _globals.Writers(name)
+            + " " + _text.T("Overview.Contributors");
       }
     }
 
