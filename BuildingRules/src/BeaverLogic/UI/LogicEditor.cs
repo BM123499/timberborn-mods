@@ -731,7 +731,10 @@ namespace BeaverLogic.UI {
         icon.style.flexShrink = 0;
         if (action.Setting == Settings.Notice && NoticeBadge.IsBadge(NoticeState.Parse(action.State).Sprite)) {
           icon.tooltip = _text.T("Picker.MakeIcon");
-          icon.RegisterCallback<ClickEvent>(_ => OpenBadgePicker(action));
+          icon.RegisterCallback<ClickEvent>(_ => {
+            _skin.ClickSound();
+            OpenBadgePicker(action);
+          });
         }
         Layout.Add(line, icon);
       }
@@ -1938,7 +1941,10 @@ namespace BeaverLogic.UI {
       slot.style.opacity = 0.8f;
       slot.RegisterCallback<PointerEnterEvent>(_ => slot.style.opacity = 1f);
       slot.RegisterCallback<PointerLeaveEvent>(_ => slot.style.opacity = 0.8f);
-      slot.RegisterCallback<ClickEvent>(_ => pick());
+      slot.RegisterCallback<ClickEvent>(_ => {
+        _skin.ClickSound();
+        pick();
+      });
       return slot;
     }
 

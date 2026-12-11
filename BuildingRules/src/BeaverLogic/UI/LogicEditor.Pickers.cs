@@ -159,7 +159,10 @@ namespace BeaverLogic.UI {
       ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
       // The game's own close button (its "close-button" class, from the stylesheets Skin attaches), on the frame's
       // top right corner like the game's windows.
-      var close = new Button(ClosePicker);
+      var close = new Button(() => {
+        _skin.ClickSound();
+        ClosePicker();
+      });
       close.AddToClassList("close-button");
       close.style.position = Position.Absolute;
       close.style.top = -6;

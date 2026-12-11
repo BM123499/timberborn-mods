@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BeaverLogic.Core.Blocks;
 using Timberborn.AssetSystem;
+using Timberborn.UISound;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -54,11 +55,15 @@ namespace BeaverLogic.UI {
     public static readonly Color Rim = new(0.78f, 0.66f, 0.42f);
 
     private readonly IAssetLoader _assets;
+    private readonly UISoundController _sound;
     private readonly Dictionary<string, Texture2D> _images = new();
 
-    public Skin(IAssetLoader assets) {
+    public Skin(IAssetLoader assets, UISoundController sound) {
       _assets = assets;
+      _sound = sound;
     }
+
+    public void ClickSound() => _sound.PlayClickSound();
 
     /// <summary>Adds the game's shared stylesheets to an element built in code.</summary>
     public void AddStyles(VisualElement root) {
@@ -208,6 +213,7 @@ namespace BeaverLogic.UI {
       icon.RegisterCallback<PointerEnterEvent>(_ => icon.style.backgroundImage = new StyleBackground(hover));
       icon.RegisterCallback<PointerLeaveEvent>(_ => icon.style.backgroundImage = new StyleBackground(normal));
       icon.RegisterCallback<ClickEvent>(e => {
+        ClickSound();
         onClick(e);
         e.StopPropagation();
       });
@@ -274,7 +280,10 @@ namespace BeaverLogic.UI {
       Add(_label);
       Selected = selected;
       if (onClick != null) {
-        this.AddManipulator(new Clickable(onClick));
+        this.AddManipulator(new Clickable(() => {
+          skin.ClickSound();
+          onClick();
+        }));
       }
       RegisterCallback<PointerEnterEvent>(_ => Paint(true));
       RegisterCallback<PointerLeaveEvent>(_ => Paint(false));
