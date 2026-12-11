@@ -1,9 +1,29 @@
 # Beaver Logic
 
-A Timberborn mod: give each building its own logic. Blocks of conditions (district stock, the building's own
-output and inputs, seasons, days until drought or badtide, hours, water depth / flow / contamination, a wired
-signal) joined with ALL OF / ANY OF / NONE OF decide when a building works, which height a floodgate takes, whether
-a gate is open, or which recipe a workshop makes. No sensors or relays to place; it works together with them.
+Beaver Logic adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
+inventory and production, seasons, water, power, workers, and wired automation. Actions can pause a building,
+change a recipe or floodgate height, control storage, show a warning, and more.
 
-Build: `dotnet build src/BeaverLogic` (deploys to Documents\Timberborn\Mods\BeaverLogic). Tests:
-`dotnet test tests/BeaverLogic.Tests`.
+## Start with a preset
+
+Select an empty warehouse and choose **Empty this storage above 70% and stop below 30%**. The preset opens in the
+editor as ordinary blocks. Adjust the two thresholds, inspect **Result now**, then choose **Done**. Below 30%, the
+warehouse accepts goods. Above 70%, it starts emptying. Between those levels it keeps its current mode. **Cancel**
+discards the draft.
+
+Pumps and gatherers have starter rules too. The **Settlement logic** button lists configured buildings, manual
+overrides, and shared values. If you change a controlled setting by hand, Beaver Logic stops controlling that one
+setting until you choose **Resume logic**, edit the rules, or turn the program off and on.
+
+Rules can set local counters and shared numeric values. A floodgate can follow a named shared value, such as water
+depth published by a water wheel or stream gauge. If the source disappears, the building panel reports that the
+value is unavailable. An unfinished construction site's panel also offers **Notify when finished**.
+
+Each active building checks its rules once every ten simulation ticks. A counter such as `x = x + 1` advances once
+per check. Completed workshop batches are counted from production events, including batches between checks.
+
+## Build and test
+
+`dotnet build src/BeaverLogic` deploys to `Documents\Timberborn\Mods\BeaverLogic`. Use
+`dotnet build src/BeaverLogic -p:Deploy=false` to build without deploying. Run
+`dotnet test tests/BeaverLogic.Tests` for the core rule tests.
