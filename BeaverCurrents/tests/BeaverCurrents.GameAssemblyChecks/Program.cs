@@ -170,6 +170,7 @@ static partial class Checks {
         Lanes("uniform control",false,.5f,.5f);
         Lanes("sealed separate levels",true,1,0);
         Lanes("threshold example",false,.28f,-1.01f);
+        CeilingFriction();
         Bench();
         WheelIntegration();
         Geometry();

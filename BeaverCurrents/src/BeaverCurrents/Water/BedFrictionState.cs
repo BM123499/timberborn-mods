@@ -17,7 +17,7 @@ namespace BeaverCurrents.Water {
     /// <summary>Manning's n of the river bed (s/m^(1/3)); 0 = off or outside a game.</summary>
     public static volatile float Roughness;
 
-    /// <summary>Manning's n of the walls beside the water (s/m^(1/3)); 0 = off or outside a game.</summary>
+    /// <summary>Manning's n of the walls and wetted ceilings (s/m^(1/3)); 0 = off or outside a game.</summary>
     public static volatile float WallRoughness;
 
     /// <summary>
@@ -33,6 +33,8 @@ namespace BeaverCurrents.Water {
     /// <summary>The water columns per tile (2D index; 0 = solid to the top), and the map's strides.</summary>
     public static ReadOnlyArray<byte> ColumnCounts;
     public static volatile int Stride, VerticalStride;
+    /// <summary>The ceiling of an open-sky column (one block above the map's height).</summary>
+    public static volatile int OpenSkyCeiling;
 
     private readonly IThreadSafeWaterMap _waterMap;
     private readonly MapIndexService _mapIndexService;
@@ -47,6 +49,7 @@ namespace BeaverCurrents.Water {
     public void Load() {
       Stride = _mapIndexService.Stride;
       VerticalStride = _mapIndexService.VerticalStride;
+      OpenSkyCeiling = _mapIndexService.TotalSize.z + 1;
       Tick();
     }
 
@@ -73,6 +76,7 @@ namespace BeaverCurrents.Water {
       BedCoefficient = 0f;
       ColumnCount = 0;
       Stride = 0;
+      OpenSkyCeiling = 0;
     }
 
     /// <summary>
@@ -128,16 +132,20 @@ namespace BeaverCurrents.Water {
     /// the two floors (a waterfall's whole depth, a step up only what is above the step). Called from the water
     /// threads; -1 when the columns aren't known yet. <paramref name="floor"/>: that higher floor.
     /// </summary>
-    public static float FaceDepth(int originIndex3D, int targetIndex3D, out int floor) {
+    public static float FaceDepth(int originIndex3D, int targetIndex3D, out int floor, out float ceiling) {
       var count = ColumnCount;
       if (originIndex3D < 0 || targetIndex3D < 0 || originIndex3D >= count || targetIndex3D >= count) {
         floor = 0;
+        ceiling = 0f;
         return -1f;
       }
       var columns = Columns;
       ref readonly var origin = ref columns[originIndex3D];
       ref readonly var target = ref columns[targetIndex3D];
       floor = origin.Floor > target.Floor ? origin.Floor : target.Floor;
+      var sky = OpenSkyCeiling;
+      ceiling = 0.5f * (Core.BedFriction.CeilingContact(origin.Floor, origin.Ceiling, origin.WaterDepth, sky)
+                        + Core.BedFriction.CeilingContact(target.Floor, target.Ceiling, target.WaterDepth, sky));
       return origin.Floor + origin.WaterDepth - floor;
     }
   }

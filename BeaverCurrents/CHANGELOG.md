@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Water touching a solid ceiling now feels its drag, using the wall roughness setting. Open water and water below
+  a ceiling are unchanged.
+
 ## 1.3.0 (2026-12-10)
 - New settings "Water at the start" (0-100%) and "Full strength on day" (2-150, or Never): the map's water sources,
   clean and badwater, start weaker and grow evenly to their full strength, so you can build before the rivers run

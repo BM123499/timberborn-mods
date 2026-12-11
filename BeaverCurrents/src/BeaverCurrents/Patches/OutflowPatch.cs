@@ -15,7 +15,7 @@ namespace BeaverCurrents.Patches {
   /// 1. Momentum (Core/WaterMomentum): the flow carried over comes from upstream, plus sideways mixing, and a fall's
   ///    momentum at its foot. Base-level columns on the same floor only; dams, gates and pressure keep the game's rules.
   /// 2. Water wheels hold the water back by their head loss (WheelDragMap, Core/WheelBetz).
-  /// 3. Bed and wall friction (Core/BedFriction), solved implicitly so it never reverses the flow.
+  /// 3. Bed, wall and ceiling friction (Core/BedFriction), solved implicitly so it never reverses the flow.
   /// Steps 2 and 3 change only positive flows (dam corrections, never positive, are left alone).
   /// <see cref="AcceptedFlowsPatch"/> records the outflows the game accepts, for momentum's next step.
   /// </summary>
@@ -200,9 +200,9 @@ namespace BeaverCurrents.Patches {
       var bedPower = BedFrictionState.BedPower;
       var wallPower = BedFrictionState.WallPower;
       if ((bedPower > 0f || wallPower > 0f) && __result > 0f) {
-        var depth = BedFrictionState.FaceDepth(index3D, targetIndex3D, out var floor);
+        var depth = BedFrictionState.FaceDepth(index3D, targetIndex3D, out var floor, out var ceiling);
         if (depth >= 0f) {
-          var walls = wallPower > 0f ? BedFrictionState.FaceWalls(origin, target, floor, depth) : 0f;
+          var walls = wallPower > 0f ? BedFrictionState.FaceWalls(origin, target, floor, depth) + ceiling : 0f;
           var k = walls > 0f
               ? BedFriction.CoefficientFromPowers(bedPower, walls, wallPower)
               : BedFrictionState.BedCoefficient;

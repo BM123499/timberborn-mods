@@ -119,6 +119,21 @@ namespace BeaverCurrents.Tests {
     }
 
     [Fact]
+    public void OnlyWaterTouchingASolidCeilingAddsDrag() {
+      Assert.Equal(0f, BedFriction.CeilingContact(3, 4, 0.99f, 12));
+      Assert.Equal(1f, BedFriction.CeilingContact(3, 4, 1f, 12));
+      Assert.Equal(1f, BedFriction.CeilingContact(3, 4, 1.3f, 12));
+      Assert.Equal(0f, BedFriction.CeilingContact(3, 12, 9f, 12)); // open sky is not a roof
+      Assert.Equal(0f, BedFriction.CeilingContact(3, 4, 0f, 12));
+      Assert.Equal(0f, BedFriction.CeilingContact(3, 4, 1f, 0)); // no map loaded
+
+      const float slope = 0.004f, depth = 1f, n = 0.03f;
+      var open = BedFriction.SteadySpeed(slope, depth, n);
+      var covered = BedFriction.SteadySpeed(slope, depth, n, 1f, n);
+      Assert.Equal(MathF.Pow(2f, -2f / 3f), covered / open, 5);
+    }
+
+    [Fact]
     public void ACoefficientWorkedOutAheadGivesTheSameFlow() {
       foreach (var (n, walls, wallN) in new[] { (0.025f, 0f, 0f), (0.025f, 1.5f, 0.025f), (0f, 2f, 0.035f),
                                                 (0.05f, 0.3f, 0.015f), (0.035f, 0f, 0.025f) }) {

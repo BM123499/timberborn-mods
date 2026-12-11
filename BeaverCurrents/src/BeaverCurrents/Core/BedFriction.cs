@@ -13,11 +13,11 @@ namespace BeaverCurrents.Core {
   ///   q = q* − F n² q² / h^(10/3)   →   q = 2 q* / (1 + √(1 + 4 a q*)),   a = F n² / h^(10/3).
   /// Steady, the level falls by exactly n² q² / h^(10/3) per face: Manning's loss.
   ///
-  /// Walls: Manning's depth is the hydraulic radius, the water's cross-section over the edge it wets. Per tile (1 m
-  /// wide) with walls wetted to a total height w beside it, R = h / (1 + w); with their own roughness the channel's
+  /// Walls and ceilings: Manning's depth is the hydraulic radius, the water's cross-section over the edge it wets.
+  /// Per tile (1 m wide) with additional wetted perimeter w, R = h / (1 + w); with its own roughness the channel's
   /// n is Horton-Einstein's [(n_bed^1.5 + w n_wall^1.5) / (1 + w)]^(2/3), so the loss's n² becomes
   /// K = (n_bed^1.5 + w n_wall^1.5)^(4/3). Same n for both: n² (1 + w)^(4/3); a 1-tile channel 1 m deep (w = 2)
-  /// keeps (1/3)^(2/3) = 48% of its speed. In a wider river only the tiles along the banks slow down.
+  /// keeps (1/3)^(2/3) = 48% of its speed. In an open, wider river only the tiles along the banks slow down.
   /// </summary>
   public static class BedFriction {
 
@@ -29,8 +29,8 @@ namespace BeaverCurrents.Core {
     /// <param name="depth">The depth of the moving water at the face (m).</param>
     /// <param name="roughness">Manning's n (s/m^(1/3)); 0 = no friction.</param>
     /// <param name="flowFactor">The game's flow per metre of level difference in one step.</param>
-    /// <param name="walls">The height of wall the water wets beside it, both sides together (m per m of width).</param>
-    /// <param name="wallRoughness">Manning's n of the walls; 0 = they don't slow the water.</param>
+    /// <param name="walls">Additional wetted perimeter: side walls and any ceiling, per metre of width.</param>
+    /// <param name="wallRoughness">Manning's n of the walls and ceiling; 0 = they don't slow the water.</param>
     public static float Apply(float flow, float depth, float roughness, float flowFactor, float walls = 0f,
                               float wallRoughness = 0f) {
       return ApplyWithCoefficient(flow, depth, Coefficient(roughness, walls, wallRoughness), flowFactor);
@@ -48,7 +48,7 @@ namespace BeaverCurrents.Core {
       return 2f * flow / (1f + MathF.Sqrt(1f + 4f * a * flow));
     }
 
-    /// <summary>The head the bed (and walls) take from water flowing at <paramref name="flow"/> over one face (m).</summary>
+    /// <summary>The head the bed, walls and ceiling take from water flowing at <paramref name="flow"/> over one face (m).</summary>
     public static float HeadLoss(float flow, float depth, float roughness, float walls = 0f, float wallRoughness = 0f) =>
         Coefficient(roughness, walls, wallRoughness) * flow * flow / DepthTerm(depth);
 
@@ -61,7 +61,8 @@ namespace BeaverCurrents.Core {
     }
 
     /// <summary>
-    /// K = (n_bed^1.5 + w n_wall^1.5)^(4/3), the loss's n² with the walls (n_bed² without them; 0 = no friction).
+    /// K = (n_bed^1.5 + w n_wall^1.5)^(4/3), the loss's n² with additional wetted perimeter
+    /// (side walls and ceiling; n_bed² without them; 0 = no friction).
     /// </summary>
     public static float Coefficient(float roughness, float walls, float wallRoughness) =>
         CoefficientFromPowers(Power(roughness), walls, Power(wallRoughness));
@@ -95,6 +96,11 @@ namespace BeaverCurrents.Core {
       var overlap = Math.Min(floor + depth, openTo) - Math.Max(floor, openFrom);
       return overlap > 0f ? overlap : 0f;
     }
+
+    /// <summary>One metre of wetted ceiling when a covered column is full; open sky and free surfaces add none.</summary>
+    public static float CeilingContact(int floor, int ceiling, float waterDepth, int openSkyCeiling) =>
+        openSkyCeiling > 0 && ceiling < openSkyCeiling && waterDepth > 0f
+        && floor + waterDepth >= ceiling ? 1f : 0f;
 
     /// <summary>h^(10/3) = h³ ∛h, with h at least <see cref="MinDepth"/> (once per face flow: no Math.Pow).</summary>
     private static float DepthTerm(float depth) {
