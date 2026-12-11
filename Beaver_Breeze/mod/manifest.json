@@ -1,6 +1,6 @@
 {
   "Name": "Beaver Breeze",
-  "Version": "1.1.0",
+  "Version": "1.1.1",
   "Id": "BeaverBreeze",
   "MinimumGameVersion": "1.0.0.0",
   "Description": "Local wind around terrain and buildings drives windmill power. Factories make smog that drifts with the wind and harms beavers. Adds a fan and a tall chimney.",

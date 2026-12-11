@@ -1,3 +1,7 @@
+Version 1.1.1
+- Maintenance release: nothing changes in how the game plays, and saves are unaffected.
+- The built-in performance recorder (dev mode, Alt+Shift+P) was removed.
+
 Version 1.1.0
 - Map wind range: new Weather settings, saved with each game: a prevailing wind direction with a spread (± degrees), and the weakest and strongest wind in m/s. The defaults keep vanilla's random wind.
 - Weather after a load: a weather change picks up where it left off, even one that started just before the save. Older saves still work.

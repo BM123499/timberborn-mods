@@ -1,3 +1,8 @@
+Version 1.1.1
+
+* Maintenance release: nothing changes in how the game plays, and saves are unaffected.
+* Removed the built-in performance recorder (dev mode, Alt+Shift+P).
+
 Version 1.1.0
 
 * New per-save wind range in the Weather settings: pick a prevailing wind direction and how far it may turn from it, plus the weakest and strongest wind in m/s. The defaults keep vanilla's random wind.
