@@ -4,19 +4,19 @@ using TimberProfiler.Settings;
 using UnityEngine;
 
 namespace TimberProfiler {
-  /// <summary>
-  /// "Run one tick after loading": one full game tick (the game's <see cref="Ticker.TickOnce"/>, paused or not) once
-  /// the save has loaded; with "Record when a save loads" it waits for the recording, so the tick is measured.
-  /// </summary>
+  /// <summary>Starts timing hooks, then ticks a newly loaded colony once, even while paused.</summary>
   public sealed class LoadTick : IUpdatableSingleton {
-    /// <summary>Frames to wait for an automatic recording before ticking anyway (its start can fail).</summary>
+    /// <summary>Stop waiting if hook installation or automatic recording fails.</summary>
     private const int MaxWaitFrames = 600;
 
     private readonly Ticker _ticker;
     private readonly RecordingSection _settings;
     private readonly Recorder _recorder;
     private bool _done;
+    private bool _requested;
+    private bool _ticked;
     private int _waited;
+    private long _tickFrame;
 
     public LoadTick(Ticker ticker, RecordingSection settings, Recorder recorder) {
       _ticker = ticker;
@@ -26,14 +26,41 @@ namespace TimberProfiler {
 
     public void UpdateSingleton() {
       if (_done) return;
-      if (!_settings.TickOnLoad.Value) {
+      if (_ticked) {
+        // Keep the hooks until LateUpdate samples the frame containing TickOnce.
+        if (_recorder.IsRecording && _recorder.Frames <= _tickFrame) return;
+        _recorder.ReleaseLoadHook();
         _done = true;
         return;
       }
-      if (_settings.AutoRecordOnLoad.Value && !_recorder.SavesReport && ++_waited < MaxWaitFrames) return;
-      _done = true;
-      _ticker.TickOnce();
-      Debug.Log("[TimberProfiler] Ran one tick after loading" + (_recorder.SavesReport ? " (recorded)" : ""));
+      if (!_settings.HookOnLoad.Value) {
+        _recorder.ReleaseLoadHook();
+        _done = true;
+        return;
+      }
+      if (!_settings.AutoRecordOnLoad.Value && !_requested) {
+        _recorder.RequestLoadHook();
+        _requested = true;
+      }
+      var ready = _settings.AutoRecordOnLoad.Value ? _recorder.SavesReport : _recorder.IsRecording;
+      if (!ready) {
+        if (++_waited < MaxWaitFrames) return;
+        _recorder.ReleaseLoadHook();
+        _done = true;
+        Debug.LogWarning("[TimberProfiler] Skipped load tick because timing hooks did not start");
+        return;
+      }
+      _tickFrame = _recorder.Frames;
+      try {
+        _ticker.TickOnce();
+        _ticked = true;
+        Debug.Log("[TimberProfiler] Ran one measured tick after save load"
+            + (_recorder.SavesReport ? " (recorded)" : ""));
+      } catch {
+        _recorder.ReleaseLoadHook();
+        _done = true;
+        throw;
+      }
     }
   }
 }

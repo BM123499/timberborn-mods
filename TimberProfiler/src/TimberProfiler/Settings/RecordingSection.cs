@@ -5,7 +5,7 @@ using Timberborn.SettingsSystem;
 
 namespace TimberProfiler.Settings {
   public sealed class RecordingSection : ModSettingsOwner {
-    public readonly ModSetting<bool> LiveWhileOpen, AutoRecordOnLoad, TickOnLoad;
+    public readonly ModSetting<bool> LiveWhileOpen, AutoRecordOnLoad, HookOnLoad;
     public readonly ModSetting<bool> WriteCsv;
     public readonly RangeIntModSetting RecordCapMinutes;
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
@@ -20,10 +20,11 @@ namespace TimberProfiler.Settings {
           .SetTooltip("Start a detailed recording when a game finishes loading. "
               + "Stop and save from the profiler panel or the recording key. "
               + "The recording cap below also stops and saves it."));
-      TickOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
-          .Create("Run one tick after loading")
-          .SetTooltip("Run one game tick right after a save loads, even while the game is paused. "
-              + "With \"Record when a save loads\" on, it waits until the recording has started, so the tick is measured."));
+      HookOnLoad = new ModSetting<bool>(false, ModSettingDescriptor
+          .Create("Hook on save load")
+          .SetTooltip("Install timing hooks when a colony save loads, then run one measured game tick even while paused. "
+              + "Without automatic recording, this is a brief live measurement and writes no file. "
+              + "With \"Record when a save loads\" on, the tick is included in that recording."));
       RecordCapMinutes = new RangeIntModSetting(10, 1, 60, ModSettingDescriptor
           .Create("Recording cap (minutes)")
           .SetTooltip("Automatically stop and save a recording after this many active minutes. "
@@ -40,7 +41,8 @@ namespace TimberProfiler.Settings {
     protected override void OnBeforeLoad() {
       AddCustomModSetting(LiveWhileOpen, "TimberProfiler.LiveWhileOpen");
       AddCustomModSetting(AutoRecordOnLoad, "TimberProfiler.AutoRecordOnLoad");
-      AddCustomModSetting(TickOnLoad, "TimberProfiler.TickOnLoad");
+      // Keep the existing key so the renamed option retains its saved value.
+      AddCustomModSetting(HookOnLoad, "TimberProfiler.TickOnLoad");
       AddCustomModSetting(RecordCapMinutes, "TimberProfiler.RecordCapMinutes");
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
     }

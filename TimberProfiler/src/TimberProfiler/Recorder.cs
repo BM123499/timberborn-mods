@@ -79,6 +79,7 @@ namespace TimberProfiler {
     private bool _pendingStop;
     /// <summary>The panel is open: measure live (no file, no time limit) when no recording runs.</summary>
     private bool _wantLive;
+    private bool _loadHookRequested;
     /// <summary>The hook options the installed hooks were made with: a session with the same ones reuses them.</summary>
     private string _hookConfig;
     /// <summary>Frames kept in a live session (older ones are dropped; the live results need only the last minute).</summary>
@@ -100,7 +101,7 @@ namespace TimberProfiler {
     /// <summary>A recording to a file was asked for and starts at the next safe moment.</summary>
     public bool IsStarting => _pendingRecord;
     /// <summary>The panel asked for live measuring that has not started yet.</summary>
-    public bool IsStartingLive => _wantLive && !IsRecording;
+    public bool IsStartingLive => (_wantLive || _loadHookRequested) && !IsRecording;
     public string DeepMod => _deepMod;
     public long Frames => _frames;
     public long TicksRecorded => _ticks;
@@ -336,6 +337,10 @@ namespace TimberProfiler {
     /// <summary>Measure live while the panel is open; nothing is written and there is no time limit.</summary>
     internal void SetLive(bool live) { _wantLive = live; }
 
+    internal void RequestLoadHook() { _loadHookRequested = true; }
+
+    internal void ReleaseLoadHook() { _loadHookRequested = false; }
+
     internal void SetFocus(bool focused) {
       if (!IsRecording) return;
       if (_focus.SetFocus(focused, Stopwatch.GetTimestamp(), _last, _ticks - _lastFrameTicks)) _last = 0;
@@ -346,8 +351,9 @@ namespace TimberProfiler {
     }
 
     private void ApplyPending(bool insideTick) {
-      var startLive = _wantLive && !IsRecording && !_pendingRecord;
-      var stopLive = !_wantLive && IsRecording && !SavesReport && !_pendingRecord;
+      var wantLive = _wantLive || _loadHookRequested;
+      var startLive = wantLive && !IsRecording && !_pendingRecord;
+      var stopLive = !wantLive && IsRecording && !SavesReport && !_pendingRecord;
       if (!_pendingRecord && !_pendingStop && !startLive && !stopLive) return;
       if (!insideTick && _tickService != null && !_tickService.ParalleTicklIsFinished) return;
       // Let the panel refresh with sampled FPS before installing hooks.
@@ -358,7 +364,7 @@ namespace TimberProfiler {
         // Saving a recording: back to live measuring if the panel is open, on the same hooks.
         _pendingStop = false;
         if (!IsRecording) return;
-        if (_wantLive) Start(false);
+        if (wantLive) Start(false);
         else Stop();
       } else if (_pendingRecord) {
         _pendingRecord = false;
