@@ -79,6 +79,8 @@ namespace TimberProfiler {
     internal static string DeepMod { get; private set; }
     internal static int DeepCandidates { get; private set; }
     internal static int DeepLimitSkipped { get; private set; }
+    /// <summary>Deep candidates left out as short methods without loops (timed inside their callers).</summary>
+    internal static int DeepShortSkipped { get; private set; }
     internal static readonly List<string> DeepSkipped = new List<string>();
     private static int _calibrationCounter;
     private static HarmonyMethod _prefix, _finalizer;
@@ -105,7 +107,7 @@ namespace TimberProfiler {
       Failures = 0;
       HookCostMs = 0;
       DeepMod = string.IsNullOrWhiteSpace(deepMod) || deepMod == "Off" ? null : deepMod;
-      DeepCandidates = DeepLimitSkipped = 0;
+      DeepCandidates = DeepLimitSkipped = DeepShortSkipped = 0;
       DeepSkipped.Clear();
       _sources = sources;
       _burstSlot = null;
@@ -193,55 +195,97 @@ namespace TimberProfiler {
           parents.Add(method);
         }
       }
-      if (DeepMod != null) {
-        var candidates = new List<MethodInfo>();
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
-            .Where(assembly => sources.IsModAssembly(assembly) && sources.Of(assembly) == DeepMod)) {
-          try {
-            foreach (var type in AccessTools.GetTypesFromAssembly(assembly)) {
-              if (type == null || type.FullName == "TimberProfiler.Metrics.PerfKit"
-                  || type.FullName.StartsWith("TimberProfiler.Metrics.PerfKit+", StringComparison.Ordinal)) continue;
-              foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
-                  | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)) {
-                if (targets.ContainsKey(method) || method.IsSpecialName) continue;
-                DeepCandidates++;
-                if (method.IsAbstract || method.ContainsGenericParameters || type.ContainsGenericParameters) {
-                  DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (generic or abstract)");
-                  continue;
-                }
-                try {
-                  if (method.GetMethodBody() == null) {
-                    DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (no managed body)");
-                    continue;
-                  }
-                  if (method.GetCustomAttributesData().Any(attribute =>
-                      attribute.AttributeType.Name.Contains("BurstCompile"))
-                      || type.GetCustomAttributesData().Any(attribute =>
-                          attribute.AttributeType.Name.Contains("BurstCompile"))) {
-                    DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (Burst compiled)");
-                    continue;
-                  }
-                } catch {
-                  DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (metadata unavailable)");
-                  continue;
-                }
-                candidates.Add(method);
-              }
-            }
-          } catch (Exception e) {
-            DeepSkipped.Add(assembly.GetName().Name + " (scan failed: " + e.Message + ")");
-          }
-        }
-        var limit = Math.Max(1, deepHookLimit);
-        var ordered = candidates.OrderByDescending(DeepPriority)
-            .ThenBy(method => method.DeclaringType.FullName).ThenBy(method => method.Name).ToArray();
-        DeepLimitSkipped = Math.Max(0, ordered.Length - limit);
-        foreach (var method in ordered.Take(limit)) AddTarget(method, Kind.DeepMethod);
-      }
-      var harmony = new Harmony(HarmonyId);
-      var prefix = _prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
-      var finalizer = _finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
+      if (DeepMod != null)
+        foreach (var method in CollectDeep(sources, targets.ContainsKey, deepHookLimit)) AddTarget(method, Kind.DeepMethod);
+      _prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
+      _finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
       Active = true;
+      PatchTargets(targets, patchParents, sources);
+      CalibrateHookCost();
+      foreach (var slot in Slots.Where(slot => slot.TooHot).ToArray()) HookCallers(slot);
+    }
+
+    /// <summary>
+    /// Adds the extra hooks of a deep recording on top of the hooks already installed, so starting a recording from
+    /// live measuring does not unhook and hook again every method (Harmony rewrites a method's entry each time, and a
+    /// mod's own background thread may be running it: rewriting it under that thread can crash the game).
+    /// </summary>
+    internal static void AddDeep(SourceMap sources, string deepMod, int deepHookLimit) {
+      if (!Active) return;
+      DeepMod = string.IsNullOrWhiteSpace(deepMod) || deepMod == "Off" ? null : deepMod;
+      DeepCandidates = DeepLimitSkipped = DeepShortSkipped = 0;
+      DeepSkipped.Clear();
+      if (DeepMod == null) return;
+      var known = new HashSet<MethodBase>(Slots.Select(slot => slot.Method));
+      var targets = new Dictionary<MethodBase, Kind>();
+      foreach (var method in CollectDeep(sources, known.Contains, deepHookLimit)) targets[method] = Kind.DeepMethod;
+      var first = Slots.Count;
+      MetadataVersion++;
+      PatchTargets(targets, new Dictionary<MethodBase, List<MethodBase>>(), sources);
+      var added = Slots.Count;
+      for (var i = first; i < added; i++) if (Slots[i].TooHot) HookCallers(Slots[i]);
+    }
+
+    /// <summary>
+    /// The deep mod's methods worth timing, highest priority first, up to the limit. Short methods without loops are
+    /// left out: a hook costs more than they do, their time is inside their caller's, and they are the methods called
+    /// millions of times, often from a mod's own threads, where hooking is the most dangerous.
+    /// </summary>
+    private static List<MethodInfo> CollectDeep(SourceMap sources, Func<MethodBase, bool> taken, int deepHookLimit) {
+      var candidates = new List<MethodInfo>();
+      foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
+          .Where(assembly => sources.IsModAssembly(assembly) && sources.Of(assembly) == DeepMod)) {
+        try {
+          foreach (var type in AccessTools.GetTypesFromAssembly(assembly)) {
+            if (type == null || type.FullName == "TimberProfiler.Metrics.PerfKit"
+                || type.FullName.StartsWith("TimberProfiler.Metrics.PerfKit+", StringComparison.Ordinal)) continue;
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)) {
+              if (taken(method) || method.IsSpecialName) continue;
+              DeepCandidates++;
+              if (method.IsAbstract || method.ContainsGenericParameters || type.ContainsGenericParameters) {
+                DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (generic or abstract)");
+                continue;
+              }
+              try {
+                var body = method.GetMethodBody();
+                if (body == null) {
+                  DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (no managed body)");
+                  continue;
+                }
+                if (IlShape.IsShortWithoutLoops(body.GetILAsByteArray())) {
+                  DeepShortSkipped++;
+                  continue;
+                }
+                if (method.GetCustomAttributesData().Any(attribute =>
+                    attribute.AttributeType.Name.Contains("BurstCompile"))
+                    || type.GetCustomAttributesData().Any(attribute =>
+                        attribute.AttributeType.Name.Contains("BurstCompile"))) {
+                  DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (Burst compiled)");
+                  continue;
+                }
+              } catch {
+                DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name + " (metadata unavailable)");
+                continue;
+              }
+              candidates.Add(method);
+            }
+          }
+        } catch (Exception e) {
+          DeepSkipped.Add(assembly.GetName().Name + " (scan failed: " + e.Message + ")");
+        }
+      }
+      var limit = Math.Max(1, deepHookLimit);
+      var ordered = candidates.OrderByDescending(DeepPriority)
+          .ThenBy(method => method.DeclaringType.FullName).ThenBy(method => method.Name).ToList();
+      DeepLimitSkipped = Math.Max(0, ordered.Count - limit);
+      return ordered.Take(limit).ToList();
+    }
+
+    /// <summary>Hooks each target (a method in the hot cache gets a slot but no hook) and adds its slot.</summary>
+    private static void PatchTargets(Dictionary<MethodBase, Kind> targets,
+        Dictionary<MethodBase, List<MethodBase>> patchParents, SourceMap sources) {
+      var harmony = new Harmony(HarmonyId);
       foreach (var target in targets) {
         var method = target.Key;
         if (method == null || method.IsAbstract || method.ContainsGenericParameters || method.DeclaringType == null
@@ -267,7 +311,7 @@ namespace TimberProfiler {
         }
         ByMethod[method] = slot;
         try {
-          harmony.Patch(method, prefix: prefix, finalizer: finalizer);
+          harmony.Patch(method, prefix: _prefix, finalizer: _finalizer);
           Slots.Add(slot);
         } catch (Exception e) {
           ByMethod.Remove(method);
@@ -278,8 +322,6 @@ namespace TimberProfiler {
           Debug.LogWarning("[TimberProfiler] Cannot time " + method + ": " + e.Message);
         }
       }
-      CalibrateHookCost();
-      foreach (var slot in Slots.Where(slot => slot.TooHot).ToArray()) HookCallers(slot);
     }
 
     // ------------------------------------------------------------------ callers of too-hot methods

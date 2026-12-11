@@ -82,6 +82,8 @@ namespace TimberProfiler {
     private bool _loadHookRequested;
     /// <summary>The hook options the installed hooks were made with: a session with the same ones reuses them.</summary>
     private string _hookConfig;
+    /// <summary>The deep mod and hook limit of the hooks installed (null: none).</summary>
+    private string _deepConfig;
     /// <summary>Frames kept in a live session (older ones are dropped; the live results need only the last minute).</summary>
     private const int LiveKeptFrames = 40000;
     private bool _checkAutoStart;
@@ -380,6 +382,9 @@ namespace TimberProfiler {
     /// Starts a session: a recording to a file (<paramref name="save"/>) or live measuring. A running session ends
     /// first (a recording writes its report); its hooks are kept and their counters zeroed when the hook options
     /// are the same, so switching between live and recording does not stall the game while Harmony patches again.
+    /// A deep recording adds its extra hooks on top of the live ones, and live measuring after it keeps them: every
+    /// unhook and rehook rewrites the methods' entries, and a mod's own background thread may be running one of
+    /// them (rewriting it under that thread crashed the game).
     /// </summary>
     private void Start(bool save) {
       _idleFrames = new FrameHistory();
@@ -388,10 +393,14 @@ namespace TimberProfiler {
       var deepChoice = _timing.DeepScanMod?.Value;
       var deep = save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
       var limit = Math.Max(1, _timing.HotMethodLimit.Value);
-      var config = string.Join("|", _timing.ProbeComponents.Value, _timing.ProbePatches.Value, deep, limit,
-          _timing.DeepHookLimit.Value);
-      var reuse = IsRecording && Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value;
-      if (IsRecording) Stop(keepHooks: reuse);
+      var config = string.Join("|", _timing.ProbeComponents.Value, _timing.ProbePatches.Value, limit);
+      var deepConfig = deep == null ? null : deep + "|" + _timing.DeepHookLimit.Value;
+      var keep = IsRecording && Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value
+          // Another deep mod, or a plain recording after a deep one (its extra hooks would inflate the report).
+          && (deepConfig == _deepConfig || _deepConfig == null || (deepConfig == null && !save));
+      var addDeep = keep && deepConfig != null && _deepConfig == null;
+      var reuse = keep && !addDeep;
+      if (IsRecording) Stop(keepHooks: keep);
       _ticks = _frames = 0;
       _lastFrameTicks = 0;
       Live = new LiveHistory();
@@ -408,13 +417,23 @@ namespace TimberProfiler {
         _probePatches = _timing.ProbePatches.Value;
         _capSeconds = Math.Max(1, _recordingSettings.RecordCapMinutes.Value) * 60;
         _hotMethodLimit = limit;
-        _deepMod = deep;
-        _deepHookLimit = _timing.DeepHookLimit.Value;
+        if (!keep) {
+          _deepMod = deep;
+          _deepHookLimit = _timing.DeepHookLimit.Value;
+        }
         var sourceMap = new SourceMap(_mods);
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
         _sampleHot = _timing.SampleHot.Value;
         if (reuse) {
           Probes.ResetCounters();
+        } else if (addDeep) {
+          var installStart = Stopwatch.GetTimestamp();
+          Probes.AddDeep(sourceMap, deep, _timing.DeepHookLimit.Value);
+          Probes.ResetCounters();
+          _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
+          _deepMod = deep;
+          _deepHookLimit = _timing.DeepHookLimit.Value;
+          _deepConfig = deepConfig;
         } else {
           var cacheName = _hotMethodLimit == 2000 ? "hot-methods.txt"
               : "hot-methods-" + _hotMethodLimit + ".txt";
@@ -432,6 +451,7 @@ namespace TimberProfiler {
               _probeComponents, _probePatches, _deepMod, _deepHookLimit);
           _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
           _hookConfig = config;
+          _deepConfig = deepConfig;
         }
         _diagnostics.Start(_timing.ReadGameTimers.Value);
         if (_timing.CollectModMetrics.Value) _modMetrics.Start(sourceMap);
@@ -453,11 +473,14 @@ namespace TimberProfiler {
         _focus.Reset(Application.isFocused, _start);
         IsRecording = true;
         Debug.Log("[TimberProfiler] " + (save ? "Recording" : "Live measuring") + " started, "
-            + (reuse ? "on the hooks already installed" : (Probes.Slots.Count - Probes.CachedHotCount)
+            + (reuse ? "on the hooks already installed"
+                : addDeep ? "with " + Probes.DeepMod + "'s methods added to the hooks already installed, "
+                    + (Probes.Slots.Count - Probes.CachedHotCount) + " methods hooked"
+                : (Probes.Slots.Count - Probes.CachedHotCount)
                 + " methods hooked, " + Probes.CachedHotCount + " previously hot methods skipped"));
       } catch (Exception e) {
         SavesReport = false;
-        _hookConfig = null;
+        _hookConfig = _deepConfig = null;
         Probes.Uninstall();
         _modMetrics.Stop();
         _diagnostics.Stop();
@@ -477,7 +500,7 @@ namespace TimberProfiler {
       _modMetrics.Stop();
       if (!keepHooks) {
         Probes.Uninstall();
-        _hookConfig = null;
+        _hookConfig = _deepConfig = null;
       }
       _diagnostics.Stop();
       try { _hotCache.Save(); }
@@ -560,6 +583,7 @@ namespace TimberProfiler {
             .Select(group => group.Key + ": " + group.Count() + " methods").ToArray(),
         DeepMod = Probes.DeepMod, DeepCandidates = Probes.DeepCandidates,
         DeepHookLimit = _deepHookLimit, DeepLimitSkipped = Probes.DeepLimitSkipped,
+        DeepShortSkipped = Probes.DeepShortSkipped,
         DeepHooked = allSlots.Count(slot => slot.MethodKind == Probes.Kind.DeepMethod && !slot.CachedHot),
         DeepSkipped = Probes.DeepSkipped.ToArray(),
         DeepUncalled = allSlots.Where(slot => slot.MethodKind == Probes.Kind.DeepMethod

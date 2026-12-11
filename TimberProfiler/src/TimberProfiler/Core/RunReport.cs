@@ -32,7 +32,7 @@ namespace TimberProfiler.Core {
     public string[] CallersNotFound = Array.Empty<string>();
     public string[] InitialHookCounts = Array.Empty<string>();
     public string DeepMod;
-    public int DeepCandidates, DeepHookLimit, DeepHooked, DeepLimitSkipped;
+    public int DeepCandidates, DeepHookLimit, DeepHooked, DeepLimitSkipped, DeepShortSkipped;
     public string[] DeepSkipped = Array.Empty<string>();
     public string[] DeepUncalled = Array.Empty<string>();
   }
@@ -97,6 +97,8 @@ namespace TimberProfiler.Core {
         b.AppendLine("  Initial extra method hooks: " + report.DeepHooked + " / " + report.DeepHookLimit
             + " cap; " + report.DeepCandidates + " candidates; "
             + report.DeepLimitSkipped + " skipped by cap");
+        if (report.DeepShortSkipped > 0)
+          b.AppendLine("  " + report.DeepShortSkipped + " short methods without loops not hooked: their time is in their callers'.");
         b.AppendLine("  Ordinary methods, lambdas, and job code are included when managed and hookable.");
         b.AppendLine("  Skipped or failed examples:");
         foreach (var item in report.DeepSkipped.Take(30)) b.AppendLine("    " + item);
