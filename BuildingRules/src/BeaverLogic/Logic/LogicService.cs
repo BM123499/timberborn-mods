@@ -13,6 +13,7 @@ namespace BeaverLogic.Logic {
 
     private readonly List<LogicBuilding>[] _slots = CreateSlots();
     private readonly Dictionary<LogicBuilding, int> _assigned = new();
+    private readonly List<LogicBuilding> _due = new();
     private int _tick;
 
     private static List<LogicBuilding>[] CreateSlots() {
@@ -50,11 +51,16 @@ namespace BeaverLogic.Logic {
       if (_slots[slot].Count == 0) {
         return;
       }
-      // Evaluation can change registration, so take a snapshot of this tick's group.
-      foreach (var building in _slots[slot].ToArray()) {
-        if (_assigned.TryGetValue(building, out var assigned) && assigned == slot) {
-          building.Evaluate();
+      // Evaluation can change registration, so keep a reusable snapshot of this tick's group.
+      _due.AddRange(_slots[slot]);
+      try {
+        foreach (var building in _due) {
+          if (_assigned.TryGetValue(building, out var assigned) && assigned == slot) {
+            building.Evaluate();
+          }
         }
+      } finally {
+        _due.Clear();
       }
     }
   }
