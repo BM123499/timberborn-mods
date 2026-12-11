@@ -403,10 +403,20 @@ namespace BeaverLogic.Logic {
     }
 
     /// <summary>Drops the actions on settings this building doesn't have (rules pasted from another one); how many.</summary>
-    public int DropUnsupported(RuleSet rules) {
+    public int DropUnsupported(RuleSet rules, List<(string Rule, string Setting)> details = null) {
       var dropped = 0;
       foreach (var entry in rules.Walk()) {
+        if (details != null) {
+          foreach (var action in entry.Rule.Actions.Where(a => !Has(a.Setting))) {
+            details.Add((entry.Number, action.Setting));
+          }
+        }
         dropped += entry.Rule.Actions.RemoveAll(a => !Has(a.Setting));
+      }
+      if (details != null) {
+        foreach (var action in rules.Otherwise.Where(a => !Has(a.Setting))) {
+          details.Add(("Otherwise", action.Setting));
+        }
       }
       return dropped + rules.Otherwise.RemoveAll(a => !Has(a.Setting));
     }

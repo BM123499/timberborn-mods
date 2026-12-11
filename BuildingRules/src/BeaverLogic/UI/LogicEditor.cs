@@ -267,7 +267,8 @@ namespace BeaverLogic.UI {
         Render();
         return;
       }
-      var dropped = _building.DropUnsupported(pasted);
+      var details = new List<(string Rule, string Setting)>();
+      var dropped = _building.DropUnsupported(pasted, details);
       WrapConditions(pasted);
       if (pasted.IsEmpty) {
         pasted.Rules.Add(new Rule(new Group(GroupKind.All)));
@@ -275,7 +276,10 @@ namespace BeaverLogic.UI {
       _edit = pasted;
       _values.Clear();
       ClosePicker();
-      _messageText = dropped > 0 ? _text.T("Editor.PastedDropped", dropped) : _text.T("Editor.Pasted");
+      _messageText = dropped > 0
+          ? _text.T("Editor.PastedDropped", dropped) + " · "
+              + string.Join(", ", details.Select(d => d.Rule + " · " + _text.SettingName(d.Setting)))
+          : _text.T("Editor.Pasted");
       Render();
     }
 
