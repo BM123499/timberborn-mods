@@ -583,6 +583,13 @@ namespace BeaverLogic.UI {
       head.style.alignItems = Align.FlexStart;
       // The rule's ↑ ↓ ✕ at the end of its condition's band, after "+ condition" / "+ logic".
       void RuleButtons(VisualElement band) {
+        Layout.Add(band, _skin.Button(_text.T("Rule.Duplicate"), () => {
+          FlushValues();
+          var copy = new RuleSet();
+          copy.Rules.Add(rule);
+          siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
+          Render();
+        }));
         if (position > 0) {
           Layout.Add(band, _skin.Up(RuleIcon, () => SwapRules(siblings, position, position - 1)));
         }

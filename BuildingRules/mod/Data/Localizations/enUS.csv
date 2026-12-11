@@ -314,6 +314,7 @@ BeaverLogic.Sprite.Pause,Paused,Status icon name
 BeaverLogic.Sprite.Death,Death,Status icon name
 BeaverLogic.Sprite.WellbeingHighscore,Wellbeing,Status icon name
 BeaverLogic.Rule.Remove,Remove this rule (and the rules inside it),Tooltip on a rule's ✕
+BeaverLogic.Rule.Duplicate,Duplicate,
 BeaverLogic.Setting.import,Import {0},"A district's import of a good, {0} = good"
 BeaverLogic.Setting.import.Group,Import (district),Caption of the import actions in the action picker
 BeaverLogic.Setting.export,Export {0},"A district's export of a good, {0} = good"
