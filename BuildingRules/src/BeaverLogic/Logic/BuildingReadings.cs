@@ -235,6 +235,10 @@ namespace BeaverLogic.Logic {
     public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
     public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
+      // No doorway, no district of its own: "this district" reads all of them.
+      if (!_districtBuilding && scope.IsOwn) {
+        scope = DistrictScope.All;
+      }
       switch (measure) {
         // Rounded down, as the game's bars are, so "at least 100" is true only when it is.
         case Measure.ConstructionProgress:

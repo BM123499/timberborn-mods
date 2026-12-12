@@ -442,38 +442,37 @@ namespace BeaverLogic.UI {
           }
         }
       }
-      if (readings.HasDistrict) {
-        yield return (_text.T("Picker.District"), null);
-        yield return (_text.MeasureName(Measure.DistrictStock), () => new MeasureCondition(Measure.DistrictStock, good, Direction.Below, 200, 150));
-        yield return (_text.MeasureName(Measure.DistrictFillRate), () => new MeasureCondition(Measure.DistrictFillRate, good, Direction.Below, 90, 70));
-        yield return (_text.MeasureName(Measure.DistrictProduced), () => new MeasureCondition(Measure.DistrictProduced, good, Direction.Below, 20) { Days = 3 });
-        yield return (_text.MeasureName(Measure.DistrictConsumed), () => new MeasureCondition(Measure.DistrictConsumed, good, Direction.Above, 20) { Days = 3 });
-        yield return (_text.MeasureName(Measure.DistrictNet), () => new MeasureCondition(Measure.DistrictNet, good, Direction.Below, 0) { Days = 3 });
-        yield return (_text.MeasureName(Measure.DistrictWellbeing), () => new MeasureCondition(Measure.DistrictWellbeing, "", Direction.Below, 10));
-        var need = _text.Needs.FirstOrDefault()?.Id ?? "";
-        yield return (_text.MeasureName(Measure.DistrictNeed), () => new MeasureCondition(Measure.DistrictNeed, need, Direction.Below, 50));
-        yield return (_text.T("Picker.Population"), null);
-        yield return (_text.MeasureName(Measure.DistrictPopulation), () => new MeasureCondition(Measure.DistrictPopulation, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictBeavers), () => new MeasureCondition(Measure.DistrictBeavers, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictAdults), () => new MeasureCondition(Measure.DistrictAdults, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictChildren), () => new MeasureCondition(Measure.DistrictChildren, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictBots), () => new MeasureCondition(Measure.DistrictBots, "", Direction.Below, 10));
-        yield return (_text.MeasureName(Measure.DistrictContaminated), () => new MeasureCondition(Measure.DistrictContaminated, "", Direction.Above, 0));
-        yield return (_text.MeasureName(Measure.DistrictContaminatedAdults), () => new MeasureCondition(Measure.DistrictContaminatedAdults, "", Direction.Above, 0));
-        yield return (_text.MeasureName(Measure.DistrictContaminatedChildren), () => new MeasureCondition(Measure.DistrictContaminatedChildren, "", Direction.Above, 0));
-        yield return (_text.T("Picker.Work"), null);
-        yield return (_text.MeasureName(Measure.DistrictJobs), () => new MeasureCondition(Measure.DistrictJobs, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictEmployed), () => new MeasureCondition(Measure.DistrictEmployed, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictUnemployed), () => new MeasureCondition(Measure.DistrictUnemployed, "", Direction.Above, 0));
-        yield return (_text.MeasureName(Measure.DistrictVacancies), () => new MeasureCondition(Measure.DistrictVacancies, "", Direction.Above, 0));
-        yield return (_text.MeasureName(Measure.DistrictHealthyWorkers), () => new MeasureCondition(Measure.DistrictHealthyWorkers, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictUnhealthyWorkers), () => new MeasureCondition(Measure.DistrictUnhealthyWorkers, "", Direction.Above, 0));
-        yield return (_text.T("Picker.Housing"), null);
-        yield return (_text.MeasureName(Measure.DistrictBeds), () => new MeasureCondition(Measure.DistrictBeds, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictOccupiedBeds), () => new MeasureCondition(Measure.DistrictOccupiedBeds, "", Direction.Below, 50));
-        yield return (_text.MeasureName(Measure.DistrictFreeBeds), () => new MeasureCondition(Measure.DistrictFreeBeds, "", Direction.Below, 5));
-        yield return (_text.MeasureName(Measure.DistrictHomeless), () => new MeasureCondition(Measure.DistrictHomeless, "", Direction.Above, 0));
-      }
+      // Always offered: a building without a doorway has no district, so these read all districts there.
+      yield return (_text.T("Picker.District"), null);
+      yield return (_text.MeasureName(Measure.DistrictStock), () => new MeasureCondition(Measure.DistrictStock, good, Direction.Below, 200, 150));
+      yield return (_text.MeasureName(Measure.DistrictFillRate), () => new MeasureCondition(Measure.DistrictFillRate, good, Direction.Below, 90, 70));
+      yield return (_text.MeasureName(Measure.DistrictProduced), () => new MeasureCondition(Measure.DistrictProduced, good, Direction.Below, 20) { Days = 3 });
+      yield return (_text.MeasureName(Measure.DistrictConsumed), () => new MeasureCondition(Measure.DistrictConsumed, good, Direction.Above, 20) { Days = 3 });
+      yield return (_text.MeasureName(Measure.DistrictNet), () => new MeasureCondition(Measure.DistrictNet, good, Direction.Below, 0) { Days = 3 });
+      yield return (_text.MeasureName(Measure.DistrictWellbeing), () => new MeasureCondition(Measure.DistrictWellbeing, "", Direction.Below, 10));
+      var need = _text.Needs.FirstOrDefault()?.Id ?? "";
+      yield return (_text.MeasureName(Measure.DistrictNeed), () => new MeasureCondition(Measure.DistrictNeed, need, Direction.Below, 50));
+      yield return (_text.T("Picker.Population"), null);
+      yield return (_text.MeasureName(Measure.DistrictPopulation), () => new MeasureCondition(Measure.DistrictPopulation, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictBeavers), () => new MeasureCondition(Measure.DistrictBeavers, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictAdults), () => new MeasureCondition(Measure.DistrictAdults, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictChildren), () => new MeasureCondition(Measure.DistrictChildren, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictBots), () => new MeasureCondition(Measure.DistrictBots, "", Direction.Below, 10));
+      yield return (_text.MeasureName(Measure.DistrictContaminated), () => new MeasureCondition(Measure.DistrictContaminated, "", Direction.Above, 0));
+      yield return (_text.MeasureName(Measure.DistrictContaminatedAdults), () => new MeasureCondition(Measure.DistrictContaminatedAdults, "", Direction.Above, 0));
+      yield return (_text.MeasureName(Measure.DistrictContaminatedChildren), () => new MeasureCondition(Measure.DistrictContaminatedChildren, "", Direction.Above, 0));
+      yield return (_text.T("Picker.Work"), null);
+      yield return (_text.MeasureName(Measure.DistrictJobs), () => new MeasureCondition(Measure.DistrictJobs, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictEmployed), () => new MeasureCondition(Measure.DistrictEmployed, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictUnemployed), () => new MeasureCondition(Measure.DistrictUnemployed, "", Direction.Above, 0));
+      yield return (_text.MeasureName(Measure.DistrictVacancies), () => new MeasureCondition(Measure.DistrictVacancies, "", Direction.Above, 0));
+      yield return (_text.MeasureName(Measure.DistrictHealthyWorkers), () => new MeasureCondition(Measure.DistrictHealthyWorkers, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictUnhealthyWorkers), () => new MeasureCondition(Measure.DistrictUnhealthyWorkers, "", Direction.Above, 0));
+      yield return (_text.T("Picker.Housing"), null);
+      yield return (_text.MeasureName(Measure.DistrictBeds), () => new MeasureCondition(Measure.DistrictBeds, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictOccupiedBeds), () => new MeasureCondition(Measure.DistrictOccupiedBeds, "", Direction.Below, 50));
+      yield return (_text.MeasureName(Measure.DistrictFreeBeds), () => new MeasureCondition(Measure.DistrictFreeBeds, "", Direction.Below, 5));
+      yield return (_text.MeasureName(Measure.DistrictHomeless), () => new MeasureCondition(Measure.DistrictHomeless, "", Direction.Above, 0));
       if (readings.HasPower) {
         yield return (_text.T("Picker.Power"), null);
         yield return (_text.MeasureName(Measure.BatteryCharge), () => new MeasureCondition(Measure.BatteryCharge, "", Direction.Below, 20, 60));
@@ -586,6 +585,7 @@ namespace BeaverLogic.UI {
     }
 
     private void RenderProgram() {
+      DefaultToAllDistricts();
       var offset = _program.scrollOffset;
       _program.Clear();
       RenderNow();
@@ -603,6 +603,18 @@ namespace BeaverLogic.UI {
       }));
       Layout.Add(content, RenderOtherwise());
       _program.schedule.Execute(() => _program.scrollOffset = offset);
+    }
+
+    /// <summary>A building without a doorway has no "this district": its district conditions say all districts.</summary>
+    private void DefaultToAllDistricts() {
+      if (_building.Readings.HasDistrict) {
+        return;
+      }
+      foreach (var m in _edit.AllNodes().OfType<MeasureCondition>()) {
+        if (DistrictMeasures.IsDistrict(m.Measure) && m.District.IsOwn) {
+          m.District = DistrictScope.All;
+        }
+      }
     }
 
     /// <summary>Most result tiles shown; the rest are counted in a last note.</summary>
@@ -1924,9 +1936,11 @@ namespace BeaverLogic.UI {
       }
     }
 
-    /// <summary>This district, all districts, then each district by name (and a chosen one that's gone).</summary>
+    /// <summary>This district (with a doorway), all districts, then each district by name (and a chosen one that's gone).</summary>
     private IEnumerable<(string, VisualElement, Action)> DistrictChoices(MeasureCondition m) {
-      yield return (_text.DistrictName(DistrictScope.Own), null, () => m.District = DistrictScope.Own);
+      if (_building.Readings.HasDistrict) {
+        yield return (_text.DistrictName(DistrictScope.Own), null, () => m.District = DistrictScope.Own);
+      }
       yield return (_text.DistrictName(DistrictScope.All), null, () => m.District = DistrictScope.All);
       var found = false;
       foreach (var district in _districtFinder.Districts) {
