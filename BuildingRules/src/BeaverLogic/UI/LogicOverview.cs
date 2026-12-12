@@ -40,6 +40,9 @@ namespace BeaverLogic.UI {
     private const float StatusWidth = 120f;
     private const float NowWidth = 190f;
     private const float ActionWidth = 110f;
+    private const float SharedNameWidth = 200f;
+    private const float SharedValueWidth = 90f;
+    private const float SharedManualWidth = 240f;
 
     public LogicOverview(PanelStack panels, LogicService logic, GlobalVariables globals, LogicEditor editor,
                          Skin skin, BlockText text) {
@@ -69,12 +72,12 @@ namespace BeaverLogic.UI {
       Skin.Padding(frame, 24, 28);
       _root.Add(frame);
 
-      // Header: title, the two tabs, Close. Nothing overlaps: the title and buttons are on one flex row.
+      // The title on the ribbon, ✕ on the corner; the two tabs below, clear of both.
+      _skin.TitleRibbon(frame, _text.T("Overview.Title"));
+      _skin.CloseCorner(frame, Close);
       var header = Layout.Add(frame, Layout.Row(12));
       header.style.flexWrap = Wrap.NoWrap;
-      Layout.Add(header, Skin.Text(_text.T("Overview.Title"), Skin.Title));
-      var spacer = Layout.Add(header, new VisualElement());
-      spacer.style.flexGrow = 1;
+      header.style.marginTop = 26;
       var tabNames = new[] { "Overview.Buildings", "Overview.Shared" };
       for (var i = 0; i < tabNames.Length; i++) {
         var index = i;
@@ -83,7 +86,6 @@ namespace BeaverLogic.UI {
           Render();
         })));
       }
-      Layout.Add(header, _skin.Button(_text.T("Overview.Close"), Close));
 
       // Buildings: search and filters (with counts) in a bar of their own, then the table.
       _buildingsTab = Layout.Add(frame, Layout.Column());
@@ -110,12 +112,14 @@ namespace BeaverLogic.UI {
         if (FilterKeys[i] == "Overview.Overrides") filter.tooltip = _text.T("Overview.OverridesHint");
         _filterButtons.Add(filter);
       }
-      Layout.Add(_buildingsTab, TableHeader());
+      var tableHead = Layout.Add(_buildingsTab, TableHeader());
+      tableHead.style.marginRight = 10;  // the list's scroller: keep the titles over their columns
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
       scroll.style.flexGrow = 1;
       scroll.style.minHeight = 100;
       Skin.ThinScroller(scroll, 10);
+      scroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;  // the header leaves room for it
       _buildingsTab.Add(scroll);
       _rows = Layout.Add(scroll, Layout.Column());
 
@@ -133,14 +137,17 @@ namespace BeaverLogic.UI {
       Layout.Add(manualRow, _manualValue);
       Layout.Add(manualRow, _skin.Button(_text.T("Overview.Set"), SetManual));
       _manualMessage = Layout.Add(_sharedTab, Skin.Text("", Skin.Small, Skin.Yellow));
+      var sharedHead = Layout.Add(_sharedTab, SharedHeader());
+      sharedHead.style.marginRight = 10;
       var sharedScroll = new ScrollView(ScrollViewMode.Vertical);
       sharedScroll.AddToClassList("game-scroll-view");
       sharedScroll.style.flexGrow = 1;
       sharedScroll.style.minHeight = 100;
       Skin.ThinScroller(sharedScroll, 10);
+      sharedScroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
       _sharedTab.Add(sharedScroll);
       _shared = Layout.Add(sharedScroll, Layout.Column());
-      _shared.userData = 6f;
+      _shared.userData = 0f;
       _root.schedule.Execute(RefreshValues).Every(1000);
     }
 
@@ -159,6 +166,19 @@ namespace BeaverLogic.UI {
       end.style.width = ActionWidth;
       end.style.flexShrink = 0;
       Layout.Add(head, end);
+      return head;
+    }
+
+    private VisualElement SharedHeader() {
+      var head = Layout.Row(8);
+      head.style.flexWrap = Wrap.NoWrap;
+      Skin.Padding(head, 4, 8);
+      head.style.borderBottomWidth = 2;
+      head.style.borderBottomColor = Skin.Rim;
+      Cell(head, _text.T("Overview.Name"), SharedNameWidth, Skin.Yellow);
+      Cell(head, _text.T("Overview.Value"), SharedValueWidth, Skin.Yellow);
+      Cell(head, _text.T("Overview.ColSetBy"), 0, Skin.Yellow);
+      Cell(head, _text.T("Overview.Manual"), SharedManualWidth, Skin.Yellow);
       return head;
     }
 
@@ -314,29 +334,43 @@ namespace BeaverLogic.UI {
       _shared.Clear();
       _sharedLabels.Clear();
       foreach (var name in _globals.Names) {
-        var card = Card(_shared);
-        card.style.flexWrap = Wrap.Wrap;
-        var sharedLabel = Layout.Add(card, Skin.Text("", Skin.Normal, Skin.Bold));
-        _sharedLabels.Add((name, sharedLabel));
-        if (_globals.TryGetManual(name, out var manual)) {
-          var row = Layout.Add(card, Layout.Row(8));
-          Layout.Add(row, Skin.Text(_text.T("Overview.Manual") + " · " + BlockText.VariableNumber(manual), Skin.Small));
-          Layout.Add(row, _skin.Button(_text.T("Overview.Edit"), () => {
-            _manualName.SetValueWithoutNotify(name);
-            _manualValue.SetValueWithoutNotify(BlockText.VariableNumber(manual));
-          }).Compact());
-          Layout.Add(row, _skin.Button(_text.T("Overview.Remove"), () => {
-            _globals.RemoveManual(name);
-            Render();
-          }).Compact());
-        }
+        var row = Layout.Add(_shared, Layout.Row(8));
+        row.style.flexWrap = Wrap.NoWrap;
+        row.style.alignItems = Align.Center;
+        Skin.Padding(row, 4, 8);
+        row.style.borderBottomWidth = 1;
+        row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
+        Cell(row, name, SharedNameWidth);
+        _sharedLabels.Add((name, Cell(row, "", SharedValueWidth)));
+        var writers = Layout.Add(row, Layout.Row(6));
+        writers.style.flexGrow = 1;
+        writers.style.flexShrink = 1;
+        writers.style.flexBasis = 0;
+        writers.style.minWidth = 0;
         foreach (var (owner, contribution) in _globals.Contributors(name)) {
           if (owner is LogicBuilding building && building) {
-            Layout.Add(card, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
+            Layout.Add(writers, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
               Close();
               _editor.Open(building);
             }).Compact());
           }
+        }
+        var manualCell = Layout.Add(row, Layout.Row(6));
+        manualCell.style.flexWrap = Wrap.NoWrap;
+        manualCell.style.width = SharedManualWidth;
+        manualCell.style.flexShrink = 0;
+        if (_globals.TryGetManual(name, out var manual)) {
+          Layout.Add(manualCell, Skin.Text(BlockText.VariableNumber(manual), Skin.Small));
+          Layout.Add(manualCell, _skin.Button(_text.T("Overview.Edit"), () => {
+            _manualName.SetValueWithoutNotify(name);
+            _manualValue.SetValueWithoutNotify(BlockText.VariableNumber(manual));
+          }).Compact());
+          Layout.Add(manualCell, _skin.Button(_text.T("Overview.Remove"), () => {
+            _globals.RemoveManual(name);
+            Render();
+          }).Compact());
+        } else {
+          Layout.Add(manualCell, Skin.Text("–", Skin.Small));
         }
       }
       if (_globals.Names.Count() == 0) {
@@ -364,8 +398,7 @@ namespace BeaverLogic.UI {
     private void RefreshValues() {
       foreach (var (name, label) in _sharedLabels) {
         var value = _globals.Read(name, Combine.Total) ?? 0f;
-        label.text = name + " = " + BlockText.VariableNumber(value) + " · " + _globals.Writers(name)
-            + " " + _text.T("Overview.Contributors");
+        label.text = BlockText.VariableNumber(value);
       }
     }
 

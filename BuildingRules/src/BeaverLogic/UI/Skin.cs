@@ -128,6 +128,41 @@ namespace BeaverLogic.UI {
       e.style.unityBackgroundImageTintColor = DarkWood;
     }
 
+    /// <summary>
+    /// A window's title on the game's header ribbon, centred on the top edge of <paramref name="frame"/>.
+    /// </summary>
+    public void TitleRibbon(VisualElement frame, string title) {
+      var head = new VisualElement();
+      head.style.position = Position.Absolute;
+      head.style.left = head.style.right = 0;
+      head.style.top = -13;
+      head.style.flexDirection = FlexDirection.Row;
+      head.style.justifyContent = Justify.Center;
+      head.pickingMode = PickingMode.Ignore;
+      var ribbon = new VisualElement();
+      Ribbon(ribbon);
+      Padding(ribbon, 0, 60);
+      // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip.
+      ribbon.style.minHeight = 60;
+      ribbon.style.justifyContent = Justify.Center;
+      ribbon.Add(Text(title, Title, Bold));
+      head.Add(ribbon);
+      frame.Add(head);
+    }
+
+    /// <summary>The game's ✕ on the top right corner of <paramref name="frame"/>.</summary>
+    public void CloseCorner(VisualElement frame, Action onClick) {
+      var close = new Button(() => {
+        ClickSound();
+        onClick();
+      });
+      close.AddToClassList("close-button");
+      close.style.position = Position.Absolute;
+      close.style.top = -2;
+      close.style.right = -4;
+      frame.Add(close);
+    }
+
     /// <summary>A container's textured background: ALL green, ANY blue, NONE red stripes.</summary>
     public void Group(VisualElement e, GroupKind kind) {
       var image = kind switch {

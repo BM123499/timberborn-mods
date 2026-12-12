@@ -127,7 +127,6 @@ namespace BeaverLogic.UI {
     /// With <paramref name="accept"/> (the icon maker, whose picks apply at once and keep it open): an Accept button
     /// under the list closes it, in place of the ✕.
     /// </summary>
-    private const int RibbonHeight = 60;
 
     private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
                             string accept = null) {
@@ -158,32 +157,15 @@ namespace BeaverLogic.UI {
       Skin.Padding(box, 22, 26);
       _picker.Add(box);
 
-      // The title on the game's header ribbon, centred on the frame's top edge like the game's panels; ✕ closes.
-      var head = Layout.Add(box, new VisualElement());
-      head.style.flexDirection = FlexDirection.Row;
-      head.style.justifyContent = Justify.Center;
-      // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip. Its
-      // middle sits on the frame's top edge (the frame's padding is 22).
-      head.style.marginTop = -22 - RibbonHeight / 2 + 19;
-      head.style.marginBottom = -6;
-      var ribbon = Layout.Add(head, new VisualElement());
-      _skin.Ribbon(ribbon);
-      Skin.Padding(ribbon, 0, 60);
-      ribbon.style.minHeight = RibbonHeight;
-      ribbon.style.justifyContent = Justify.Center;
-      ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
+      // The title on the game's header ribbon; ✕ closes.
+      _skin.TitleRibbon(box, title);
       if (accept == null) {
-        var close = new Button(() => {
-          _skin.ClickSound();
-          ClosePicker();
-        });
-        close.AddToClassList("close-button");
-        // On the frame's top right corner, a little outside it (like the game's windows).
-        close.style.position = Position.Absolute;
-        close.style.top = -2;
-        close.style.right = -4;
-        box.Add(close);
+        _skin.CloseCorner(box, ClosePicker);
       }
+      // Room for the ribbon's lower half.
+      var room = Layout.Add(box, new VisualElement());
+      room.style.height = 12;
+      room.style.flexShrink = 0;
 
       var body = Layout.Add(box, Layout.Row(0));
       body.style.flexWrap = Wrap.NoWrap;

@@ -129,6 +129,7 @@ namespace BeaverLogic.UI {
       frame.style.width = 1140;
       frame.style.height = 740;
       frame.style.alignItems = Align.Stretch;
+      frame.style.overflow = Overflow.Visible;  // the title ribbon sticks out above it
       var content = _root.Q("Content");
       // The dialog keeps its content in a narrow centred column: stretch everything from the frame down.
       for (var e = content; e != null && e != frame; e = e.parent) {
@@ -152,8 +153,9 @@ namespace BeaverLogic.UI {
       var header = Layout.Row(14);
       header.style.flexWrap = Wrap.NoWrap;
       header.style.paddingBottom = 8;
+      header.style.marginTop = 24;  // clear of the title ribbon (the copy / paste message sits in the middle)
       window.Add(header);
-      Layout.Add(header, Skin.Text(_text.T("Editor.Title"), Skin.Title));
+      _skin.TitleRibbon(frame, _text.T("Editor.Title"));
       _enabledButton = Layout.Add(header, _skin.Button("", () => {
         _enabled = !_enabled;
         Render();
@@ -177,6 +179,7 @@ namespace BeaverLogic.UI {
 
       // What each setting is now: a strip of tiles under the header (not chips crowding the title row).
       _now = Layout.Row(8);
+      _now.style.flexWrap = Wrap.NoWrap;  // one line: the tiles shrink, the rest are counted
       _now.style.paddingBottom = 10;
       window.Add(_now);
 
@@ -524,7 +527,7 @@ namespace BeaverLogic.UI {
     }
 
     /// <summary>Most result tiles shown; the rest are counted in a last note.</summary>
-    private const int MaxNowTiles = 8;
+    private const int MaxNowTiles = 6;
 
     /// <summary>Under the header: a tile per setting (its name, what it is now, which rule or the default set it).</summary>
     private void RenderNow() {
@@ -547,16 +550,25 @@ namespace BeaverLogic.UI {
             : _text.StateLabel(_building, pair.Key, pair.Value.State);
         var tile = Layout.Add(_now, Layout.Column());
         tile.userData = 0f;
-        tile.style.minWidth = 150;
+        tile.style.flexBasis = 150;
+        tile.style.minWidth = 0;
         tile.style.flexShrink = 1;
+        tile.style.overflow = Overflow.Hidden;
         _skin.Chip(tile, pair.Key != Settings.Works || pair.Value.State == Settings.Work);
         Skin.Padding(tile, 4, 12);
         tile.Add(Skin.Text(SettingName(pair.Key).ToUpperInvariant(), Skin.Small, Skin.Yellow));
         tile.Add(Skin.Text(what, Skin.Normal, Skin.Bold));
         tile.Add(Skin.Text(by, Skin.Small));
+        foreach (var line in tile.Query<Label>().ToList()) {
+          line.style.whiteSpace = WhiteSpace.NoWrap;
+          line.style.overflow = Overflow.Hidden;
+          line.style.textOverflow = TextOverflow.Ellipsis;
+        }
       }
       if (ordered.Count > MaxNowTiles) {
-        Layout.Add(_now, Skin.Text(_text.T("Panel.More", ordered.Count - MaxNowTiles), Skin.Small, Skin.Yellow));
+        var more = Layout.Add(_now, Skin.Text(_text.T("Panel.More", ordered.Count - MaxNowTiles), Skin.Small, Skin.Yellow));
+        more.style.flexShrink = 0;
+        more.style.whiteSpace = WhiteSpace.NoWrap;
       }
     }
 
@@ -1285,7 +1297,7 @@ namespace BeaverLogic.UI {
         return noneImage;
       }
       var (path, faded) = action.Setting switch {
-        Settings.Works => ("pause-button-paused-bare", false),
+        Settings.Works => ("pause-button-unpaused-bare", false),
         Settings.Gate or Settings.Regulator =>
             (action.State == GateTarget.Open ? "ico-gate-open" : "ico-gate-closed", false),
         Settings.FarmWork => (action.State == FarmWorkTarget.Planting ? "ico-planting" : "ico-harvesting", false),
@@ -1309,7 +1321,7 @@ namespace BeaverLogic.UI {
       }
       var image = new Image { image = texture };
       image.style.width = image.style.height = size;
-      if (path == "pause-button-paused-bare") {
+      if (path == "pause-button-unpaused-bare") {
         // The game's pause toggle shows "‖ ▷": its left half (the bars) for Pause, its right half (play) for Work.
         image.uv = new Rect(action.State == Settings.Work ? 0.5f : 0f, 0f, 0.5f, 1f);
         image.style.width = size / 2f;
