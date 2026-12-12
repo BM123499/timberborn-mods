@@ -22,6 +22,9 @@ namespace BeaverLogic.Core.Blocks {
 
     WireState Wire { get; }
 
+    /// <summary>Another building's signal; null: it's gone, in error, or none chosen.</summary>
+    bool? Signal(string id, string name);
+
     /// <summary>Null when it doesn't apply to this building (no recipe, no power...).</summary>
     bool? Is(BuildingState state);
 

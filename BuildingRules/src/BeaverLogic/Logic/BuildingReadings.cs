@@ -49,6 +49,7 @@ namespace BeaverLogic.Logic {
     public readonly ScienceService Science;
     public readonly DistrictCenterRegistry Districts;
     public readonly DistrictFinder DistrictFinder;
+    public readonly SignalFinder Signals;
     public readonly WellbeingService Wellbeing;
     /// <summary>The whole settlement's daily samples (the game's statistics window).</summary>
     public readonly GlobalGoodSamplingRegistry GlobalSamples;
@@ -80,7 +81,8 @@ namespace BeaverLogic.Logic {
                            ScienceService science, DistrictCenterRegistry districts,
                            GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder,
                            WellbeingService wellbeing, IBlockService blocks, GlobalVariables globals, PlantingService planting,
-                           PopulationService population, PopulationDataCollector collector) {
+                           PopulationService population, PopulationDataCollector collector, SignalFinder signals) {
+      Signals = signals;
       Planting = planting;
       _population = population;
       _collector = collector;
@@ -543,6 +545,11 @@ namespace BeaverLogic.Logic {
         return null;
       }
       return global ? _s.Globals.Read(name, combine) : _local?.Invoke(name) ?? 0f;
+    }
+
+    public bool? Signal(string id, string name) {
+      var source = _s.Signals.Find(id, name);
+      return source && source.State != AutomatorState.Error ? source.State == AutomatorState.On : null;
     }
 
     public bool? Is(BuildingState state) {

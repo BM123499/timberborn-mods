@@ -532,3 +532,11 @@ BeaverLogic.Unit.BatteryStored,hph,"Horsepower hours, as the game writes it"
 BeaverLogic.Measure.BatteryCapacity,Battery capacity,"Condition: what the network's batteries can hold"
 BeaverLogic.Unit.BatteryCapacity,hph,
 BeaverLogic.Measure.DistrictCapacity,Storage capacity for,"Condition: how much of a good the district can store, followed by the good"
+BeaverLogic.Leaf.Signal,Signal of a building,"Condition picker: another building's on / off signal, without a wire"
+BeaverLogic.Leaf.SignalOn,{0} is On,"Condition: a signal source's name"
+BeaverLogic.Leaf.SignalOff,{0} is Off,"Condition: a signal source's name"
+BeaverLogic.Field.Signal,Signal of,
+BeaverLogic.Field.SignalOn,is On,
+BeaverLogic.Field.SignalOff,is Off,
+BeaverLogic.Field.ChooseSignal,choose a building,
+BeaverLogic.Picker.Signal,Choose a signal,"Picker title: the list of levers, sensors and other signal sources"

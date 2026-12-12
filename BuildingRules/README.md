@@ -14,7 +14,8 @@ Choose **Custom color…** to enter six RGB hex digits, with or without `#`. The
 shows custom colors as `#RRGGBB`, alongside their swatch.
 
 Beaver Logic adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
-inventory and production, seasons, water, power, workers, and wired automation. Actions can pause a building,
+inventory and production, seasons, water, power, workers, wired automation, and the
+signal of any lever or sensor in the settlement, with no wire. Actions can pause a building,
 change a recipe or floodgate height, control storage, show a warning, and more.
 
 ## Start with a preset

@@ -148,6 +148,10 @@ namespace BeaverLogic.Core.Blocks {
         case WireCondition x:
           sb.Append("X[").Append(x.NotWired ? '2' : x.On ? '1' : '0').Append(']');
           return;
+        case SignalCondition g:
+          sb.Append("G[").Append(Escape(g.Id)).Append(';').Append(Escape(g.Name)).Append(';').Append(g.On ? '1' : '0')
+              .Append(']');
+          return;
         case BuildingStateCondition b:
           sb.Append("B[").Append(b.State).Append(']');
           return;
@@ -284,6 +288,9 @@ namespace BeaverLogic.Core.Blocks {
         case 'X':
           Expect(args, 1, tag);
           return new WireCondition(args[0] == "1", args[0] == "2");
+        case 'G':
+          Expect(args, 3, tag);
+          return new SignalCondition { Id = Unescape(args[0]), Name = Unescape(args[1]), On = args[2] == "1" };
         case 'B':
           Expect(args, 1, tag);
           if (!Enum.TryParse<BuildingState>(args[0], out var state)) {

@@ -17,11 +17,13 @@ namespace BeaverLogic.UI {
     private readonly ILoc _loc;
     private readonly IGoodService _goods;
     private readonly DistrictFinder _districts;
+    private readonly SignalFinder _signals;
     private readonly FactionNeedService _needs;
     private readonly NeedGroupSpecService _needGroups;
 
     public BlockText(ILoc loc, IGoodService goods, DistrictFinder districts, FactionNeedService needs,
-                     NeedGroupSpecService needGroups) {
+                     NeedGroupSpecService needGroups, SignalFinder signals) {
+      _signals = signals;
       _needs = needs;
       _needGroups = needGroups;
       _loc = loc;
@@ -106,6 +108,12 @@ namespace BeaverLogic.UI {
         measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock
             or Measure.ReadyToCollect or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet
             or Measure.DistrictCapacity;
+
+    /// <summary>The source's name now (renamed: the new one; gone: the saved one).</summary>
+    public string SignalName(SignalCondition signal) {
+      var source = _signals.Find(signal.Id, signal.Name);
+      return source ? source.AutomatorName : signal.Name.Length > 0 ? signal.Name : T("Field.ChooseSignal");
+    }
 
     /// <summary>A variable's value: up to two decimals, no unit ("12", "0.25", "-3.5").</summary>
     public static string VariableNumber(float value) => value.ToString("0.##", CultureInfo.CurrentCulture);
@@ -232,6 +240,8 @@ namespace BeaverLogic.UI {
           return T(c.Value ? "Leaf.True" : "Leaf.False");
         case WireCondition x:
           return T(x.NotWired ? "Leaf.WireNone" : x.On ? "Leaf.WireOn" : "Leaf.WireOff");
+        case SignalCondition g:
+          return T(g.On ? "Leaf.SignalOn" : "Leaf.SignalOff", SignalName(g));
         case BuildingStateCondition b:
           return T("Leaf.BuildingState", T("State." + b.State));
         case SettingCondition { IsRange: true } t:
@@ -263,6 +273,8 @@ namespace BeaverLogic.UI {
           return T("Reading.Now", Seasons(readings.Season));
         case WireCondition:
           return T("Reading.Now", T("Wire." + readings.Wire));
+        case SignalCondition g:
+          return readings.Signal(g.Id, g.Name) is { } on ? T("Reading.Now", T(on ? "Wire.On" : "Wire.Off")) : T("Reading.None");
         case BuildingStateCondition b:
           return readings.Is(b.State) switch {
             true => T("Reading.Yes"),

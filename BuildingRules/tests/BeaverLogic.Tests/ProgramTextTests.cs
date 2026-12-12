@@ -163,6 +163,20 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void SignalConditionRoundTripsAndNeedsItsSource() {
+      var signal = new SignalCondition { Id = "a1", Name = "Lever; 1]", On = false };
+      var text = ProgramText.Write(BlockProgram.WorksWhen(new Group(GroupKind.All, signal)));
+      var read = Assert.Single(ProgramText.Read(text).AllNodes().OfType<SignalCondition>());
+      Assert.Equal((signal.Id, signal.Name, signal.On), (read.Id, read.Name, read.On));
+      var readings = new FakeReadings();
+      Assert.False(read.Evaluate(readings, out _));  // gone: not "off" either
+      readings.Signals["a1"] = false;
+      Assert.True(read.Evaluate(readings, out _));
+      readings.Signals["a1"] = true;
+      Assert.False(read.Evaluate(readings, out _));
+    }
+
+    [Fact]
     public void NewBlocksRoundTrip() {
       var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
           new BuildingStateCondition(BuildingState.OutputFull),

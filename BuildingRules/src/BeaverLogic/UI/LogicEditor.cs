@@ -1,3 +1,5 @@
+using Timberborn.EntitySystem;
+using Timberborn.Automation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,6 +60,7 @@ namespace BeaverLogic.UI {
     private readonly InputBoxShower _inputBox;
     private readonly InputBlocker _inputBlocker;
     private readonly DistrictFinder _districtFinder;
+    private readonly SignalFinder _signals;
     private readonly GlobalVariables _globals;
     /// <summary>
     /// The variable actions' values being edited, as objects (their chips change them in place); written back into
@@ -95,7 +98,8 @@ namespace BeaverLogic.UI {
                        IGoodService goods, GoodDescriber goodDescriber, StatusSpriteLoader statusSprites,
                        InputBoxShower inputBox, InputBlocker inputBlocker, DistrictFinder districtFinder,
                        GoodsGroupSpecService goodGroups, BadgeMaker badges,
-                       NoticeSounds sounds, GlobalVariables globals) {
+                       NoticeSounds sounds, GlobalVariables globals, SignalFinder signals) {
+      _signals = signals;
       _globals = globals;
       _badges = badges;
       _sounds = sounds;
@@ -519,6 +523,9 @@ namespace BeaverLogic.UI {
       }
       yield return (_text.T("Picker.Other"), null);
       yield return (_text.MeasureName(Measure.SciencePoints), () => new MeasureCondition(Measure.SciencePoints, "", Direction.Above, 1000));
+      if (SignalSources().Any()) {
+        yield return (_text.T("Leaf.Signal"), () => new SignalCondition());
+      }
       yield return (_text.T("Leaf.True"), () => new ConstantCondition(true));
       yield return (_text.T("Leaf.False"), () => new ConstantCondition(false));
       var locals = KnownVariables(false);
@@ -594,6 +601,7 @@ namespace BeaverLogic.UI {
 
     private void RenderProgram() {
       DefaultToAllDistricts();
+      RefreshSignals();
       var offset = _program.scrollOffset;
       _program.Clear();
       RenderNow();
@@ -622,6 +630,34 @@ namespace BeaverLogic.UI {
         if (DistrictMeasures.IsDistrict(m.Measure) && m.District.IsOwn) {
           m.District = DistrictScope.All;
         }
+      }
+    }
+
+    /// <summary>The settlement's signal sources but this building's own.</summary>
+    private IEnumerable<Automator> SignalSources() {
+      var own = _building.GetComponent<Automator>();
+      return _signals.Sources.Where(source => source != own);
+    }
+
+    /// <summary>Keeps the chosen sources' saved names (and ids, for rules from another game) as they are now.</summary>
+    private void RefreshSignals() {
+      foreach (var signal in _edit.AllNodes().OfType<SignalCondition>()) {
+        var source = _signals.Find(signal.Id, signal.Name);
+        if (source) {
+          signal.Id = source.AutomatorId;
+          signal.Name = source.AutomatorName;
+        }
+      }
+    }
+
+    private IEnumerable<(string, VisualElement, Action)> SignalChoices(SignalCondition signal) {
+      foreach (var source in SignalSources().OrderBy(s => s.SortingKey)) {
+        var chosen = source;
+        var image = source.GetComponent<LabeledEntity>() is { } labeled ? Icon(labeled.Image) : null;
+        yield return (source.AutomatorName, image, () => {
+          signal.Id = chosen.AutomatorId;
+          signal.Name = chosen.AutomatorName;
+        });
       }
     }
 
@@ -1906,6 +1942,15 @@ namespace BeaverLogic.UI {
         case SettingCondition t:
           Layout.Add(tile, Skin.Text(_text.T("Field.SettingIs", SettingName(t.Setting)), Skin.Normal, Skin.Bold));
           Layout.Add(tile, Choice(_building.StateLabel(t.Setting, t.State), SettingName(t.Setting), () => SettingStateChoices(t)));
+          break;
+        case SignalCondition g:
+          Layout.Add(tile, Skin.Text(_text.T("Field.Signal"), Skin.Normal, Skin.Bold));
+          Layout.Add(tile, Choice(_text.SignalName(g), _text.T("Picker.Signal"), () => SignalChoices(g)));
+          Layout.Add(tile, Choice(_text.T(g.On ? "Field.SignalOn" : "Field.SignalOff"), null,
+              () => new (string, VisualElement, Action)[] {
+                (_text.T("Field.SignalOn"), null, () => g.On = true),
+                (_text.T("Field.SignalOff"), null, () => g.On = false),
+              }));
           break;
         case WireCondition x:
           Layout.Add(tile, Skin.Text(_text.T("Field.Wire"), Skin.Normal, Skin.Bold));

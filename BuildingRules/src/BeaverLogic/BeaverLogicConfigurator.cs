@@ -28,6 +28,7 @@ namespace BeaverLogic {
 
     protected override void Configure() {
       Bind<DistrictFinder>().AsSingleton();
+      Bind<SignalFinder>().AsSingleton();
       Bind<BadgeMaker>().AsSingleton();
       Bind<NoticeSounds>().AsSingleton();
       Bind<ReadingServices>().AsSingleton();

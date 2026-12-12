@@ -10,6 +10,10 @@ namespace BeaverLogic.Tests {
     public WireState Wire { get; set; } = WireState.Disconnected;
     public readonly Dictionary<BuildingState, bool> States = new();
 
+    public readonly Dictionary<string, bool> Signals = new();
+
+    public bool? Signal(string id, string name) => Signals.TryGetValue(id, out var v) ? v : null;
+
     public bool? Is(BuildingState state) => States.TryGetValue(state, out var v) ? v : null;
 
     public readonly Dictionary<string, string> SettingStates = new();

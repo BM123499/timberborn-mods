@@ -545,4 +545,18 @@ namespace BeaverLogic.Core.Blocks {
       return On ? state == WireState.On : state == WireState.Off;
     }
   }
+
+  /// <summary>Another building's on / off signal (a lever, a sensor), read without a wire.</summary>
+  public sealed class SignalCondition : Condition {
+    /// <summary>The source's entity id and name; both empty: none chosen yet.</summary>
+    public string Id = "";
+    public string Name = "";
+    public bool On = true;
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      // Gone or not chosen: neither on nor off.
+      return readings.Signal(Id, Name) == On;
+    }
+  }
 }
