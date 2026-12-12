@@ -40,9 +40,6 @@ namespace BeaverLogic.UI {
     private VisualElement _overrides;
     private string _shownOverrides;
     private GameButton _copyOriginal;
-    private GameButton _storagePreset;
-    private GameButton _pumpPreset;
-    private GameButton _gathererPreset;
     private LogicBuilding _building;
     private string _shownTree;
     private bool _showAllSettings;
@@ -129,18 +126,6 @@ namespace BeaverLogic.UI {
         }
       }));
       _edit.style.minHeight = 30;
-      _storagePreset = Layout.Add(_content, _skin.Button(_text.T("Panel.StoragePreset"), () => {
-        if (_building) _editor.OpenStoragePreset(_building);
-      }));
-      _storagePreset.ToggleDisplayStyle(false);
-      _pumpPreset = Layout.Add(_content, _skin.Button(_text.T("Panel.PumpPreset"), () => {
-        if (_building) _editor.OpenPumpPreset(_building);
-      }));
-      _pumpPreset.ToggleDisplayStyle(false);
-      _gathererPreset = Layout.Add(_content, _skin.Button(_text.T("Panel.GathererPreset"), () => {
-        if (_building) _editor.OpenGathererPreset(_building);
-      }));
-      _gathererPreset.ToggleDisplayStyle(false);
       _copyOriginal = Layout.Add(_content, _skin.Button(_text.T("Panel.CopyOriginal"), () => {
         if (_building?.UnreadableProgram != null) {
           GUIUtility.systemCopyBuffer = _building.UnreadableProgram;
@@ -148,7 +133,7 @@ namespace BeaverLogic.UI {
       }));
       _copyOriginal.ToggleDisplayStyle(false);
 
-      foreach (var preset in new[] { _storagePreset, _pumpPreset, _gathererPreset, _copyOriginal }) {
+      foreach (var preset in new[] { _copyOriginal }) {
         preset.Label.style.whiteSpace = WhiteSpace.Normal;
         preset.Label.style.flexShrink = 1;
       }
@@ -213,12 +198,6 @@ namespace BeaverLogic.UI {
       }
       _root.ToggleDisplayStyle(true);
       var rules = _building.Rules;
-      _storagePreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.HasStockpile
-          && _building.Has(Settings.Emptying) && _building.UnreadableProgram == null);
-      _pumpPreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.HasIntakeWater
-          && _building.Has(Settings.PumpDepth) && _building.CanPause);
-      _gathererPreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.Yields != null
-          && _building.Has(Settings.Gathering) && _building.CanPause);
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
       _edit.ToggleDisplayStyle(rules.IsEmpty && _building.UnreadableProgram == null);
       if (_building.UnreadableProgram != null) {

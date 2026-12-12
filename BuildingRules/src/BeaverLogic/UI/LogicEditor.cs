@@ -226,45 +226,6 @@ namespace BeaverLogic.UI {
       Render();
     }
 
-    /// <summary>Shows a storage automation example as an editable draft.</summary>
-    public void OpenStoragePreset(LogicBuilding building) {
-      Open(building);
-      var rules = new RuleSet();
-      rules.Rules.Add(new Rule(
-          new Group(GroupKind.All, new MeasureCondition(Measure.StockpileFill, "", Direction.Above, 70, 30)),
-          new RuleAction(Settings.Emptying, "empty")));
-      rules.Otherwise.Add(new RuleAction(Settings.Emptying, "keep"));
-      _edit = rules;
-      _enabled = true;
-      Render();
-    }
-
-    /// <summary>Shows an intake-water safety rule as an editable draft.</summary>
-    public void OpenPumpPreset(LogicBuilding building) {
-      Open(building);
-      var rules = new RuleSet();
-      rules.Rules.Add(new Rule(
-          new Group(GroupKind.All, new MeasureCondition(Measure.WaterContamination, "", Direction.Above, 5, 0)),
-          new RuleAction(Settings.Works, Settings.Pause)));
-      rules.Otherwise.Add(new RuleAction(Settings.Works, Settings.Work));
-      _edit = rules;
-      _enabled = true;
-      Render();
-    }
-
-    /// <summary>Runs a gatherer while it has something ready to collect.</summary>
-    public void OpenGathererPreset(LogicBuilding building) {
-      Open(building);
-      var rules = new RuleSet();
-      rules.Rules.Add(new Rule(
-          new Group(GroupKind.All, new MeasureCondition(Measure.ReadyToCollect, "", Direction.Above, 0)),
-          new RuleAction(Settings.Works, Settings.Work)));
-      rules.Otherwise.Add(new RuleAction(Settings.Works, Settings.Pause));
-      _edit = rules;
-      _enabled = true;
-      Render();
-    }
-
     /// <summary>A rule's condition is always a container (same meaning: "All of these" around a lone block).</summary>
     private static void WrapConditions(RuleSet rules) {
       foreach (var entry in rules.Walk()) {
