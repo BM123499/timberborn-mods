@@ -54,7 +54,11 @@ namespace TimberProfiler {
     private bool _sampleHot;
     private bool _frameOnly;
     private bool _phaseMode;
+    private bool _phaseWorkers;
     internal bool PhaseMode => _phaseMode;
+    internal bool PhaseWorkers => _phaseWorkers;
+    private string CaptureName => _frameOnly ? "frame only" : !_phaseMode ? "methods"
+        : _phaseWorkers ? "phases (experimental; workers on)" : "phases (experimental; workers off)";
     private bool _simulationProgressAvailable;
     private bool _probeComponents;
     private bool _probePatches;
@@ -280,6 +284,7 @@ namespace TimberProfiler {
     }
 
     private void MeasureFrame(long now) {
+      Probes.SplitPhaseFrame(now);
       var excluded = _focus.BeforeFrame(now, _last, _ticks - _lastFrameTicks) || _last == 0;
       var interval = _intervals.Boundary(now, _ticks, excluded, Probes.MetadataVersion, Stopwatch.Frequency);
       _last = now;
@@ -336,7 +341,7 @@ namespace TimberProfiler {
     private FrameEvidence CaptureEvidence(FrameInterval interval, double frameMs, Stutter stutter,
         ModMetric[] metrics) {
       var frame = new FrameEvidence {
-        CaptureMode = _frameOnly ? "frame only" : _phaseMode ? "phases (experimental)" : "methods",
+        CaptureMode = CaptureName,
         Interval = interval, FrameMs = frameMs, Stutter = stutter,
         Visits = _intervals.AcceptedVisits, NaturalCycles = _acceptedProgress.NaturalCycles,
         ForcedCycles = _acceptedProgress.ForcedCycles,
@@ -516,10 +521,11 @@ namespace TimberProfiler {
       _idleSamplingStarted = 0;
       var frameOnlyChoice = _recordingSettings.CaptureMode.Value == "Frame only";
       var phaseChoice = _recordingSettings.CaptureMode.Value == "Phases (experimental)";
+      var phaseWorkers = phaseChoice && _recordingSettings.PhaseWorkers.Value;
       var deepChoice = _timing.DeepScanMod?.Value;
       var deep = !frameOnlyChoice && !phaseChoice && save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
       var limit = Math.Max(1, _timing.HotMethodLimit.Value);
-      var config = string.Join("|", frameOnlyChoice, phaseChoice, _timing.ProbeComponents.Value, _timing.ProbePatches.Value, limit);
+      var config = string.Join("|", frameOnlyChoice, phaseChoice, phaseWorkers, _timing.ProbeComponents.Value, _timing.ProbePatches.Value, limit);
       var deepConfig = deep == null ? null : deep + "|" + _timing.DeepHookLimit.Value;
       var keep = Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value
           // Another deep mod, or a plain recording after a deep one (its extra hooks would inflate the report).
@@ -553,6 +559,7 @@ namespace TimberProfiler {
         SavesReport = save;
         _frameOnly = frameOnlyChoice;
         _phaseMode = phaseChoice;
+        _phaseWorkers = phaseWorkers;
         _writeCsv = save && _recordingSettings.WriteCsv.Value;
         _probeComponents = !_frameOnly && !_phaseMode && _timing.ProbeComponents.Value;
         _probePatches = !_frameOnly && !_phaseMode && _timing.ProbePatches.Value;
@@ -598,7 +605,7 @@ namespace TimberProfiler {
           }
           var installStart = Stopwatch.GetTimestamp();
           Probes.Install(_singletons, sourceMap, _phaseMode ? null : _hotCache,
-              _probeComponents, _probePatches, _deepMod, _deepHookLimit, _phaseMode);
+              _probeComponents, _probePatches, _deepMod, _deepHookLimit, _phaseMode, _phaseWorkers);
           SimulationHooks.Install();
           _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
           _hookConfig = config;
@@ -670,6 +677,7 @@ namespace TimberProfiler {
     /// <summary>Ends the session; a recording writes its report. <paramref name="keepHooks"/>: the next session reuses them.</summary>
     private void Stop(bool keepHooks = false) {
       var stoppedAt = Stopwatch.GetTimestamp();
+      Probes.SplitPhaseFrame(stoppedAt);
       var seconds = ActiveSeconds(stoppedAt);
       var excludedSeconds = _focus.ExcludedTicks(stoppedAt, _last, _ticks - _lastFrameTicks)
           / (double)Stopwatch.Frequency;
@@ -753,7 +761,8 @@ namespace TimberProfiler {
         PartialStartVisits = _intervals?.PartialStartVisits ?? 0,
         PartialEndVisits = _intervals?.PartialEndVisits ?? 0,
         ExcludedVisits = _intervals?.ExcludedVisits ?? 0,
-        FrameOnly = _frameOnly, PhaseMode = _phaseMode, SimulationProgressAvailable = SimulationProgressAvailable,
+        FrameOnly = _frameOnly, PhaseMode = _phaseMode, PhaseWorkers = _phaseWorkers,
+        SimulationProgressAvailable = SimulationProgressAvailable,
         Phases = ReadPhases(),
         RequestedBuckets = _acceptedProgress.RequestedBuckets,
         NormalBuckets = _acceptedProgress.NormalBuckets, NaturalCycles = _acceptedProgress.NaturalCycles,

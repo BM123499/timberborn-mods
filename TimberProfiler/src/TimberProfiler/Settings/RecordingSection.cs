@@ -8,13 +8,19 @@ namespace TimberProfiler.Settings {
   public sealed class RecordingSection : ModSettingsOwner {
     public readonly ModSetting<bool> LiveWhileOpen, AutoRecordOnLoad;
     public readonly ModSetting<bool> WriteCsv;
+    public readonly ModSetting<bool> PhaseWorkers = new ModSetting<bool>(false,
+        ModSettingDescriptor.Create("Time worker batches in Phases")
+            .SetTooltip("Only applies to Phases (experimental), from the next session.\n"
+                + "Time every scheduler worker batch. This can add many callbacks.\n"
+                + "Off: omit the worker hook; keep main-thread phases and exact wait.\n"
+                + "Worker elapsed overlaps frames and cannot identify an individual mod."));
     public readonly LimitedStringModSetting CaptureMode = new LimitedStringModSetting(1,
         new[] { "Frame only", "Methods", "Phases (experimental)" }
             .Select(value => new NonLocalizedLimitedStringModSettingValue(value)).ToArray(),
         ModSettingDescriptor.Create("Capture mode")
             .SetTooltip("Frame only: frame times, simulation progress and passive diagnostics; no method hooks or forced load tick.\n"
                 + "Methods: detailed game and mod timing.\n"
-                + "Phases (experimental): shared dispatch, exact wait and aggregate worker batches; no individual mod timing.\n"
+                + "Phases (experimental): shared dispatch and exact wait; worker batches are optional. No individual mod timing.\n"
                 + "Applies to the next session."));
     public readonly RangeIntModSetting RecordCapMinutes;
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
@@ -50,6 +56,7 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(RecordCapMinutes, "TimberProfiler.RecordCapMinutes");
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
       AddCustomModSetting(CaptureMode, "TimberProfiler.CaptureMode");
+      AddCustomModSetting(PhaseWorkers, "TimberProfiler.PhaseWorkers");
     }
   }
 }

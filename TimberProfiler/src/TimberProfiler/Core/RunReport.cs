@@ -16,7 +16,7 @@ namespace TimberProfiler.Core {
     public long TickerUpdates, TickerUpdateTicks;
     public double ScaledInputSeconds;
     public int ExcludedIntervals, CoverageChanges;
-    public bool FrameOnly, PhaseMode, SimulationProgressAvailable;
+    public bool FrameOnly, PhaseMode, PhaseWorkers, SimulationProgressAvailable;
     public ReportPhase[] Phases = Array.Empty<ReportPhase>();
     public int ScreenWidth, ScreenHeight, VSyncCount, TargetFrameRate;
     public FrameEvidenceSummary Evidence = new FrameEvidenceSummary();
@@ -111,7 +111,8 @@ namespace TimberProfiler.Core {
           + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
           + report.HotMethodLimit + " calls/frame");
       b.AppendLine("Capture mode: " + (report.FrameOnly ? "frame only (no method detours)"
-          : report.PhaseMode ? "phases (experimental)" : "methods"));
+          : report.PhaseMode ? (report.PhaseWorkers ? "phases (experimental; workers on)"
+              : "phases (experimental; workers off)") : "methods"));
       b.AppendLine("Capture conditions at stop: " + report.ScreenWidth + "x" + report.ScreenHeight
           + "; vSync " + report.VSyncCount + "; target FPS " + report.TargetFrameRate);
       if (report.CsvError != null) b.AppendLine("Frame CSV unavailable: " + report.CsvError);
@@ -188,11 +189,13 @@ namespace TimberProfiler.Core {
       } else b.AppendLine("  Completed bucket cycles: unavailable in frame-only capture or if boundary hooks failed");
       if (report.PhaseMode) {
         b.AppendLine("SHARED PHASES (accepted intervals; exclusive elapsed, game + mods)");
-        b.AppendLine("  Timing boundaries installed: " + report.Phases.Length + "/7; simulation progress boundaries: "
+        b.AppendLine("  Timing boundaries installed: " + report.Phases.Length + "/" + (report.PhaseWorkers ? 7 : 6) + "; simulation progress boundaries: "
             + (report.SimulationProgressAvailable ? "4" : "unavailable"));
         b.AppendLine("  No per-mod attribution. Nested phase time is subtracted; worker elapsed overlaps main-thread work.");
         b.AppendLine("  Covers singleton update/late-update and normal simulation dispatch, not every Unity callback or synchronous task.");
-        b.AppendLine("  Spans are charged when they complete; UpdateAll/LateUpdateAll can close after the recorder boundary. Frame alignment is provisional.");
+        b.AppendLine("  Main-thread phases are split at recorder boundaries, including active nested scopes. Worker elapsed is charged at completion.");
+        b.AppendLine(report.PhaseWorkers ? "  Worker batch timing enabled: observes every scheduler batch; observer cost requires a paired control."
+            : "  Worker batch timing disabled: no ExecuteTask hook; worker elapsed is unavailable, not zero workload.");
         foreach (var phase in report.Phases) b.AppendLine("  " + phase.Name
             + " | main " + N(phase.MainMs / Math.Max(1, report.Frames.Count))
             + " ms/frame | worker " + N(phase.WorkerMs / Math.Max(1, report.Frames.Count))
@@ -280,7 +283,7 @@ namespace TimberProfiler.Core {
         b.AppendLine("  Excludes four simulation-boundary hooks; compare capture modes to measure their effect.");
       b.AppendLine("  " + N(report.HookCostMs, "F6") + " ms/call; " + report.ObservedCalls
           + " observed calls; roughly " + N(report.HookCostMs * report.ObservedCalls, "F1") + " ms");
-      b.AppendLine("PROFILER OWN COST (main thread, ms/frame; never hooked, so in no method's time)");
+      b.AppendLine("PROFILER OWN COST (main thread, ms/frame; recorder/panel measured directly; may overlap phase scopes)");
       b.AppendLine("  Recorder " + N(report.OwnRecorderMs) + "; panel " + N(report.OwnPanelMs)
           + "; hooks on main-thread calls ≈" + N(report.OwnHooksMs) + " (partly inside the timed methods' times)");
       b.AppendLine("TOO HOT TO TIME (over " + report.HotMethodLimit + " calls/frame)");

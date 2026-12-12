@@ -1,5 +1,13 @@
 # Runtime validation
 
+## P3 boundary-splitting and worker control validation
+
+The follow-up replaces completion-time main phase accumulation with an exclusive active-scope timeline advanced at the Recorder timestamp. It adds `Time worker batches in Phases`, false by default. These changes have deterministic regression coverage; actual Unity callback alignment and observer cost still require a game run.
+
+Automated result: production build passes with zero warnings; 51/51 Core tests pass (existing test-only unused-field warnings remain). New checks cover nested scopes across boundaries, partial/excluded spans, retired timelines, recursion/stack growth, worker-off labeling and both effective CSV mode names.
+
+Restart, select Phases and leave worker batches off; record two minutes at 7× after reloading the same save and warming up. Expect six phase timing rows and ten total hooks in CSV. Check sequential intervals, TXT/CSV sums, signed residual, partial/focus exclusions, phase peaks and stop/start/reuse. A phase may have accepted elapsed while its call has not completed; call counts and worst-call duration are not clipped to frame boundaries. Any remaining negative residual needs investigation rather than clamping. Repeat from the same save with worker batches on: expect seven timing rows, eleven total hooks, nonzero ExecuteTask calls if work runs, and a different capture mode string in TXT/CSV. Compare repeated off/on pairs before claiming worker observer savings. Worker elapsed remains completion-charged and may overlap frames; native clocks and stutter matching remain heuristic.
+
 ## Observed Methods comparison: 2026-12-12
 
 `TimberProfiler_20261212_142451_56ddc996.txt/.csv`: 122.187 accepted seconds, 7,330 frames, 1,425 accepted singleton visits, 7× selected/effective speed, 1920×1080, vSync 1, CSV enabled. CSV frame and interval IDs are sequential; summed duration (122,186.7621 ms), main elapsed (14,140.441 ms), worker elapsed (450.9891 ms), wait envelope (5.0562 ms), and final visits reconcile with TXT. All residual arithmetic holds; no negative residual rows. One stutter at frame 1126 has finalized unmatched Unity timing and matching CSV/TXT label. There were 333 total hooks, zero reported failures, and 1,358.344 ms installation time.

@@ -78,6 +78,13 @@ namespace TimberProfiler {
     internal static int CachedHotCount { get; private set; }
     private const string HarmonyId = "TimberProfiler.Probes";
     private static int _mainThreadId;
+    private static ExclusiveTimeline<Slot> _phaseTimeline;
+    internal static void SplitPhaseFrame(long now) => _phaseTimeline?.Advance(now);
+    private static void AddPhaseSegment(Slot slot, long ticks) {
+      slot.MainSelfTicks += ticks;
+      if (slot.FrameStamp != FrameStamp) { slot.FrameStamp = FrameStamp; slot.FrameTicks = 0; }
+      slot.FrameTicks += ticks;
+    }
     [ThreadStatic] private static long[] _childTicks;
     [ThreadStatic] private static int _depth;
     private struct State {
@@ -86,6 +93,8 @@ namespace TimberProfiler {
       internal int Generation;
       internal Slot Slot;
       internal bool Burst;
+      internal ExclusiveTimeline<Slot> Timeline;
+      internal int TimelineDepth;
     }
     internal static int Failures { get; private set; }
     internal static bool Active { get; private set; }
@@ -111,7 +120,7 @@ namespace TimberProfiler {
 
     internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache,
         bool probeComponents, bool probePatches, string deepMod = null, int deepHookLimit = 500,
-        bool phases = false) {
+        bool phases = false, bool phaseWorkers = false) {
       Uninstall();
       _hotCache = hotCache;
       MetadataVersion++;
@@ -132,6 +141,7 @@ namespace TimberProfiler {
       InsideCostTicks = 0;
       _nextBurst = Stopwatch.GetTimestamp() + 3 * Stopwatch.Frequency;
       _mainThreadId = Thread.CurrentThread.ManagedThreadId;
+      _phaseTimeline = phases ? new ExclusiveTimeline<Slot>(AddPhaseSegment) : null;
       var targets = new Dictionary<MethodBase, Kind>();
       var patchParents = new Dictionary<MethodBase, List<MethodBase>>();
       void AddTarget(MethodBase method, Kind kind) {
@@ -182,7 +192,7 @@ namespace TimberProfiler {
         Boundary("Timberborn.TickSystem.TickableSingletonService", "StartParallelTick");
         Boundary("Timberborn.TickSystem.TickableBucketService", "TickBuckets");
         Boundary("Timberborn.Multithreading.Parallelizer", "Wait", Kind.ParallelTickWait);
-        Boundary("Timberborn.Multithreading.Parallelizer", "ExecuteTask", Kind.WorkerBatch);
+        if (phaseWorkers) Boundary("Timberborn.Multithreading.Parallelizer", "ExecuteTask", Kind.WorkerBatch);
       }
       if (!phases && probeComponents) foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
         if (assembly.IsDynamic || !sources.IsGameOrModAssembly(assembly)
@@ -585,6 +595,10 @@ namespace TimberProfiler {
       __state = new State { Depth = depth, Started = Stopwatch.GetTimestamp(),
           Generation = Generation.Capture(), Slot = slot,
           Burst = slot != null && slot.BurstActive };
+      if (_phaseTimeline != null && slot != null && Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
+        __state.Timeline = _phaseTimeline;
+        __state.TimelineDepth = _phaseTimeline.Enter(slot, __state.Started);
+      }
     }
 
     private static Exception Finalizer(Exception __exception, State __state) {
@@ -592,7 +606,9 @@ namespace TimberProfiler {
         _depth = __state.Depth;
         var slot = __state.Slot;
         if (slot == null || !Generation.Accepts(__state.Generation)) return __exception;
-        var elapsed = Stopwatch.GetTimestamp() - __state.Started;
+        var now = Stopwatch.GetTimestamp();
+        __state.Timeline?.Exit(__state.TimelineDepth, now);
+        var elapsed = now - __state.Started;
         var childTicks = _childTicks[__state.Depth];
         var self = Math.Max(0, elapsed - childTicks);
         if (__state.Depth > 0) _childTicks[__state.Depth - 1] +=
@@ -611,13 +627,13 @@ namespace TimberProfiler {
         }
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainPeak(self);
-          slot.MainSelfTicks += self;
+          if (__state.Timeline == null) slot.MainSelfTicks += self;
           slot.MainCalls++;
           if (slot.FrameStamp != FrameStamp) {
             slot.FrameStamp = FrameStamp;
             slot.FrameTicks = 0;
           }
-          slot.FrameTicks += self;
+          if (__state.Timeline == null) slot.FrameTicks += self;
         } else {
           slot.WorkerPeak(self);
           Interlocked.Add(ref slot.WorkerSelfTicks, self);
@@ -656,6 +672,10 @@ namespace TimberProfiler {
 
     /// <summary>Reuses detours with fresh counters; in-flight workers retain their retired slots.</summary>
     internal static void ResetCounters() {
+      if (_phaseTimeline != null) {
+        _phaseTimeline.Retire();
+        _phaseTimeline = new ExclusiveTimeline<Slot>(AddPhaseSegment);
+      }
       Generation.Retire();
       EndBurst();
       var fresh = Slots.Select(slot => new Slot {
@@ -678,6 +698,7 @@ namespace TimberProfiler {
 
     internal static void Uninstall() {
       if (!Active) return;
+      _phaseTimeline?.Retire();
       Volatile.Write(ref _collecting, 0);
       Generation.Retire();
       EndBurst();
@@ -697,6 +718,7 @@ namespace TimberProfiler {
     }
 
     internal static void Retire(bool canUnpatch = true) {
+      _phaseTimeline?.Retire();
       Volatile.Write(ref _collecting, 0);
       Generation.Retire();
       if (canUnpatch) EndBurst();

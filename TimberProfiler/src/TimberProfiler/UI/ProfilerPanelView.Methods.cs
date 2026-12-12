@@ -491,6 +491,7 @@ namespace TimberProfiler.UI {
       var d = _data.Diagnostics;
       if (_data.PhaseMode) {
         Section("Shared phases (experimental)", "Recording averages, exclusive elapsed. Includes game, mods and profiler callbacks; no mod attribution. Worker time overlaps frames.");
+        Line("Worker batch timing", _data.PhaseWorkers ? "on · every scheduler batch" : "off · worker elapsed unavailable");
         foreach (var phase in _data.Phases) Line(phase.Name,
             (phase.MainMs / Math.Max(1, _data.SessionFrames)).ToString("F3") + " main ms/frame · "
             + (phase.WorkerMs / Math.Max(1, _data.SessionFrames)).ToString("F3") + " worker ms/frame · "

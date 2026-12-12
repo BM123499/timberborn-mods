@@ -52,6 +52,8 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 | Automated validation | **Passed** | 44 Core tests pass; production build passes with zero warnings. Tests do not exercise Harmony or Unity. |
 | P3 exit criteria | **Partially validated** | Two-minute 7× capture confirms calls at all seven boundaries and TXT/CSV reconciliation. One negative-residual frame confirms an interval attribution problem; cause unresolved. 3.36 million worker batches require observer-cost controls. V4/V5 alignment, overhead, nesting and lifecycle gates remain open; see runtime validation. No default replacement or performance improvement is claimed. |
 
+**P3 follow-up implementation:** main-thread phase elapsed is now split at Recorder boundaries using an exclusive active-scope timeline; late callbacks cannot write to a replacement timeline. Worker batch timing is a separate setting, off by default; phase capture installs six timing hooks without workers, seven with workers. Mode provenance in TXT/CSV distinguishes the controls. Core regression tests cover nested spanning scopes, exclusions, partial edges and retirement. Re-run V3/V4/V5 before treating the negative-residual or observer-cost gates as closed. Methods accounting is unchanged.
+
 ## Audit anchors for P0–P2
 
 The static audit anchors below are from the pre-P0 baseline. Consult the [reconstructed audit](PROFILER_AUDIT.md) and current source before making another change.
