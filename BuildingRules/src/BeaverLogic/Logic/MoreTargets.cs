@@ -225,8 +225,9 @@ namespace BeaverLogic.Logic {
       var options = new List<StateOption> { new(Default, loc.T("BeaverLogic.Color.Default")) };
       for (var i = 0; i < colors.Count; i++) {
         var hex = HexOf(colors[i]);
-        var duplicate = names.Count(n => n == names[i]) > 1;
-        options.Add(new StateOption(hex, duplicate ? names[i] + " #" + hex : names[i]));
+        // Never the hex code: a second colour with the same name is numbered.
+        var same = names.Take(i).Count(n => n == names[i]);
+        options.Add(new StateOption(hex, same > 0 ? names[i] + " " + (same + 1) : names[i]));
       }
       _options = options.ToArray();
     }
@@ -261,8 +262,8 @@ namespace BeaverLogic.Logic {
             < 45f => "Orange",
             < 70f => "Yellow",
             < 165f => "Green",
-            < 200f => "Cyan",
-            < 260f => "Blue",
+            // The pale blues are "Light blue", the deeper ones "Blue".
+            < 260f => s < 0.45f || h * 360f < 200f ? "Cyan" : "Blue",
             < 295f => "Purple",
             < 340f => "Pink",
             _ => "Red",
