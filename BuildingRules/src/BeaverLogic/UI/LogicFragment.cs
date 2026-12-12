@@ -393,7 +393,7 @@ namespace BeaverLogic.UI {
       var text = Layout.Add(row, Skin.Text(value.Length == 0 ? name : value, Skin.Small, Skin.Bold));
       Ellipsis(text);
       text.style.flexShrink = 0;
-      text.style.maxWidth = Length.Percent(55);
+      text.style.maxWidth = Length.Percent(72);
       row.tooltip = name;
       text.tooltip = value.Length == 0 ? name : value;
       if (why.Length > 0) {
