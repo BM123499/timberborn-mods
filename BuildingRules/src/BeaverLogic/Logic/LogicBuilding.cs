@@ -117,6 +117,12 @@ namespace BeaverLogic.Logic {
     private readonly Dictionary<string, SettingRun> _runs = new();
     /// <summary>This building's own variables (one never set reads 0).</summary>
     private readonly Dictionary<string, float> _locals = new();
+    private readonly Dictionary<string, ValueExpr> _parsedValues = new();
+    /// <summary>Drop the variables no rule names at the next evaluation (the program changed or was loaded).</summary>
+    private bool _tidyVariables = true;
+    /// <summary>Two evaluations, filled in turn: <see cref="Last"/> stays whole while the next one is worked out.</summary>
+    private readonly RuleEvaluation[] _evaluations = { new(), new() };
+    private int _nextEvaluation;
     private PreparedRules _prepared;
     private int _finishedBatches;
     private string _unreadableProgram;
@@ -174,7 +180,7 @@ namespace BeaverLogic.Logic {
       _goods = goods;
       _services = services;
       _logicService = logicService;
-      _prepared = new PreparedRules(Rules);
+      Prepare();
     }
 
     public void Awake() {
@@ -582,7 +588,7 @@ namespace BeaverLogic.Logic {
     public void SetProgram(RuleSet rules, bool enabled) {
       var wasModOutput = UsesModOutput;
       Rules = Supported(rules);
-      _prepared = new PreparedRules(Rules);
+      Prepare();
       _unreadableProgram = null;
       _unreadableSettings = null;
       _unreadableVariables = null;
@@ -649,7 +655,9 @@ namespace BeaverLogic.Logic {
         using var whole = PerfKit.Measure("Beaver Logic evaluation");
         PerfKit.Count("Beaver Logic evaluations");
         using (PerfKit.Measure("Beaver Logic rule engine")) {
-          Last = RuleEvaluator.Evaluate(_prepared, Readings);
+          var into = _evaluations[_nextEvaluation];
+          _nextEvaluation = 1 - _nextEvaluation;
+          Last = RuleEvaluator.Evaluate(_prepared, Readings, into);
         }
         using (PerfKit.Measure("Beaver Logic variables")) {
           RunVariables();
@@ -717,21 +725,25 @@ namespace BeaverLogic.Logic {
     /// </summary>
     private void RunVariables() {
       var named = _prepared.Variables;
-      foreach (var setting in named) {
-        if (!Last.Results.TryGetValue(setting, out var result) || !ValueExpr.TryParse(result.State, out var expr)) {
+      foreach (var (setting, name, global) in _prepared.VariableNames) {
+        if (!Last.Results.TryGetValue(setting, out var result) || ParsedValue(result.State) is not { } expr) {
           continue;
         }
         var value = expr.Evaluate(Readings);
         if (!value.HasValue) {
           continue;
         }
-        var name = Settings.GoodOf(setting);
-        if (Settings.IsGlobal(setting)) {
+        if (global) {
           _services.Globals.Set(name, this, value.Value);
         } else {
           _locals[name] = value.Value;
         }
       }
+      // The variables named change only with the program: drop the others once after it changed (or was loaded).
+      if (!_tidyVariables) {
+        return;
+      }
+      _tidyVariables = false;
       foreach (var name in _services.Globals.NamesOf(this)) {
         if (!named.Contains(Settings.VariableOf(name, true))) {
           _services.Globals.Remove(name, this);
@@ -742,6 +754,22 @@ namespace BeaverLogic.Logic {
           _locals.Remove(name);
         }
       }
+    }
+
+    /// <summary>Takes in <see cref="Rules"/> after they changed.</summary>
+    private void Prepare() {
+      _prepared = new PreparedRules(Rules);
+      _parsedValues.Clear();
+      _tidyVariables = true;
+    }
+
+    /// <summary>A variable's value text parsed once (null: "keep", or not a value).</summary>
+    private ValueExpr ParsedValue(string state) {
+      if (state == null) return null;
+      if (!_parsedValues.TryGetValue(state, out var expr)) {
+        _parsedValues[state] = expr = ValueExpr.TryParse(state, out var parsed) ? parsed : null;
+      }
+      return expr;
     }
 
     /// <summary>Sets a setting; returns true when it just stopped (the player changed it by hand).</summary>
@@ -866,7 +894,7 @@ namespace BeaverLogic.Logic {
           return;
         }
         Rules = Supported(rules);
-        _prepared = new PreparedRules(Rules);
+        Prepare();
       }
       LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
       if (IsSignalProducer) {

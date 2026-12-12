@@ -50,7 +50,14 @@ namespace BeaverLogic.Core.Blocks {
     /// Nothing filled in: null, or a container holding only empty containers. An empty container has no value
     /// (no light): its container skips it, and a rule whose condition is empty never matches.
     /// </summary>
-    public static bool IsEmpty(Node node) => node == null || node is Group g && g.Children.TrueForAll(IsEmpty);
+    public static bool IsEmpty(Node node) {
+      if (node == null) return true;
+      if (node is not Group g) return false;
+      foreach (var child in g.Children) {
+        if (!IsEmpty(child)) return false;
+      }
+      return true;
+    }
 
     /// <summary>The value of a block (false for an empty one, which gets no light).</summary>
     internal static bool Eval(Node node, IReadings readings, Evaluation result) {
@@ -127,8 +134,15 @@ namespace BeaverLogic.Core.Blocks {
           return group;
         case GroupKind.All:
           // "All of" one block (a rule's container around a lone condition): that block.
-          var filled = group.Children.FindAll(c => !IsEmpty(c));
-          return filled.Count == 1 ? Decider(filled[0], result) : group;
+          Node only = null;
+          var filled = 0;
+          foreach (var child in group.Children) {
+            if (!IsEmpty(child)) {
+              only = child;
+              filled++;
+            }
+          }
+          return filled == 1 ? Decider(only, result) : group;
         default:
           return group;
       }

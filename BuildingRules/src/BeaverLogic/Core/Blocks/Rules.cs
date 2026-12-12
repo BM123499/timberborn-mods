@@ -65,9 +65,17 @@ namespace BeaverLogic.Core.Blocks {
     /// <summary>A global variable, "global/Name": each building that sets it keeps its own value.</summary>
     public const string Global = "global";
 
-    public static bool IsVariable(string setting) => Base(setting) is Local or Global;
+    public static bool IsVariable(string setting) => HasBase(setting, Local) || HasBase(setting, Global);
 
-    public static bool IsGlobal(string setting) => Base(setting) == Global;
+    public static bool IsGlobal(string setting) => HasBase(setting, Global);
+
+    /// <summary>
+    /// Base(setting) == @base (which has no separator), without making the substring: it runs every evaluation.
+    /// </summary>
+    private static bool HasBase(string setting, string @base) =>
+        setting != null && setting.Length >= @base.Length
+        && (setting.Length == @base.Length || setting[@base.Length] == GoodSeparator)
+        && string.CompareOrdinal(setting, 0, @base, 0, @base.Length) == 0;
 
     public static string VariableOf(string name, bool global) => ForGood(global ? Global : Local, name);
 
@@ -138,7 +146,12 @@ namespace BeaverLogic.Core.Blocks {
       Actions.AddRange(actions);
     }
 
-    public RuleAction Find(string setting) => Actions.Find(a => a.Setting == setting);
+    public RuleAction Find(string setting) {
+      foreach (var action in Actions) {
+        if (action.Setting == setting) return action;
+      }
+      return null;
+    }
 
     /// <summary>Adds the action, or changes the state of this rule's action for the same setting.</summary>
     public void Put(RuleAction action) {
@@ -184,7 +197,12 @@ namespace BeaverLogic.Core.Blocks {
     public List<string> UsedSettings() => Walk().SelectMany(e => e.Rule.Actions).Select(a => a.Setting).Distinct()
         .OrderBy(Settings.Rank).ThenBy(x => x, StringComparer.Ordinal).ToList();
 
-    public RuleAction Default(string setting) => Otherwise.Find(a => a.Setting == setting);
+    public RuleAction Default(string setting) {
+      foreach (var action in Otherwise) {
+        if (action.Setting == setting) return action;
+      }
+      return null;
+    }
 
     /// <summary>
     /// Gives every setting the rules name a default (<paramref name="current"/>: the state it has now) and drops
@@ -260,6 +278,34 @@ namespace BeaverLogic.Core.Blocks {
     /// <summary>Whether each rule counts: its condition and every outer rule's are true.</summary>
     public readonly List<bool> Active = new();
     public readonly Dictionary<string, SettingResult> Results = new();
+
+    // Kept between evaluations filled into this one, so that evaluating again allocates nothing.
+    internal readonly Dictionary<string, int> Winners = new();
+    private readonly Dictionary<string, SettingResult> _resultPool = new();
+
+    internal SettingResult ResultFor(string setting) {
+      if (!_resultPool.TryGetValue(setting, out var result)) {
+        _resultPool[setting] = result = new SettingResult();
+      }
+      result.State = null;
+      result.Rule = -1;
+      result.Number = null;
+      result.Reason = null;
+      return result;
+    }
+
+    internal void Reset() {
+      Values.Clear();
+      Readings.Clear();
+      Works = true;
+      State = "";
+      Row = -1;
+      Reason = null;
+      RuleValues.Clear();
+      Active.Clear();
+      Results.Clear();
+      Winners.Clear();
+    }
   }
 
   /// <summary>Stable rule order and settings for a committed program. Rebuild after editing the rules.</summary>
@@ -268,6 +314,8 @@ namespace BeaverLogic.Core.Blocks {
     public List<RuleEntry> Entries { get; }
     public List<string> Settings { get; }
     public List<string> Variables { get; }
+    /// <summary>For each of <see cref="Variables"/>: its name, and whether it is a global one.</summary>
+    public List<(string Setting, string Name, bool Global)> VariableNames { get; }
 
     public PreparedRules(RuleSet source) {
       Source = source;
@@ -276,6 +324,8 @@ namespace BeaverLogic.Core.Blocks {
           .OrderBy(SettingsRank).ThenBy(x => x, StringComparer.Ordinal).ToList();
       Variables = Entries.SelectMany(e => e.Rule.Actions).Concat(source.Otherwise)
           .Select(a => a.Setting).Where(SettingsIsVariable).Distinct().ToList();
+      VariableNames = Variables.Select(v => (v, BeaverLogic.Core.Blocks.Settings.GoodOf(v),
+          BeaverLogic.Core.Blocks.Settings.IsGlobal(v))).ToList();
     }
 
     private static int SettingsRank(string setting) => BeaverLogic.Core.Blocks.Settings.Rank(setting);
@@ -287,19 +337,25 @@ namespace BeaverLogic.Core.Blocks {
     /// <summary>Evaluates every rule (no short-cut: every latch and light stays current) and picks each setting's state.</summary>
     public static RuleEvaluation Evaluate(RuleSet set, IReadings readings) => Evaluate(new PreparedRules(set), readings);
 
-    public static RuleEvaluation Evaluate(PreparedRules prepared, IReadings readings) {
-      var result = new RuleEvaluation();
+    /// <summary>
+    /// Fills <paramref name="into"/> when given (emptied first, its objects reused: nothing allocated once it has
+    /// seen the program's settings), else a new evaluation.
+    /// </summary>
+    public static RuleEvaluation Evaluate(PreparedRules prepared, IReadings readings, RuleEvaluation into = null) {
+      var result = into ?? new RuleEvaluation();
+      result.Reset();
       var entries = prepared.Entries;
       foreach (var entry in entries) {
         var value = entry.Rule.Condition != null && Evaluator.Eval(entry.Rule.Condition, readings, result);
         result.RuleValues.Add(value);
         result.Active.Add(entry.Rule.Enabled && value && (entry.Parent < 0 || result.Active[entry.Parent]));
       }
-      var winners = new Dictionary<string, int>();
+      var winners = result.Winners;
       var cursor = 0;
       PickAll(entries, result, -1, ref cursor, winners);
       foreach (var setting in prepared.Settings) {
-        var picked = new SettingResult { State = prepared.Source.Default(setting)?.State };
+        var picked = result.ResultFor(setting);
+        picked.State = prepared.Source.Default(setting)?.State;
         if (winners.TryGetValue(setting, out var index)) {
           var rule = entries[index].Rule;
           picked.State = rule.Find(setting).State;
