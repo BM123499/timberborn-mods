@@ -370,6 +370,7 @@ namespace BeaverLogic.Logic {
                     ? "BeaverLogic.State.GlobalHeight" : "BeaverLogic.State.GlobalHeightMissing",
                     state.Substring(GlobalHeightPrefix.Length))
         : setting == Settings.Notice ? _notice.Label(state)
+        : Target(setting) is ColorTarget color ? color.Label(state)
         : Target(setting) is INumberTarget number ? number.Label(state)
         : Options(setting).FirstOrDefault(o => o.Id == state).Label ?? state;
 

@@ -1153,6 +1153,24 @@ namespace BeaverLogic.UI {
         var id = option.Id;
         yield return (option.Label, ActionIcon(new RuleAction(action.Setting, id), 24), () => action.State = id);
       }
+      if (action.Setting == Settings.Color) {
+        yield return (_text.T("Color.Custom"), ColorSwatch(action.State, 24), () => Later(() => EditCustomColor(action)));
+      }
+    }
+
+    private void EditCustomColor(RuleAction action, Action accepted = null) {
+      _inputBox.Create()
+          .SetLocalizedMessage(BlockText.Prefix + "Color.EnterHex")
+          .SetDefaultValue(ColorTarget.TryParse(action.State, out var color) ? "#" + ColorTarget.HexOf(color).ToUpperInvariant() : "#FFFFFF")
+          .SetConfirmButton(text => {
+            if (BeaverLogic.Core.HexColor.TryNormalize(text, out var hex)) {
+              action.State = ColorTarget.CustomPrefix + hex;
+              accepted?.Invoke();
+            } else {
+              _messageText = _text.T("Color.InvalidHex");
+            }
+            Render();
+          }).Show();
     }
 
     /// <summary>
@@ -1358,6 +1376,11 @@ namespace BeaverLogic.UI {
           // The caption names the setting: the button shows only the state.
           var action = new RuleAction(setting, option.Id);
           yield return (option.Label, ActionIcon(action, 24), () => put(action));
+        }
+        if (setting == Settings.Color) {
+          var custom = new RuleAction(setting, "ffffff");
+          yield return (_text.T("Color.Custom"), ColorSwatch(custom.State, 24),
+              () => Later(() => EditCustomColor(custom, () => put(custom))));
         }
       }
       foreach (var global in new[] { false, true }) {

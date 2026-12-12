@@ -301,6 +301,9 @@ BeaverLogic.State.LeverOn,On,Lever
 BeaverLogic.State.LeverOff,Off,Lever
 BeaverLogic.Setting.color,Light color,
 BeaverLogic.Color.Default,Default,Light color: the building's own colour
+BeaverLogic.Color.Custom,Custom color…,
+BeaverLogic.Color.EnterHex,Enter a six digit RGB hex color such as #3FA7D6.,
+BeaverLogic.Color.InvalidHex,Invalid color. Enter six hex digits such as #3FA7D6.,
 BeaverLogic.Color.Red,Red,
 BeaverLogic.Color.Orange,Orange,
 BeaverLogic.Color.DarkOrange,Dark orange,

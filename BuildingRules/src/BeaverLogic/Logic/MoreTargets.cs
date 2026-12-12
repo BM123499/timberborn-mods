@@ -213,6 +213,7 @@ namespace BeaverLogic.Logic {
   /// </summary>
   internal sealed class ColorTarget : IStateTarget {
     public const string Default = "default";
+    public const string CustomPrefix = "custom/";
     private readonly CustomizableIlluminator _light;
     private readonly ILoc _loc;
     private readonly StateOption[] _options;
@@ -237,6 +238,13 @@ namespace BeaverLogic.Logic {
     public IReadOnlyList<StateOption> Options => _options;
     public string Current => _light.IsCustomized ? HexOf(_light.CustomColor) : Default;
 
+    public string Label(string state) {
+      foreach (var option in _options) {
+        if (option.Id == state) return option.Label;
+      }
+      return TryParse(state, out var color) ? "#" + HexOf(color).ToUpperInvariant() : state;
+    }
+
     public void Set(string id) {
       if (_light.IsLocked) {
         return;
@@ -251,7 +259,8 @@ namespace BeaverLogic.Logic {
 
     public static string HexOf(Color color) => ColorUtility.ToHtmlStringRGB(color).ToLowerInvariant();
 
-    public static bool TryParse(string id, out Color color) => ColorUtility.TryParseHtmlString("#" + id, out color);
+    public static bool TryParse(string id, out Color color) => ColorUtility.TryParseHtmlString("#" +
+        (id != null && id.StartsWith(CustomPrefix, StringComparison.Ordinal) ? id.Substring(CustomPrefix.Length) : id), out color);
 
     /// <summary>A plain name for a colour: its hue, or white / grey / black when it has little colour.</summary>
     private string NameOf(Color color) {

@@ -10,6 +10,8 @@ memory restart from Off when returning to Native.
 
 Buildings with customizable lights also offer color actions. An indicator copying its input's color must have
 color replication disabled before rules can control its color.
+Choose **Custom color…** to enter six RGB hex digits, with or without `#`. The summary names preset colors and
+shows custom colors as `#RRGGBB`, alongside their swatch.
 
 Beaver Logic adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
 inventory and production, seasons, water, power, workers, and wired automation. Actions can pause a building,

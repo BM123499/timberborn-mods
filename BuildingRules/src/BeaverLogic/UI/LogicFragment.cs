@@ -330,7 +330,7 @@ namespace BeaverLogic.UI {
           settings.Add((setting, name, _text.T("Panel.ByHand"), "", true, null));
         } else if (last != null && last.Results.TryGetValue(setting, out var result)) {
           // A variable: its value now (its formula is in the rules).
-          var state = setting == Settings.Notice && !NoticeState.Parse(result.State).Shown ? _text.T("Panel.NoWarning")
+          var state = setting == Settings.Notice && !NoticeState.Parse(result.State).Shown ? _text.T("State.NoticeNone")
               : Settings.IsVariable(setting)
               ? name + " (" + (_building.VariableValue(setting) is { } value ? BlockText.VariableNumber(value) : _text.T("Reading.None")) + ")"
               : _text.StateLabel(_building, setting, result.State);
@@ -360,26 +360,6 @@ namespace BeaverLogic.UI {
       _shownTree = key;
       _tree.Clear();
       _tree.ToggleDisplayStyle(settings.Count + ruleLines.Count > 0);
-      var compact = new[] { Settings.Lever, Settings.Color, Settings.Works, Settings.Notice };
-      var summary = settings.Where(s => compact.Contains(s.Setting)).ToList();
-      if (summary.Count > 0) {
-        var row = Layout.Add(_tree, Layout.Row(10));
-        foreach (var setting in summary) {
-          var item = Layout.Add(row, Layout.Row(4));
-          item.style.flexWrap = Wrap.NoWrap;
-          item.tooltip = setting.Name + ": " + setting.Value
-              + (setting.Why.Length == 0 ? "" : " · " + setting.Why);
-          var icon = setting.State == null ? null
-              : _editor.PanelIcon(_building, new RuleAction(setting.Setting, setting.State), 18);
-          if (icon != null) item.Add(icon);
-          if (setting.Setting == Settings.Lever || icon == null) {
-            var label = Layout.Add(item, Skin.Text(setting.Value.Length == 0 ? setting.Name : setting.Value,
-                Skin.Small, Skin.Bold));
-            Ellipsis(label);
-          }
-        }
-      }
-      settings.RemoveAll(s => compact.Contains(s.Setting));
       var shown = _showAllSettings ? settings.Count : System.Math.Min(settings.Count, MaxSettingLines);
       foreach (var setting in settings.Take(shown)) {
         AddSettingRow(setting.Setting, setting.Name, setting.Value, setting.Why, setting.Stopped, setting.State);
@@ -415,6 +395,7 @@ namespace BeaverLogic.UI {
       text.style.flexShrink = 0;
       text.style.maxWidth = Length.Percent(55);
       row.tooltip = name;
+      text.tooltip = value.Length == 0 ? name : value;
       if (why.Length > 0) {
         var by = Layout.Add(row, Skin.Text(why, Skin.Small, Skin.Yellow));
         Ellipsis(by);
