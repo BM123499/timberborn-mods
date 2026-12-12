@@ -191,6 +191,7 @@ BeaverLogic.Construction.TurnOn,Notify when finished,
 BeaverLogic.Construction.TurnOff,Completion notice on,
 BeaverLogic.Status.ConstructionComplete,Construction complete,
 BeaverLogic.Picker.Search,Type to filter choices,
+BeaverLogic.Picker.SearchHint,Search…,Hint inside the picker search box
 BeaverLogic.Picker.AllCategories,All,
 BeaverLogic.Setting.works,Works,A setting a rule can set
 BeaverLogic.Setting.recipe,Recipe,

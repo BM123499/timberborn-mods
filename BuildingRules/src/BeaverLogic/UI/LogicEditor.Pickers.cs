@@ -151,7 +151,7 @@ namespace BeaverLogic.UI {
 
       var box = Layout.Column();
       box.userData = 10f;
-      box.style.width = (hasRail ? RailWidth + 30 : 0) + 4 * (PickerItemWidth + 6) + 2 * 26 + 24;
+      box.style.width = (hasRail ? RailWidth + 30 : 0) + 4 * (PickerItemWidth + 3) + 2 * 26 + 24;
       // Short enough that the title ribbon, above the frame, stays inside the editor window.
       box.style.maxHeight = 600;
       _skin.Dialog(box);
@@ -164,8 +164,8 @@ namespace BeaverLogic.UI {
       head.style.justifyContent = Justify.Center;
       // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip. Its
       // middle sits on the frame's top edge (the frame's padding is 22).
-      head.style.marginTop = -22 - RibbonHeight / 2;
-      head.style.marginBottom = 14;
+      head.style.marginTop = -22 - RibbonHeight / 2 + 14;
+      head.style.marginBottom = 4;
       var ribbon = Layout.Add(head, new VisualElement());
       _skin.Ribbon(ribbon);
       Skin.Padding(ribbon, 0, 60);
@@ -180,8 +180,8 @@ namespace BeaverLogic.UI {
         close.AddToClassList("close-button");
         // On the frame's top right corner, a little outside it (like the game's windows).
         close.style.position = Position.Absolute;
-        close.style.top = -10;
-        close.style.right = -10;
+        close.style.top = -2;
+        close.style.right = -4;
         box.Add(close);
       }
 
@@ -252,7 +252,7 @@ namespace BeaverLogic.UI {
           }, category == n).Compact();
           button.style.justifyContent = Justify.FlexStart;
           button.style.minHeight = 32;
-          button.style.marginTop = 10;
+          button.style.marginTop = 6;
           button.Label.style.whiteSpace = WhiteSpace.Normal;
           button.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
           rail.Add(button);
@@ -272,7 +272,7 @@ namespace BeaverLogic.UI {
             }
             var caption = Caption(label);
             caption.style.width = Length.Percent(100);
-            caption.style.marginBottom = 6;
+            caption.style.marginBottom = 4;
             grid.Add(caption);
             continue;
           }
@@ -292,7 +292,7 @@ namespace BeaverLogic.UI {
           item.style.width = PickerItemWidth;
           item.style.minHeight = 34;
           item.style.justifyContent = Justify.FlexStart;
-          item.style.marginRight = item.style.marginBottom = 6;
+          item.style.marginRight = item.style.marginBottom = 3;
           item.Label.style.whiteSpace = WhiteSpace.Normal;
           item.Label.style.flexShrink = 1;
           item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -309,15 +309,18 @@ namespace BeaverLogic.UI {
       var field = new TextField();
       field.AddToClassList(Skin.Normal);
       field.tooltip = _text.T("Picker.Search");
+      // A hint that goes away when something is typed.
+      field.textEdition.placeholder = _text.T("Picker.SearchHint");
       _skin.Input(field);
       Skin.Padding(field, 3, 8);
       field.style.minHeight = 28;
       var input = field.Q(className: TextField.inputUssClassName);
       if (input != null) {
         input.style.backgroundColor = Color.clear;
-        input.style.color = Color.white;
+        input.style.color = new Color(1f, 1f, 1f, 0.5f);  // the hint, dim
         input.style.borderLeftWidth = input.style.borderRightWidth = 0;
         input.style.borderTopWidth = input.style.borderBottomWidth = 0;
+        field.RegisterValueChangedCallback(e => input.style.color = e.newValue.Length == 0 ? new Color(1f, 1f, 1f, 0.5f) : Color.white);
       }
       return field;
     }
