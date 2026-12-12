@@ -21,7 +21,7 @@ namespace TimberProfiler.Settings {
                 + "Time every scheduler worker batch. This can add many callbacks.\n"
                 + "Off: omit the worker hook; keep main-thread phases and exact wait.\n"
                 + "Worker elapsed overlaps frames and cannot identify an individual mod."));
-    public readonly LimitedStringModSetting CaptureMode = new LimitedStringModSetting(1,
+    public readonly LimitedStringModSetting CaptureMode = new LimitedStringModSetting(0,
         new[] { "Frame only", "Methods", "Phases" }
             .Select(value => new NonLocalizedLimitedStringModSettingValue(value)).ToArray(),
         ModSettingDescriptor.Create("Capture mode")

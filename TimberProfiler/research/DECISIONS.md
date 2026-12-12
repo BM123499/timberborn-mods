@@ -1,5 +1,7 @@
 # Decisions
 
+**Release default:** New installations start in Frame only (capture-mode option index 0), as requested by the user. It shows FPS and frame timing with no method detours; Methods and Phases are opt-in. The stored setting key and choices remain unchanged, so existing preferences retain their selected mode. This changes the startup cost of a fresh installation, not the behavior of an existing Methods preference.
+
 **Capture label:** At the user's request, the visible mode is now `Phases`, with the option index/settings key preserved. UI, logs and new reports omit experimental/trial from the name. This is a naming change; existing runtime gates remain open, and historical capture names in research remain unchanged.
 
 ## P4 implementation decisions
