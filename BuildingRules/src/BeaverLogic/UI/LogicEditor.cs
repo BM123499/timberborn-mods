@@ -1219,6 +1219,8 @@ namespace BeaverLogic.UI {
       var x = Skin.Text("x", Skin.Small, Skin.Bold);
       x.style.unityFontStyleAndWeight = FontStyle.BoldAndItalic;
       x.style.color = Skin.Highlight;
+      x.style.top = -2;  // a lowercase x sits on the baseline: lift it into the middle of the box
+      x.style.position = Position.Relative;
       box.Add(x);
       return box;
     }
