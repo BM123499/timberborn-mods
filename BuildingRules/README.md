@@ -2,10 +2,10 @@
 
 Requires the Harmony mod (2.4.1 or newer).
 
-Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, offer a
-**Native / Beaver Logic** controller selector. Beaver Logic mode hides native logic controls and uses rules with
-an **Output: On / Off** action to drive existing wires. Disabled or empty programs output Off until enabled;
-switch to Native explicitly to restore the game's logic. Native settings and wires are preserved. Timers and
+Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, use the
+**Beaver Logic toggle** to select their controller. On hides native logic controls and uses rules with an optional
+**Output: On / Off** action to drive existing wires. Without an output action, the mod outputs Off. Turn the toggle
+off to restore native logic. Native settings and wires are preserved. Timers and
 memory restart from Off when returning to Native.
 
 Buildings with customizable lights also offer color actions. An indicator copying its input's color must have

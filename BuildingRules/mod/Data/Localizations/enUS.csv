@@ -1,7 +1,8 @@
 ID,Text,Comment
 BeaverLogic.Controller.Native,Native,
 BeaverLogic.Controller.Mod,Beaver Logic,
-BeaverLogic.Controller.NativeHint,Native automation controls this output. Select Beaver Logic to use its rules.,
+BeaverLogic.Controller.NativeHint,Native automation controls this output. Turn on Beaver Logic to use its rules.,
+BeaverLogic.Controller.ToggleHint,On: Beaver Logic controls the output. Off: native automation controls it.,
 BeaverLogic.Editor.ColorLocked,Color follows the input. Disable input color replication to control it with rules.,
 BeaverLogic.Status.Paused,Paused by its logic,Status icon text on a building paused by its Beaver Logic program
 BeaverLogic.State.Open,Open,Gate state

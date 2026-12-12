@@ -1200,6 +1200,9 @@ namespace BeaverLogic.UI {
     }
 
     private VisualElement ActionIcon(RuleAction action, float size) {
+      if (action.Setting == Settings.Lever) {
+        return _skin.Light(action.State == "on", size);
+      }
       if (action.Setting == Settings.Color) {
         return ColorSwatch(action.State, size);
       }

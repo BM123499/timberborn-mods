@@ -426,8 +426,10 @@ namespace BeaverLogic.Logic {
         && (!IsSignalProducer || UsesModOutput);
 
     public void SetOutputController(bool useMod) {
+      if (useMod && _unreadableProgram != null) return;
       if (!IsSignalProducer || UsesModOutput == useMod) return;
       UsesModOutput = useMod;
+      LogicOn = useMod;
       _runs.Clear();
       UpdateSchedule();
       if (useMod) {
@@ -512,6 +514,7 @@ namespace BeaverLogic.Logic {
 
     /// <summary>Commits an editor draft once, using its final enabled state.</summary>
     public void SetProgram(RuleSet rules, bool enabled) {
+      var wasModOutput = UsesModOutput;
       Rules = Supported(rules);
       _prepared = new PreparedRules(Rules);
       _unreadableProgram = null;
@@ -519,6 +522,7 @@ namespace BeaverLogic.Logic {
       _unreadableVariables = null;
       _unreadableLastSet = null;
       LogicOn = enabled;
+      if (IsSignalProducer) UsesModOutput = enabled;
       if (enabled) OffByLever = false;
       _runs.Clear();
       UpdateSchedule();
@@ -528,10 +532,15 @@ namespace BeaverLogic.Logic {
       } else {
         ClearOutputs();
       }
+      if (wasModOutput && !UsesModOutput) AutomationControl.RestoreNative(_output);
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void SetEnabled(bool enabled) {
+      if (IsSignalProducer) {
+        SetOutputController(enabled);
+        return;
+      }
       if (LogicOn == enabled || enabled && _unreadableProgram != null) {
         return;
       }
@@ -767,6 +776,10 @@ namespace BeaverLogic.Logic {
         _prepared = new PreparedRules(Rules);
       }
       LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
+      if (IsSignalProducer) {
+        UsesModOutput &= LogicOn;
+        LogicOn = UsesModOutput;
+      }
       OffByLever = !LogicOn && loader.Has(OffByLeverKey) && loader.Get(OffByLeverKey);
       UpdateSchedule();
       _runs.Clear();

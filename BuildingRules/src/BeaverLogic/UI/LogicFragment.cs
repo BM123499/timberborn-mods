@@ -30,9 +30,6 @@ namespace BeaverLogic.UI {
     private VisualElement _gameAutomation;
     private bool _gameAutomationHidden;
     private VisualElement _content;
-    private VisualElement _controllerRow;
-    private GameButton _nativeController;
-    private GameButton _modController;
     private Label _title;
     private Label _chip;
     private VisualElement _switch;
@@ -71,15 +68,6 @@ namespace BeaverLogic.UI {
       _content.style.width = Length.Percent(100);
       _root.Add(_content);
 
-      _controllerRow = Layout.Add(_content, Layout.Row(8));
-      _nativeController = Layout.Add(_controllerRow, _skin.Button(_text.T("Controller.Native"), () => {
-        _building?.SetOutputController(false);
-        _shownTree = null;
-      }));
-      _modController = Layout.Add(_controllerRow, _skin.Button(_text.T("Controller.Mod"), () => {
-        _building?.SetOutputController(true);
-        _shownTree = null;
-      }));
       var head = Layout.Add(_content, Layout.Row(8));
       head.style.flexWrap = Wrap.NoWrap;
       _title = Layout.Add(head, Skin.Text(_text.T("Panel.Title"), Skin.Heading, Skin.Bold));
@@ -102,9 +90,9 @@ namespace BeaverLogic.UI {
       _switch.Add(_knob);
       _switch.tooltip = _text.T("Panel.SwitchHint");
       _switch.RegisterCallback<ClickEvent>(_ => {
-        if (_building && _building.UnreadableProgram == null && !_building.Rules.IsEmpty) {
+        if (_building && _building.UnreadableProgram == null && (_building.IsSignalProducer || !_building.Rules.IsEmpty)) {
           _skin.ClickSound();
-          _building.SetEnabled(!_building.LogicOn);
+          _building.SetEnabled(!(_building.IsSignalProducer ? _building.UsesModOutput : _building.LogicOn));
           _shownTree = null;
         }
       });
@@ -209,9 +197,6 @@ namespace BeaverLogic.UI {
         return;
       }
       _root.ToggleDisplayStyle(true);
-      _controllerRow.ToggleDisplayStyle(_building.IsSignalProducer);
-      _nativeController.Selected = !_building.UsesModOutput;
-      _modController.Selected = _building.UsesModOutput;
       var rules = _building.Rules;
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
       _edit.ToggleDisplayStyle(rules.IsEmpty && _building.UnreadableProgram == null);
@@ -286,10 +271,12 @@ namespace BeaverLogic.UI {
 
     private void SetChip(string text, bool? on) {
       _chip.text = text;
-      _switch.tooltip = text + ": " + _text.T("Panel.SwitchHint");
+      _switch.tooltip = _text.T(_building != null && _building.IsSignalProducer
+          ? "Controller.ToggleHint" : "Panel.SwitchHint");
+      var enabled = _building != null && (_building.IsSignalProducer ? _building.UsesModOutput : _building.LogicOn);
       _switch.style.backgroundColor = on == true ? new Color(0.2f, 0.52f, 0.36f)
-          : _building != null && _building.LogicOn ? new Color(0.6f, 0.42f, 0.15f) : new Color(0.27f, 0.25f, 0.23f);
-      _knob.style.left = _building != null && _building.LogicOn ? 19 : 1;
+          : enabled ? new Color(0.6f, 0.42f, 0.15f) : new Color(0.27f, 0.25f, 0.23f);
+      _knob.style.left = enabled ? 19 : 1;
     }
 
     /// <summary>A small square icon button drawn from shapes (a pencil, or four tiles), with a tooltip.</summary>
@@ -364,7 +351,7 @@ namespace BeaverLogic.UI {
         ruleLines.Add((entry.Depth, rule.Name.Length > 0 ? rule.Name
             : _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
       }
-      var key = "" + string.Join("\n", settings.Select(x => $"{x.Setting}|{x.Value}|{x.Why}|{x.Stopped}"))
+      var key = "" + string.Join("\n", settings.Select(x => $"{x.Setting}|{x.Value}|{x.Why}|{x.Stopped}|{x.State}"))
           + "\n" + string.Join("\n", ruleLines.Select(l => $"{l.Depth}|{l.Text}|{l.Value}"))
           + $"#{_showAllSettings}{_showRules}";
       if (key == _shownTree) {
@@ -373,6 +360,26 @@ namespace BeaverLogic.UI {
       _shownTree = key;
       _tree.Clear();
       _tree.ToggleDisplayStyle(settings.Count + ruleLines.Count > 0);
+      var compact = new[] { Settings.Lever, Settings.Color, Settings.Works, Settings.Notice };
+      var summary = settings.Where(s => compact.Contains(s.Setting)).ToList();
+      if (summary.Count > 0) {
+        var row = Layout.Add(_tree, Layout.Row(10));
+        foreach (var setting in summary) {
+          var item = Layout.Add(row, Layout.Row(4));
+          item.style.flexWrap = Wrap.NoWrap;
+          item.tooltip = setting.Name + ": " + setting.Value
+              + (setting.Why.Length == 0 ? "" : " · " + setting.Why);
+          var icon = setting.State == null ? null
+              : _editor.PanelIcon(_building, new RuleAction(setting.Setting, setting.State), 18);
+          if (icon != null) item.Add(icon);
+          if (setting.Setting == Settings.Lever || icon == null) {
+            var label = Layout.Add(item, Skin.Text(setting.Value.Length == 0 ? setting.Name : setting.Value,
+                Skin.Small, Skin.Bold));
+            Ellipsis(label);
+          }
+        }
+      }
+      settings.RemoveAll(s => compact.Contains(s.Setting));
       var shown = _showAllSettings ? settings.Count : System.Math.Min(settings.Count, MaxSettingLines);
       foreach (var setting in settings.Take(shown)) {
         AddSettingRow(setting.Setting, setting.Name, setting.Value, setting.Why, setting.Stopped, setting.State);
