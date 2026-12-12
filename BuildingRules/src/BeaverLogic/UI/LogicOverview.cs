@@ -90,6 +90,7 @@ namespace BeaverLogic.UI {
       _buildingsTab.userData = 8f;
       _buildingsTab.style.flexGrow = 1;
       _buildingsTab.style.minHeight = 0;
+      Layout.Add(_buildingsTab, Skin.Text(_text.T("Overview.Search"), Skin.Small, Skin.Yellow));
       var bar = Layout.Add(_buildingsTab, Layout.Row(8));
       bar.style.flexWrap = Wrap.NoWrap;
       _search = Input(250);
@@ -102,10 +103,12 @@ namespace BeaverLogic.UI {
       Layout.Add(bar, _search);
       for (var i = 0; i < FilterKeys.Length; i++) {
         var selected = i;
-        _filterButtons.Add(Layout.Add(bar, _skin.Button(_text.T(FilterKeys[i]), () => {
+        var filter = Layout.Add(bar, _skin.Button(_text.T(FilterKeys[i]), () => {
           _filter = selected;
           Render();
-        })));
+        }));
+        if (FilterKeys[i] == "Overview.Overrides") filter.tooltip = _text.T("Overview.OverridesHint");
+        _filterButtons.Add(filter);
       }
       Layout.Add(_buildingsTab, TableHeader());
       var scroll = new ScrollView(ScrollViewMode.Vertical);
@@ -121,7 +124,7 @@ namespace BeaverLogic.UI {
       _sharedTab.userData = 8f;
       _sharedTab.style.flexGrow = 1;
       _sharedTab.style.minHeight = 0;
-      var manualRow = Layout.Add(_sharedTab, Layout.Row(8));
+      var manualRow = Card(_sharedTab, true);
       Layout.Add(manualRow, Skin.Text(_text.T("Overview.Name"), Skin.Normal));
       _manualName = Input(170);
       Layout.Add(manualRow, _manualName);
@@ -174,6 +177,45 @@ namespace BeaverLogic.UI {
       label.style.overflow = Overflow.Hidden;
       label.style.textOverflow = TextOverflow.Ellipsis;
       return label;
+    }
+
+    private enum PillKind { On, Off, Changed }
+
+    /// <summary>A small rounded status tag: green running, grey off, amber changed by hand.</summary>
+    private static VisualElement Pill(string text, PillKind kind) {
+      var holder = new VisualElement();
+      holder.style.flexDirection = FlexDirection.Row;
+      var label = Skin.Text(text, Skin.Small, Skin.Bold);
+      label.style.backgroundColor = kind switch {
+        PillKind.On => new Color(0.09f, 0.45f, 0.35f),
+        PillKind.Changed => new Color(0.54f, 0.35f, 0.07f),
+        _ => new Color(0.23f, 0.23f, 0.23f)
+      };
+      label.style.color = kind switch {
+        PillKind.On => new Color(0.79f, 1f, 0.91f),
+        PillKind.Changed => new Color(1f, 0.89f, 0.66f),
+        _ => new Color(0.73f, 0.73f, 0.73f)
+      };
+      label.style.borderTopLeftRadius = label.style.borderTopRightRadius = 9;
+      label.style.borderBottomLeftRadius = label.style.borderBottomRightRadius = 9;
+      Skin.Padding(label, 1, 9);
+      label.style.whiteSpace = WhiteSpace.NoWrap;
+      label.style.overflow = Overflow.Hidden;
+      label.style.textOverflow = TextOverflow.Ellipsis;
+      label.style.flexShrink = 1;
+      holder.Add(label);
+      return holder;
+    }
+
+    /// <summary>A dark wood card for one shared value, like the game's list entries.</summary>
+    private VisualElement Card(VisualElement parent, bool dashed = false) {
+      var card = Layout.Add(parent, Layout.Row(10));
+      card.style.flexWrap = Wrap.NoWrap;
+      card.style.alignItems = Align.Center;
+      Skin.Padding(card, 6, 10);
+      card.style.backgroundColor = new Color(0.2f, 0.14f, 0.11f);
+      Skin.Rimmed(card, dashed ? new Color(0.5f, 0.42f, 0.22f) : new Color(0.36f, 0.25f, 0.17f), 2, 3);
+      return card;
     }
 
     private TextField Input(float minWidth) {
@@ -253,7 +295,11 @@ namespace BeaverLogic.UI {
         var status = building.IsSignalProducer && !building.UsesModOutput ? _text.T("Controller.Native")
             : building.AnyStopped ? _text.T("Overview.Overridden")
             : _text.T(building.LogicOn ? "Chip.Running" : "Chip.Disabled");
-        var statusCell = Cell(row, status, StatusWidth, building.AnyStopped ? Skin.Yellow : Skin.Small);
+        var statusCell = Layout.Add(row, Pill(status, building.AnyStopped ? PillKind.Changed
+            : building.IsSignalProducer && !building.UsesModOutput ? PillKind.Off
+            : building.LogicOn ? PillKind.On : PillKind.Off));
+        statusCell.style.width = StatusWidth;
+        statusCell.style.flexShrink = 0;
         Cell(row, RightNow(building), NowWidth, Skin.Small);
         var edit = Layout.Add(row, _skin.Button(_text.T("Panel.Edit"), () => {
           Close();
@@ -268,10 +314,12 @@ namespace BeaverLogic.UI {
       _shared.Clear();
       _sharedLabels.Clear();
       foreach (var name in _globals.Names) {
-        var sharedLabel = Layout.Add(_shared, Skin.Text("", Skin.Normal, Skin.Bold));
+        var card = Card(_shared);
+        card.style.flexWrap = Wrap.Wrap;
+        var sharedLabel = Layout.Add(card, Skin.Text("", Skin.Normal, Skin.Bold));
         _sharedLabels.Add((name, sharedLabel));
         if (_globals.TryGetManual(name, out var manual)) {
-          var row = Layout.Add(_shared, Layout.Row(8));
+          var row = Layout.Add(card, Layout.Row(8));
           Layout.Add(row, Skin.Text(_text.T("Overview.Manual") + " · " + BlockText.VariableNumber(manual), Skin.Small));
           Layout.Add(row, _skin.Button(_text.T("Overview.Edit"), () => {
             _manualName.SetValueWithoutNotify(name);
@@ -284,7 +332,7 @@ namespace BeaverLogic.UI {
         }
         foreach (var (owner, contribution) in _globals.Contributors(name)) {
           if (owner is LogicBuilding building && building) {
-            Layout.Add(_shared, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
+            Layout.Add(card, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
               Close();
               _editor.Open(building);
             }).Compact());
