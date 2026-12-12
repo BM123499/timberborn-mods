@@ -10,7 +10,18 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 | **P3 · Replace hooks where the signal is equivalent** | Add a small phase view after V4. Use A5 `Parallelizer.Wait` **instead of** using the entire `FinishParallelTick` envelope as the wait. Trial A4 singleton aggregate phases instead of broad leaf hooks in phase mode; keep method detail opt-in. Trial bounded A6 worker batch capture in place of broad worker-body detours for scheduler work. Read existing named game timers and water counters directly where available. Use A1/A2 only when each adds distinct information. | V4/V5. Document coverage lost and gained, installed hooks and actual calls. Remove the superseded hook from that mode once replacement passes. Keep unsupported or unattributed work visible. |
 | **P4 · Attribution and diagnosis** | Map assemblies by verified manifest/module identity, with unknown and ambiguous states. Keep code, task/receiver, and content provenance separate. Add passive pacing/focus/speed context, validate Unity sample identity, and read automation and water with freshness. Add save/screenshot/GC/profiler annotations to stutters with multiple clues and confidence. Defer per-handler traces, dependency graphs and inferred causal blame. | V5–V8. A secondary DLL, a data-only mod, a known wait and a screenshot all produce distinguishable evidence. Unsupported native counters and unmatched timestamps remain explicitly unavailable. |
 
+## Status after P0 implementation
+
+| Work | Status | Evidence or gate |
+|---|---|---|
+| Stable prefix slot, generation retirement, nesting restoration, historical hot totals, burst reset and nested accounting | **Implemented** | New deterministic Core checks and clean build; V1/V3 game runs pending. |
+| Atomic PerfKit frame drain including first frame; distinct fallback source bucket; paused stop with deferred detour removal; guarded, collision-resistant export | **Implemented** | Unit suite and build pass; verify in a Timberborn session under V1/V3. |
+| Safe worker quiescence for detour removal and live report reconciliation | **Partially complete** | Barrier gating and slot retirement are implemented. Independent mod workers and report/UI behavior require runtime evidence. |
+| P1–P4 | **Pending** | No P1 work was started. |
+
 ## Audit anchors for P0–P2
+
+The static audit anchors below are from the pre-P0 baseline. Consult the [reconstructed audit](PROFILER_AUDIT.md) and current source before making another change.
 
 These are confirmed static findings at the research baseline. Runtime reproduction is useful for impact, but it is not needed to justify correcting the accounting rules.
 

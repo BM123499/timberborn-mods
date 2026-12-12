@@ -2,6 +2,8 @@
 
 **Existing observation.** Two saved TXT/CSV pairs reconciled frame/tick counts. One deep run showed a ~246 ms frame with four hook removals. Its report does not isolate the cost of those removals. Installed IL confirms selected managed callsites only. All experiments below are pending; record build, save, scenario, effective settings, capture mode, changed variables, report paths and outcome.
 
+**P0 automated checks (2026-12-12).** A non-deploying production build passed with no warnings. The Core unit suite passed 29/29, including new checks for generation retirement, nested hot-call accounting, monotonic deltas and one-time frame metric draining. The test project emitted three existing unused-field warnings. These checks do not prove Harmony callback ordering, barrier safety, paused stop, PerfKit worker timing, or filesystem behavior inside Timberborn. V1 and V3 remain pending in game.
+
 Use the same save, camera, speed, resolution, vSync/cap, mod versions, warm-up and capture length where applicable. Alternate paired runs and repeat at least three times for overhead claims; run an A/A pair first to estimate noise. Establish the tolerated change before comparison. Use independent capture where possible for the no-profiler control. Test deliberate screenshots/saves separately from benchmarks.
 
 | ID | Experiment | Evidence required |

@@ -8,10 +8,11 @@ Start with the [implementation roadmap](IMPLEMENTATION_ROADMAP.md). Use the [dec
 - **Observed** means verified in existing game logs or captures. Two TXT/CSV pairs agreed on frame and tick counts. The deep capture also recorded hook removal during a hitch. Neither was a controlled overhead or causality experiment.
 - **Hypothesis** means a plausible design or explanation to test. **Open** means the evidence cannot settle the question yet. The experiments list what would settle it.
 
-The original profiler audit is in the conversation. Its actionable findings are indexed by source anchor in the roadmap. Game-side evidence is preserved here:
+The available findings from the original audit are preserved as a [reconstructed audit record](PROFILER_AUDIT.md), with source anchors in the roadmap. The original response was not available verbatim. Game-side evidence is preserved here:
 
 | Document | Use |
 |---|---|
+| [Profiler audit](PROFILER_AUDIT.md) | Reconstructed baseline findings and evidence limits |
 | [Assembly map](ASSEMBLY_MAP.md) and [coverage](COVERAGE.md) | Scope, checked code, installed IL provenance and limitations |
 | [Source index](SOURCE_INDEX/README.md) | Query the existing SQLite snapshot by symbol, caller, dependency, or signal |
 | [Existing diagnostics](EXISTING_DIAGNOSTICS.md) | Readable counters, reset/publish timing and side effects |

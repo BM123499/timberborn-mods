@@ -29,6 +29,7 @@ namespace TimberProfiler {
       public bool IsPatchCode;
       public List<MethodBase> PatchedMethods;
       public bool TooHot;
+      public volatile bool BurstActive;
       public bool CachedHot;
       // Bursts: a too-hot method timed again for one game tick now and then (main thread and workers apart).
       public long BurstMainTicks, BurstWorkerTicks, BurstMainCalls, BurstWorkerCalls, BurstFrames;
@@ -60,6 +61,11 @@ namespace TimberProfiler {
     }
 
     private static readonly Dictionary<MethodBase, Slot> ByMethod = new Dictionary<MethodBase, Slot>();
+    private static Dictionary<MethodBase, Slot> _published = new Dictionary<MethodBase, Slot>();
+    private static readonly ProbeGeneration Generation = new ProbeGeneration();
+    private static int _collecting;
+    private static void PublishRegistry() =>
+        Volatile.Write(ref _published, new Dictionary<MethodBase, Slot>(ByMethod));
     internal static readonly List<Slot> Slots = new List<Slot>();
     internal static readonly List<string> TooHot = new List<string>();
     private static HotMethodCache _hotCache;
@@ -72,6 +78,9 @@ namespace TimberProfiler {
     private struct State {
       internal int Depth;
       internal long Started;
+      internal int Generation;
+      internal Slot Slot;
+      internal bool Burst;
     }
     internal static int Failures { get; private set; }
     internal static bool Active { get; private set; }
@@ -101,6 +110,7 @@ namespace TimberProfiler {
       _hotCache = hotCache;
       MetadataVersion++;
       ByMethod.Clear();
+      PublishRegistry();
       Slots.Clear();
       TooHot.Clear();
       CachedHotCount = 0;
@@ -200,9 +210,11 @@ namespace TimberProfiler {
       _prefix = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Prefix))) { priority = Priority.First };
       _finalizer = new HarmonyMethod(AccessTools.Method(typeof(Probes), nameof(Finalizer))) { priority = Priority.Last };
       Active = true;
+      Volatile.Write(ref _collecting, 1);
       PatchTargets(targets, patchParents, sources);
       CalibrateHookCost();
       foreach (var slot in Slots.Where(slot => slot.TooHot).ToArray()) HookCallers(slot);
+      PublishRegistry();
     }
 
     /// <summary>
@@ -224,6 +236,7 @@ namespace TimberProfiler {
       PatchTargets(targets, new Dictionary<MethodBase, List<MethodBase>>(), sources);
       var added = Slots.Count;
       for (var i = first; i < added; i++) if (Slots[i].TooHot) HookCallers(Slots[i]);
+      PublishRegistry();
     }
 
     /// <summary>
@@ -310,11 +323,13 @@ namespace TimberProfiler {
           continue;
         }
         ByMethod[method] = slot;
+        PublishRegistry();
         try {
           harmony.Patch(method, prefix: _prefix, finalizer: _finalizer);
           Slots.Add(slot);
         } catch (Exception e) {
           ByMethod.Remove(method);
+          PublishRegistry();
           Failures++;
           if (target.Value == Kind.DeepMethod)
             DeepSkipped.Add(method.DeclaringType.FullName + "." + method.Name
@@ -364,12 +379,14 @@ namespace TimberProfiler {
           continue;
         }
         ByMethod[caller] = slot;
+        PublishRegistry();
         try {
           new Harmony(HarmonyId).Patch(caller, prefix: _prefix, finalizer: _finalizer);
           Slots.Add(slot);
           CallerHooks++;
         } catch (Exception e) {
           ByMethod.Remove(caller);
+          PublishRegistry();
           Failures++;
           Debug.LogWarning("[TimberProfiler] Cannot time caller " + caller + ": " + e.Message);
         }
@@ -422,6 +439,9 @@ namespace TimberProfiler {
       if (_burstSlot != null) {
         var slot = _burstSlot;
         _burstSlot = null;
+        slot.BurstActive = false;
+        ByMethod.Remove(slot.Method);
+        PublishRegistry();
         MarkProfilerWork("burst stop");
         try { new Harmony(HarmonyId).Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId); }
         catch (Exception e) {
@@ -443,13 +463,17 @@ namespace TimberProfiler {
       if (hot.Length == 0) return;
       var next = hot[_burstCursor++ % hot.Length];
       ByMethod[next.Method] = next;
+      PublishRegistry();
       MarkProfilerWork("burst start");
       try {
         new Harmony(HarmonyId).Patch(next.Method, prefix: _prefix, finalizer: _finalizer);
         _burstSlot = next;
+        next.BurstActive = true;
         _burstStartFrame = frames;
         BurstCount++;
       } catch (Exception e) {
+        ByMethod.Remove(next.Method);
+        PublishRegistry();
         next.BurstFailed = true;
         Debug.LogWarning("[TimberProfiler] Cannot time a burst of " + MethodName(next.Method) + ": " + e.Message);
       }
@@ -508,6 +532,7 @@ namespace TimberProfiler {
         for (var i = 0; i < samples; i++) CalibrationMethod();
         var bareTicks = Stopwatch.GetTimestamp() - start;
         ByMethod[method] = new Slot { Method = method };
+        PublishRegistry();
         harmony.Patch(method, prefix: prefix, finalizer: finalizer);
         for (var i = 0; i < 100; i++) CalibrationMethod();
         start = Stopwatch.GetTimestamp();
@@ -521,24 +546,35 @@ namespace TimberProfiler {
       } finally {
         harmony.Unpatch(method, HarmonyPatchType.All, calibrationId);
         ByMethod.Remove(method);
+        PublishRegistry();
       }
     }
 
-    private static void Prefix(out State __state) {
+    private static void Prefix(MethodBase __originalMethod, out State __state) {
+      if (Volatile.Read(ref _collecting) == 0) { __state = default; return; }
       if (_childTicks == null) _childTicks = new long[32];
       if (_depth == _childTicks.Length) Array.Resize(ref _childTicks, _childTicks.Length * 2);
       var depth = _depth++;
       _childTicks[depth] = 0;
-      __state = new State { Depth = depth, Started = Stopwatch.GetTimestamp() };
+      var registry = Volatile.Read(ref _published);
+      registry.TryGetValue(__originalMethod, out var slot);
+      __state = new State { Depth = depth, Started = Stopwatch.GetTimestamp(),
+          Generation = Generation.Capture(), Slot = slot,
+          Burst = slot != null && slot.BurstActive };
     }
 
-    private static Exception Finalizer(Exception __exception, State __state, MethodBase __originalMethod) {
-      if (__state.Started != 0 && ByMethod.TryGetValue(__originalMethod, out var slot)) {
+    private static Exception Finalizer(Exception __exception, State __state) {
+      if (__state.Started != 0) {
+        _depth = __state.Depth;
+        var slot = __state.Slot;
+        if (slot == null || !Generation.Accepts(__state.Generation)) return __exception;
         var elapsed = Stopwatch.GetTimestamp() - __state.Started;
         var childTicks = _childTicks[__state.Depth];
         var self = Math.Max(0, elapsed - childTicks);
-        _depth = __state.Depth;
-        if (slot.TooHot) {
+        if (__state.Depth > 0) _childTicks[__state.Depth - 1] +=
+            ProbeAccounting.ParentChildTicks(elapsed, childTicks, __state.Burst);
+        if (__state.Burst) {
+          if (!slot.BurstActive) return __exception;
           // A burst: kept apart, and left inside the caller's own time, which always includes this method.
           if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
             slot.BurstMainTicks += self;
@@ -549,9 +585,6 @@ namespace TimberProfiler {
           }
           return __exception;
         }
-        // Subtract the whole child call from its parent once. A burst returns above
-        // so its estimate remains included in the continuously timed caller.
-        if (__state.Depth > 0) _childTicks[__state.Depth - 1] += elapsed;
         if (Thread.CurrentThread.ManagedThreadId == _mainThreadId) {
           slot.MainPeak(self);
           slot.MainSelfTicks += self;
@@ -586,6 +619,8 @@ namespace TimberProfiler {
         harmony ??= new Harmony(HarmonyId);
         MarkProfilerWork("hot method removal");
         harmony.Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId);
+        ByMethod.Remove(slot.Method);
+        PublishRegistry();
         MetadataVersion++;
         slot.TooHot = true;
         _hotCache?.Add(slot.Method);
@@ -594,19 +629,56 @@ namespace TimberProfiler {
       }
     }
 
-    /// <summary>Zeroes every hook's totals for a new session on the same hooks (too-hot methods stay skipped).</summary>
+    /// <summary>Reuses detours with fresh counters; in-flight workers retain their retired slots.</summary>
     internal static void ResetCounters() {
-      foreach (var slot in Slots) {
-        slot.ResetCounters();
-        slot.FrameTicks = 0;
-      }
+      Generation.Retire();
+      EndBurst();
+      var fresh = Slots.Select(slot => new Slot {
+        Method = slot.Method, Source = slot.Source, MethodKind = slot.MethodKind,
+        IsPatchCode = slot.IsPatchCode, PatchedMethods = slot.PatchedMethods,
+        TooHot = slot.TooHot, CachedHot = slot.CachedHot, Includes = slot.Includes,
+        BurstFailed = slot.BurstFailed
+      }).ToArray();
+      Slots.Clear();
+      Slots.AddRange(fresh);
+      ByMethod.Clear();
+      foreach (var slot in fresh) if (!slot.TooHot) ByMethod[slot.Method] = slot;
+      PublishRegistry();
+      MetadataVersion++;
+      BurstCount = 0;
+      _burstCursor = 0;
+      _nextBurst = Stopwatch.GetTimestamp() + 3 * Stopwatch.Frequency;
+      Volatile.Write(ref _collecting, 1);
     }
 
     internal static void Uninstall() {
       if (!Active) return;
-      Active = false;
-      _burstSlot = null;
+      Volatile.Write(ref _collecting, 0);
+      Generation.Retire();
+      EndBurst();
       new Harmony(HarmonyId).UnpatchAll(HarmonyId);
+      Active = false;
+    }
+
+    internal static void Retire(bool canUnpatch = true) {
+      Volatile.Write(ref _collecting, 0);
+      Generation.Retire();
+      if (canUnpatch) EndBurst();
+      else if (_burstSlot != null) _burstSlot.BurstActive = false;
+    }
+
+    private static void EndBurst() {
+      var slot = _burstSlot;
+      if (slot == null) return;
+      _burstSlot = null;
+      slot.BurstActive = false;
+      ByMethod.Remove(slot.Method);
+      PublishRegistry();
+      try { new Harmony(HarmonyId).Unpatch(slot.Method, HarmonyPatchType.All, HarmonyId); }
+      catch (Exception e) {
+        slot.BurstFailed = true;
+        Debug.LogWarning("[TimberProfiler] Cannot retire burst on " + MethodName(slot.Method) + ": " + e.Message);
+      }
     }
   }
 }

@@ -14,7 +14,7 @@ namespace TimberProfiler.Core {
     public long IntervalPeak => Math.Max(_mainPeak, Interlocked.Read(ref _workerPeak));
     public long WorstTicks => Math.Max(_recordPeak, IntervalPeak);
 
-    /// <summary>Back to zero for a new session (at a safe moment: no worker is running a hooked method).</summary>
+    /// <summary>Back to zero after the session generation has been retired.</summary>
     public void ResetCounters() {
       MainCalls = MainSelfTicks = 0;
       Interlocked.Exchange(ref WorkerSelfTicks, 0);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using TimberProfiler.Core;
 using Timberborn.Modding;
 using UnityEngine;
 
@@ -19,7 +20,7 @@ namespace TimberProfiler {
     private readonly Dictionary<string, ModMetric> _metrics = new Dictionary<string, ModMetric>();
     private long _session;
     private int _frame;
-    private readonly Dictionary<string, double> _frameValues = new Dictionary<string, double>();
+    private readonly FrameMetricLedger _frameValues = new FrameMetricLedger();
 
     public ModMetric[] Snapshot() {
       lock (_gate) return _metrics.Values.Select(m => new ModMetric {
@@ -34,7 +35,8 @@ namespace TimberProfiler {
       lock (_gate) {
         _metrics.Clear();
         _session = DateTime.UtcNow.Ticks;
-        _frame = 0;
+        _frame = 1;
+        _frameValues.Clear();
       }
       foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(sources.IsModAssembly)) {
         try {
@@ -74,20 +76,20 @@ namespace TimberProfiler {
           metric.Maximum = Math.Max(metric.Maximum, value);
           metric.Calls++;
           metric.LastFrame = _frame;
-          if (_frame > 0) {
-            _frameValues.TryGetValue(key, out var previous);
-            _frameValues[key] = previous + value;
-          }
+          _frameValues.Add(key, value);
         }
       }
     }
 
-    public void NextFrame() { lock (_gate) { _frame++; _frameValues.Clear(); } }
-    public ModMetric[] FrameValues() {
-      lock (_gate) return _frameValues.Select(pair => new ModMetric {
-        Source = _metrics[pair.Key].Source, Name = _metrics[pair.Key].Name,
-        Kind = _metrics[pair.Key].Kind, Unit = _metrics[pair.Key].Unit, Total = pair.Value
-      }).ToArray();
+    public ModMetric[] DrainFrame() {
+      lock (_gate) {
+        var result = _frameValues.Drain().Select(pair => new ModMetric {
+          Source = _metrics[pair.Key].Source, Name = _metrics[pair.Key].Name,
+          Kind = _metrics[pair.Key].Kind, Unit = _metrics[pair.Key].Unit, Total = pair.Value
+        }).ToArray();
+        _frame++;
+        return result;
+      }
     }
     public void Stop() {
       lock (_gate) _session = 0;

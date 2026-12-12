@@ -188,7 +188,7 @@ namespace TimberProfiler.Core {
       b.AppendLine("TIMED METHODS (top 100 by observed CPU self time)");
       foreach (var method in report.TimedMethods) WriteMethod(b, method, stopwatchFrequency, "  ");
       b.AppendLine("BACKGROUND THREADS (CPU self time; do not add to frame time)");
-      foreach (var method in report.WorkerMethods.Where(m => !m.TooHot && m.WorkerSelfTicks > 0)
+      foreach (var method in report.WorkerMethods.Where(m => m.WorkerSelfTicks > 0)
           .OrderByDescending(m => m.WorkerSelfTicks).Take(20))
         b.AppendLine("  " + method.Source + " | " + method.Name + " | "
             + Ms(method.WorkerSelfTicks, stopwatchFrequency) + " ms worker self");
@@ -227,7 +227,7 @@ namespace TimberProfiler.Core {
           .Append(" ms | worker self ").Append(Ms(method.WorkerSelfTicks, frequency))
           .Append(" ms | ").Append(method.Calls).Append(" calls");
       if (method.WorstTicks > 0) b.Append(" | worst call ").Append(N(method.WorstTicks * 1000.0 / frequency, "F3")).Append(" ms");
-      if (method.TooHot) b.Append(" | UNMEASURED after hot-method removal");
+      if (method.TooHot) b.Append(" | partial measurement before hot-method removal");
       if (method.IsPatchCode) b.Append(" | patch code");
       if (!string.IsNullOrEmpty(method.PatchTargets)) b.Append(" | targets: ").Append(method.PatchTargets);
       b.AppendLine();

@@ -1,5 +1,13 @@
 # Decisions
 
+## P0 implementation decisions
+
+- Harmony prefixes capture a slot from a published dictionary snapshot. A session generation retires callbacks; reuse allocates fresh slot counters so late worker finalizers can only touch retired objects. Retained detours become dormant when collection stops. This keeps lookup and locking out of the finalizer hot path. V1 must verify actual worker behavior.
+- A hot method retains its measured history. During an optional burst, a caller keeps the hot method's exclusive duration while timed descendants remain attributed to themselves. Burst sampling remains off by default and needs V1/V3 runtime validation.
+- PerfKit frame values drain under the receiver lock once per accepted frame, including the first. Sources not matching Game or an enabled display name receive an explicit `Unknown/other` column. Identity matching remains a P4 concern.
+- A stop may retire collection while detours remain installed if the game barrier is unsafe; removal is retried at a safe update. Export errors leave recording closed and are logged. Output uses a random suffix and exclusive file creation to avoid overwrite.
+
+
 Status is **adopt for implementation** or **trial**. A trial outcome may change the chosen hook or collection mode. Existing evidence is in [execution boundaries](EXECUTION_BOUNDARIES.md) and [diagnostics](EXISTING_DIAGNOSTICS.md).
 
 | Decision | Status and justification | Alternatives retained |

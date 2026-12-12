@@ -77,6 +77,7 @@ namespace TimberProfiler {
     /// <summary>A recording to a report file is wanted (the record button or key, or the setting at load).</summary>
     private bool _pendingRecord;
     private bool _pendingStop;
+    private bool _pendingUninstall;
     /// <summary>The panel is open: measure live (no file, no time limit) when no recording runs.</summary>
     private bool _wantLive;
     private bool _loadHookRequested;
@@ -119,16 +120,9 @@ namespace TimberProfiler {
     internal double ParallelWaitMsPerFrame => _frames == 0 ? 0
         : Ms(Probes.Slots.Where(slot => slot.MethodKind == Probes.Kind.ParallelTickWait)
             .Sum(slot => slot.MainSelfTicks)) / _frames;
-    private ILookup<string, Probes.Slot> _sourceGroups;
-    private int _groupSlots = -1;
     internal ModReading[] ReadSources() {
-      if (_groupSlots != Probes.Slots.Count) {
-        _sourceGroups = Probes.Slots.ToLookup(slot => slot.Source);
-        _groupSlots = Probes.Slots.Count;
-      }
-      var groups = _sourceGroups;
-      var readings = _modColumns.Select(mod => ReadSource(mod.Name, groups[mod.Name])).ToList();
-      readings.Add(ReadSource("Game", groups["Game"]));
+      var readings = _modColumns.Select(mod => ReadSource(mod.Name, mod.Slots)).ToList();
+      readings.Add(ReadSource("Game", Probes.Slots.Where(slot => slot.Source == "Game")));
       var self = readings.FindIndex(reading => reading.Name == _selfName);
       if (self >= 0) {
         var frames = Math.Max(1, Frames - Live.StartFrame);
@@ -147,8 +141,8 @@ namespace TimberProfiler {
       var estimated = 0;
       double estimatedMs = 0;
       foreach (var slot in slots) {
-        if (!slot.TooHot) ticks += Live.Read(slot).Main;
-        else {
+        ticks += Live.Read(slot).Main;
+        if (slot.TooHot) {
           hot++;
           if (Probes.TryEstimate(slot, out var estimate)) {
             estimated++;
@@ -180,8 +174,11 @@ namespace TimberProfiler {
     }
 
     public void Unload() {
-      if (IsRecording) Stop();
-      Probes.Uninstall();
+      if (IsRecording) Stop(keepHooks: !SafeToUnpatch());
+      if (SafeToUnpatch()) {
+        try { Probes.Uninstall(); }
+        catch (Exception e) { Probes.Retire(false); Debug.LogWarning("[TimberProfiler] Hook removal failed on unload: " + e.Message); }
+      } else Probes.Retire(false);
       if (_focusWatcher != null) UnityEngine.Object.Destroy(_focusWatcher);
       Instance = null;
     }
@@ -215,6 +212,14 @@ namespace TimberProfiler {
     }
 
     public void UpdateSingleton() {
+      if (_pendingUninstall && (_wantLive || _loadHookRequested)) _pendingUninstall = false;
+      if (_pendingUninstall && SafeToUnpatch()) {
+        try {
+          Probes.Uninstall();
+          _pendingUninstall = false;
+          _hookConfig = _deepConfig = null;
+        } catch (Exception e) { Debug.LogWarning("[TimberProfiler] Hook removal deferred: " + e.Message); }
+      }
       if (_checkAutoStart) {
         _checkAutoStart = false;
         if (_recordingSettings.AutoRecordOnLoad.Value) {
@@ -274,24 +279,28 @@ namespace TimberProfiler {
       if (Probes.Slots.Count != _slotCount) {
         // Callers of too-hot methods are hooked during the recording: keep the per-mod columns' lists current.
         _slotCount = Probes.Slots.Count;
-        foreach (var mod in _modColumns) mod.Slots = Probes.Slots.Where(s => s.Source == mod.Name).ToArray();
+        var known = new HashSet<string>(_modColumns.Where(column => column.Name != "Unknown/other")
+            .Select(column => column.Name)) { "Game" };
+        foreach (var mod in _modColumns)
+          mod.Slots = Probes.Slots.Where(s => mod.Name == "Unknown/other"
+              ? !known.Contains(s.Source) : s.Source == mod.Name).ToArray();
       }
+      var frameMetrics = _modMetrics.DrainFrame();
       if (_writeCsv) {
         FrameCsv.FramePrefix(_csv, (int)_frames, ms, _ticks, tickDelta, stutter);
         foreach (var mod in _modColumns) {
           long total = 0;
-          foreach (var slot in mod.Slots) if (!slot.TooHot) total += slot.MainSelfTicks;
-          _csv.Append(',').Append((Math.Max(0, total - mod.LastMainTicks) * 1000.0 / Stopwatch.Frequency)
+          foreach (var slot in mod.Slots) total += slot.MainSelfTicks;
+          _csv.Append(',').Append((ProbeAccounting.Delta(total, mod.LastMainTicks) * 1000.0 / Stopwatch.Frequency)
               .ToString("F4", CultureInfo.InvariantCulture));
           mod.LastMainTicks = total;
         }
-        _csv.Append(',').Append(FrameCsv.Escape(string.Join("|", _modMetrics.FrameValues()
+        _csv.Append(',').Append(FrameCsv.Escape(string.Join("|", frameMetrics
             .Select(m => m.Source + "/" + m.Kind + "/" + m.Name + "="
                 + m.Total.ToString("F4", CultureInfo.InvariantCulture)))));
         _csv.Append(',').Append(FrameCsv.Escape(stutterRecord == null ? ""
             : stutterRecord.Cause + ": " + stutterRecord.Detail)).AppendLine();
       }
-      _modMetrics.NextFrame();
       Live.Frame(ms, _history.Count, _lastFrameTicks, _ownRecorderTicks, _ownPanelTicks, Probes.Slots);
     }
 
@@ -357,7 +366,8 @@ namespace TimberProfiler {
       var startLive = wantLive && !IsRecording && !_pendingRecord;
       var stopLive = !wantLive && IsRecording && !SavesReport && !_pendingRecord;
       if (!_pendingRecord && !_pendingStop && !startLive && !stopLive) return;
-      if (!insideTick && _tickService != null && !_tickService.ParalleTicklIsFinished) return;
+      var safe = insideTick || SafeToUnpatch();
+      if (!safe && !_pendingStop && !stopLive) return;
       // Let the panel refresh with sampled FPS before installing hooks.
       if (!IsRecording && (_pendingRecord || startLive)
           && (_idleSamplingStarted == 0
@@ -366,17 +376,19 @@ namespace TimberProfiler {
         // Saving a recording: back to live measuring if the panel is open, on the same hooks.
         _pendingStop = false;
         if (!IsRecording) return;
-        if (wantLive) Start(false);
-        else Stop();
+        if (wantLive && safe) Start(false);
+        else Stop(keepHooks: !safe);
       } else if (_pendingRecord) {
         _pendingRecord = false;
         Start(true);
       } else if (startLive) {
         Start(false);
       } else {
-        Stop();
+        Stop(keepHooks: !safe);
       }
     }
+
+    private bool SafeToUnpatch() => _tickService == null || _tickService.ParalleTicklIsFinished;
 
     /// <summary>
     /// Starts a session: a recording to a file (<paramref name="save"/>) or live measuring. A running session ends
@@ -387,6 +399,7 @@ namespace TimberProfiler {
     /// them (rewriting it under that thread crashed the game).
     /// </summary>
     private void Start(bool save) {
+      if (_pendingUninstall) _pendingUninstall = false;
       _idleFrames = new FrameHistory();
       _idleLastFrame = 0;
       _idleSamplingStarted = 0;
@@ -395,7 +408,7 @@ namespace TimberProfiler {
       var limit = Math.Max(1, _timing.HotMethodLimit.Value);
       var config = string.Join("|", _timing.ProbeComponents.Value, _timing.ProbePatches.Value, limit);
       var deepConfig = deep == null ? null : deep + "|" + _timing.DeepHookLimit.Value;
-      var keep = IsRecording && Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value
+      var keep = Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value
           // Another deep mod, or a plain recording after a deep one (its extra hooks would inflate the report).
           && (deepConfig == _deepConfig || _deepConfig == null || (deepConfig == null && !save));
       var addDeep = keep && deepConfig != null && _deepConfig == null;
@@ -408,8 +421,8 @@ namespace TimberProfiler {
       _stutters = new StutterLog();
       _lastCollections = GC.CollectionCount(0);
       _ownRecorderTicks = _ownPanelTicks = 0;
-      _groupSlots = -1;
       _modColumns.Clear();
+      if (save) LastReportPath = null;
       try {
         SavesReport = save;
         _writeCsv = save && _recordingSettings.WriteCsv.Value;
@@ -457,6 +470,7 @@ namespace TimberProfiler {
         if (_timing.CollectModMetrics.Value) _modMetrics.Start(sourceMap);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
+          if (_modColumns.Any(column => column.Name == mod.DisplayName)) continue;
           var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
               .Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_') + "_ms";
           var csvName = baseName;
@@ -467,6 +481,11 @@ namespace TimberProfiler {
             Slots = Probes.Slots.Where(s => s.Source == mod.DisplayName).ToArray()
           });
         }
+        var knownSources = new HashSet<string>(_modColumns.Select(column => column.Name)) { "Game" };
+        _modColumns.Add(new ModColumn {
+          Name = "Unknown/other", CsvName = "unknown_other_ms",
+          Slots = Probes.Slots.Where(slot => !knownSources.Contains(slot.Source)).ToArray()
+        });
         _csv.Clear();
         if (_writeCsv) FrameCsv.Header(_csv, _modColumns.Select(mod => mod.CsvName));
         _start = _last = Stopwatch.GetTimestamp();
@@ -481,7 +500,8 @@ namespace TimberProfiler {
       } catch (Exception e) {
         SavesReport = false;
         _hookConfig = _deepConfig = null;
-        Probes.Uninstall();
+        try { Probes.Uninstall(); }
+        catch (Exception removal) { Probes.Retire(false); Debug.LogWarning("[TimberProfiler] Hook removal failed after start error: " + removal.Message); }
         _modMetrics.Stop();
         _diagnostics.Stop();
         Debug.LogError("[TimberProfiler] Recording could not start: " + e);
@@ -498,10 +518,13 @@ namespace TimberProfiler {
       IsRecording = false;
       SavesReport = false;
       _modMetrics.Stop();
-      if (!keepHooks) {
-        Probes.Uninstall();
+      Probes.Retire(SafeToUnpatch());
+      if (!keepHooks && SafeToUnpatch()) {
+        try { Probes.Uninstall(); }
+        catch (Exception e) { Debug.LogWarning("[TimberProfiler] Hook removal deferred: " + e.Message); _pendingUninstall = true; }
         _hookConfig = _deepConfig = null;
-      }
+      } else if (!keepHooks || !SafeToUnpatch() && !_wantLive && !_loadHookRequested)
+        _pendingUninstall = true;
       _diagnostics.Stop();
       try { _hotCache.Save(); }
       catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
@@ -509,15 +532,22 @@ namespace TimberProfiler {
         Debug.Log("[TimberProfiler] Live measuring stopped");
         return;
       }
-      var frameStats = _history.Summarize();
-      var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
-      Directory.CreateDirectory(folder);
-      var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
-      File.WriteAllText(stem + ".txt", RunReportWriter.Write(
-          BuildReport(seconds, excludedSeconds, frameStats), Stopwatch.Frequency));
-      if (_writeCsv) File.WriteAllText(stem + ".csv", _csv.ToString());
-      LastReportPath = stem + ".txt";
-      Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
+      try {
+        var frameStats = _history.Summarize();
+        var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
+        Directory.CreateDirectory(folder);
+        var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")
+            + "_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        using (var writer = new StreamWriter(new FileStream(stem + ".txt", FileMode.CreateNew)))
+          writer.Write(RunReportWriter.Write(BuildReport(seconds, excludedSeconds, frameStats), Stopwatch.Frequency));
+        if (_writeCsv)
+          using (var writer = new StreamWriter(new FileStream(stem + ".csv", FileMode.CreateNew)))
+            writer.Write(_csv.ToString());
+        LastReportPath = stem + ".txt";
+        Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
+      } catch (Exception e) {
+        Debug.LogError("[TimberProfiler] Report could not be saved: " + e);
+      }
     }
 
     private RunReport BuildReport(double seconds, double excludedSeconds, FrameSummary frameStats) {
@@ -556,7 +586,7 @@ namespace TimberProfiler {
           Total = m.Total, Latest = m.Latest, Maximum = m.Maximum, Calls = m.Calls
         }).ToArray(),
         Sources = sources.Select(source => {
-          var measured = source.Slots.Where(slot => !slot.TooHot).ToArray();
+          var measured = source.Slots;
           var hot = source.Slots.Where(slot => slot.TooHot).ToArray();
           return new ReportSource {
             Name = source.Name,
@@ -571,7 +601,7 @@ namespace TimberProfiler {
         }).ToArray(),
         TimedMethods = allSlots.OrderByDescending(slot => slot.SelfTicks).Take(100)
             .Select(ToReportMethod).ToArray(),
-        WorkerMethods = allSlots.Where(slot => !slot.TooHot && slot.SelfTicks > slot.MainSelfTicks)
+        WorkerMethods = allSlots.Where(slot => slot.SelfTicks > slot.MainSelfTicks)
             .OrderByDescending(slot => slot.SelfTicks - slot.MainSelfTicks).Take(20)
             .Select(ToReportMethod).ToArray(),
         UnmeasurablePatches = allSlots.Where(Probes.PatchHookNotMeasurable)
