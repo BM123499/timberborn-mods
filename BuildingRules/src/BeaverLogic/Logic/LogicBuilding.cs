@@ -7,6 +7,7 @@ using Timberborn.Automation;
 using Timberborn.EnterableSystem;
 using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.AutomationBuildings;
+using Timberborn.Illumination;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockingSystem;
 using Timberborn.BlockSystem;
@@ -56,6 +57,7 @@ namespace BeaverLogic.Logic {
     private static readonly ComponentKey Key = new("BeaverLogic.Program");
     private static readonly PropertyKey<string> ProgramKey = new("Program");
     private static readonly PropertyKey<bool> EnabledKey = new("Enabled");
+    private static readonly PropertyKey<bool> OffByLeverKey = new("OffByLever");
     private static readonly PropertyKey<string> LastSetKey = new("LastSet");
     private static readonly PropertyKey<string> SettingsKey = new("Settings");
     private static readonly PropertyKey<string> VariablesKey = new("Variables");
@@ -80,6 +82,7 @@ namespace BeaverLogic.Logic {
     private readonly FireworkSpecService _fireworks;
     private readonly DevModeManager _devMode;
     private readonly WaterStrengthService _waterStrengths;
+    private readonly IlluminationService _illumination;
     /// <summary>A map's water source (not a building): its logic is shown and edited only in dev mode.</summary>
     private bool _devOnlyEntity;
 
@@ -112,6 +115,9 @@ namespace BeaverLogic.Logic {
 
     public RuleSet Rules { get; private set; } = new();
     public bool LogicOn { get; private set; }
+    /// <summary>The logic turned itself off because someone switched this lever by hand (shown in the panel).</summary>
+    public bool OffByLever { get; private set; }
+    private bool _leverChangedByHand;
     public string UnreadableProgram => _unreadableProgram;
     public BuildingReadings Readings { get; private set; }
 
@@ -142,7 +148,8 @@ namespace BeaverLogic.Logic {
 
     public LogicBuilding(ILoc loc, IGoodService goods, ReadingServices services, LogicService logicService,
                          FireworkSpecService fireworks, DevModeManager devMode, BadgeMaker badges,
-                         NoticeSounds sounds, WaterStrengthService waterStrengths) {
+                         NoticeSounds sounds, WaterStrengthService waterStrengths, IlluminationService illumination) {
+      _illumination = illumination;
       _waterStrengths = waterStrengths;
       _badges = badges;
       _sounds = sounds;
@@ -208,6 +215,9 @@ namespace BeaverLogic.Logic {
       }
       if (GetComponent<Lever>() is { } lever && lever) {
         Add(new LeverTarget(lever, _loc));
+      }
+      if (GetComponent<CustomizableIlluminator>() is { } light && light) {
+        Add(new ColorTarget(light, _illumination, _loc));
       }
       if (GetComponent<FillValve>() is { } fillValve && fillValve) {
         Add(new FillValveTarget(fillValve, _loc));
@@ -481,6 +491,7 @@ namespace BeaverLogic.Logic {
       _unreadableVariables = null;
       _unreadableLastSet = null;
       LogicOn = enabled;
+      if (enabled) OffByLever = false;
       _runs.Clear();
       UpdateSchedule();
       ApplyControl();
@@ -497,6 +508,7 @@ namespace BeaverLogic.Logic {
         return;
       }
       LogicOn = enabled;
+      if (enabled) OffByLever = false;
       _runs.Clear();
       UpdateSchedule();
       if (LogicOn) {
@@ -552,6 +564,12 @@ namespace BeaverLogic.Logic {
         } else {
           stopped |= Apply(pair.Key, pair.Value.State);
         }
+      }
+      if (_leverChangedByHand) {
+        _leverChangedByHand = false;
+        SetEnabled(false);
+        OffByLever = true;
+        return;
       }
       SetBlocked(blocked);
       _notice.Set(notice);
@@ -619,6 +637,12 @@ namespace BeaverLogic.Logic {
       }
       var current = target.Current;
       if (run.LastSet != null && current != run.LastSet) {
+        if (setting == Settings.Lever) {
+          // A lever is switched by hand on purpose: the whole logic steps aside (Evaluate turns it off).
+          _leverChangedByHand = true;
+          run.LastSet = null;
+          return true;
+        }
         run.Stopped = true;
         run.LastSet = null;
         return true;
@@ -671,6 +695,7 @@ namespace BeaverLogic.Logic {
       }
       saver.Set(ProgramKey, RuleText.Write(Rules));
       saver.Set(EnabledKey, LogicOn);
+      if (OffByLever) saver.Set(OffByLeverKey, true);
       saver.Set(FinishedBatchesKey, _finishedBatches);
       var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
           .Select(p => $"{Uri.EscapeDataString(p.Key)}|{(p.Value.LastSet == null ? "" : "=" + Uri.EscapeDataString(p.Value.LastSet))}|{(p.Value.Stopped ? 1 : 0)}");
@@ -704,6 +729,7 @@ namespace BeaverLogic.Logic {
         _prepared = new PreparedRules(Rules);
       }
       LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
+      OffByLever = !LogicOn && loader.Has(OffByLeverKey) && loader.Get(OffByLeverKey);
       UpdateSchedule();
       _runs.Clear();
       if (loader.Has(SettingsKey)) {

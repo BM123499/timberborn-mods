@@ -26,6 +26,8 @@ namespace BeaverLogic.Core.Blocks {
     public const string PumpFlow = "pumpflow";
     public const string PumpDepth = "pumpdepth";
     public const string Lever = "lever";
+    /// <summary>The colour of a building's light (a lever, an indicator, a lantern…): a hex colour, or "default".</summary>
+    public const string Color = "color";
     public const string Planting = "planting";
     public const string Gathering = "gathering";
     /// <summary>A farmhouse: planting first or harvesting first.</summary>
@@ -72,7 +74,7 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
+        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Color, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
         FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, DistrictWorkerType, WorkerType, Workers, Priority,
         Haulers, Emptying, Local, Global, Notice,
     };

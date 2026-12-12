@@ -139,6 +139,7 @@ BeaverLogic.Panel.TurnOff,Turn off,
 BeaverLogic.Panel.More,… {0} more settings,
 BeaverLogic.Panel.SwitchHint,Click to turn the logic on or off,
 BeaverLogic.Panel.NoWarning,No warning,
+BeaverLogic.Panel.OffByLever,The logic was turned off because the lever was changed by hand. Turn it on again when you want it to decide.,
 BeaverLogic.Rule.DefaultName,Rule {0},{0} = rule number
 BeaverLogic.Rule.NameHint,"Name this rule: the building's panel shows this name",
 BeaverLogic.Panel.ByHand,Changed by hand,
@@ -293,6 +294,19 @@ BeaverLogic.State.Engaged,Engaged,Clutch
 BeaverLogic.State.Disengaged,Disengaged,Clutch
 BeaverLogic.State.LeverOn,On,Lever
 BeaverLogic.State.LeverOff,Off,Lever
+BeaverLogic.Setting.color,Light color,
+BeaverLogic.Color.Default,Default,Light color: the building's own colour
+BeaverLogic.Color.Red,Red,
+BeaverLogic.Color.Orange,Orange,
+BeaverLogic.Color.Yellow,Yellow,
+BeaverLogic.Color.Green,Green,
+BeaverLogic.Color.Cyan,Light blue,
+BeaverLogic.Color.Blue,Blue,
+BeaverLogic.Color.Purple,Purple,
+BeaverLogic.Color.Pink,Pink,
+BeaverLogic.Color.White,White,
+BeaverLogic.Color.Grey,Grey,
+BeaverLogic.Color.Black,Black,
 BeaverLogic.State.NoLimit,No limit,Fill valve or valve
 BeaverLogic.State.FillTo,Fill to {0} m,"Fill valve, {0} = depth"
 BeaverLogic.State.ValveClosed,Closed,Valve with a limit of 0

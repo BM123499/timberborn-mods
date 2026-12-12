@@ -1208,6 +1208,18 @@ namespace BeaverLogic.UI {
       }
     }
 
+    /// <summary>A square of the light's colour (the default one: a grey outline).</summary>
+    private static VisualElement ColorSwatch(string state, float size) {
+      var swatch = new VisualElement();
+      swatch.style.width = swatch.style.height = size - 2;
+      swatch.style.flexShrink = 0;
+      Skin.Rimmed(swatch, Skin.Rim, 1, 3);
+      if (ColorTarget.TryParse(state ?? "", out var color)) {
+        swatch.style.backgroundColor = color;
+      }
+      return swatch;
+    }
+
     /// <summary>A variable's icon: an italic x in a small rimmed box.</summary>
     private static VisualElement VariableIcon(float size) {
       var box = new VisualElement();
@@ -1226,6 +1238,9 @@ namespace BeaverLogic.UI {
     }
 
     private VisualElement ActionIcon(RuleAction action, float size) {
+      if (action.Setting == Settings.Color) {
+        return ColorSwatch(action.State, size);
+      }
       if (Settings.IsVariable(action.Setting)) {
         return VariableIcon(size);  // its name isn't a good, even when it reads like one
       }

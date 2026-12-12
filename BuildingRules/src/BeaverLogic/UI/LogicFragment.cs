@@ -231,8 +231,9 @@ namespace BeaverLogic.UI {
       if (!_building.LogicOn) {
         SetChip(_text.T("Chip.Disabled"), null);
         if (hasRules) {
-          // Off: nothing below the header (the rules are in the editor).
-          _reason.ToggleDisplayStyle(false);
+          // Off: nothing below the header (the rules are in the editor), except why it went off by itself.
+          _reason.text = _building.OffByLever ? _text.T("Panel.OffByLever") : "";
+          _reason.ToggleDisplayStyle(_reason.text.Length > 0);
           _overrides.Clear();
           _shownOverrides = null;
           _tree.Clear();

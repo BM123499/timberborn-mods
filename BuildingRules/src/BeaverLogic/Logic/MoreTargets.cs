@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
 using Timberborn.AutomationBuildings;
+using Timberborn.Illumination;
 using Timberborn.EntitySystem;
 using Timberborn.Gathering;
 using Timberborn.Goods;
@@ -203,6 +204,70 @@ namespace BeaverLogic.Logic {
       } else if (id == Disengaged) {
         _clutch.SetMode(ClutchMode.Disengaged);
       }
+    }
+  }
+
+  /// <summary>
+  /// The colour of a building's light (levers, indicators, lanterns…): the game's preset colours, or its default.
+  /// Ids are the colour in hex ("d97d20"), so a colour typed by hand reads back as itself.
+  /// </summary>
+  internal sealed class ColorTarget : IStateTarget {
+    public const string Default = "default";
+    private readonly CustomizableIlluminator _light;
+    private readonly ILoc _loc;
+    private readonly StateOption[] _options;
+
+    public ColorTarget(CustomizableIlluminator light, IlluminationService illumination, ILoc loc) {
+      _light = light;
+      _loc = loc;
+      var colors = illumination.PresetColors.ToList();
+      var names = colors.Select(NameOf).ToList();
+      var options = new List<StateOption> { new(Default, loc.T("BeaverLogic.Color.Default")) };
+      for (var i = 0; i < colors.Count; i++) {
+        var hex = HexOf(colors[i]);
+        var duplicate = names.Count(n => n == names[i]) > 1;
+        options.Add(new StateOption(hex, duplicate ? names[i] + " #" + hex : names[i]));
+      }
+      _options = options.ToArray();
+    }
+
+    public string Setting => Settings.Color;
+    public string TitleLocKey => "BeaverLogic.Setting.color";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => _light.IsCustomized ? HexOf(_light.CustomColor) : Default;
+
+    public void Set(string id) {
+      if (_light.IsLocked) {
+        return;
+      }
+      if (id == Default) {
+        _light.SetIsCustomized(false);
+      } else if (TryParse(id, out var color)) {
+        _light.SetIsCustomized(true);
+        _light.SetCustomColor(color);
+      }
+    }
+
+    public static string HexOf(Color color) => ColorUtility.ToHtmlStringRGB(color).ToLowerInvariant();
+
+    public static bool TryParse(string id, out Color color) => ColorUtility.TryParseHtmlString("#" + id, out color);
+
+    /// <summary>A plain name for a colour: its hue, or white / grey / black when it has little colour.</summary>
+    private string NameOf(Color color) {
+      Color.RGBToHSV(color, out var h, out var s, out var v);
+      var key = v < 0.2f ? "Black" : s < 0.15f ? (v > 0.8f ? "White" : "Grey")
+          : (h * 360f) switch {
+            < 15f => "Red",
+            < 45f => "Orange",
+            < 70f => "Yellow",
+            < 165f => "Green",
+            < 200f => "Cyan",
+            < 260f => "Blue",
+            < 295f => "Purple",
+            < 340f => "Pink",
+            _ => "Red",
+          };
+      return _loc.T("BeaverLogic.Color." + key);
     }
   }
 
