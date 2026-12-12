@@ -636,6 +636,17 @@ namespace BeaverLogic.UI {
           Render();
         }, selected: true).Compact());
       }
+      // The rule's name: what the building's panel shows for it (empty: "Rule 3").
+      var nameRow = Layout.Add(box, Layout.Row(6));
+      nameRow.style.flexWrap = Wrap.NoWrap;
+      nameRow.style.alignItems = Align.Center;
+      var defaultName = _text.T("Rule.DefaultName", entry.Number);
+      var nameField = Layout.Add(nameRow, InputField(rule.Name.Length > 0 ? rule.Name : defaultName, text => {
+        text = (text ?? "").Trim();
+        rule.Name = text == defaultName ? "" : text;
+      }, RuleNameLimit, 120, false));
+      nameField.style.flexGrow = 1;
+      nameField.tooltip = _text.T("Rule.NameHint");
       var row = Layout.Add(box, Layout.Row(RuleGap));
       row.style.flexWrap = Wrap.NoWrap;
       row.style.alignItems = Align.FlexStart;
@@ -761,6 +772,11 @@ namespace BeaverLogic.UI {
     }
 
     /// <summary>A rule folded to one line: [light, number] when → actions, and a button to unfold it.</summary>
+    private const int RuleNameLimit = 40;
+
+    /// <summary>What the building's panel calls a rule: the player's name, else "Rule 3".</summary>
+    internal string RuleName(Rule rule, string number) => rule.Name.Length > 0 ? rule.Name : _text.T("Rule.DefaultName", number);
+
     private VisualElement RenderFoldedRule(RuleEntry entry, bool value, bool decides) {
       var rule = entry.Rule;
       var box = Layout.Row(RuleGap);
@@ -779,7 +795,8 @@ namespace BeaverLogic.UI {
       Layout.Add(number, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
       var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
       var actions = string.Join(", ", rule.Actions.Select(ActionLabel));
-      var summary = Layout.Add(box, Skin.Text(_text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…").Substring(entry.Number.Length + 3),
+      var summary = Layout.Add(box, Skin.Text(rule.Name.Length > 0 ? rule.Name
+          : _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…").Substring(entry.Number.Length + 3),
           Skin.Small));
       summary.style.flexGrow = 1;
       summary.style.flexShrink = 1;

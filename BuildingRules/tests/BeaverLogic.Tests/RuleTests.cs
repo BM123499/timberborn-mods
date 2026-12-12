@@ -103,6 +103,20 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void RuleNamesRoundTrip() {
+      var set = Grill();
+      set.Rules[0].Name = "Save | the = fuel, 100%";
+      set.Rules[1].Enabled = false;
+      set.Rules[1].Name = "Café";
+      var read = RuleText.Read(RuleText.Write(set));
+      Assert.Equal("Save | the = fuel, 100%", read.Rules[0].Name);
+      Assert.Equal("Café", read.Rules[1].Name);
+      Assert.False(read.Rules[1].Enabled);
+      Assert.Equal("", read.Rules[2].Name);
+      Assert.Equal(RuleText.Write(set), RuleText.Write(read));
+    }
+
+    [Fact]
     public void TextRoundTrip() {
       var set = Grill();
       set.Rules.Add(new Rule(null, new RuleAction(Settings.Floodgate, "a|b,c=d")));

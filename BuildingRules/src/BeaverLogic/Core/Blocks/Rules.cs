@@ -124,6 +124,8 @@ namespace BeaverLogic.Core.Blocks {
   public sealed class Rule {
     public Node Condition;
     public bool Enabled = true;
+    /// <summary>The name the player gave it (empty: it is shown by its number).</summary>
+    public string Name = "";
     public readonly List<RuleAction> Actions = new();
     public readonly List<Rule> Children = new();
 
@@ -343,6 +345,7 @@ namespace BeaverLogic.Core.Blocks {
       foreach (var entry in set.Walk()) {
         sb.Append("\nR").Append('>', entry.Depth);
         if (!entry.Rule.Enabled) sb.Append('!');
+        if (!string.IsNullOrEmpty(entry.Rule.Name)) sb.Append('=').Append(Uri.EscapeDataString(entry.Rule.Name));
         sb.Append('|');
         WriteActions(sb, entry.Rule.Actions);
         sb.Append('|');
@@ -377,14 +380,23 @@ namespace BeaverLogic.Core.Blocks {
       var open = new List<Rule>();
       for (var i = 1; i < lines.Length; i++) {
         var parts = lines[i].Split(new[] { '|' }, 3);
-        var disabled = parts[0].EndsWith("!", StringComparison.Ordinal);
-        var depth = parts[0].Length - 1 - (disabled ? 1 : 0);
-        if (depth >= 0 && parts[0][0] == 'R' && parts[0].Skip(1).Take(depth).All(c => c == '>') && parts.Length == 3) {
+        // "R>>" then "!" when disabled, then "=name" (escaped) when it has a name.
+        var head = parts[0];
+        var name = "";
+        var equals = head.IndexOf('=');
+        if (equals >= 0) {
+          name = Uri.UnescapeDataString(head.Substring(equals + 1));
+          head = head.Substring(0, equals);
+        }
+        var disabled = head.EndsWith("!", StringComparison.Ordinal);
+        var depth = head.Length - 1 - (disabled ? 1 : 0);
+        if (depth >= 0 && head[0] == 'R' && head.Skip(1).Take(depth).All(c => c == '>') && parts.Length == 3) {
           if (depth > open.Count) {
             throw new FormatException($"Rule inside no rule: {lines[i]}");
           }
           var rule = new Rule(ProgramText.ReadNodeOrEmpty(parts[2]));
           rule.Enabled = !disabled;
+          rule.Name = name;
           rule.Actions.AddRange(ReadActions(parts[1]));
           (depth == 0 ? set.Rules : open[depth - 1].Children).Add(rule);
           open.RemoveRange(depth, open.Count - depth);

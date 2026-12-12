@@ -32,9 +32,8 @@ namespace BeaverLogic.UI {
     private VisualElement _content;
     private Label _title;
     private Label _chip;
-    private GameButton _power;
-    private VisualElement _powerRing;
-    private VisualElement _powerBar;
+    private VisualElement _switch;
+    private VisualElement _knob;
     private GameButton _edit;
     private Label _reason;
     private VisualElement _tree;
@@ -73,11 +72,33 @@ namespace BeaverLogic.UI {
       _title = Layout.Add(head, Skin.Text(_text.T("Panel.Title"), Skin.Heading, Skin.Bold));
       // The power button (design D): green while the logic runs, red when it is off; a click flips it, and with it
       // who controls the building.
+      // The on / off switch: its knob's side says it too, for those who can't tell green from red.
+      _switch = Layout.Add(head, new VisualElement());
+      _switch.style.width = 38;
+      _switch.style.height = 20;
+      _switch.style.flexShrink = 0;
+      Skin.Rimmed(_switch, Skin.Rim, 2, 10);
+      _knob = new VisualElement();
+      _knob.style.position = Position.Absolute;
+      _knob.style.top = 1;
+      _knob.style.width = _knob.style.height = 14;
+      _knob.style.borderTopLeftRadius = _knob.style.borderTopRightRadius = 7;
+      _knob.style.borderBottomLeftRadius = _knob.style.borderBottomRightRadius = 7;
+      _knob.style.backgroundColor = new Color(0.92f, 0.87f, 0.76f);
+      _knob.pickingMode = PickingMode.Ignore;
+      _switch.Add(_knob);
+      _switch.tooltip = _text.T("Panel.SwitchHint");
+      _switch.RegisterCallback<ClickEvent>(_ => {
+        if (_building && _building.UnreadableProgram == null && !_building.Rules.IsEmpty) {
+          _skin.ClickSound();
+          _building.SetEnabled(!_building.LogicOn);
+          _shownTree = null;
+        }
+      });
       _chip = Layout.Add(head, Skin.Text("", Skin.Small, Skin.Bold));
-      _chip.ToggleDisplayStyle(false);
+      _chip.style.flexShrink = 1;
       var spacer = Layout.Add(head, new VisualElement());
       spacer.style.flexGrow = 1;
-      _power = Layout.Add(head, PowerButton());
       Layout.Add(head, IconButton(true, _text.T("Panel.Edit"), () => {
         if (_building) {
           _editor.Open(_building);
@@ -206,7 +227,17 @@ namespace BeaverLogic.UI {
       var hasRules = !rules.IsEmpty;
       if (!_building.LogicOn) {
         SetChip(_text.T("Chip.Disabled"), null);
-        _reason.text = _text.T(hasRules ? "Panel.Off" : "Panel.Empty");
+        if (hasRules) {
+          // Off: nothing below the header (the rules are in the editor).
+          _reason.ToggleDisplayStyle(false);
+          _overrides.Clear();
+          _shownOverrides = null;
+          _tree.Clear();
+          _tree.ToggleDisplayStyle(false);
+          _shownTree = null;
+          return;
+        }
+        _reason.text = _text.T("Panel.Empty");
       } else {
         SetChip(_text.T("Chip.Running"), _building.AnyStopped ? null : true);
         _reason.text = _building.AnyStopped ? _text.T("Panel.StoppedByPlayer")
@@ -243,49 +274,9 @@ namespace BeaverLogic.UI {
 
     private void SetChip(string text, bool? on) {
       _chip.text = text;
-      var color = on == true ? new Color(0.35f, 0.85f, 0.45f)
-          : on == false ? new Color(0.95f, 0.38f, 0.33f) : new Color(1f, 0.7f, 0.3f);
-      if (_building != null && !_building.LogicOn) {
-        color = new Color(0.95f, 0.38f, 0.33f);
-      }
-      _powerRing.style.borderLeftColor = _powerRing.style.borderRightColor = _powerRing.style.borderBottomColor = color;
-      _powerBar.style.backgroundColor = color;
-      _power.tooltip = text + ": " + _text.T("Panel.SwitchHint");
-    }
-
-    /// <summary>The power symbol (a ring with a gap at the top and a bar), the logic's on / off button.</summary>
-    private GameButton PowerButton() {
-      var button = _skin.Button("", () => {
-        if (_building && _building.UnreadableProgram == null && !_building.Rules.IsEmpty) {
-          _building.SetEnabled(!_building.LogicOn);
-          _shownTree = null;
-        }
-      });
-      button.style.minWidth = 30;
-      button.style.minHeight = 28;
-      Skin.Padding(button, 3, 5);
-      var icon = new VisualElement();
-      icon.style.width = icon.style.height = 16;
-      icon.pickingMode = PickingMode.Ignore;
-      _powerRing = new VisualElement();
-      _powerRing.style.position = Position.Absolute;
-      _powerRing.style.left = 1;
-      _powerRing.style.top = 2;
-      _powerRing.style.width = _powerRing.style.height = 14;
-      Skin.Rimmed(_powerRing, Color.white, 2, 7);
-      _powerRing.style.borderTopColor = Color.clear;
-      _powerBar = new VisualElement();
-      _powerBar.style.position = Position.Absolute;
-      _powerBar.style.left = 7;
-      _powerBar.style.top = 0;
-      _powerBar.style.width = 2;
-      _powerBar.style.height = 8;
-      icon.Add(_powerRing);
-      icon.Add(_powerBar);
-      button.SetIcon(icon);
-      icon.style.marginRight = 0;
-      button.Label.ToggleDisplayStyle(false);
-      return button;
+      _switch.style.backgroundColor = on == true ? new Color(0.2f, 0.52f, 0.36f)
+          : _building != null && _building.LogicOn ? new Color(0.6f, 0.42f, 0.15f) : new Color(0.27f, 0.25f, 0.23f);
+      _knob.style.left = _building != null && _building.LogicOn ? 19 : 1;
     }
 
     /// <summary>A small square icon button drawn from shapes (a pencil, or four tiles), with a tooltip.</summary>
@@ -339,11 +330,11 @@ namespace BeaverLogic.UI {
           settings.Add((setting, name, _text.T("Panel.ByHand"), "", true, null));
         } else if (last != null && last.Results.TryGetValue(setting, out var result)) {
           // A variable: its value now (its formula is in the rules).
-          var state = Settings.IsVariable(setting)
+          var state = setting == Settings.Notice && !NoticeState.Parse(result.State).Shown ? _text.T("Panel.NoWarning")
+              : Settings.IsVariable(setting)
               ? (_building.VariableValue(setting) is { } value ? BlockText.VariableNumber(value) : _text.T("Reading.None"))
               : _text.StateLabel(_building, setting, result.State);
-          var why = result.Rule < 0 ? _text.T("Rule.ByDefault")
-              : _text.T("Panel.Why", result.Number, _text.Describe(result.Reason, _building.StateLabel, _building.Readings.WaterNaming));
+          var why = result.Rule < 0 ? _text.T("Rule.ByDefault") : RuleLabel(rules, result.Rule, result.Number);
           settings.Add((setting, name, state, why, false, result.State));
         } else {
           settings.Add((setting, name, "", "", false, null));
@@ -357,7 +348,8 @@ namespace BeaverLogic.UI {
         var actions = string.Join(", ", rule.Actions.Select(a => a.Setting == Settings.Works
             ? _building.StateLabel(a.Setting, a.State) : _text.SettingName(a.Setting)));
         var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
-        ruleLines.Add((entry.Depth, _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
+        ruleLines.Add((entry.Depth, rule.Name.Length > 0 ? rule.Name
+            : _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
       }
       var key = "" + string.Join("\n", settings.Select(x => $"{x.Setting}|{x.Value}|{x.Why}|{x.Stopped}"))
           + "\n" + string.Join("\n", ruleLines.Select(l => $"{l.Depth}|{l.Text}|{l.Value}"))
@@ -399,17 +391,30 @@ namespace BeaverLogic.UI {
       } else if (stopped) {
         row.Add(_skin.Light(null, 14));
       }
+      // The icon and the value say it; the setting's name is in the tooltip.
       var text = Layout.Add(row, Skin.Text(value.Length == 0 ? name : value, Skin.Small, Skin.Bold));
-      text.style.flexShrink = 1;
-      if (value.Length > 0) {
-        Layout.Add(row, Skin.Text(name, Skin.Small)).style.flexShrink = 0;
-      }
+      Ellipsis(text);
+      text.style.flexShrink = 0;
+      text.style.maxWidth = Length.Percent(55);
+      row.tooltip = name;
       if (why.Length > 0) {
         var by = Layout.Add(row, Skin.Text(why, Skin.Small, Skin.Yellow));
+        Ellipsis(by);
         by.style.flexGrow = 1;
-        by.style.unityTextAlign = TextAnchor.MiddleRight;
         by.style.flexShrink = 1;
+        by.style.unityTextAlign = TextAnchor.MiddleRight;
+        by.tooltip = why;
       }
+    }
+
+    /// <summary>The name of the rule at this place in the walk (or "Rule 3").</summary>
+    private string RuleLabel(RuleSet rules, int index, string number) {
+      foreach (var entry in rules.Walk()) {
+        if (entry.Index == index) {
+          return _editor.RuleName(entry.Rule, number);
+        }
+      }
+      return _text.T("Rule.DefaultName", number);
     }
 
     private void AddTreeLine(int depth, string text, bool? value, bool bold) {
@@ -419,7 +424,18 @@ namespace BeaverLogic.UI {
       if (value.HasValue) {
         line.Add(_skin.Light(value, 11));
       }
-      Layout.Add(line, bold ? Skin.Text(text, Skin.Small, Skin.Bold) : Skin.Text(text, Skin.Small));
+      var label = Layout.Add(line, bold ? Skin.Text(text, Skin.Small, Skin.Bold) : Skin.Text(text, Skin.Small));
+      Ellipsis(label);
+      label.style.flexShrink = 1;
+      label.tooltip = text;
+    }
+
+    /// <summary>One line that ends in "…" instead of running past the panel.</summary>
+    private static void Ellipsis(Label label) {
+      label.style.minWidth = 0;
+      label.style.whiteSpace = WhiteSpace.NoWrap;
+      label.style.overflow = Overflow.Hidden;
+      label.style.textOverflow = TextOverflow.Ellipsis;
     }
 
     /// <summary>A yellow clickable line in the tree ("… 3 more", "Show rules (4)").</summary>
