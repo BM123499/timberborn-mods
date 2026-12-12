@@ -222,6 +222,7 @@ namespace BeaverLogic.Logic {
     }
     public WaterNaming WaterNaming => _water?.Naming ?? WaterNaming.Single;
     public bool HasPower => _mechanicalNode;
+    public bool IsGenerator => _mechanicalNode && _mechanicalNode.IsGenerator;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
     public bool HasWorkers => _workplace;
     public bool HasVisitors => _visited;
@@ -256,7 +257,8 @@ namespace BeaverLogic.Logic {
           return HasStockpile && _stockpile.Inventory.Capacity > 0
               ? 100f * _stockpile.Inventory.TotalAmountInStock / _stockpile.Inventory.Capacity : null;
         case Measure.DistrictStock:
-        case Measure.DistrictFillRate: {
+        case Measure.DistrictFillRate:
+        case Measure.DistrictCapacity: {
           if (string.IsNullOrEmpty(good) || !_s.Goods.HasGood(good)) {
             return null;
           }
@@ -270,7 +272,11 @@ namespace BeaverLogic.Logic {
             }
             count = _s.ResourceCounting.GetDistrictResourceCounter(district).GetResourceCount(good);
           }
-          return measure == Measure.DistrictStock ? count.AvailableStock : count.FillRate * 100f;
+          return measure switch {
+            Measure.DistrictStock => count.AvailableStock,
+            Measure.DistrictCapacity => count.TotalCapacity,
+            _ => count.FillRate * 100f,
+          };
         }
         case Measure.DistrictProduced:
         case Measure.DistrictConsumed:
@@ -309,6 +315,13 @@ namespace BeaverLogic.Logic {
         case Measure.DaysUntilTemperate:
           return !_s.Weather.IsHazardousWeather ? 0f
               : Mathf.Max(0f, _s.Weather.CycleLengthInDays + 1 - _s.GameCycle.PartialCycleDay);
+        case Measure.HazardDuration:
+          return _s.Weather.HazardousWeatherDuration;
+        case Measure.OwnPowerOutput:
+          return _mechanicalNode && _mechanicalNode.IsGenerator ? _mechanicalNode.Actuals.PowerOutput : null;
+        case Measure.PowerSurplus:
+        case Measure.BatteryStored:
+        case Measure.BatteryCapacity:
         case Measure.PowerSupply:
         case Measure.PowerDemand:
         case Measure.BatteryCharge:
@@ -395,7 +408,12 @@ namespace BeaverLogic.Logic {
         Measure.PowerSupply => graph.PowerSupply,
         Measure.PowerDemand => graph.PowerDemand,
         Measure.PowerMet => graph.PowerEfficiency * 100f,
-        _ => graph.BatteryCapacity > 0 ? graph.BatteryChargeLevel * 100f : null,
+        Measure.PowerSurplus => graph.PowerSurplus,
+        // No battery on the network: nothing to read.
+        _ when graph.BatteryCapacity <= 0 => null,
+        Measure.BatteryStored => graph.BatteryCharge,
+        Measure.BatteryCapacity => graph.BatteryCapacity,
+        _ => graph.BatteryChargeLevel * 100f,
       };
     }
 

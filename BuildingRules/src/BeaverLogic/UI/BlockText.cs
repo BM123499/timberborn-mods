@@ -104,7 +104,8 @@ namespace BeaverLogic.UI {
 
     public static bool HasGood(Measure measure) =>
         measure is Measure.DistrictStock or Measure.DistrictFillRate or Measure.OutputStock or Measure.InputStock
-            or Measure.ReadyToCollect or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet;
+            or Measure.ReadyToCollect or Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet
+            or Measure.DistrictCapacity;
 
     /// <summary>A variable's value: up to two decimals, no unit ("12", "0.25", "-3.5").</summary>
     public static string VariableNumber(float value) => value.ToString("0.##", CultureInfo.CurrentCulture);
@@ -160,7 +161,7 @@ namespace BeaverLogic.UI {
             or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
             or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing
             or Measure.ReadyToCollect or Measure.Residents or Measure.FreeBedsHere or Measure.SpotsToPlant
-            or Measure.DayNumber or Measure.CycleNumber || DistrictMeasures.IsPopulation(measure);
+            or Measure.DayNumber or Measure.CycleNumber or Measure.DistrictCapacity || DistrictMeasures.IsPopulation(measure);
 
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
     public string Unit(Measure measure) =>
@@ -171,7 +172,9 @@ namespace BeaverLogic.UI {
       Measure.Variable or Measure.GlobalVariable => VariableNumber(value),
       Measure.DistrictFillRate or Measure.StockpileFill or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerMet or Measure.PowerSupply
           or Measure.PowerDemand or Measure.Productivity or Measure.ProductionProgress
-          or Measure.ConstructionProgress or Measure.BreedingProgress => value.ToString("0", CultureInfo.CurrentCulture),
+          or Measure.ConstructionProgress or Measure.BreedingProgress
+          or Measure.HazardDuration or Measure.OwnPowerOutput or Measure.PowerSurplus or Measure.BatteryStored
+          or Measure.BatteryCapacity => value.ToString("0", CultureInfo.CurrentCulture),
       // Averages per day: 12.3.
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => value.ToString("0.#", CultureInfo.CurrentCulture),
       // Up to two decimals: 0.3 m, 0.25 m, 1.5 m³/s.

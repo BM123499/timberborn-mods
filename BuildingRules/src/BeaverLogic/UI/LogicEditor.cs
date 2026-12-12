@@ -446,6 +446,7 @@ namespace BeaverLogic.UI {
       yield return (_text.T("Picker.District"), null);
       yield return (_text.MeasureName(Measure.DistrictStock), () => new MeasureCondition(Measure.DistrictStock, good, Direction.Below, 200, 150));
       yield return (_text.MeasureName(Measure.DistrictFillRate), () => new MeasureCondition(Measure.DistrictFillRate, good, Direction.Below, 90, 70));
+      yield return (_text.MeasureName(Measure.DistrictCapacity), () => new MeasureCondition(Measure.DistrictCapacity, good, Direction.Below, 500));
       yield return (_text.MeasureName(Measure.DistrictProduced), () => new MeasureCondition(Measure.DistrictProduced, good, Direction.Below, 20) { Days = 3 });
       yield return (_text.MeasureName(Measure.DistrictConsumed), () => new MeasureCondition(Measure.DistrictConsumed, good, Direction.Above, 20) { Days = 3 });
       yield return (_text.MeasureName(Measure.DistrictNet), () => new MeasureCondition(Measure.DistrictNet, good, Direction.Below, 0) { Days = 3 });
@@ -479,11 +480,18 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.PowerSupply), () => new MeasureCondition(Measure.PowerSupply, "", Direction.Below, 100));
         yield return (_text.MeasureName(Measure.PowerDemand), () => new MeasureCondition(Measure.PowerDemand, "", Direction.Above, 100));
         yield return (_text.MeasureName(Measure.PowerMet), () => new MeasureCondition(Measure.PowerMet, "", Direction.Below, 100));
+        yield return (_text.MeasureName(Measure.PowerSurplus), () => new MeasureCondition(Measure.PowerSurplus, "", Direction.Below, 0));
+        yield return (_text.MeasureName(Measure.BatteryStored), () => new MeasureCondition(Measure.BatteryStored, "", Direction.Below, 500));
+        yield return (_text.MeasureName(Measure.BatteryCapacity), () => new MeasureCondition(Measure.BatteryCapacity, "", Direction.Below, 1000));
+        if (readings.IsGenerator) {
+          yield return (_text.MeasureName(Measure.OwnPowerOutput), () => new MeasureCondition(Measure.OwnPowerOutput, "", Direction.Below, 100));
+        }
       }
       yield return (_text.T("Picker.Time"), null);
       yield return (_text.T("Palette.Season"), () => new SeasonCondition(Season.Temperate));
       yield return (_text.MeasureName(Measure.DaysUntilHazard), () => new MeasureCondition(Measure.DaysUntilHazard, "", Direction.Below, 2));
       yield return (_text.MeasureName(Measure.DaysUntilTemperate), () => new MeasureCondition(Measure.DaysUntilTemperate, "", Direction.Below, 1));
+      yield return (_text.MeasureName(Measure.HazardDuration), () => new MeasureCondition(Measure.HazardDuration, "", Direction.Above, 5));
       yield return (_text.T("Palette.Hours"), () => new HoursCondition(6, 18));
       yield return (_text.T("Leaf.WorkingHours"), () => new WorkingHoursCondition(true));
       yield return (_text.MeasureName(Measure.DayNumber), () => new MeasureCondition(Measure.DayNumber, "", Direction.AtLeast, 10));
@@ -2047,7 +2055,9 @@ namespace BeaverLogic.UI {
       Measure.WaterFlow => 0.1f,
       Measure.BatteryCharge or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress
           or Measure.ConstructionProgress or Measure.BreedingProgress => 5f,
-      Measure.PowerSupply or Measure.PowerDemand => 10f,
+      Measure.PowerSupply or Measure.PowerDemand or Measure.OwnPowerOutput or Measure.PowerSurplus
+          or Measure.BatteryStored or Measure.BatteryCapacity or Measure.DistrictCapacity => 10f,
+      Measure.HazardDuration => 1f,
       Measure.SciencePoints => 100f,
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
           or Measure.DistrictUnemployed or Measure.Workers or Measure.Visitors or Measure.DistrictWellbeing => 1f,
@@ -2060,7 +2070,7 @@ namespace BeaverLogic.UI {
 
     /// <summary>The lowest value: 0, but a daily surplus can be below 0 (a deficit).</summary>
     private static float Min(Measure measure) =>
-        measure == Measure.DistrictNet || VariableMeasures.IsVariable(measure) ? -Max(measure) : 0f;
+        measure is Measure.DistrictNet or Measure.PowerSurplus || VariableMeasures.IsVariable(measure) ? -Max(measure) : 0f;
 
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed
@@ -2072,7 +2082,7 @@ namespace BeaverLogic.UI {
       Measure.SupplyHours => 240f,
       Measure.WaterDepth or Measure.GreatestWaterDepth => 30f,
       Measure.WaterFlow => 10f,
-      Measure.DaysUntilHazard or Measure.DaysUntilTemperate => 60f,
+      Measure.DaysUntilHazard or Measure.DaysUntilTemperate or Measure.HazardDuration => 60f,
       _ => 100000f,
     };
 

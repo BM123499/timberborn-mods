@@ -521,3 +521,14 @@ BeaverLogic.Measure.CycleNumber,Cycle number,"Condition: the game's cycle count"
 BeaverLogic.Picker.Population,Population,Caption over the beaver and bot counts in the conditions picker
 BeaverLogic.Picker.Work,Work,Caption over the job and worker counts in the conditions picker
 BeaverLogic.Picker.Housing,Housing,Caption over the bed counts in the conditions picker
+BeaverLogic.Measure.HazardDuration,Bad season length,"Condition: days this cycle's drought or badtide lasts"
+BeaverLogic.Unit.HazardDuration,d,
+BeaverLogic.Measure.OwnPowerOutput,Power output here,"Condition: power this generator makes now, hp"
+BeaverLogic.Unit.OwnPowerOutput,hp,
+BeaverLogic.Measure.PowerSurplus,Power surplus,"Condition: power made minus power needed on the network; below 0 when short"
+BeaverLogic.Unit.PowerSurplus,hp,
+BeaverLogic.Measure.BatteryStored,Battery energy,"Condition: energy in the network's batteries"
+BeaverLogic.Unit.BatteryStored,hph,"Horsepower hours, as the game writes it"
+BeaverLogic.Measure.BatteryCapacity,Battery capacity,"Condition: what the network's batteries can hold"
+BeaverLogic.Unit.BatteryCapacity,hph,
+BeaverLogic.Measure.DistrictCapacity,Storage capacity for,"Condition: how much of a good the district can store, followed by the good"

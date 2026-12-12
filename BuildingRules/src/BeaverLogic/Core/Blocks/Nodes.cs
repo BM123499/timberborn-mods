@@ -180,6 +180,18 @@ namespace BeaverLogic.Core.Blocks {
     DayNumber,
     /// <summary>The game's cycle count.</summary>
     CycleNumber,
+    /// <summary>How many days this cycle's drought or badtide lasts; 0: there is none.</summary>
+    HazardDuration,
+    /// <summary>A generator's own power output now, hp.</summary>
+    OwnPowerOutput,
+    /// <summary>The network's supply minus its demand, hp (below 0: short of power).</summary>
+    PowerSurplus,
+    /// <summary>Energy in the network's batteries, hp·h.</summary>
+    BatteryStored,
+    /// <summary>What the network's batteries can hold, hp·h.</summary>
+    BatteryCapacity,
+    /// <summary>How much of a good the district's storage can hold.</summary>
+    DistrictCapacity,
   }
 
   public static class VariableMeasures {
@@ -227,7 +239,7 @@ namespace BeaverLogic.Core.Blocks {
         m is Measure.DistrictStock or Measure.DistrictFillRate or Measure.DistrictProduced or Measure.DistrictConsumed
             or Measure.DistrictNet or Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds
             or Measure.DistrictHomeless or Measure.DistrictUnemployed or Measure.DistrictWellbeing
-            or Measure.DistrictNeed || IsPopulation(m);
+            or Measure.DistrictNeed or Measure.DistrictCapacity || IsPopulation(m);
 
     /// <summary>The population counter's counts.</summary>
     public static bool IsPopulation(Measure m) => m is Measure.DistrictPopulation or Measure.DistrictAdults or Measure.DistrictChildren or Measure.DistrictOccupiedBeds
