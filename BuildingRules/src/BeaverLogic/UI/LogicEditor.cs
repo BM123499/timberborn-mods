@@ -641,6 +641,7 @@ namespace BeaverLogic.UI {
       var nameRow = Layout.Add(box, Layout.Row(6));
       nameRow.style.flexWrap = Wrap.NoWrap;
       nameRow.style.alignItems = Align.Center;
+      GlyphButton(nameRow, "minus", _text.T("Rule.Fold"), () => _collapsed.Add(rule));
       var mark = Layout.Add(nameRow, decides ? _skin.Checkmark(RuleLight)
           : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight));
       if (decides) {
@@ -731,56 +732,104 @@ namespace BeaverLogic.UI {
     });
 
     /// <summary>The "…" menu of a rule: disable, duplicate, move, delete.</summary>
-    /// <summary>The rule's commands as small icons on its name row: move, duplicate, delete, fold, and disable.</summary>
+    /// <summary>The rule's commands as icons on its name row: move, duplicate, turn off, then delete apart at the end.</summary>
     private void RuleCommands(VisualElement row, Rule rule, List<Rule> siblings, int position) {
-      GameButton Command(string glyph, string tooltip, Action action, bool enabled = true) {
-        var button = Layout.Add(row, _skin.Button(glyph, () => {
-          FlushValues();
-          action();
-          Render();
-        }).Compact());
-        button.tooltip = tooltip;
-        button.style.minWidth = 26;
-        Skin.Padding(button, 2, 4);
-        button.SetEnabled(enabled);
-        return button;
-      }
-      Command("↑", _text.T("Rule.MoveUp"), () => (siblings[position], siblings[position - 1]) = (siblings[position - 1], siblings[position]),
+      GlyphButton(row, "up", _text.T("Rule.MoveUp"), () => (siblings[position], siblings[position - 1]) = (siblings[position - 1], siblings[position]),
           position > 0);
-      Command("↓", _text.T("Rule.MoveDown"), () => (siblings[position], siblings[position + 1]) = (siblings[position + 1], siblings[position]),
+      GlyphButton(row, "down", _text.T("Rule.MoveDown"), () => (siblings[position], siblings[position + 1]) = (siblings[position + 1], siblings[position]),
           position < siblings.Count - 1);
-      var duplicate = Command("", _text.T("Rule.Duplicate"), () => {
+      GlyphButton(row, "copy", _text.T("Rule.Duplicate"), () => {
         var copy = new RuleSet();
         copy.Rules.Add(rule);
         siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
       });
-      duplicate.SetIcon(TwoSquares());
-      duplicate.Label.ToggleDisplayStyle(false);
-      Command("✕", _text.T("Rule.Delete"), () => siblings.RemoveAt(position));
-      Command("▾", _text.T("Rule.Fold"), () => _collapsed.Add(rule));
       if (rule.Enabled) {
-        Command(_text.T("Rule.DisableShort"), _text.T("Rule.Disable"), () => rule.Enabled = false);
+        var off = Layout.Add(row, _skin.Button(_text.T("Rule.DisableShort"), () => {
+          FlushValues();
+          rule.Enabled = false;
+          Render();
+        }).Compact());
+        off.tooltip = _text.T("Rule.Disable");
+        off.style.minHeight = 26;
+        Skin.Padding(off, 2, 6);
       }
+      var delete = GlyphButton(row, "cross", _text.T("Rule.Delete"), () => siblings.RemoveAt(position));
+      delete.style.marginLeft = 10;
     }
 
-    /// <summary>Two overlapping squares: the duplicate icon.</summary>
-    private static VisualElement TwoSquares() {
+    /// <summary>A 26 px square button with a drawn icon, so every command is the same size and weight.</summary>
+    private GameButton GlyphButton(VisualElement row, string kind, string tooltip, Action action, bool enabled = true) {
+      var button = Layout.Add(row, _skin.Button("", () => {
+        FlushValues();
+        action();
+        Render();
+      }).Compact());
+      button.tooltip = tooltip;
+      button.style.minWidth = button.style.width = 26;
+      button.style.minHeight = button.style.height = 26;
+      Skin.Padding(button, 0, 0);
+      button.style.justifyContent = Justify.Center;
+      button.style.alignItems = Align.Center;
+      button.SetIcon(Glyph(kind));
+      button.Label.ToggleDisplayStyle(false);
+      button.SetEnabled(enabled);
+      return button;
+    }
+
+    /// <summary>A 14 px icon drawn from bars: a chevron, a minus, a plus, a cross or two squares.</summary>
+    private static VisualElement Glyph(string kind) {
+      var color = kind == "cross" ? new Color(0.96f, 0.5f, 0.42f) : Skin.Highlight;
       var icon = new VisualElement();
       icon.style.width = icon.style.height = 14;
       icon.style.marginRight = 0;
       icon.pickingMode = PickingMode.Ignore;
-      for (var i = 0; i < 2; i++) {
-        var square = new VisualElement();
-        square.style.position = Position.Absolute;
-        square.style.left = i * 4;
-        square.style.top = i * 4;
-        square.style.width = square.style.height = 9;
-        square.style.borderLeftWidth = square.style.borderRightWidth = square.style.borderTopWidth = square.style.borderBottomWidth = 2;
-        square.style.borderLeftColor = square.style.borderRightColor = square.style.borderTopColor = square.style.borderBottomColor = Skin.Highlight;
-        if (i == 1) {
-          square.style.backgroundColor = new Color(0.2f, 0.12f, 0.1f);
-        }
-        icon.Add(square);
+      VisualElement Bar(float left, float top, float width, float height, float degrees = 0) {
+        var bar = new VisualElement();
+        bar.style.position = Position.Absolute;
+        bar.style.left = left;
+        bar.style.top = top;
+        bar.style.width = width;
+        bar.style.height = height;
+        bar.style.backgroundColor = color;
+        bar.style.rotate = new Rotate(new Angle(degrees));
+        bar.pickingMode = PickingMode.Ignore;
+        icon.Add(bar);
+        return bar;
+      }
+      switch (kind) {
+        case "minus":
+          Bar(1, 6, 12, 2);
+          break;
+        case "plus":
+          Bar(1, 6, 12, 2);
+          Bar(6, 1, 2, 12);
+          break;
+        case "cross":
+          Bar(1, 6, 12, 2, 45);
+          Bar(1, 6, 12, 2, -45);
+          break;
+        case "up":
+          Bar(0, 7, 9, 2, -45);
+          Bar(5, 7, 9, 2, 45);
+          break;
+        case "down":
+          Bar(0, 5, 9, 2, 45);
+          Bar(5, 5, 9, 2, -45);
+          break;
+        default:
+          for (var i = 0; i < 2; i++) {
+            var square = new VisualElement();
+            square.style.position = Position.Absolute;
+            square.style.left = square.style.top = i * 4;
+            square.style.width = square.style.height = 9;
+            square.style.borderLeftWidth = square.style.borderRightWidth = square.style.borderTopWidth = square.style.borderBottomWidth = 2;
+            square.style.borderLeftColor = square.style.borderRightColor = square.style.borderTopColor = square.style.borderBottomColor = color;
+            if (i == 1) {
+              square.style.backgroundColor = new Color(0.2f, 0.12f, 0.1f);
+            }
+            icon.Add(square);
+          }
+          break;
       }
       return icon;
     }
@@ -801,6 +850,7 @@ namespace BeaverLogic.UI {
         _skin.Frame(box);
       }
       Skin.Padding(box, 7, 10);
+      GlyphButton(box, "plus", _text.T("Rule.Unfold"), () => _collapsed.Remove(rule));
       var number = Layout.Add(box, Layout.Row(4));
       number.style.flexWrap = Wrap.NoWrap;
       number.style.minWidth = 0f;
@@ -821,11 +871,6 @@ namespace BeaverLogic.UI {
         box.style.opacity = 0.6f;
         summary.text = _text.T("Rule.DisabledTag").ToUpperInvariant() + " · " + summary.text;
       }
-      var unfold = Layout.Add(box, _skin.Button("▸", () => {
-        _collapsed.Remove(rule);
-        Render();
-      }).Compact());
-      unfold.tooltip = _text.T("Rule.Unfold");
       return box;
     }
 
