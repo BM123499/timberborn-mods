@@ -14,10 +14,12 @@ namespace BeaverCurrents.Settings {
     private readonly WaterWheelSection _wheels;
     private readonly OverlaySection _overlay;
     private readonly GameplaySettingsStore _store;
+    private readonly EffectsSection _effects;
     private readonly DevModeManager _devMode;
 
     public CurrentsSettings(WaterSection water, WaterWheelSection wheels, OverlaySection overlay,
-                            GameplaySettingsStore store, DevModeManager devMode) {
+                            GameplaySettingsStore store, DevModeManager devMode, EffectsSection effects) {
+      _effects = effects;
       _water = water;
       _wheels = wheels;
       _overlay = overlay;
@@ -67,6 +69,10 @@ namespace BeaverCurrents.Settings {
     public int OverlayOpacityPercent => _overlay.OverlayOpacityPercent.Value;
     public float OverlayOpacity => OverlayOpacityPercent / 100f;
     public float OverlayRefreshInterval => _overlay.OverlayRefreshSeconds;
+    public bool WaterfallSprayOn => _effects.WaterfallSprayEnabled.Value;
+    /// <summary>The spray's amount (1 = 100%).</summary>
+    public float WaterfallSprayAmount => _effects.WaterfallSprayPercent.Value / 100f;
+
     /// <summary>A dev setting: off outside dev mode.</summary>
     public bool WriteDiagnostics => DevMode && _overlay.WriteDiagnostics.Value;
   }

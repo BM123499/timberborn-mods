@@ -1,3 +1,4 @@
+using BeaverCurrents.Effects;
 using BeaverCurrents.Overlay;
 using BeaverCurrents.Settings;
 using BeaverCurrents.Water;
@@ -14,6 +15,7 @@ namespace BeaverCurrents {
       Bind<WaterSection>().AsSingleton();
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
+      Bind<EffectsSection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<SavedGameplaySettings>().AsSingleton();
@@ -26,6 +28,7 @@ namespace BeaverCurrents {
       Bind<WaterFlowOverlay>().AsSingleton();
       Bind<OverlayModeButton>().AsSingleton();
       Bind<WaterReadout>().AsSingleton();
+      Bind<WaterfallEffects>().AsSingleton();
       Bind<Diagnostics.StateDump>().AsSingleton();
       Bind<WheelDragComponent>().AsTransient();
       Bind<WheelMinTorque>().AsTransient();
@@ -70,6 +73,7 @@ namespace BeaverCurrents {
       Bind<WaterSection>().AsSingleton();
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
+      Bind<EffectsSection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<MapGameplaySettings>().AsSingleton();
@@ -80,6 +84,7 @@ namespace BeaverCurrents {
       Bind<WaterFlowOverlay>().AsSingleton();
       Bind<OverlayModeButton>().AsSingleton();
       Bind<WaterReadout>().AsSingleton();
+      Bind<WaterfallEffects>().AsSingleton();
     }
   }
 
@@ -91,6 +96,7 @@ namespace BeaverCurrents {
       Bind<WaterSection>().AsSingleton();
       Bind<WaterWheelSection>().AsSingleton();
       Bind<OverlaySection>().AsSingleton();
+      Bind<EffectsSection>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
       MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
       Bind<GameplaySettingsStore>().To<GlobalGameplaySettings>().AsSingleton();

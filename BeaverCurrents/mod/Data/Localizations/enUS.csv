@@ -34,6 +34,7 @@ BeaverCurrents.Settings.WaterWheels.NewGames,Water wheels · new games,Beaver Cu
 BeaverCurrents.Settings.WaterWheels.ThisSave,Water wheels · this save,Beaver Currents settings section header (in game)
 BeaverCurrents.Settings.WaterWheels.ThisMap,Water wheels,Beaver Currents settings section header (map editor)
 BeaverCurrents.Settings.Overlay,Overlays · global,Beaver Currents settings section header
+BeaverCurrents.Settings.Effects,Effects · global,Beaver Currents settings section header
 BeaverCurrents.WaterWheel.Amount,{0} at {1},"Water wheel build tooltip: {0} = full power (e.g. 540 hp), {1} = the current that gives it (e.g. 2.5 m/s)"
 BeaverCurrents.WaterWheel.MetersPerSecond,{0} m/s,Water wheel build tooltip: a current's speed
 BeaverCurrents.WaterWheel.Meters,{0} m,Water wheel build tooltip: a water depth

@@ -33,7 +33,7 @@ static partial class Checks {
         wheelSettings.FullPowerCurrentTenths.Reset();
         wheelSettings.TorqueLimitPercent.Reset();
         wheelSettings.MinOutputPercent.Reset();
-        var settings=new CurrentsSettings(null,wheelSettings,null,null,null);
+        var settings=new CurrentsSettings(null,wheelSettings,null,null,null,null);
         Type wheelType=Mod.GetType("BeaverCurrents.Water.WheelDragComponent",true)!;
         Type serviceType=Mod.GetType("BeaverCurrents.Water.WheelDemandService",true)!;
         var service=Activator.CreateInstance(serviceType);

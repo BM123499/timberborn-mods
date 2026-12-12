@@ -264,4 +264,23 @@ namespace BeaverCurrents.Settings {
     public float OverlayRefreshSeconds =>
         RefreshSeconds[Math.Max(0, Math.Min(RefreshSeconds.Length - 1, OverlayRefresh.Value))];
   }
+
+  /// <summary>Visual effects (this computer's).</summary>
+  public class EffectsSection : CurrentsSection {
+
+    public readonly ModSetting<bool> WaterfallSprayEnabled;
+    public readonly RangeIntModSetting WaterfallSprayPercent;
+
+    public EffectsSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
+        : base(settings, registry, mods, 3, "Effects") {
+      WaterfallSprayEnabled = Toggle("WaterfallSpray", true, Describe(
+          "Waterfall spray",
+          "Spray and mist where water falls off a ledge, a dam or a floodgate.\n"
+          + "Only the look: the water isn't changed."));
+      WaterfallSprayPercent = Slider("WaterfallSprayPercent", 100, 25, 300, Describe(
+          "Spray amount (%)",
+          "How many droplets and mist puffs the falls throw up. More costs more with many falls in view.",
+          () => WaterfallSprayEnabled.Value));
+    }
+  }
 }
