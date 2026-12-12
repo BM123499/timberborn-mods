@@ -66,7 +66,7 @@ User requested pausing game verification and proceeding to P4. P3 runtime gates 
 |---|---|---|
 | Module identity attribution and ownership evidence | **Implemented; game validation deferred** | Read enabled-mod payloads by PE name/version/MVID, including secondary DLLs. Shared payloads stay ambiguous; unmatched modules stay unknown. Unique display labels avoid merged source columns. Catalogue cached per colony; loaded module map refreshed between sessions. 55 automated tests pass; production build passes. |
 | Scheduling/receiver and content provenance | **Not implemented** | Code identity does not establish indirect mod impact. Data-only mods have no measured code ownership. |
-| Incident annotations, passive context and confidence | **Implemented; game validation deferred** | Optional two managed observation hooks in Methods/Phases; no incident detours in Frame only. Bounded save/screenshot overlap ledger; concurrent clues and cause-unproven confidence in UI/TXT/CSV schema 4. Per-frame background/vSync/cap context. 61 automated tests pass. |
+| Incident annotations, passive context and confidence | **Partial; game validation deferred** | Screenshot observation remains optional in Methods/Phases; no incident detours in Frame only. Save observation was disabled after a live Harmony code-generation failure on `GameSaver.Save`. Bounded incident ledger, concurrent clues and cause-unproven confidence remain in UI/TXT/CSV schema 4. Per-frame background/vSync/cap context. |
 | Unity clock identity, automation reset-boundary evidence and water freshness | **Pending** | Existing heuristic match and unknown freshness labels remain; V5/V7 deferred. |
 
 ## Audit anchors for P0–P2 (baseline)

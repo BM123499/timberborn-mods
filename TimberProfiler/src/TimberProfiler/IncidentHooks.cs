@@ -6,7 +6,7 @@ using TimberProfiler.Core;
 using UnityEngine;
 
 namespace TimberProfiler {
-  // Observes two infrequent managed boundaries; never requests a save or screenshot.
+  // Observes a managed screenshot request; never requests a screenshot.
   internal static class IncidentHooks {
     private const string Id = "TimberProfiler.Incidents";
     private static IncidentLedger _ledger;
@@ -37,15 +37,13 @@ namespace TimberProfiler {
           UnityEngine.Debug.LogWarning("[TimberProfiler] Incident boundary unavailable: " + typeName + "." + method + ": " + e.Message);
         }
       }
-      Patch("Timberborn.GameSaveRuntimeSystem.GameSaver", "Save", nameof(Save));
       Patch("Timberborn.ScreenCapturing.ScreenshotService", "CaptureScreenshot", nameof(Screenshot));
-      Status = Count + "/2 managed incident hooks; native/OS screenshot completion unobserved." + missing;
+      Status = Count + "/1 managed incident hooks; save observation unavailable (unsafe Harmony patch); native/OS screenshot completion unobserved." + missing;
     }
     private static State Begin(string kind) {
       if (_ledger == null || Thread.CurrentThread.ManagedThreadId != _mainThread) return default;
       return new State { Ledger = _ledger, Span = _ledger.Begin(kind, Stopwatch.GetTimestamp()) };
     }
-    private static void Save(out State __state) => __state = Begin("Save (includes forced simulation)");
     private static void Screenshot(bool upscale, out State __state) => __state = Begin(
         upscale ? "Upscaled screenshot request (native completion unobserved)" : "Screenshot request (native completion unobserved)");
     private static Exception Finish(Exception __exception, State __state) {

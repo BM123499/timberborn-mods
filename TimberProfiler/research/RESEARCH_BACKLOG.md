@@ -45,10 +45,10 @@ These entries are deferred unless a [validation gate](RUNTIME_VALIDATION.md) fai
 ## B06 · Honest hitch classification and capture boundaries — Medium
 
 - **Objective:** Explain residual frames using concurrent evidence and retain unresolved symptoms without invented causal labels.
-- **Evidence and targets:** [V7/V8](RUNTIME_VALIDATION.md), [C9–C15](HOOK_CANDIDATES.md), `GameSaver.Save`, `ScreenshotService.CaptureScreenshot`, `SceneLoader.LoadSceneInternal`, `ThumbnailSaveEntryWriter.WriteToSaveEntryStream` and `StutterLog`.
-- **Unknown and approach:** Delay from request to presentation/readback, effects of sustained slow frames on thresholds, and how to rank overlapping clues. Run labeled trials and compare robust baselines, explicit incidents, confidence and per-frame versus trace exports.
+- **Evidence and targets:** [V7/V8](RUNTIME_VALIDATION.md), [C9–C15](HOOK_CANDIDATES.md), `GameSaver.Save`, `GameSaver.SaveQueued`, `GameSaver.SaveInstantlySkippingNameValidation`, `ScreenshotService.CaptureScreenshot`, `SceneLoader.LoadSceneInternal`, `ThumbnailSaveEntryWriter.WriteToSaveEntryStream` and `StutterLog`. A live patch attempt on `GameSaver.Save` failed Harmony code generation for an exception block and was disabled.
+- **Unknown and approach:** Find a safe save boundary that observes actual saving without per-frame patch cost or false positives; validate Harmony generation and scene transitions before enabling it. Also resolve delay from request to presentation/readback, effects of sustained slow frames on thresholds, and how to rank overlapping clues. Run labeled trials and compare robust baselines, explicit incidents, confidence and per-frame versus trace exports.
 - **Depends on:** P2, P4, B03 when native attribution is claimed. **Complexity:** medium. **Token cost:** medium.
-- **Resume prompt:** “Use TimberProfiler research/RUNTIME_VALIDATION.md V7/V8 and candidates C9–C15 to compare save, thumbnail, screenshot, GC and profiler hitches. Separate request, completion and evidence confidence, and propose a tested stutter model without editing production code.”
+- **Resume prompt:** “Read TimberProfiler research/RUNTIME_VALIDATION.md V7/V8 and the 2026-12-12 `GameSaver.Save` Harmony failure. Investigate a safe save observation boundary without patching the exception-filter method again. Then compare save, thumbnail, screenshot, GC and profiler hitches, separating request, completion and confidence. Preserve no production edits until a boundary is validated.”
 
 ## B07 · Subsystem workload beyond current candidates — Medium
 
