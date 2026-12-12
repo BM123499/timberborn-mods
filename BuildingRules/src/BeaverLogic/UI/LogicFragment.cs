@@ -158,6 +158,7 @@ namespace BeaverLogic.UI {
       if (_gameAutomation != null) {
         _gameAutomation.style.position = StyleKeyword.Null;
         _gameAutomation.style.visibility = StyleKeyword.Null;
+        _gameAutomation.style.left = StyleKeyword.Null;
         _gameAutomation = null;
         _gameAutomationHidden = false;
       }
@@ -191,6 +192,8 @@ namespace BeaverLogic.UI {
       _gameAutomationHidden = hide;
       _gameAutomation.style.position = hide ? Position.Absolute : StyleKeyword.Null;
       _gameAutomation.style.visibility = hide ? Visibility.Hidden : StyleKeyword.Null;
+      // Off screen too: a child that sets itself visible (the signal's light) would otherwise float over the panel.
+      _gameAutomation.style.left = hide ? -10000f : StyleKeyword.Null;
     }
 
     public void UpdateFragment() {

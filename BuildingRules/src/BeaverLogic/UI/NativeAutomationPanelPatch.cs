@@ -16,6 +16,7 @@ namespace BeaverLogic.UI {
       public bool Hidden;
       public StyleEnum<Position> Position;
       public StyleEnum<Visibility> Visibility;
+      public StyleLength Left;
     }
     private static readonly ConditionalWeakTable<VisualElement, ViewState> States = new();
     private static readonly Dictionary<Type, (FieldInfo Root, FieldInfo[] Entities)> Fields = new();
@@ -57,11 +58,14 @@ namespace BeaverLogic.UI {
       if (hide) {
         state.Position = root.style.position;
         state.Visibility = root.style.visibility;
+        state.Left = root.style.left;
         root.style.position = Position.Absolute;
         root.style.visibility = Visibility.Hidden;
+        root.style.left = -10000f;  // children that set themselves visible would otherwise float over the panel
       } else {
         root.style.position = state.Position;
         root.style.visibility = state.Visibility;
+        root.style.left = state.Left;
       }
       state.Hidden = hide;
     }
