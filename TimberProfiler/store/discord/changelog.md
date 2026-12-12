@@ -15,4 +15,4 @@ The second release improves how Timber Profiler measures and explains colony slo
 **Share it**
 - **Record** saves a text report you can send to a mod author when something is slow
 
-Reports now distinguish measured code, unattributed time and provisional stutter clues. Phases offers shared game timing with worker capture optional. Needs Timberborn 1.1, Harmony and Mod Settings. Feedback is welcome!
+Reports now distinguish measured code, unattributed time and provisional stutter clues. Phases offers shared game timing with worker capture optional. Feedback is welcome!

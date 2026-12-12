@@ -6,7 +6,6 @@ Version 1.1.0
 * Matched loaded code to enabled mods by module identity; unknown and ambiguous ownership stays visible.
 * Added contextual stutter clues, provisional confidence and a sustained slowdown notice.
 * Disabled an unsafe save observation hook after a Harmony patch failure. Screenshot request annotation remains available.
-* Requires Timberborn 1.1 or later, Harmony 2.4.1 or later and Mod Settings 1.1.1.0 or later.
 
 Version 1.0.0
 
