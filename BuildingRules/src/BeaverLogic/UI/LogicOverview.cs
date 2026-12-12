@@ -40,9 +40,9 @@ namespace BeaverLogic.UI {
     private const float StatusWidth = 120f;
     private const float NowWidth = 190f;
     private const float ActionWidth = 110f;
-    private const float SharedNameWidth = 200f;
-    private const float SharedValueWidth = 90f;
-    private const float SharedManualWidth = 240f;
+    private const float SharedNameWidth = 150f;
+    private const float SharedValueWidth = 70f;
+    private const float SharedManualWidth = 200f;
 
     public LogicOverview(PanelStack panels, LogicService logic, GlobalVariables globals, LogicEditor editor,
                          Skin skin, BlockText text) {
@@ -343,16 +343,21 @@ namespace BeaverLogic.UI {
         Cell(row, name, SharedNameWidth);
         _sharedLabels.Add((name, Cell(row, "", SharedValueWidth)));
         var writers = Layout.Add(row, Layout.Row(6));
+        writers.style.flexWrap = Wrap.Wrap;
         writers.style.flexGrow = 1;
         writers.style.flexShrink = 1;
         writers.style.flexBasis = 0;
         writers.style.minWidth = 0;
         foreach (var (owner, contribution) in _globals.Contributors(name)) {
           if (owner is LogicBuilding building && building) {
-            Layout.Add(writers, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
+            var writer = _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
               Close();
               _editor.Open(building);
-            }).Compact());
+            }).Compact();
+            // Same margins on every button, so a wrapped line starts under the first one.
+            writer.style.marginRight = 6;
+            writer.style.marginTop = writer.style.marginBottom = 2;
+            writers.Add(writer);
           }
         }
         var manualCell = Layout.Add(row, Layout.Row(6));
