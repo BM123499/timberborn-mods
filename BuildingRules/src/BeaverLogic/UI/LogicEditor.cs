@@ -624,18 +624,6 @@ namespace BeaverLogic.UI {
       }
       Skin.Padding(box, 9, 10);
 
-      if (!rule.Enabled) {
-        // A disabled rule says so: a banner with its Enable button, and the rule itself faded and with no light.
-        var banner = Layout.Add(box, Layout.Row(10));
-        banner.style.flexWrap = Wrap.NoWrap;
-        Layout.Add(banner, Skin.Text(_text.T("Rule.DisabledTag").ToUpperInvariant(), Skin.Normal, Skin.Bold, Skin.Yellow))
-            .style.letterSpacing = 3;
-        Layout.Add(banner, Skin.Text(_text.T("Rule.DisabledHint"), Skin.Small)).style.flexGrow = 1;
-        Layout.Add(banner, _skin.Button(_text.T("Rule.Enable"), () => {
-          rule.Enabled = true;
-          Render();
-        }, selected: true).Compact());
-      }
       // The rule's first row: its light (a checkmark when it sets a setting now), its name (what the building's
       // panel shows for it; empty: "Rule 3"), and its commands as icons.
       var nameRow = Layout.Add(box, Layout.Row(6));
@@ -743,18 +731,23 @@ namespace BeaverLogic.UI {
         copy.Rules.Add(rule);
         siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
       });
-      if (rule.Enabled) {
-        var off = Layout.Add(row, _skin.Button(_text.T("Rule.DisableShort"), () => {
-          FlushValues();
-          rule.Enabled = false;
-          Render();
-        }).Compact());
-        off.tooltip = _text.T("Rule.Disable");
-        off.style.minHeight = 26;
-        Skin.Padding(off, 2, 6);
-      }
+      OnOffButton(row, rule);
       var delete = GlyphButton(row, "cross", _text.T("Rule.Delete"), () => siblings.RemoveAt(position));
       delete.style.marginLeft = 10;
+    }
+
+    /// <summary>The rule's on / off button: a green "On" while it applies, a red "Off" when it is turned off.</summary>
+    private void OnOffButton(VisualElement row, Rule rule) {
+      var button = Layout.Add(row, _skin.Button(_text.T(rule.Enabled ? "Rule.OnShort" : "Rule.DisableShort"), () => {
+        FlushValues();
+        rule.Enabled = !rule.Enabled;
+        Render();
+      }).Compact());
+      button.tooltip = _text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable");
+      button.style.minHeight = 26;
+      button.style.minWidth = 38;
+      Skin.Padding(button, 2, 6);
+      button.Label.style.color = rule.Enabled ? new Color(0.45f, 0.95f, 0.55f) : new Color(1f, 0.45f, 0.4f);
     }
 
     /// <summary>A 26 px square button with a drawn icon, so every command is the same size and weight.</summary>
@@ -856,11 +849,8 @@ namespace BeaverLogic.UI {
       number.style.minWidth = 0f;
       number.style.flexShrink = 0;
       Layout.Add(number, decides ? _skin.Checkmark(RuleLight) : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight));
-      var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
-      var actions = string.Join(", ", rule.Actions.Select(ActionLabel));
-      var summary = Layout.Add(box, Skin.Text(rule.Name.Length > 0 ? rule.Name
-          : _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…").Substring(entry.Number.Length + 3),
-          Skin.Small));
+      // Folded, a rule is its name.
+      var summary = Layout.Add(box, Skin.Text(RuleName(rule, entry.Number), Skin.Normal, Skin.Bold));
       summary.style.flexGrow = 1;
       summary.style.flexShrink = 1;
       summary.style.minWidth = 0;
@@ -869,8 +859,8 @@ namespace BeaverLogic.UI {
       summary.style.textOverflow = TextOverflow.Ellipsis;
       if (!rule.Enabled) {
         box.style.opacity = 0.6f;
-        summary.text = _text.T("Rule.DisabledTag").ToUpperInvariant() + " · " + summary.text;
       }
+      OnOffButton(box, rule);
       return box;
     }
 
@@ -1216,9 +1206,24 @@ namespace BeaverLogic.UI {
       }
     }
 
+    /// <summary>A variable's icon: an italic x in a small rimmed box.</summary>
+    private static VisualElement VariableIcon(float size) {
+      var box = new VisualElement();
+      box.style.width = box.style.height = size;
+      box.style.flexShrink = 0;
+      box.style.justifyContent = Justify.Center;
+      box.style.alignItems = Align.Center;
+      Skin.Rimmed(box, Skin.Rim, 1, 3);
+      var x = Skin.Text("x", Skin.Small, Skin.Bold);
+      x.style.unityFontStyleAndWeight = FontStyle.BoldAndItalic;
+      x.style.color = Skin.Highlight;
+      box.Add(x);
+      return box;
+    }
+
     private VisualElement ActionIcon(RuleAction action, float size) {
       if (Settings.IsVariable(action.Setting)) {
-        return null;  // its name isn't a good, even when it reads like one
+        return VariableIcon(size);  // its name isn't a good, even when it reads like one
       }
       if (action.Setting == Settings.Recipe) {
         var manufactory = _building.GetComponent<Manufactory>();

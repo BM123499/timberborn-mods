@@ -332,7 +332,7 @@ namespace BeaverLogic.UI {
           // A variable: its value now (its formula is in the rules).
           var state = setting == Settings.Notice && !NoticeState.Parse(result.State).Shown ? _text.T("Panel.NoWarning")
               : Settings.IsVariable(setting)
-              ? (_building.VariableValue(setting) is { } value ? BlockText.VariableNumber(value) : _text.T("Reading.None"))
+              ? name + " (" + (_building.VariableValue(setting) is { } value ? BlockText.VariableNumber(value) : _text.T("Reading.None")) + ")"
               : _text.StateLabel(_building, setting, result.State);
           var why = result.Rule < 0 ? _text.T("Rule.ByDefault") : RuleLabel(rules, result.Rule, result.Number);
           settings.Add((setting, name, state, why, false, result.State));
@@ -369,14 +369,6 @@ namespace BeaverLogic.UI {
       } else if (_showAllSettings && settings.Count > MaxSettingLines) {
         AddToggle(_text.T("Panel.Fewer"), () => _showAllSettings = false);
       }
-      if (ruleLines.Count > 0) {
-        AddToggle(_text.T(_showRules ? "Panel.HideRules" : "Panel.ShowRules", ruleLines.Count), () => _showRules = !_showRules);
-        if (_showRules) {
-          foreach (var (depth, text, value, bold) in ruleLines) {
-            AddTreeLine(depth, text, value, bold);
-          }
-        }
-      }
     }
 
     /// <summary>A setting: its icon, what it is now (bold) with its name, and on the right which rule set it.</summary>
@@ -384,12 +376,18 @@ namespace BeaverLogic.UI {
       var row = Layout.Add(_tree, Layout.Row(6));
       row.style.flexWrap = Wrap.NoWrap;
       row.style.minHeight = 20;
+      // Every row has the same icon slot, so the values line up.
+      var slot = Layout.Add(row, new VisualElement());
+      slot.style.width = slot.style.height = 18;
+      slot.style.flexShrink = 0;
+      slot.style.alignItems = Align.Center;
+      slot.style.justifyContent = Justify.Center;
       var icon = state == null ? null : _editor.PanelIcon(_building, new RuleAction(setting, state), 18);
       if (icon != null) {
         icon.style.flexShrink = 0;
-        row.Add(icon);
+        slot.Add(icon);
       } else if (stopped) {
-        row.Add(_skin.Light(null, 14));
+        slot.Add(_skin.Light(null, 14));
       }
       // The icon and the value say it; the setting's name is in the tooltip.
       var text = Layout.Add(row, Skin.Text(value.Length == 0 ? name : value, Skin.Small, Skin.Bold));
