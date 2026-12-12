@@ -1,5 +1,7 @@
 # Runtime validation
 
+**Release candidate observation (2026-12-12).** The user reports retesting in game without the unfinished `DMD` error after the unsafe save hook was removed. The later Player.log showed another colony load, successful save and no recurrence in the inspected portion. Saved Methods TXT/CSV pairs `155140_9dbbc656` and `155403_2fa19040` reconciled 2,011 and 953 sequential frame IDs, respectively, with matching accepted durations, singleton visits and stutter counts, zero negative residuals and zero hook failures. This is useful in-game evidence, but it is not a controlled overhead comparison or a screenshot incident test. The release default is now Frame only; saved user preferences may retain Methods.
+
 ## P4 implementation checks (game verification paused)
 
 Per user instruction, game experiments remain deferred; no capture is requested for these changes. Automated Core tests pass 61/61 (test-only unused-field warnings remain); production compilation passes with zero warnings. Checks cover PE identity reading without duplicate assembly loading, unrelated secondary DLL names, exact version/MVID mismatch, duplicate payload ambiguity, missing/invalid metadata, bounded incident overlap, boundary points, concurrent clues, exception evidence and retired callbacks. CSV tests cover schema 4/context escaping/finalized confidence. These do not run the Unity/Mono metadata reader, Harmony hooks, repository enumeration or UI in Timberborn.

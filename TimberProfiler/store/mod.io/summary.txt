@@ -1,1 +1,1 @@
-Live FPS and the cost of every mod, in a small panel that looks like part of the game. Find what slows your colony down and record a report to share. Works with any mod.
+Live FPS and frame times in a small in-game panel. Opt in to measured game and mod method timing, and record a report to share.
