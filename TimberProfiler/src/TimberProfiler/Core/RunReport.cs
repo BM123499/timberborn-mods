@@ -114,8 +114,8 @@ namespace TimberProfiler.Core {
           + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
           + report.HotMethodLimit + " calls/frame");
       b.AppendLine("Capture mode: " + (report.FrameOnly ? "frame only (no method detours)"
-          : report.PhaseMode ? (report.PhaseWorkers ? "phases (experimental; workers on)"
-              : "phases (experimental; workers off)") : "methods"));
+          : report.PhaseMode ? (report.PhaseWorkers ? "phases (workers on)"
+              : "phases (workers off)") : "methods"));
       b.AppendLine("Capture conditions at stop: " + report.ScreenWidth + "x" + report.ScreenHeight
           + "; vSync " + report.VSyncCount + "; target FPS " + report.TargetFrameRate);
       if (report.CsvError != null) b.AppendLine("Frame CSV unavailable: " + report.CsvError);

@@ -1,5 +1,7 @@
 # Decisions
 
+**Capture label:** At the user's request, the visible mode is now `Phases`, with the option index/settings key preserved. UI, logs and new reports omit experimental/trial from the name. This is a naming change; existing runtime gates remain open, and historical capture names in research remain unchanged.
+
 ## P4 implementation decisions
 
 - Save and screenshot annotations observe GameSaver.Save (including forced completion) and ScreenshotService.CaptureScreenshot. Two infrequent optional hooks are separate from timed probes, report their availability, and are absent in Frame only. Each session owns a main-thread ledger capped at 128 spans, with a dropped counter. Old finalizers can only touch retired ledgers. Spans join Recorder intervals by timestamp overlap, including active spans; an excluded interval consumes its own incidents. Screenshot managed-request completion never implies native/OS completion. No gameplay call is triggered by observation.

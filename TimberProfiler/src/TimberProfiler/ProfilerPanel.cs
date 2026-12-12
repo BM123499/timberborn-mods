@@ -99,7 +99,7 @@ namespace TimberProfiler {
       var stats = _recorder.RecentFrameSummary;
       snapshot.Status = (snapshot.Saving ? "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss")
           : "LIVE") + " · " + Math.Min(seconds, (int)live.Duration) + "s"
-          + (snapshot.FrameOnly ? " · frame only" : snapshot.PhaseMode ? " · phases (trial)" : "");
+          + (snapshot.FrameOnly ? " · frame only" : snapshot.PhaseMode ? " · phases" : "");
       snapshot.RecentMs = snapshot.AverageFrameMs = stats.AverageMs;
       snapshot.Fps = stats.AverageMs > 0 ? 1000 / stats.AverageMs : 0;
       snapshot.P50Ms = stats.P50Ms;

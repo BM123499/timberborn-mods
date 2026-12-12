@@ -9,9 +9,9 @@ public sealed class FrameCsvTests {
   [Theory]
   [InlineData("frame only")]
   [InlineData("methods")]
-  [InlineData("phases (experimental)")]
-  [InlineData("phases (experimental; workers on)")]
-  [InlineData("phases (experimental; workers off)")]
+  [InlineData("phases")]
+  [InlineData("phases (workers on)")]
+  [InlineData("phases (workers off)")]
   public void CsvCarriesCaptureModeWithMatchingHeaderWidth(string mode) {
     var output = new StringBuilder();
     FrameCsv.Header(output, System.Array.Empty<string>());

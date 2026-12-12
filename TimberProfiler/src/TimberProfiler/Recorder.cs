@@ -63,7 +63,7 @@ namespace TimberProfiler {
     internal bool PhaseMode => _phaseMode;
     internal bool PhaseWorkers => _phaseWorkers;
     private string CaptureName => _frameOnly ? "frame only" : !_phaseMode ? "methods"
-        : _phaseWorkers ? "phases (experimental; workers on)" : "phases (experimental; workers off)";
+        : _phaseWorkers ? "phases (workers on)" : "phases (workers off)";
     private bool _simulationProgressAvailable;
     private bool _probeComponents;
     private bool _probePatches;
@@ -539,7 +539,7 @@ namespace TimberProfiler {
       _idleLastFrame = 0;
       _idleSamplingStarted = 0;
       var frameOnlyChoice = _recordingSettings.CaptureMode.Value == "Frame only";
-      var phaseChoice = _recordingSettings.CaptureMode.Value == "Phases (experimental)";
+      var phaseChoice = _recordingSettings.CaptureMode.Value == "Phases";
       var phaseWorkers = phaseChoice && _recordingSettings.PhaseWorkers.Value;
       var deepChoice = _timing.DeepScanMod?.Value;
       var deep = !frameOnlyChoice && !phaseChoice && save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
@@ -679,7 +679,7 @@ namespace TimberProfiler {
         IsRecording = true;
         Debug.Log("[TimberProfiler] " + (save ? "Recording" : "Live measuring") + " started, "
             + (_frameOnly ? "frame-only capture, no method hooks"
-                : _phaseMode ? "experimental shared phases, " + Probes.Slots.Count + " timing hooks"
+                : _phaseMode ? "shared phases, " + Probes.Slots.Count + " timing hooks"
                 : reuse ? "on the hooks already installed"
                 : addDeep ? "with " + Probes.DeepMod + "'s methods added to the hooks already installed, "
                     + (Probes.Slots.Count - Probes.CachedHotCount) + " methods hooked"

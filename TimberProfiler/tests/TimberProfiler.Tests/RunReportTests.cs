@@ -9,7 +9,7 @@ public sealed class RunReportTests {
   [Fact]
   public void PhaseReportDistinguishesDisabledWorkerMeasurementFromZeroWork() {
     var text = RunReportWriter.Write(new RunReport { PhaseMode = true }, 1000);
-    Assert.Contains("Capture mode: phases (experimental; workers off)", text);
+    Assert.Contains("Capture mode: phases (workers off)", text);
     Assert.Contains("no ExecuteTask hook", text);
     Assert.Contains("worker elapsed is unavailable, not zero workload", text);
     Assert.Contains("Main-thread phases are split at recorder boundaries", text);
@@ -29,7 +29,7 @@ public sealed class RunReportTests {
       Diagnostics = new ReportDiagnostics { WaterMeshMs = 3, WaterTexturesMs = 2 }
     };
     var text = RunReportWriter.Write(report, 1000);
-    Assert.Contains("Capture mode: phases (experimental; workers on)", text);
+    Assert.Contains("Capture mode: phases (workers on)", text);
     Assert.Contains("No per-mod attribution", text);
     Assert.Contains("Parallelizer.ExecuteTask | main 0.000 ms/frame | worker 30.000 ms/frame | calls 8", text);
     Assert.Contains("Parallelizer.Wait | main 2.000 ms/frame | worker 0.000 ms/frame | calls 2", text);
