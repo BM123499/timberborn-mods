@@ -5,6 +5,7 @@ namespace TimberProfiler.Core {
   // One accepted interval. Worker elapsed, wait, and profiler work are separate evidence,
   // not extra pieces to add to main-thread measured self time.
   internal struct FrameEvidence {
+    public string CaptureMode;
     public FrameInterval Interval;
     public double FrameMs, GameMs, KnownModsMs, UnknownMs, WorkerMs, WaitMs, ResidualMs;
     public double RecorderMs, PanelMs, HookEstimateMs;

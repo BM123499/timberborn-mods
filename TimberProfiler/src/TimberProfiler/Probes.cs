@@ -20,7 +20,7 @@ namespace TimberProfiler {
       UpdateSingleton, LateUpdateSingleton, UpdateComponent, LateUpdateComponent,
       MonoBehaviourUpdate, PatchedMethod, PatchCode, DeepMethod,
       /// <summary>Timed because it calls a method too hot to time: its own time includes that method.</summary>
-      Caller
+      Caller, Phase, WorkerBatch
     }
     internal sealed class Slot : TimingCounters {
       public MethodBase Method;
@@ -110,7 +110,8 @@ namespace TimberProfiler {
     internal static readonly List<string> CallersNotFound = new List<string>();
 
     internal static void Install(ISingletonRepository singletons, SourceMap sources, HotMethodCache hotCache,
-        bool probeComponents, bool probePatches, string deepMod = null, int deepHookLimit = 500) {
+        bool probeComponents, bool probePatches, string deepMod = null, int deepHookLimit = 500,
+        bool phases = false) {
       Uninstall();
       _hotCache = hotCache;
       MetadataVersion++;
@@ -160,14 +161,30 @@ namespace TimberProfiler {
           AddTarget(Implementation(type, typeof(T), name), kind);
         }
       }
-      Add<ITickableSingleton>("Tick", Kind.TickSingleton);
-      Add<IParallelTickableSingleton>("StartParallelTick", Kind.ParallelTickStart);
-      Add<IUpdatableSingleton>("UpdateSingleton", Kind.UpdateSingleton);
-      Add<ILateUpdatableSingleton>("LateUpdateSingleton", Kind.LateUpdateSingleton);
-      var service = AccessTools.TypeByName("Timberborn.TickSystem.TickableSingletonService");
-      var wait = service == null ? null : AccessTools.Method(service, "FinishParallelTick");
-      AddTarget(wait, Kind.ParallelTickWait);
-      if (probeComponents) foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
+      if (!phases) {
+        Add<ITickableSingleton>("Tick", Kind.TickSingleton);
+        Add<IParallelTickableSingleton>("StartParallelTick", Kind.ParallelTickStart);
+        Add<IUpdatableSingleton>("UpdateSingleton", Kind.UpdateSingleton);
+        Add<ILateUpdatableSingleton>("LateUpdateSingleton", Kind.LateUpdateSingleton);
+        var service = AccessTools.TypeByName("Timberborn.TickSystem.TickableSingletonService");
+        var wait = service == null ? null : AccessTools.Method(service, "FinishParallelTick");
+        AddTarget(wait, Kind.ParallelTickWait);
+      } else {
+        void Boundary(string type, string method, Kind kind = Kind.Phase) {
+          var targetType = AccessTools.TypeByName(type);
+          var target = targetType == null ? null : AccessTools.Method(targetType, method);
+          if (target != null) AddTarget(target, kind);
+          else { Failures++; Debug.LogWarning("[TimberProfiler] Phase boundary unavailable: " + type + "." + method); }
+        }
+        Boundary("Timberborn.SingletonSystem.SingletonLifecycleService", "UpdateAll");
+        Boundary("Timberborn.SingletonSystem.SingletonLifecycleService", "LateUpdateAll");
+        Boundary("Timberborn.TickSystem.TickableSingletonService", "TickSingletons");
+        Boundary("Timberborn.TickSystem.TickableSingletonService", "StartParallelTick");
+        Boundary("Timberborn.TickSystem.TickableBucketService", "TickBuckets");
+        Boundary("Timberborn.Multithreading.Parallelizer", "Wait", Kind.ParallelTickWait);
+        Boundary("Timberborn.Multithreading.Parallelizer", "ExecuteTask", Kind.WorkerBatch);
+      }
+      if (!phases && probeComponents) foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
         if (assembly.IsDynamic || !sources.IsGameOrModAssembly(assembly)
             || assembly == typeof(Probes).Assembly) continue;
         IEnumerable<Type> types;
@@ -197,7 +214,7 @@ namespace TimberProfiler {
           }
         }
       }
-      if (probePatches) foreach (var method in Harmony.GetAllPatchedMethods()) {
+      if (!phases && probePatches) foreach (var method in Harmony.GetAllPatchedMethods()) {
         AddTarget(method, Kind.PatchedMethod);
         var patchInfo = Harmony.GetPatchInfo(method);
         foreach (var patch in patchInfo.Prefixes.Concat(patchInfo.Postfixes).Concat(patchInfo.Finalizers)) {
@@ -217,6 +234,8 @@ namespace TimberProfiler {
       Active = true;
       Volatile.Write(ref _collecting, 1);
       PatchTargets(targets, patchParents, sources);
+      // A dispatch scope includes all its receivers, regardless of their assembly.
+      if (phases) foreach (var slot in Slots) slot.Source = "Shared phases (game + mods)";
       CalibrateHookCost();
       foreach (var slot in Slots.Where(slot => slot.TooHot).ToArray()) HookCallers(slot);
       PublishRegistry();

@@ -4,11 +4,11 @@ using System.Text;
 
 namespace TimberProfiler.Core {
   internal static class FrameCsv {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
     public static void Header(StringBuilder output, IEnumerable<string> modColumns) {
       output.Append("frame,frame_ms,cumulative_singleton_visits,singleton_visit_delta,stutter");
       foreach (var column in modColumns) output.Append(',').Append(Escape(column));
-      output.AppendLine(",mod_metrics,stutter_cause,session_id,interval_id,start_timestamp,end_timestamp,interval_status,coverage_version,natural_cycles,forced_cycles,selected_speed,effective_speed,excluded_total_ms,schema_version,game_ms,known_mods_ms,unknown_ms,measured_main_ms,residual_ms,worker_elapsed_ms,wait_subset_ms,recorder_ms,panel_ms,hook_estimate_ms,profiler_work,focused,hook_count,hot_count,stutter_timing_status");
+      output.AppendLine(",mod_metrics,stutter_cause,session_id,interval_id,start_timestamp,end_timestamp,interval_status,coverage_version,natural_cycles,forced_cycles,selected_speed,effective_speed,excluded_total_ms,schema_version,game_ms,known_mods_ms,unknown_ms,measured_main_ms,residual_ms,worker_elapsed_ms,wait_subset_ms,recorder_ms,panel_ms,hook_estimate_ms,profiler_work,focused,hook_count,hot_count,stutter_timing_status,capture_mode");
     }
 
     public static void FramePrefix(StringBuilder output, int frame, double frameMs,
@@ -57,6 +57,7 @@ namespace TimberProfiler.Core {
           .Append(',').Append(frame.Focused ? '1' : '0')
           .Append(',').Append(frame.HookCount).Append(',').Append(frame.HotCount)
           .Append(',').Append(frame.Stutter?.TimingStatus.ToString().ToLowerInvariant() ?? "none")
+          .Append(',').Append(Escape(frame.CaptureMode ?? "methods"))
           .AppendLine();
     }
 

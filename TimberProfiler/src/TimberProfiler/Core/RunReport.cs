@@ -16,7 +16,8 @@ namespace TimberProfiler.Core {
     public long TickerUpdates, TickerUpdateTicks;
     public double ScaledInputSeconds;
     public int ExcludedIntervals, CoverageChanges;
-    public bool FrameOnly, SimulationProgressAvailable;
+    public bool FrameOnly, PhaseMode, SimulationProgressAvailable;
+    public ReportPhase[] Phases = Array.Empty<ReportPhase>();
     public int ScreenWidth, ScreenHeight, VSyncCount, TargetFrameRate;
     public FrameEvidenceSummary Evidence = new FrameEvidenceSummary();
     public string CsvError;
@@ -58,6 +59,7 @@ namespace TimberProfiler.Core {
     public bool FrameTimingAvailable, GpuTimingAvailable, AllocationAvailable, GameTimersEnabled;
     public double CpuFrameMs, CpuMainMs, CpuRenderMs, CpuPresentWaitMs, GpuFrameMs;
     public double ParallelTickMs, ParallelWaitMsPerFrame, AllocationMiBPerSecond;
+    public long WaterMeshMs = -1, WaterTexturesMs = -1;
     public long MonoUsedBytes, MonoHeapBytes, TotalAllocatedBytes;
     public string[] Activities = Array.Empty<string>();
     public ReportTimer[] GameTimers = Array.Empty<ReportTimer>();
@@ -108,7 +110,8 @@ namespace TimberProfiler.Core {
           + OnOff(report.CsvEnabled) + "; component hooks " + OnOff(report.ComponentHooks)
           + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
           + report.HotMethodLimit + " calls/frame");
-      b.AppendLine("Capture mode: " + (report.FrameOnly ? "frame only (no method detours)" : "methods"));
+      b.AppendLine("Capture mode: " + (report.FrameOnly ? "frame only (no method detours)"
+          : report.PhaseMode ? "phases (experimental)" : "methods"));
       b.AppendLine("Capture conditions at stop: " + report.ScreenWidth + "x" + report.ScreenHeight
           + "; vSync " + report.VSyncCount + "; target FPS " + report.TargetFrameRate);
       if (report.CsvError != null) b.AppendLine("Frame CSV unavailable: " + report.CsvError);
@@ -164,7 +167,9 @@ namespace TimberProfiler.Core {
             + "; accepted unfocused frames " + e.UnfocusedFrames
             + "; CSV queue enqueue total " + N(report.CsvQueueMs)
             + " ms; background CSV writes " + N(report.CsvWriterMs) + " ms");
-        b.AppendLine("  Parallel wait is included in measured Game time. Profiler hook estimates can overlap timed methods.");
+        b.AppendLine(report.PhaseMode
+            ? "  Exact Parallelizer.Wait is a subset of shared phase time. Phase scopes include profiler callbacks."
+            : "  Parallel wait uses the FinishParallelTick envelope, including bookkeeping. Hook estimates can overlap timed methods.");
         if (report.FrameOnly) b.AppendLine("  Frame-only capture has no method timing; residual is the full frame, not a diagnosis of untimed code.");
         foreach (var change in e.CoverageEvents.Take(100)) b.AppendLine("  Coverage change: " + change);
       }
@@ -181,6 +186,18 @@ namespace TimberProfiler.Core {
             + N(report.ScaledInputSeconds, "F3") + " s; update envelope "
             + Ms(report.TickerUpdateTicks, stopwatchFrequency) + " ms wall elapsed");
       } else b.AppendLine("  Completed bucket cycles: unavailable in frame-only capture or if boundary hooks failed");
+      if (report.PhaseMode) {
+        b.AppendLine("SHARED PHASES (accepted intervals; exclusive elapsed, game + mods)");
+        b.AppendLine("  Timing boundaries installed: " + report.Phases.Length + "/7; simulation progress boundaries: "
+            + (report.SimulationProgressAvailable ? "4" : "unavailable"));
+        b.AppendLine("  No per-mod attribution. Nested phase time is subtracted; worker elapsed overlaps main-thread work.");
+        b.AppendLine("  Covers singleton update/late-update and normal simulation dispatch, not every Unity callback or synchronous task.");
+        b.AppendLine("  Spans are charged when they complete; UpdateAll/LateUpdateAll can close after the recorder boundary. Frame alignment is provisional.");
+        foreach (var phase in report.Phases) b.AppendLine("  " + phase.Name
+            + " | main " + N(phase.MainMs / Math.Max(1, report.Frames.Count))
+            + " ms/frame | worker " + N(phase.WorkerMs / Math.Max(1, report.Frames.Count))
+            + " ms/frame | calls " + phase.Calls);
+      }
       b.AppendLine("FRAME DISTRIBUTION");
       b.AppendLine("  p50 " + N(f.P50Ms) + " ms | p95 " + N(f.P95Ms)
           + " ms | p99 " + N(f.P99Ms) + " ms | max " + N(f.MaxMs) + " ms");
@@ -207,6 +224,9 @@ namespace TimberProfiler.Core {
       b.AppendLine("  Parallel tick main-thread wait " + N(d.ParallelWaitMsPerFrame) + " ms/frame");
       b.AppendLine("  GC collections gen 0/1/2: " + d.Gc0 + "/" + d.Gc1 + "/" + d.Gc2);
       b.AppendLine("SYSTEM DIAGNOSTICS (sampled counters; separate from method self time)");
+      b.AppendLine("  Water latest cached mesh/texture timings: "
+          + (d.WaterMeshMs < 0 ? "unavailable" : d.WaterMeshMs + " / " + d.WaterTexturesMs + " ms")
+          + " (whole milliseconds; publication age unknown, may be stale; not a frame average)");
       b.AppendLine("  Unity CPU frame: " + (d.FrameTimingAvailable
           ? N(d.CpuFrameMs) + " ms; main active " + N(d.CpuMainMs)
               + " ms; render thread " + N(d.CpuRenderMs) + " ms; present wait "

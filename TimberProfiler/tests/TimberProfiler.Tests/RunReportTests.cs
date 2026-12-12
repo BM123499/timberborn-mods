@@ -7,6 +7,28 @@ namespace TimberProfiler.Tests;
 
 public sealed class RunReportTests {
   [Fact]
+  public void PhaseReportKeepsWorkerElapsedAndSharedOwnershipExplicit() {
+    var history = new FrameHistory();
+    history.Add(20, 1);
+    history.Add(20, 1);
+    var report = new RunReport {
+      PhaseMode = true, Frames = history.Summarize(),
+      Phases = new[] {
+        new ReportPhase { Name = "Parallelizer.ExecuteTask", WorkerMs = 60, Calls = 8 },
+        new ReportPhase { Name = "Parallelizer.Wait", MainMs = 4, Calls = 2 }
+      },
+      Diagnostics = new ReportDiagnostics { WaterMeshMs = 3, WaterTexturesMs = 2 }
+    };
+    var text = RunReportWriter.Write(report, 1000);
+    Assert.Contains("Capture mode: phases (experimental)", text);
+    Assert.Contains("No per-mod attribution", text);
+    Assert.Contains("Parallelizer.ExecuteTask | main 0.000 ms/frame | worker 30.000 ms/frame | calls 8", text);
+    Assert.Contains("Parallelizer.Wait | main 2.000 ms/frame | worker 0.000 ms/frame | calls 2", text);
+    Assert.Contains("3 / 2 ms", text);
+    Assert.Contains("publication age unknown", text);
+  }
+
+  [Fact]
   public void ReportExplainsFramesSourcesAndLimitsWithInvariantNumbers() {
     var previous = CultureInfo.CurrentCulture;
     try {

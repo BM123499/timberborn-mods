@@ -13,6 +13,7 @@ using Timberborn.Population;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
 using Timberborn.TimeSystem;
+using Timberborn.WaterSystemRendering;
 using TimberProfiler.Core;
 using Unity.Profiling;
 using UnityEngine;
@@ -34,6 +35,7 @@ namespace TimberProfiler {
     public double CpuFrameMs, CpuMainMs, CpuPresentWaitMs, CpuRenderMs, GpuFrameMs;
     public long MonoUsedBytes, MonoHeapBytes, TotalAllocatedBytes;
     public double AllocationMiBPerSecond, ParallelTickMs;
+    public long WaterMeshMs = -1, WaterTexturesMs = -1;
     public int Gc0, Gc1, Gc2;
     public int Day, Beavers, Bots, SampledBeavers;
     public float Speed;
@@ -51,6 +53,7 @@ namespace TimberProfiler {
     private readonly IMetricsService _metrics;
     private readonly ISingletonRepository _singletons;
     private ITickableSingletonService _ticks;
+    private IWaterRenderer _water;
     private readonly FrameTiming[] _frameTimings = new FrameTiming[1];
     private readonly Dictionary<string, long> _lastGameTimerMs = new Dictionary<string, long>();
     private readonly Dictionary<string, long> _gameTimerDeltas = new Dictionary<string, long>();
@@ -152,6 +155,7 @@ namespace TimberProfiler {
       _pending.Clear();
       _ticks =_singletons.GetSingletons<ILoadableSingleton>()
           .OfType<ITickableSingletonService>().FirstOrDefault();
+      _water = _singletons.GetSingletons<IWaterRenderer>().FirstOrDefault();
       _collectGameTimers = collectGameTimers && _metrics.MetricsEnabled;
       _lastGameTimerMs.Clear();
       _gameTimerDeltas.Clear();
@@ -232,6 +236,8 @@ namespace TimberProfiler {
         AllocationMiBPerSecond = _activeFrameSeconds <= 0 ? 0
             : _allocatedBytes / 1048576.0 / _activeFrameSeconds,
         ParallelTickMs = _parallelTickMs,
+        WaterMeshMs = _water?.UpdateMeshTime ?? -1,
+        WaterTexturesMs = _water?.UpdateTexturesTime ?? -1,
         Gc0 = GC.CollectionCount(0) - _gc0Start,
         Gc1 = GC.CollectionCount(1) - _gc1Start,
         Gc2 = GC.CollectionCount(2) - _gc2Start,

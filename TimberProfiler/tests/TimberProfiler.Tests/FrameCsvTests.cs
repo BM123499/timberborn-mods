@@ -6,6 +6,19 @@ using Xunit;
 namespace TimberProfiler.Tests;
 
 public sealed class FrameCsvTests {
+  [Theory]
+  [InlineData("frame only")]
+  [InlineData("methods")]
+  [InlineData("phases (experimental)")]
+  public void CsvCarriesCaptureModeWithMatchingHeaderWidth(string mode) {
+    var output = new StringBuilder();
+    FrameCsv.Header(output, System.Array.Empty<string>());
+    FrameCsv.Write(output, new FrameEvidence { CaptureMode = mode });
+    var lines = output.ToString().Trim().Split('\n');
+    Assert.Equal(lines[0].Split(',').Length, lines[1].Split(',').Length);
+    Assert.EndsWith("," + mode, lines[1].TrimEnd('\r'));
+  }
+
   [Fact]
   public void HeaderAndFrameUseStableColumnsAndInvariantDecimal() {
     var previousCulture = CultureInfo.CurrentCulture;
@@ -27,10 +40,10 @@ public sealed class FrameCsvTests {
 
       var rows = output.ToString().Trim().Split('\n');
       Assert.Equal("frame,frame_ms,cumulative_singleton_visits,singleton_visit_delta,stutter,mod_beaver_currents_ms,mod_other_ms,mod_metrics,"
-          + "stutter_cause,session_id,interval_id,start_timestamp,end_timestamp,interval_status,coverage_version,natural_cycles,forced_cycles,selected_speed,effective_speed,excluded_total_ms,schema_version,game_ms,known_mods_ms,unknown_ms,measured_main_ms,residual_ms,worker_elapsed_ms,wait_subset_ms,recorder_ms,panel_ms,hook_estimate_ms,profiler_work,focused,hook_count,hot_count,stutter_timing_status", rows[0].TrimEnd('\r'));
+          + "stutter_cause,session_id,interval_id,start_timestamp,end_timestamp,interval_status,coverage_version,natural_cycles,forced_cycles,selected_speed,effective_speed,excluded_total_ms,schema_version,game_ms,known_mods_ms,unknown_ms,measured_main_ms,residual_ms,worker_elapsed_ms,wait_subset_ms,recorder_ms,panel_ms,hook_estimate_ms,profiler_work,focused,hook_count,hot_count,stutter_timing_status,capture_mode", rows[0].TrimEnd('\r'));
       Assert.StartsWith("3,16.2500,42,2,1,0.5000,0.0000,Beaver Breeze/counter/Air ticks dropped=1.0000,"
-          + "final: ,7,4,100,116,accepted,9,1,0,3.000,2.500,12.000,2,5.0000,0.5000,0.0000,5.5000,10.7500,1.5000", rows[1].TrimEnd('\r'));
-      Assert.EndsWith(",heuristicmatch", rows[1].TrimEnd('\r'));
+          + "final: ,7,4,100,116,accepted,9,1,0,3.000,2.500,12.000,3,5.0000,0.5000,0.0000,5.5000,10.7500,1.5000", rows[1].TrimEnd('\r'));
+      Assert.EndsWith(",heuristicmatch,methods", rows[1].TrimEnd('\r'));
     } finally {
       CultureInfo.CurrentCulture = previousCulture;
     }

@@ -53,6 +53,8 @@ namespace TimberProfiler {
     private double _installMs;
     private bool _sampleHot;
     private bool _frameOnly;
+    private bool _phaseMode;
+    internal bool PhaseMode => _phaseMode;
     private bool _simulationProgressAvailable;
     private bool _probeComponents;
     private bool _probePatches;
@@ -128,6 +130,12 @@ namespace TimberProfiler {
         : _intervals.AcceptedVisits * 1000.0 / _intervals.AcceptedMilliseconds;
     internal bool SimulationProgressAvailable => _simulationProgressAvailable;
     internal bool FrameOnly => _frameOnly;
+    internal ReportPhase[] ReadPhases() => !_phaseMode ? Array.Empty<ReportPhase>()
+        : Probes.Slots.Select(slot => new ReportPhase {
+          Name = slot.Method.DeclaringType.Name + "." + slot.Method.Name,
+          MainMs = Ms(slot.AcceptedMainTicks), WorkerMs = Ms(slot.AcceptedWorkerTicks),
+          Calls = slot.AcceptedCalls
+        }).ToArray();
     internal SimulationProgress AcceptedProgress => _acceptedProgress;
     internal FrameSummary RecentFrameSummary => _history.SummarizeRecent(_history.Count - Live.StartFrame);
     internal FrameSummary IdleFrameSummary => _idleFrames.SummarizeRecent(300);
@@ -205,7 +213,7 @@ namespace TimberProfiler {
       var started = Stopwatch.GetTimestamp();
       var wasRecording = IsRecording;
       ApplyPending(insideTick: true);
-      if (IsRecording && !_frameOnly) Probes.RemoveHotMethods(_frames, _hotMethodLimit);
+      if (IsRecording && !_frameOnly && !_phaseMode) Probes.RemoveHotMethods(_frames, _hotMethodLimit);
       if (IsRecording && _sampleHot && !_frameOnly) Probes.StepBursts(_frames);
       if (IsRecording) _ticks++;
       if (wasRecording && IsRecording) _ownRecorderTicks += Stopwatch.GetTimestamp() - started;
@@ -328,6 +336,7 @@ namespace TimberProfiler {
     private FrameEvidence CaptureEvidence(FrameInterval interval, double frameMs, Stutter stutter,
         ModMetric[] metrics) {
       var frame = new FrameEvidence {
+        CaptureMode = _frameOnly ? "frame only" : _phaseMode ? "phases (experimental)" : "methods",
         Interval = interval, FrameMs = frameMs, Stutter = stutter,
         Visits = _intervals.AcceptedVisits, NaturalCycles = _acceptedProgress.NaturalCycles,
         ForcedCycles = _acceptedProgress.ForcedCycles,
@@ -506,10 +515,11 @@ namespace TimberProfiler {
       _idleLastFrame = 0;
       _idleSamplingStarted = 0;
       var frameOnlyChoice = _recordingSettings.CaptureMode.Value == "Frame only";
+      var phaseChoice = _recordingSettings.CaptureMode.Value == "Phases (experimental)";
       var deepChoice = _timing.DeepScanMod?.Value;
-      var deep = !frameOnlyChoice && save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
+      var deep = !frameOnlyChoice && !phaseChoice && save && deepChoice != null && deepChoice != "Off" ? deepChoice : null;
       var limit = Math.Max(1, _timing.HotMethodLimit.Value);
-      var config = string.Join("|", frameOnlyChoice, _timing.ProbeComponents.Value, _timing.ProbePatches.Value, limit);
+      var config = string.Join("|", frameOnlyChoice, phaseChoice, _timing.ProbeComponents.Value, _timing.ProbePatches.Value, limit);
       var deepConfig = deep == null ? null : deep + "|" + _timing.DeepHookLimit.Value;
       var keep = Probes.Active && config == _hookConfig && !_timing.RecheckHotMethods.Value
           // Another deep mod, or a plain recording after a deep one (its extra hooks would inflate the report).
@@ -542,9 +552,10 @@ namespace TimberProfiler {
       try {
         SavesReport = save;
         _frameOnly = frameOnlyChoice;
+        _phaseMode = phaseChoice;
         _writeCsv = save && _recordingSettings.WriteCsv.Value;
-        _probeComponents = !_frameOnly && _timing.ProbeComponents.Value;
-        _probePatches = !_frameOnly && _timing.ProbePatches.Value;
+        _probeComponents = !_frameOnly && !_phaseMode && _timing.ProbeComponents.Value;
+        _probePatches = !_frameOnly && !_phaseMode && _timing.ProbePatches.Value;
         _capSeconds = Math.Max(1, _recordingSettings.RecordCapMinutes.Value) * 60;
         _hotMethodLimit = limit;
         if (!keep) {
@@ -553,7 +564,7 @@ namespace TimberProfiler {
         }
         var sourceMap = new SourceMap(_mods);
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
-        _sampleHot = !_frameOnly && _timing.SampleHot.Value;
+        _sampleHot = !_frameOnly && !_phaseMode && _timing.SampleHot.Value;
         if (_frameOnly) {
           SimulationHooks.Uninstall();
           Probes.PrepareFrameOnly();
@@ -586,8 +597,8 @@ namespace TimberProfiler {
             _hotCache.Load();
           }
           var installStart = Stopwatch.GetTimestamp();
-          Probes.Install(_singletons, sourceMap, _hotCache,
-              _probeComponents, _probePatches, _deepMod, _deepHookLimit);
+          Probes.Install(_singletons, sourceMap, _phaseMode ? null : _hotCache,
+              _probeComponents, _probePatches, _deepMod, _deepHookLimit, _phaseMode);
           SimulationHooks.Install();
           _installMs = Ms(Stopwatch.GetTimestamp() - installStart);
           _hookConfig = config;
@@ -611,7 +622,7 @@ namespace TimberProfiler {
         }
         var knownSources = new HashSet<string>(_modColumns.Select(column => column.Name)) { "Game" };
         _modColumns.Add(new ModColumn {
-          Name = "Unknown/other", CsvName = "unknown_other_ms",
+          Name = _phaseMode ? "Shared phases (game + mods)" : "Unknown/other", CsvName = "unknown_other_ms",
           Slots = Probes.Slots.Where(slot => !knownSources.Contains(slot.Source)).ToArray()
         });
         for (var i = 0; i < _modColumns.Count - 1; i++)
@@ -637,6 +648,7 @@ namespace TimberProfiler {
         IsRecording = true;
         Debug.Log("[TimberProfiler] " + (save ? "Recording" : "Live measuring") + " started, "
             + (_frameOnly ? "frame-only capture, no method hooks"
+                : _phaseMode ? "experimental shared phases, " + Probes.Slots.Count + " timing hooks"
                 : reuse ? "on the hooks already installed"
                 : addDeep ? "with " + Probes.DeepMod + "'s methods added to the hooks already installed, "
                     + (Probes.Slots.Count - Probes.CachedHotCount) + " methods hooked"
@@ -741,7 +753,8 @@ namespace TimberProfiler {
         PartialStartVisits = _intervals?.PartialStartVisits ?? 0,
         PartialEndVisits = _intervals?.PartialEndVisits ?? 0,
         ExcludedVisits = _intervals?.ExcludedVisits ?? 0,
-        FrameOnly = _frameOnly, SimulationProgressAvailable = SimulationProgressAvailable,
+        FrameOnly = _frameOnly, PhaseMode = _phaseMode, SimulationProgressAvailable = SimulationProgressAvailable,
+        Phases = ReadPhases(),
         RequestedBuckets = _acceptedProgress.RequestedBuckets,
         NormalBuckets = _acceptedProgress.NormalBuckets, NaturalCycles = _acceptedProgress.NaturalCycles,
         NormalSingletonBuckets = _acceptedProgress.NormalSingletonBuckets,
@@ -773,6 +786,7 @@ namespace TimberProfiler {
           CpuFrameMs = game.CpuFrameMs, CpuMainMs = game.CpuMainMs, CpuRenderMs = game.CpuRenderMs,
           CpuPresentWaitMs = game.CpuPresentWaitMs, GpuFrameMs = game.GpuFrameMs,
           ParallelTickMs = game.ParallelTickMs, ParallelWaitMsPerFrame = ParallelWaitMsPerFrame,
+          WaterMeshMs = game.WaterMeshMs, WaterTexturesMs = game.WaterTexturesMs,
           AllocationMiBPerSecond = game.AllocationMiBPerSecond,
           MonoUsedBytes = game.MonoUsedBytes, MonoHeapBytes = game.MonoHeapBytes,
           TotalAllocatedBytes = game.TotalAllocatedBytes, Activities = game.Activities,

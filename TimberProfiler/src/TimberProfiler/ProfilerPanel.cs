@@ -68,6 +68,9 @@ namespace TimberProfiler {
     private PanelSnapshot Snapshot() {
       var snapshot = new PanelSnapshot {
         Recording = _recorder.IsRecording,
+        PhaseMode = _recorder.PhaseMode,
+        Phases = _recorder.ReadPhases(),
+        SessionFrames = _recorder.Frames,
         Saving = _recorder.SavesReport,
         FrameOnly = _recorder.FrameOnly,
         DeepMod = _recorder.SavesReport ? _recorder.DeepMod : null,
@@ -93,7 +96,7 @@ namespace TimberProfiler {
       var stats = _recorder.RecentFrameSummary;
       snapshot.Status = (snapshot.Saving ? "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss")
           : "LIVE") + " · " + Math.Min(seconds, (int)live.Duration) + "s"
-          + (snapshot.FrameOnly ? " · frame only" : "");
+          + (snapshot.FrameOnly ? " · frame only" : snapshot.PhaseMode ? " · phases (trial)" : "");
       snapshot.RecentMs = snapshot.AverageFrameMs = stats.AverageMs;
       snapshot.Fps = stats.AverageMs > 0 ? 1000 / stats.AverageMs : 0;
       snapshot.P50Ms = stats.P50Ms;

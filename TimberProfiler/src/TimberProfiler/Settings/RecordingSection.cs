@@ -9,11 +9,13 @@ namespace TimberProfiler.Settings {
     public readonly ModSetting<bool> LiveWhileOpen, AutoRecordOnLoad;
     public readonly ModSetting<bool> WriteCsv;
     public readonly LimitedStringModSetting CaptureMode = new LimitedStringModSetting(1,
-        new[] { "Frame only", "Methods" }
+        new[] { "Frame only", "Methods", "Phases (experimental)" }
             .Select(value => new NonLocalizedLimitedStringModSettingValue(value)).ToArray(),
         ModSettingDescriptor.Create("Capture mode")
             .SetTooltip("Frame only: frame times, simulation progress and passive diagnostics; no method hooks or forced load tick.\n"
-                + "Methods: current detailed game and mod timing. Applies to the next session."));
+                + "Methods: detailed game and mod timing.\n"
+                + "Phases (experimental): shared dispatch, exact wait and aggregate worker batches; no individual mod timing.\n"
+                + "Applies to the next session."));
     public readonly RangeIntModSetting RecordCapMinutes;
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {

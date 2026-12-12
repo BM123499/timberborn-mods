@@ -118,6 +118,9 @@ namespace TimberProfiler {
   internal sealed class PanelSnapshot {
     /// <summary>Measuring (live or recording).</summary>
     public bool Recording;
+    public bool PhaseMode;
+    public ReportPhase[] Phases = Array.Empty<ReportPhase>();
+    public long SessionFrames;
     /// <summary>The session is a recording that writes a report.</summary>
     public bool Saving;
     public bool FrameOnly;

@@ -38,7 +38,19 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 | Bounded CSV queue and temporary file, background chunk writes, capture conditions, capture-mode comparison warning, separately timed report build/format/CSV queue/UI work | **Implemented** | 39 unit tests and non-deploying build pass; V4 must quantify impact and exercise slow disk/failure. |
 | Frame-level camera/present-pacing attribution and asynchronous TXT finalization | **Pending** | Current residual explicitly retains pacing/native/unknown work. Per-frame Unity alignment requires V7; synchronous TXT is built after capture retires. |
 | P2 runtime exit criteria | **Partially complete** | No Timberborn session has yet validated report reconciliation, hook reachability, CSV finalization, or overhead claims. |
-| P3–P4 | **Pending** | No P3 work was started. |
+| P3 | **Trial implemented; runtime gates pending** | See status below. |
+| P4 | **Pending** | No P4 work was started. |
+
+## Status after P3 trial implementation
+
+| Work | Status | Evidence or gate |
+|---|---|---|
+| Opt-in `Phases (experimental)` replacing singleton/component/patch/deep detail with seven aggregate boundaries | **Implemented as trial** | A4 UpdateAll/LateUpdateAll, singleton TickSingletons/StartParallelTick, A2 TickBuckets, A5 Wait, A6 ExecuteTask. Four existing progress detours remain. Default Methods unchanged. |
+| Exact wait replacement | **Trial only** | Phases uses Parallelizer.Wait and excludes FinishParallelTick. Methods retains its existing envelope, now labeled as including bookkeeping. V4/V5 required before promotion. |
+| Bounded worker batch aggregation and shared phase view | **Trial only** | Fixed slots, no task retention or per-task trace. System view and TXT expose main/worker elapsed and calls. CSV schema 3 adds capture mode and retains aggregate shared time in unknown measured. No per-mod or task identity inferred. |
+| Existing named game timers and cached water timings | **Implemented** | Named timers retain passive delta collection. Water mesh/texture scalars use IWaterRenderer; publication age explicitly unknown, values may be stale. |
+| Automated validation | **Passed** | 44 Core tests pass; production build passes with zero warnings. Tests do not exercise Harmony or Unity. |
+| P3 exit criteria | **Pending** | V4/V5 must verify reachability, overhead, exclusive nesting, frame-boundary alignment, worker coverage and no behavior/speed changes. No default replacement or performance improvement is claimed. |
 
 ## Audit anchors for P0–P2
 

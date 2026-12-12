@@ -1,5 +1,13 @@
 # Decisions
 
+## P3 trial decisions
+
+- Append `Phases (experimental)` to capture choices, preserving existing numeric preference indices and Methods as the default. The trial selects seven timing scopes instead of leaf/component/patch/deep hooks and disables hot removal and bursts. Existing A1–A3 progress hooks remain because bucket progress and forced-completion counts are distinct from phase elapsed.
+- Reuse P0's stable-slot, generation and exclusive nesting machinery for aggregate phases and ExecuteTask. Worker collection is bounded in retained data (one slot), not sampled by rate; all reachable scheduler batches contribute, so V4 must measure observer cost. No task objects or pooled identities are retained. Synchronous execution and independent mod threads are coverage gaps.
+- Attribute all phase time to `Shared phases (game + mods)` (CSV unknown measured), rather than the dispatcher assembly. The System view and TXT list each scope's main and worker elapsed and calls. This trial cannot provide individual mod attribution. CSV schema 3 appends capture mode; per-phase breakdown is currently TXT/UI only.
+- Only Phases replaces FinishParallelTick with exact Parallelizer.Wait. Keep Methods' fallback envelope until V4/V5 prove reachability and cost. Update its labels to disclose bookkeeping. Phase scopes are exclusive relative to the other installed scopes, include profiler callbacks, and are charged at completion. UpdateAll/LateUpdateAll can close after Recorder's sampling callback; exact frame attribution remains provisional and signed residual must stay visible.
+- Read IWaterRenderer's established mesh/texture counters passively. Label whole milliseconds and unknown publication age; do not treat equal values as proof of a fresh update. Preserve named timer delta reads without enabling benchmarks, snapshots or changing speed.
+
 ## P0 implementation decisions
 
 - Harmony prefixes capture a slot from a published dictionary snapshot. A session generation retires callbacks; reuse allocates fresh slot counters so late worker finalizers can only touch retired objects. Retained detours become dormant when collection stops. This keeps lookup and locking out of the finalizer hot path. V1 must verify actual worker behavior.

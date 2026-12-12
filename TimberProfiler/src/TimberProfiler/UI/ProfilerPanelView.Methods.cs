@@ -489,6 +489,13 @@ namespace TimberProfiler.UI {
     private void DrawSystem() {
       if (NotRecording("system diagnostics")) return;
       var d = _data.Diagnostics;
+      if (_data.PhaseMode) {
+        Section("Shared phases (experimental)", "Recording averages, exclusive elapsed. Includes game, mods and profiler callbacks; no mod attribution. Worker time overlaps frames.");
+        foreach (var phase in _data.Phases) Line(phase.Name,
+            (phase.MainMs / Math.Max(1, _data.SessionFrames)).ToString("F3") + " main ms/frame · "
+            + (phase.WorkerMs / Math.Max(1, _data.SessionFrames)).ToString("F3") + " worker ms/frame · "
+            + phase.Calls + " calls");
+      }
       string Timing(bool available, double ms) => available ? ms.ToString("F2") + " ms" : "unavailable";
       Section("Colony", "The same mods cost more in a bigger colony and at a higher speed.");
       Line("Day " + d.Day + " · " + d.Beavers + " beavers · " + d.Bots + " bots",
@@ -505,8 +512,10 @@ namespace TimberProfiler.UI {
       Line("Unity render thread active", Timing(d.FrameTimingAvailable, d.CpuRenderMs));
       Line("Unity present wait", Timing(d.FrameTimingAvailable, d.CpuPresentWaitMs));
       Line("Unity GPU frame", Timing(d.GpuTimingAvailable, d.GpuFrameMs));
-      Line("Main thread waiting for parallel tick", _data.ParallelWaitMsPerFrame.ToString("F2") + " ms/frame");
+      Line(_data.PhaseMode ? "Exact Parallelizer.Wait" : "FinishParallelTick envelope (includes bookkeeping)", _data.ParallelWaitMsPerFrame.ToString("F2") + " ms/frame");
       Line("Latest parallel tick duration", d.ParallelTickMs.ToString("F2") + " ms");
+      Section("Water timings", "Latest cached whole milliseconds. Publication age unknown; may be stale or disabled. Not a frame average.");
+      Line("Mesh / texture update", d.WaterMeshMs < 0 ? "unavailable" : d.WaterMeshMs + " / " + d.WaterTexturesMs + " ms");
       Section("Memory and garbage collection");
       Line("Managed memory used", (d.MonoUsedBytes / 1048576.0).ToString("F1") + " MiB");
       Line("Managed heap size", (d.MonoHeapBytes / 1048576.0).ToString("F1") + " MiB");
