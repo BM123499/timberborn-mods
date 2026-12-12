@@ -258,12 +258,13 @@ namespace BeaverLogic.Logic {
       Color.RGBToHSV(color, out var h, out var s, out var v);
       var key = v < 0.2f ? "Black" : s < 0.15f ? (v > 0.8f ? "White" : "Grey")
           : (h * 360f) switch {
-            < 15f => "Red",
+            < 8f => "Red",
+            < 25f => "DarkOrange",
             < 45f => "Orange",
             < 70f => "Yellow",
             < 165f => "Green",
             // The pale blues are "Light blue", the deeper ones "Blue".
-            < 260f => s < 0.45f || h * 360f < 200f ? "Cyan" : "Blue",
+            < 260f => s < 0.45f ? "Cyan" : "Blue",
             < 295f => "Purple",
             < 340f => "Pink",
             _ => "Red",

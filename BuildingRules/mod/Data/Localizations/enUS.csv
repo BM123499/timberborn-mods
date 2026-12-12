@@ -298,6 +298,7 @@ BeaverLogic.Setting.color,Light color,
 BeaverLogic.Color.Default,Default,Light color: the building's own colour
 BeaverLogic.Color.Red,Red,
 BeaverLogic.Color.Orange,Orange,
+BeaverLogic.Color.DarkOrange,Dark orange,
 BeaverLogic.Color.Yellow,Yellow,
 BeaverLogic.Color.Green,Green,
 BeaverLogic.Color.Cyan,Light blue,
