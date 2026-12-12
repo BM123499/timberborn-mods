@@ -21,23 +21,27 @@ namespace BeaverLogic.UI {
 
     /// <summary>At most this many choices open as a dropdown; more (or choices under headings) open the picker window.</summary>
     private const int DropdownMax = 5;
+    private const float GridItemWidth = 132f;
 
     /// <summary>
     /// A button showing a value with "▾": a click opens its choices, as a dropdown under it when there are a few, else
     /// in the picker window titled <paramref name="title"/>.
     /// </summary>
     private GameButton Choice(string text, string title, Func<IEnumerable<(string, VisualElement, Action)>> choices,
-                              bool amber = false) {
+                              bool amber = false, int columns = 1) {
       GameButton button = null;
-      void Open() => OpenChoices(button, title ?? text, choices());
+      void Open() => OpenChoices(button, title ?? text, choices(), columns);
       button = (amber ? _skin.Action(text + " ▾", Open) : _skin.Button(text + " ▾", Open)).Compact();
       return button;
     }
 
-    private void OpenChoices(VisualElement anchor, string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices) {
+    private void OpenChoices(VisualElement anchor, string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
+                             int columns = 1) {
       var list = choices.ToList();
       var headed = list.Any(c => c.Pick == null && c.Label.Length > 0);
-      if (headed || list.Count(c => c.Pick != null) > DropdownMax) {
+      if (columns > 1) {
+        OpenDropdown(anchor, list, columns);
+      } else if (headed || list.Count(c => c.Pick != null) > DropdownMax) {
         OpenPicker(title, list);
       } else {
         OpenDropdown(anchor, list);
@@ -48,7 +52,8 @@ namespace BeaverLogic.UI {
     /// A list of choices just under <paramref name="anchor"/> (above it when there is no room below); a click outside
     /// or Escape closes it. A choice with no action is a separator.
     /// </summary>
-    private void OpenDropdown(VisualElement anchor, List<(string Label, VisualElement Icon, Action Pick)> choices) {
+    private void OpenDropdown(VisualElement anchor, List<(string Label, VisualElement Icon, Action Pick)> choices,
+                              int columns = 1) {
       ClosePicker();
       var layer = new VisualElement();
       _picker = layer;
@@ -66,6 +71,11 @@ namespace BeaverLogic.UI {
       _skin.BrownBox(list);
       Skin.Rimmed(list, Skin.Rim, 1, 4);
       Skin.Padding(list, 3, 3);
+      if (columns > 1) {
+        list.style.flexDirection = FlexDirection.Row;
+        list.style.flexWrap = Wrap.Wrap;
+        list.style.width = columns * (GridItemWidth + 2) + 10;
+      }
       layer.Add(list);
       foreach (var (label, icon, pick) in choices) {
         if (pick == null) {
@@ -84,6 +94,10 @@ namespace BeaverLogic.UI {
         }).Compact();
         item.style.justifyContent = Justify.FlexStart;
         item.style.marginBottom = 2;
+        if (columns > 1) {
+          item.style.width = GridItemWidth;
+          item.style.marginRight = 2;
+        }
         item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
         if (icon != null) {
           item.SetIcon(icon);

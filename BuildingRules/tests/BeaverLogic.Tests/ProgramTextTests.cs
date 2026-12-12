@@ -15,6 +15,42 @@ namespace BeaverLogic.Tests {
             new WorkingHoursCondition(false))));
 
     [Fact]
+    public void CountedGroupsAndNewComparisonsRoundTrip() {
+      var between = new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Between, 10) { Upper = 40 };
+      var group = new Group(GroupKind.AtLeast, between,
+          new MeasureCondition(Measure.DistrictStock, "Plank", Direction.AtMost, 5, 2),
+          new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Exactly, 3),
+          new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Different, 3),
+          new MeasureCondition(Measure.DistrictStock, "Plank", Direction.Outside, 1) { Upper = 8 },
+          new Group(GroupKind.AtMost)) { Count = 2 };
+      var text = ProgramText.Write(BlockProgram.WorksWhen(group));
+      Assert.Contains("L(2,M[", text);
+      Assert.Contains("U(1)", text);
+      Assert.Contains(";R;10;40;", text);
+      Assert.Contains(";O;1;8;", text);
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+    }
+
+    [Theory]
+    [InlineData(Direction.Below, 5, false)]
+    [InlineData(Direction.AtMost, 5, true)]
+    [InlineData(Direction.Above, 5, false)]
+    [InlineData(Direction.AtLeast, 5, true)]
+    [InlineData(Direction.Exactly, 5, true)]
+    [InlineData(Direction.Exactly, 5.1f, false)]
+    [InlineData(Direction.Between, 5, true)]
+    [InlineData(Direction.Different, 5, false)]
+    [InlineData(Direction.Different, 6, true)]
+    [InlineData(Direction.Outside, 5, false)]
+    [InlineData(Direction.Outside, 10, true)]
+    public void Comparisons(Direction direction, float value, bool expected) {
+      var condition = new MeasureCondition(Measure.DistrictStock, "Plank", direction, 5) { Upper = 9 };
+      var readings = new FakeReadings();
+      readings.Values[(Measure.DistrictStock, "Plank")] = value;
+      Assert.Equal(expected, condition.Evaluate(readings, out _));
+    }
+
+    [Fact]
     public void TrueAndFalseRoundTrip() {
       var program = BlockProgram.WorksWhen(new Group(GroupKind.Any, new ConstantCondition(true), new ConstantCondition(false)));
       var text = ProgramText.Write(program);

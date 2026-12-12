@@ -90,14 +90,24 @@ namespace BeaverLogic.Core.Blocks {
       return ReadNodeOrEmpty(sb.ToString());
     }
 
+    /// <summary>The comparisons' letters, in <see cref="Direction"/>'s order.</summary>
+    private const string DirectionTags = "BALGERNO";
+
     internal static void WriteNode(StringBuilder sb, Node node) {
       switch (node) {
         case null:
           return;
         case Group group:
-          sb.Append(group.Kind switch { GroupKind.All => 'A', GroupKind.Any => 'Y', _ => 'N' }).Append('(');
+          sb.Append(group.Kind switch {
+            GroupKind.All => 'A', GroupKind.Any => 'Y', GroupKind.AtLeast => 'L', GroupKind.AtMost => 'U', _ => 'N'
+          }).Append('(');
+          // The counted kinds carry their number first: "L(2,…)".
+          var counted = group.Kind is GroupKind.AtLeast or GroupKind.AtMost;
+          if (counted) {
+            sb.Append(group.Count.ToString(CultureInfo.InvariantCulture));
+          }
           for (var i = 0; i < group.Children.Count; i++) {
-            if (i > 0) {
+            if (i > 0 || counted) {
               sb.Append(',');
             }
             WriteNode(sb, group.Children[i]);
@@ -106,8 +116,10 @@ namespace BeaverLogic.Core.Blocks {
           return;
         case MeasureCondition m:
           sb.Append("M[").Append(m.Measure).Append(';').Append(Escape(m.Good)).Append(';')
-              .Append(m.Direction == Direction.Below ? 'B' : 'A').Append(';').Append(Num(m.Threshold)).Append(';')
-              .Append(m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0');
+              .Append(DirectionTags[(int) m.Direction]).Append(';').Append(Num(m.Threshold)).Append(';')
+              // The ranges keep their second number where the others keep the restart value.
+              .Append(MeasureCondition.Ranged(m.Direction) ? Num(m.Upper)
+                  : m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0');
           var global = m.Measure == Measure.GlobalVariable && m.Combine != Combine.Total;
           if (!m.District.IsOwn || m.Days != 1 || global) {
             // Only when set: older texts stay as they were.
@@ -175,9 +187,24 @@ namespace BeaverLogic.Core.Blocks {
           'A' => GroupKind.All,
           'Y' => GroupKind.Any,
           'N' => GroupKind.None,
+          'L' => GroupKind.AtLeast,
+          'U' => GroupKind.AtMost,
           _ => throw new FormatException($"Unknown group {tag}"),
         };
         var group = new Group(kind);
+        if (kind is GroupKind.AtLeast or GroupKind.AtMost) {
+          var from = pos;
+          while (pos < text.Length && char.IsDigit(text[pos])) {
+            pos++;
+          }
+          if (!int.TryParse(text.Substring(from, pos - from), NumberStyles.None, CultureInfo.InvariantCulture, out var count)) {
+            throw new FormatException($"Group without its number: {text}");
+          }
+          group.Count = count;
+          if (pos < text.Length && text[pos] == ',') {
+            pos++;
+          }
+        }
         if (pos < text.Length && text[pos] == ')') {
           pos++;
           return group;
@@ -213,8 +240,17 @@ namespace BeaverLogic.Core.Blocks {
           if (!Enum.TryParse<Measure>(args[0], out var measure) || !Enum.IsDefined(typeof(Measure), measure)) {
             throw new FormatException($"Unknown measure {args[0]}");
           }
-          var m = new MeasureCondition(measure, Unescape(args[1]), args[2] == "A" ? Direction.Above : Direction.Below,
-              ParseNum(args[3]), args[4].Length == 0 ? null : ParseNum(args[4])) { Latched = args[5] != "0" };
+          var tag2 = args[2].Length == 1 ? DirectionTags.IndexOf(args[2][0]) : -1;
+          if (tag2 < 0) {
+            throw new FormatException($"Unknown comparison {args[2]}");
+          }
+          var direction = (Direction) tag2;
+          var second = args[4].Length == 0 ? (float?) null : ParseNum(args[4]);
+          var m = new MeasureCondition(measure, Unescape(args[1]), direction, ParseNum(args[3]),
+              MeasureCondition.Ordered(direction) ? second : null) { Latched = args[5] != "0" };
+          if (MeasureCondition.Ranged(direction)) {
+            m.Upper = second ?? m.Threshold;
+          }
           if (args.Length == 9) {
             if (!Enum.TryParse<Combine>(args[8], out var combine) || !Enum.IsDefined(typeof(Combine), combine)) {
               throw new FormatException($"Unknown combine {args[8]}");

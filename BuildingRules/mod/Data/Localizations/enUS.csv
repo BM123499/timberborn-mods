@@ -23,7 +23,12 @@ BeaverLogic.Priority.VeryHigh,Very high,Work priority
 BeaverLogic.Group.All,All of these,Logic container
 BeaverLogic.Group.Any,Any of these,Logic container
 BeaverLogic.Group.None,None of these,Logic container
-BeaverLogic.Group.Cycle,"All of these: every block inside must be true. Any of these: at least one. None of these: not a single one. Click to pick another.",Tooltip on a container's title (a click picks another kind)
+BeaverLogic.Group.AtLeast,At least,"Logic container: at least N of the blocks inside"
+BeaverLogic.Group.AtMost,At most,"Logic container: at most N of the blocks inside"
+BeaverLogic.Group.AtLeastN,At least {0} of these,
+BeaverLogic.Group.AtMostN,At most {0} of these,
+BeaverLogic.Group.OfN,of {0},"After the number: At least [2] of 3 (the blocks inside)"
+BeaverLogic.Group.Cycle,"All of these: every block inside must be true. Any of these: at least one. None of these: not a single one. At least / At most: count them. Click to pick another.",Tooltip on a container's title (a click picks another kind)
 BeaverLogic.Group.Empty,"empty: it doesn't count until it holds a condition",Next to an empty container's title
 BeaverLogic.Picker.Kind,Pick a kind,Picker title (click on a container's title)
 BeaverLogic.Value.True,"true ({0} of {1})","Container result, {0} children true of {1}"
@@ -78,7 +83,13 @@ BeaverLogic.Good.Products,its products,"Output condition with no good chosen: th
 BeaverLogic.Leaf.MeasureGood,{0} {1},"{0} = measure, {1} = good"
 BeaverLogic.Leaf.Below,{0} below {1},"{0} = what, {1} = value"
 BeaverLogic.Leaf.Above,{0} above {1},"{0} = what, {1} = value"
-BeaverLogic.Leaf.Again,"{0}, again at {1}","{0} = comparison, {1} = the restart value"
+BeaverLogic.Leaf.AtMost,{0} at most {1},"{0} = what, {1} = value"
+BeaverLogic.Leaf.AtLeast,{0} at least {1},"{0} = what, {1} = value"
+BeaverLogic.Leaf.Exactly,{0} exactly {1},"{0} = what, {1} = value"
+BeaverLogic.Leaf.Between,{0} between {1} and {2},"{0} = what, {1} and {2} = values"
+BeaverLogic.Leaf.Different,{0} different from {1},"{0} = what, {1} = value"
+BeaverLogic.Leaf.Outside,{0} outside {1} to {2},"{0} = what, {1} and {2} = values"
+BeaverLogic.Leaf.Again,"{0}, true again at {1}","{0} = comparison, {1} = the restart value"
 BeaverLogic.Leaf.Inputs,Inputs available,Condition: one cycle's ingredients here or in the district
 BeaverLogic.Leaf.Season,Season is {0},
 BeaverLogic.Leaf.Hours,Between {0} and {1},
@@ -103,10 +114,14 @@ BeaverLogic.Reading.InputsYes,"now: enough",
 BeaverLogic.Reading.InputsNo,"now: missing",
 BeaverLogic.Field.Below,Below,
 BeaverLogic.Field.Above,Above,
-BeaverLogic.Field.AgainUnder,Again at or under,Restart value of a below condition (a dropdown: keep or remove it)
-BeaverLogic.Field.AgainOver,Again at or over,Restart value of an above condition (a dropdown: keep or remove it)
-BeaverLogic.Field.NoAgain,No restart value,Removes the restart value (dropdown choice)
-BeaverLogic.Field.AddAgain,+ restart value,Adds a restart value so it doesn't switch on and off around one value
+BeaverLogic.Field.AtMost,At most,
+BeaverLogic.Field.AtLeast,At least,
+BeaverLogic.Field.Exactly,Exactly,
+BeaverLogic.Field.Between,Between,
+BeaverLogic.Field.Different,Different,
+BeaverLogic.Field.Outside,Outside,
+BeaverLogic.Field.Again,true again at,"Before the restart value, after the comparison (a ✕ beside it removes it)"
+BeaverLogic.Field.AddAgain,+ true again at,Adds a restart value so it doesn't switch on and off around one value
 BeaverLogic.Field.SeasonIs,Season is,
 BeaverLogic.Field.From,From,
 BeaverLogic.Field.To,to,

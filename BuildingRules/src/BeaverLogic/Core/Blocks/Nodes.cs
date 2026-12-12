@@ -15,11 +15,17 @@ namespace BeaverLogic.Core.Blocks {
     Any,
     /// <summary>True when no child is true (or it has none).</summary>
     None,
+    /// <summary>True when <see cref="Group.Count"/> children or more are true.</summary>
+    AtLeast,
+    /// <summary>True when <see cref="Group.Count"/> children or fewer are true.</summary>
+    AtMost,
   }
 
   /// <summary>ALL OF / ANY OF / NONE OF: holds conditions and other groups, to any depth.</summary>
   public sealed class Group : Node {
     public GroupKind Kind;
+    /// <summary>How many, for <see cref="GroupKind.AtLeast"/> and <see cref="GroupKind.AtMost"/>.</summary>
+    public int Count = 1;
     public readonly List<Node> Children = new();
 
     public Group(GroupKind kind, params Node[] children) {
@@ -220,6 +226,14 @@ namespace BeaverLogic.Core.Blocks {
   public enum Direction {
     Below,
     Above,
+    AtMost,
+    AtLeast,
+    Exactly,
+    /// <summary>From <see cref="MeasureCondition.Threshold"/> to <see cref="MeasureCondition.Upper"/>, both included.</summary>
+    Between,
+    Different,
+    /// <summary>Under or over the range of <see cref="Between"/>.</summary>
+    Outside,
   }
 
   /// <summary>
@@ -235,6 +249,8 @@ namespace BeaverLogic.Core.Blocks {
     public float Threshold;
     /// <summary>Null: no latch. Below: under <see cref="Threshold"/>; above: over it.</summary>
     public float? Restart;
+    /// <summary>The second number of <see cref="Direction.Between"/>.</summary>
+    public float Upper;
     /// <summary>The latch: the result last time (only used with <see cref="Restart"/>). Saved with the program.</summary>
     public bool Latched = true;
     /// <summary>District measures: which district (the building's own, all together, or one by name).</summary>
@@ -260,21 +276,41 @@ namespace BeaverLogic.Core.Blocks {
           DistrictMeasures.IsDaily(Measure) ? Days : 1),
     };
 
+    /// <summary>True for the comparisons that have a side (so a restart value makes sense).</summary>
+    public static bool Ordered(Direction d) =>
+        d is Direction.Below or Direction.Above or Direction.AtMost or Direction.AtLeast;
+
+    /// <summary>True for the comparisons with two numbers.</summary>
+    public static bool Ranged(Direction d) => d is Direction.Between or Direction.Outside;
+
+    private bool InRange(float v) => v >= Math.Min(Threshold, Upper) - 0.001f && v <= Math.Max(Threshold, Upper) + 0.001f;
+
+    /// <summary>True for Below and At most: the value has to stay under.</summary>
+    public static bool Downward(Direction d) => d is Direction.Below or Direction.AtMost;
+
+    private bool Passes(float v) => Direction switch {
+      Direction.Below => v < Threshold,
+      Direction.Above => v > Threshold,
+      Direction.AtMost => v <= Threshold,
+      Direction.AtLeast => v >= Threshold,
+      // Readings are floats: "exactly" is to the two decimals shown.
+      Direction.Exactly => Math.Abs(v - Threshold) <= 0.005f,
+      Direction.Different => Math.Abs(v - Threshold) > 0.005f,
+      Direction.Between => InRange(v),
+      _ => !InRange(v),
+    };
+
     public override bool Evaluate(IReadings readings, out float? reading) {
       reading = ReadValue(readings);
       if (reading == null) {
         return false;
       }
       var v = reading.Value;
-      if (Restart == null) {
-        return Direction == Direction.Below ? v < Threshold : v > Threshold;
+      if (Restart == null || !Ordered(Direction)) {
+        return Passes(v);
       }
       var restart = Restart.Value;
-      if (Direction == Direction.Below) {
-        Latched = Latched ? v < Threshold : v <= restart;
-      } else {
-        Latched = Latched ? v > Threshold : v >= restart;
-      }
+      Latched = Latched ? Passes(v) : Downward(Direction) ? v <= restart : v >= restart;
       return Latched;
     }
   }

@@ -74,6 +74,8 @@ namespace BeaverLogic.Core.Blocks {
         value = group.Kind switch {
           GroupKind.All => trues == filled,
           GroupKind.Any => trues > 0,
+          GroupKind.AtLeast => trues >= group.Count,
+          GroupKind.AtMost => trues <= group.Count,
           _ => trues == 0,
         };
       } else {

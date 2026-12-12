@@ -199,7 +199,8 @@ namespace BeaverLogic.UI {
                            WaterNaming water = WaterNaming.Single) {
       switch (node) {
         case Group g:
-          return GroupTitle(g.Kind);
+          return g.Kind is GroupKind.AtLeast or GroupKind.AtMost
+              ? T("Group." + g.Kind + "N", g.Count) : GroupTitle(g.Kind);
         case MeasureCondition m: {
           var what = VariableMeasures.IsVariable(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), VariableRead(m))
               : HasGood(m.Measure) ? T("Leaf.MeasureGood", MeasureName(m.Measure), GoodName(m.Good, m.Measure))
@@ -211,7 +212,7 @@ namespace BeaverLogic.UI {
           if (DistrictMeasures.IsDaily(m.Measure)) {
             what = T("Leaf.Averaged", what, T(m.Days == 1 ? "Field.Day" : "Field.Days", m.Days));
           }
-          var cmp = T(m.Direction == Direction.Below ? "Leaf.Below" : "Leaf.Above", what, Value(m.Measure, m.Threshold));
+          var cmp = T("Leaf." + m.Direction, what, Value(m.Measure, m.Threshold), Value(m.Measure, m.Upper));
           return m.Restart.HasValue ? T("Leaf.Again", cmp, Value(m.Measure, m.Restart.Value)) : cmp;
         }
         case InputsCondition:

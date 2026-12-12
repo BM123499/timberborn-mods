@@ -167,7 +167,7 @@ namespace BeaverLogic.UI {
     public void Group(VisualElement e, GroupKind kind) {
       var image = kind switch {
         GroupKind.All => "bg-3",
-        GroupKind.Any => "bg-7",
+        GroupKind.Any or GroupKind.AtLeast => "bg-7",
         _ => "bg-6-striped",
       };
       Nine(e, Backgrounds + image, 12);

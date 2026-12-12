@@ -1585,6 +1585,17 @@ namespace BeaverLogic.UI {
       head.style.flexWrap = Wrap.NoWrap;
       Layout.Add(box, head);
       Layout.Add(head, KindTitle(group));
+      if (group.Kind is GroupKind.AtLeast or GroupKind.AtMost) {
+        Layout.Add(head, StepperOf(group.Count.ToString(), delta => {
+          group.Count = Mathf.Clamp(group.Count + delta, 0, 99);
+          Render();
+        }, typed => {
+          if (NumberInput.TryParse(typed, true, out var count)) {
+            group.Count = Mathf.Clamp(Mathf.RoundToInt(count), 0, 99);
+          }
+        }));
+        Layout.Add(head, Skin.Text(_text.T("Group.OfN", group.Children.Count(c => !Evaluator.IsEmpty(c))), Skin.Small));
+      }
       if (_evaluation.Values.TryGetValue(group, out var value)) {
         var filled = group.Children.Where(c => !Evaluator.IsEmpty(c)).ToList();
         var trues = filled.Count(c => _evaluation.Values.TryGetValue(c, out var v) && v);
@@ -1660,7 +1671,7 @@ namespace BeaverLogic.UI {
 
     private static Color KindColor(GroupKind kind) => kind switch {
       GroupKind.All => new Color(0.5f, 0.68f, 0.35f),
-      GroupKind.Any => new Color(0.36f, 0.56f, 0.69f),
+      GroupKind.Any or GroupKind.AtLeast => new Color(0.36f, 0.56f, 0.69f),
       _ => new Color(0.75f, 0.38f, 0.31f),
     };
 
@@ -1678,9 +1689,10 @@ namespace BeaverLogic.UI {
     }
 
     private IEnumerable<(string, VisualElement, Action)> KindChoices(Group group) {
-      foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None }) {
+      foreach (var kind in new[] { GroupKind.All, GroupKind.Any, GroupKind.None, GroupKind.AtLeast, GroupKind.AtMost }) {
         var k = kind;
-        yield return (_text.GroupTitle(kind), null, () => group.Kind = k);
+        var counted = k is GroupKind.AtLeast or GroupKind.AtMost;
+        yield return (_text.GroupTitle(kind) + (counted ? " …" : ""), null, () => group.Kind = k);
       }
     }
 
@@ -1718,16 +1730,20 @@ namespace BeaverLogic.UI {
         case MeasureCondition m:
           Layout.Add(tile, Choice(_text.MeasureName(m.Measure, _building.Readings.WaterNaming), null, () => MeasureChoices(m)));
           ReadingChips(tile, m);
-          Layout.Add(tile, Choice(_text.T(m.Direction == Direction.Below ? "Field.Below" : "Field.Above"), null,
-              () => DirectionChoices(m)));
+          Layout.Add(tile, Choice(_text.T("Field." + m.Direction), null, () => DirectionChoices(m), columns: 2));
           Layout.Add(tile, Stepper(m.Measure, () => m.Threshold, v => m.Threshold = v));
-          if (m.Restart.HasValue) {
-            var again = _text.T(m.Direction == Direction.Below ? "Field.AgainUnder" : "Field.AgainOver");
-            Layout.Add(tile, Choice(again, null, () => new (string, VisualElement, Action)[] {
-              (again, null, () => { }),
-              (_text.T("Field.NoAgain"), null, () => m.Restart = null),
-            }));
+          if (MeasureCondition.Ranged(m.Direction)) {
+            Layout.Add(tile, Skin.Text(_text.T("Field.And"), Skin.Normal, Skin.Bold));
+            Layout.Add(tile, Stepper(m.Measure, () => m.Upper, v => m.Upper = v));
+          } else if (!MeasureCondition.Ordered(m.Direction)) {
+            // No side to restart from.
+          } else if (m.Restart.HasValue) {
+            Layout.Add(tile, Skin.Text(_text.T("Field.Again"), Skin.Normal, Skin.Bold));
             Layout.Add(tile, Stepper(m.Measure, () => m.Restart.Value, v => m.Restart = v));
+            Layout.Add(tile, _skin.Cross(14, () => {
+              m.Restart = null;
+              Render();
+            }));
           } else {
             Layout.Add(tile, _skin.Button(_text.T("Field.AddAgain"), () => {
               m.Restart = DefaultRestart(m);
@@ -1877,18 +1893,32 @@ namespace BeaverLogic.UI {
           }
         });
 
-    /// <summary>Below / Above; a restart value moves to the new side.</summary>
+    /// <summary>The comparisons, two to a row; a restart value moves to the new side, or goes with the sides.</summary>
     private IEnumerable<(string, VisualElement, Action)> DirectionChoices(MeasureCondition m) {
-      foreach (var direction in new[] { Direction.Below, Direction.Above }) {
+      foreach (var (direction, symbol) in new[] {
+          (Direction.Below, "<"), (Direction.Above, ">"), (Direction.AtMost, "\u2264"), (Direction.AtLeast, "\u2265"),
+          (Direction.Exactly, "="), (Direction.Different, "\u2260"),
+          (Direction.Between, "[ ]"), (Direction.Outside, "] [") }) {
         var d = direction;
-        yield return (_text.T(d == Direction.Below ? "Field.Below" : "Field.Above"), null, () => {
+        // The symbol in a slot of its own, so the words line up whatever its width.
+        var mark = Skin.Text(symbol, Skin.Normal, Skin.Bold);
+        mark.style.width = 20;
+        mark.style.unityTextAlign = TextAnchor.MiddleCenter;
+        yield return (_text.T("Field." + d), mark, () => {
           if (m.Direction == d) {
             return;
           }
+          var turned = MeasureCondition.Downward(m.Direction) != MeasureCondition.Downward(d);
+          if (MeasureCondition.Ranged(d) && !MeasureCondition.Ranged(m.Direction)) {
+            m.Upper = m.Threshold + Step(m.Measure) * 5f;
+          }
           m.Direction = d;
-          if (m.Restart.HasValue) {
+          if (!MeasureCondition.Ordered(d)) {
+            m.Restart = null;
+          } else if (turned && m.Restart.HasValue) {
             m.Restart = DefaultRestart(m);
           }
+          m.Latched = true;
         });
       }
     }
@@ -1915,7 +1945,7 @@ namespace BeaverLogic.UI {
 
     private static float DefaultRestart(MeasureCondition m) {
       var step = Step(m.Measure) * 5f;
-      return m.Direction == Direction.Below ? Mathf.Max(Min(m.Measure), m.Threshold - step) : m.Threshold + step;
+      return MeasureCondition.Downward(m.Direction) ? Mathf.Max(Min(m.Measure), m.Threshold - step) : m.Threshold + step;
     }
 
     private static float Step(Measure measure) => WaterMeasures.Base(measure) switch {
