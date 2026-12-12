@@ -1,3 +1,8 @@
+1.5.0
+- Fixed: momentum and roughness didn't work in the map editor, so maps were made with the game's water. Thanks to db48x for reporting it!
+- The water overlay works in the map editor too.
+- Maps remember their water settings (Roughness, Momentum, Water at the start, Full strength on day): a new game on a map saved with them starts with them. Map makers: every map you save stores your current values, so check them before publishing. Existing saves and maps without stored settings are unchanged.
+
 1.4.0
 - One "Roughness" setting for the river bed, banks, walls and ceilings, replacing "Bed roughness" and "Wall roughness". A save keeps its bed roughness for all of them.
 - Water touching a solid ceiling now feels its drag.

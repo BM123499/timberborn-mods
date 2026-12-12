@@ -1,5 +1,13 @@
 [h1]Changelog[/h1]
 
+[h2]1.5.0: the map editor[/h2]
+[list]
+[*]Fixed: momentum and roughness didn't work in the map editor, so maps were made with the game's water. Thanks to db48x for reporting it!
+[*]The water overlay works in the map editor too.
+[*]Maps remember their water settings: saving a map in the editor stores [b]Roughness[/b], [b]Momentum[/b], [b]Water at the start[/b] and [b]Full strength on day[/b], and a new game on it starts with them.
+[/list]
+[b]Map makers:[/b] the editor uses your main menu values until the map has its own, and every map you save stores them, so check them before publishing. [b]Existing saves[/b] and maps without stored settings are unchanged.
+
 [h2]1.4.0: one roughness, and a fix for tunnels and pipes[/h2]
 [list]
 [*]One [b]Roughness[/b] setting for the river bed, banks, walls and ceilings, replacing [b]Bed roughness[/b] and [b]Wall roughness[/b].

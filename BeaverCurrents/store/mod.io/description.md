@@ -43,7 +43,7 @@ In the base game, water runs downhill but forgets where it was heading. Beaver C
 
 ## Overlays
 
-One overlay with five modes. **J** shows or hides it, **Shift+J** goes to the next mode and **Ctrl+J** to the previous one. The button at the top right does the same: click to show or hide, right-click for the next mode.
+One overlay with five modes. **J** shows or hides it, **Shift+J** goes to the next mode and **Ctrl+J** to the previous one. The button at the top right does the same: click to show or hide, right-click for the next mode. The overlay also works in the map editor, with the same water as in game.
 
 - **Flow:** colours the water by how strongly it flows and draws arrows along the current.
 - **Depth:** colour bands that read like depth contours.
@@ -71,6 +71,7 @@ Water wheels make a different amount of power than in the base game, so a mill t
 Everything can be adjusted in the Mod Settings screen.
 
 - Water and water wheel settings are stored per save. The values you set in the main menu are the defaults for new games.
+- A map saved in the editor stores its water settings (not the water wheel ones), and a new game on it starts with them instead of your main menu values.
 - Overlay settings are the same in every save.
 
 ## Support

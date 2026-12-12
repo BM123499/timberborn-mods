@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
-- Fixed: momentum and roughness now work in the map editor too, and so does the water overlay.
-- The water settings (Roughness, Momentum, Water at the start) are saved with each map, and a new game on it starts
-  with them instead of your main menu's.
+## 1.5.0 (2026-12-12)
+- Fixed: momentum and roughness didn't work in the map editor, which ran the game's water.
+- The water overlay and its readout work in the map editor too.
+- Saving a map in the editor stores its water settings (Roughness, Momentum and the two "Water at the start"
+  settings), and a new game on it starts with them instead of your main menu's. Maps without them, and games already
+  saved, are unchanged.
 
 ## 1.4.0 (2026-12-11)
 - One "Roughness" setting for the river bed, banks, walls and ceilings (it was "Bed roughness" and "Wall
