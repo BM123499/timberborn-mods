@@ -10,13 +10,10 @@ namespace BeaverCurrents.Core {
     /// <summary>Lower drops (m) and weaker flows over the edge (m³/s per metre) make no spray.</summary>
     public const float MinDrop = 0.3f, MinFlow = 0.05f;
 
-    /// <summary>Mist rises only from falls at least this high (m); lower steps only splash.</summary>
-    public const float MistMinDrop = 0.6f;
-
     /// <summary>The most a fall's strength grows to: about 2 m³/s over 4.5 m.</summary>
     public const float MaxStrength = 3f;
 
-    private const float SprayPerSecond = 16f, MistPerSecond = 3.5f;
+    private const float SprayPerSecond = 40f, MistPerSecond = 3.5f;
 
     /// <summary>
     /// How far the water falls from one column into the next (m), 0 when nothing falls. A ledge: the pool's surface
@@ -38,9 +35,9 @@ namespace BeaverCurrents.Core {
     /// <summary>Droplets a second along one tile's edge at 100% amount.</summary>
     public static float SprayRate(float strength) => SprayPerSecond * strength;
 
-    /// <summary>Mist puffs a second along one tile's edge at 100% amount: none from low steps, more the higher.</summary>
+    /// <summary>Mist puffs a second along one tile's edge at 100% amount: thin from low steps, more the higher.</summary>
     public static float MistRate(float strength, float drop) =>
-        drop < MistMinDrop ? 0f : MistPerSecond * strength * Math.Min(1f, drop / 3f + 0.25f);
+        MistPerSecond * strength * Math.Min(1f, drop / 3f + 0.25f);
 
     /// <summary>
     /// The share of every fall's rate to emit so that the particles alive (rate x lifetime, summed) stay within

@@ -11,9 +11,10 @@ namespace BeaverCurrents.Effects {
     // After the game's water (transparent queue): drawn before it, the water would blend over the particles.
     private const int RenderQueue = 3100;
 
-    /// <summary>A system drawing billboards that fade out over their life; null when no shader is found.</summary>
+    /// <summary>A system drawing billboards (or streaks) that fade out over their life; null when no shader is found.</summary>
     public static ParticleSystem Create(string name, Material material, int maxParticles, float gravity,
-                                        float startScale, float endScale, float fadeIn) {
+                                        float startScale, float endScale, float fadeIn,
+                                        bool streaks = false) {
       var go = new GameObject(name);
       var system = go.AddComponent<ParticleSystem>();
       system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -46,7 +47,14 @@ namespace BeaverCurrents.Effects {
 
       var renderer = go.GetComponent<ParticleSystemRenderer>();
       renderer.sharedMaterial = material;
-      renderer.renderMode = ParticleSystemRenderMode.Billboard;
+      if (streaks) {
+        // Drawn out along their motion, so droplets read as thrown water rather than floating dots.
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 1.6f;
+        renderer.velocityScale = 0.07f;
+      } else {
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+      }
       renderer.shadowCastingMode = ShadowCastingMode.Off;
       renderer.receiveShadows = false;
       system.Play();

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Spray and mist at the foot of waterfalls: ledges, dams and floodgates. More with more water and a higher drop,
+  tinted for badwater. New "Effects" settings: "Waterfall spray" (on) and "Spray amount (%)".
+
 ## 1.5.0 (2026-12-12)
 - Fixed: momentum and roughness didn't work in the map editor, which ran the game's water.
 - The water overlay and its readout work in the map editor too.

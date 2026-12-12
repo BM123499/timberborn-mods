@@ -35,11 +35,11 @@ namespace BeaverCurrents.Tests {
     }
 
     [Fact]
-    public void LowStepsSplashWithoutMist() {
+    public void LowStepsMistLessThanHighFalls() {
       var strength = WaterfallSpray.Strength(1f, 0.5f);
       Assert.True(WaterfallSpray.SprayRate(strength) > 0f);
-      Assert.Equal(0f, WaterfallSpray.MistRate(strength, 0.5f));
-      Assert.True(WaterfallSpray.MistRate(strength, 2f) > 0f);
+      Assert.True(WaterfallSpray.MistRate(strength, 0.5f) > 0f);
+      Assert.True(WaterfallSpray.MistRate(strength, 2f) > WaterfallSpray.MistRate(strength, 0.5f));
     }
 
     [Fact]

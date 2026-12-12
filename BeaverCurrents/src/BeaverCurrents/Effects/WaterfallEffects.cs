@@ -22,17 +22,23 @@ namespace BeaverCurrents.Effects {
   public class WaterfallEffects : ILoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
     private const float ScanInterval = 0.5f;
-    private const int MaxSpray = 3000, MaxMist = 1000;
+    private const int MaxSpray = 6000, MaxMist = 1000;
 
     /// <summary>Mean lifetimes (s), for the particle budget.</summary>
     private const float SprayLife = 0.5f, MistLife = 1.7f;
 
     private const float SprayGravity = 0.8f;
 
+    /// <summary>
+    /// How far out from the edge (tiles) the game's falling water meets the pool: its surface mesh bends down over
+    /// the lower tile, and spray nearer the edge is hidden behind it. Lined up in game.
+    /// </summary>
+    private const float SheetReach = 0.7f;
+
     private static readonly Color CleanSpray = new(0.92f, 0.97f, 1f), BadSpray = new(0.55f, 0.22f, 0.16f);
 
     private struct Fall {
-      /// <summary>The middle of the edge at the pool's surface, and the unit directions out of it and along it.</summary>
+      /// <summary>Where the sheet lands, at the pool's surface, and the unit directions out of it and along it.</summary>
       public Vector3 Foot, Out, Along;
       public float Strength, Drop, Contamination;
       public int Level;
@@ -127,7 +133,7 @@ namespace BeaverCurrents.Effects {
         Debug.LogWarning("[BeaverCurrents] Waterfall spray off: no particle shader or camera found");
         return false;
       }
-      _spray = SprayParticles.Create("BeaverCurrentsSpray", _material, MaxSpray, SprayGravity, 1f, 0.6f, 0.08f);
+      _spray = SprayParticles.Create("BeaverCurrentsSpray", _material, MaxSpray, SprayGravity, 1f, 0.6f, 0.08f, true);
       _mist = SprayParticles.Create("BeaverCurrentsMist", _material, MaxMist, -0.01f, 0.6f, 1.6f, 0.25f);
       Debug.Log("[BeaverCurrents] Waterfall spray shader: " + _material.shader.name);
       return true;
@@ -207,7 +213,7 @@ namespace BeaverCurrents.Effects {
       var edge = new Vector3(x + 0.5f + 0.5f * dx, y + 0.5f + 0.5f * dy, pool);
       var outward = CoordinateSystem.GridToWorld(new Vector3(dx, dy, 0f));
       _falls.Add(new Fall {
-          Foot = CoordinateSystem.GridToWorld(edge),
+          Foot = CoordinateSystem.GridToWorld(edge) + outward * SheetReach,
           Out = outward,
           Along = CoordinateSystem.GridToWorld(new Vector3(-dy, dx, 0f)),
           Strength = strength,
@@ -256,12 +262,12 @@ namespace BeaverCurrents.Effects {
       var up = Mathf.Sqrt(Mathf.Min(fall.Drop, 3f)) * Range(1f, 2.4f);
       // Gone by the time it is back at the surface: it would go on falling through the pool.
       var airTime = 2f * up / (9.81f * SprayGravity);
-      color.a = Range(0.55f, 0.9f);
+      color.a = Range(0.35f, 0.75f);
       _spray.Emit(new ParticleSystem.EmitParams {
-          position = fall.Foot + fall.Along * Range(-0.5f, 0.5f) + fall.Out * Range(0f, 0.3f) + Vector3.up * 0.05f,
+          position = fall.Foot + fall.Along * Range(-0.5f, 0.5f) + fall.Out * Range(-0.1f, 0.2f) + Vector3.up * 0.05f,
           velocity = fall.Out * Range(0.1f, 1.1f) + fall.Along * Range(-0.4f, 0.4f)
                      + Vector3.up * up,
-          startSize = Range(0.05f, 0.13f),
+          startSize = Range(0.025f, 0.07f),
           startLifetime = Mathf.Min(airTime, SprayLife * Range(0.6f, 1.6f)),
           startColor = color,
       }, 1);
@@ -269,9 +275,9 @@ namespace BeaverCurrents.Effects {
 
     private void EmitMist(in Fall fall, Color color) {
       color.a = Range(0.12f, 0.28f);
-      var size = 0.35f + 0.15f * fall.Strength;
+      var size = (0.35f + 0.15f * fall.Strength) * Mathf.Lerp(0.6f, 1f, fall.Drop);
       _mist.Emit(new ParticleSystem.EmitParams {
-          position = fall.Foot + fall.Along * Range(-0.45f, 0.45f) + fall.Out * Range(0.1f, 0.6f)
+          position = fall.Foot + fall.Along * Range(-0.45f, 0.45f) + fall.Out * Range(-0.05f, 0.35f)
                      + Vector3.up * Range(0f, 0.25f),
           velocity = fall.Out * Range(0.1f, 0.5f) + fall.Along * Range(-0.15f, 0.15f) + Vector3.up * Range(0.1f, 0.5f),
           startSize = size * Range(0.8f, 1.4f),
