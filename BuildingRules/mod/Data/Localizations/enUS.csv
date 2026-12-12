@@ -518,4 +518,6 @@ BeaverLogic.Measure.FreeBedsHere,Free beds here,"Condition, a home: beds nobody 
 BeaverLogic.Measure.SpotsToPlant,Spots to plant,"Condition, a forester or farmhouse: marked tiles in range ready to plant"
 BeaverLogic.Measure.DayNumber,Day number,"Condition: the game's day count"
 BeaverLogic.Measure.CycleNumber,Cycle number,"Condition: the game's cycle count"
-BeaverLogic.Picker.Population,Population,Caption over the population counts in the conditions picker
+BeaverLogic.Picker.Population,Population,Caption over the beaver and bot counts in the conditions picker
+BeaverLogic.Picker.Work,Work,Caption over the job and worker counts in the conditions picker
+BeaverLogic.Picker.Housing,Housing,Caption over the bed counts in the conditions picker
