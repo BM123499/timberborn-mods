@@ -138,6 +138,7 @@ namespace TimberProfiler {
     public double LowFps;
     public double TicksPerSecond;
     public long FramesRecorded;
+    public bool SustainedSlow => Recording && FramesRecorded >= 30 && P50Ms >= 33.3;
     public long TicksRecorded;
     public bool SimulationProgressAvailable;
     public long NaturalCycles, ForcedCycles, RequestedBuckets;

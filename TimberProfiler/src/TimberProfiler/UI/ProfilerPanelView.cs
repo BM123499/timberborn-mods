@@ -246,7 +246,7 @@ namespace TimberProfiler.UI {
       _stutterNote.style.overflow = Overflow.Hidden;
       _stutterNote.style.textOverflow = TextOverflow.Ellipsis;
       Tip(_stutters.parent, "Frames over 33 ms and 2.5x the average. The note names their commonest cause;"
-          + " the Detailed view's Stutters tab lists each one.");
+          + " the Detailed view's Stutters tab lists each one. A steady slowdown may have no isolated stutters.");
 
       var ratingRow = Row(_content, 8, 9);
       _rating = Add(ratingRow, GameSkin.Text("", 14, true));
@@ -465,7 +465,8 @@ namespace TimberProfiler.UI {
       SetText(_low, FormatLowFps(d.LowFps));
       SetText(_stutters, d.Recording || d.Fps > 0 ? d.Stutters.ToString() : "—");
       SetText(_stutterNote, d.Recording && d.RecentStutterCause != null
-          ? "mostly " + ShortCause(d.RecentStutterCause) : "in recent frames");
+          ? "mostly " + ShortCause(d.RecentStutterCause)
+          : d.SustainedSlow ? "steady slowdown" : "in recent frames");
       SetText(_p50, FormatMs(d.P50Ms));
       SetText(_p99, FormatMs(d.P99Ms));
       if (_fpsNote != null) _fpsNote.text = d.Fps > 0 ? "FPS" : "Ready";

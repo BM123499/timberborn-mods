@@ -534,8 +534,14 @@ namespace TimberProfiler.UI {
 
     private void DrawStutters() {
       if (NotRecording("stutters")) return;
+      if (_data.SustainedSlow)
+        Section("Sustained slowdown", "Median frame " + _data.P50Ms.ToString("F0") + " ms (about "
+            + (1000.0 / _data.P50Ms).ToString("F0") + " FPS) in the selected range."
+            + " Measured methods cover only part of each frame.");
       if (_data.StutterTotal == 0) {
-        Message(_diagPool, "No stutter yet: no frame over 33 ms and 2.5x the average.", 12);
+        Message(_diagPool, _data.SustainedSlow
+            ? "No isolated stutters. A steady slowdown can stay below the spike threshold."
+            : "No isolated stutter yet: no frame over 33 ms and 2.5x the running average.", 12);
         return;
       }
       Section("Causes", _data.StutterTotal + " stutters in the selected range. The likeliest cause of each, read from"
