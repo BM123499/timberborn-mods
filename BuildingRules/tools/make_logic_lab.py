@@ -415,6 +415,55 @@ def stress():
                   f"y {STRESS_Y}-{top + 1} ({rows} rows on their own roads, spine x 58)")
 
 
+# ---- Newest conditions and floodgate rows (both factions), east of the centre at y 140-146 ----------------------
+def newest():
+    switch_id = new_id()
+    take(150, 141, 1, 1, "lab switch")
+    entity(F("Lever"), 150, 141, G,
+           {**cost(("Plank", 1), ("Gear", 2)), "Lever": {"IsOn": False, "IsSpringReturn": False, "IsPinned": False},
+            "Automator": {"State": "Off"}, "NamedEntity": {"EntityName": "Lab switch"}}, switch_id)
+    labels.append("Newest conditions (lanterns: green = true, red = false); lever \"Lab switch\" at (150, 141):")
+
+    def lantern(x, description, rules, otherwise):
+        take(x, 141, 1, 1, "condition lantern")
+        labels.append(f"  Lantern ({x}, 141)")
+        logic(entity(F("Lantern"), x, 141, G, cost(("Log", 2), ("Plank", 4))), description, rules, otherwise)
+
+    for x, description, condition in (
+            (152, "green while the lever \"Lab switch\" is on (no wire)", f"G[{esc(switch_id)};{esc('Lab switch')};1]"),
+            (154, "green when this cycle's bad season lasts over 3 days", compare("HazardDuration", "", "A", 3)),
+            (156, "green when log storage capacity (all districts) is over 100",
+             measure("DistrictCapacity", "Log", False, 100, scope="all")),
+            (158, "green from day 2", compare("DayNumber", "", "G", 2))):
+        lantern(x, description, [(condition, {"color": "00ff00"})], {"color": "ff0000"})
+    lantern(160, "readout: its panel lists the values as variables",
+            [(TRUE, {var("bad season days"): value(measure("HazardDuration", "", False, 0)),
+                     var("day"): value(measure("DayNumber", "", False, 0)),
+                     var("cycle"): value(measure("CycleNumber", "", False, 0)),
+                     var("log capacity"): value(measure("DistrictCapacity", "Log", False, 0, scope="all")),
+                     var("population"): value(measure("DistrictPopulation", "", False, 0, scope="all")),
+                     var("free beds"): value(measure("DistrictFreeBeds", "", False, 0, scope="all"))})], {})
+
+    def row(y, first, count, ruled, what):
+        labels.append(f"Floodgate row, synchronized: x {first}-{first + count - 1}, y {y} ({what})")
+        for i in range(count):
+            x = first + i
+            take(x, y, 1, 1, "floodgate row")
+            gate = entity(F("TripleFloodgate"), x, y, G,
+                          {**cost(("Log", 30), ("Plank", 15)),
+                           "Floodgate": {"Height": 1.5, "AutomationHeight": 3.0, "IsSynchronized": True}})
+            if i in ruled:
+                rules, otherwise, description = ruled[i]
+                logic(gate, description, rules, otherwise)
+
+    row(144, 150, 4, {0: ([(hours(6, 18), {"floodgate": "2.5"})], {"floodgate": "0.5"},
+                          "2.5 m by day, 0.5 m by night; the three others follow")},
+        "one gate with rules")
+    row(146, 150, 5, {0: ([(TRUE, {"floodgate": "2.5"})], {}, "holds 2.5 m"),
+                      4: ([(TRUE, {"floodgate": "0.5"})], {}, "holds 0.5 m")},
+        "both ends with rules: the gates between follow the nearer end")
+
+
 # ---- Iron Teeth layout ------------------------------------------------------------------------------------------
 # Footprints from the game's Blueprints.zip. Entrances are south (local y -1), so buildings sit at road + 1.
 def iron_teeth_district_centre(e):
@@ -807,6 +856,7 @@ def iron_teeth():
 
 if FACTION == "IronTeeth":
     iron_teeth()
+    newest()
     stress()
     finish(iron_teeth_district_centre)
     sys.exit()
@@ -1209,7 +1259,10 @@ logic(building("LumberMill.Folktails", 125, PY, 2, 3, [("Log", 40), ("Gear", 5)]
        (measure("BatteryCharge", "", True, 30, 60), {"poweruse": "50"}),
        (measure("PowerMet", "", True, 100), {"notice": notice("icon", "NoPower", "Not enough power", on_top=True)}),
        (measure("Productivity", "", True, 50, 70), {"notice": notice("icon", "", "Workers idle")}),
-       (measure("PowerMet", "", True, 100), {var("short rounds"): value(measure("Variable", "short rounds", False, 0), "+", 1)})],
+       (measure("PowerMet", "", True, 100), {var("short rounds"): value(measure("Variable", "short rounds", False, 0), "+", 1)}),
+       (TRUE, {var("power surplus"): value(measure("PowerSurplus", "", False, 0)),
+               var("battery energy"): value(measure("BatteryStored", "", False, 0)),
+               var("battery capacity"): value(measure("BatteryCapacity", "", False, 0))})],
       {"works": "work", "poweruse": "100", "notice": "none", var("short rounds"): KEEP})
 
 # ---- Homes and a campfire, north of the main road ---------------------------------------------------------------
@@ -1317,5 +1370,6 @@ logic(entity("BadwaterDome.Folktails", PIT + 3, PIT + 3, FLOOR,
 labels.append(f"Badwater dome on a badwater source: x {PIT + 3}-{PIT + 5}, y {PIT + 3}-{PIT + 5}, in a 9 x 9 pit "
               f"(x {PIT}-{PIT + 8}, y {PIT}-{PIT + 8})")
 
+newest()
 stress()
 finish(folktails_district_centre)
