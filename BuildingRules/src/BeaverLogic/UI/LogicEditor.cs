@@ -363,19 +363,13 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.BreedingProgress),
             () => new MeasureCondition(Measure.BreedingProgress, "", Direction.Above, 90));
       }
-      if (readings.Wonder) {
-        // One condition per good it asks for, at its full amount.
-        foreach (var required in readings.Wonder.RequiredGoods) {
-          var id = required.Id;
-          var amount = required.Amount;
-          yield return (_text.T("Leaf.MeasureGood", _text.MeasureName(Measure.InputStock), _text.GoodName(id)),
-              () => new MeasureCondition(Measure.InputStock, id, Direction.AtLeast, amount));
-        }
-      }
-      if (!readings.Wonder && inputs.Count > 0) {
+      if (inputs.Count > 0) {
+        // One entry; the good is picked on the condition. A wonder starts at the full amount it asks for.
         var first = inputs[0];
-        yield return (_text.MeasureName(Measure.InputStock),
-            () => new MeasureCondition(Measure.InputStock, first, Direction.Below, 1));
+        var needed = WonderNeeds(first);
+        yield return (_text.MeasureName(Measure.InputStock), () => needed is { } amount
+            ? new MeasureCondition(Measure.InputStock, first, Direction.AtLeast, amount)
+            : new MeasureCondition(Measure.InputStock, first, Direction.Below, 1));
       }
       if (outputs.Count > 0) {
         yield return (_text.MeasureName(Measure.OutputStock),
@@ -472,7 +466,6 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.DistrictJobs), () => new MeasureCondition(Measure.DistrictJobs, "", Direction.Below, 50));
         yield return (_text.MeasureName(Measure.DistrictEmployed), () => new MeasureCondition(Measure.DistrictEmployed, "", Direction.Below, 50));
         yield return (_text.MeasureName(Measure.DistrictVacancies), () => new MeasureCondition(Measure.DistrictVacancies, "", Direction.Above, 0));
-        yield return (_text.MeasureName(Measure.DistrictWorkers), () => new MeasureCondition(Measure.DistrictWorkers, "", Direction.Below, 50));
         yield return (_text.MeasureName(Measure.DistrictHealthyWorkers), () => new MeasureCondition(Measure.DistrictHealthyWorkers, "", Direction.Below, 50));
         yield return (_text.MeasureName(Measure.DistrictUnhealthyWorkers), () => new MeasureCondition(Measure.DistrictUnhealthyWorkers, "", Direction.Above, 0));
         yield return (_text.MeasureName(Measure.DistrictContaminated), () => new MeasureCondition(Measure.DistrictContaminated, "", Direction.Above, 0));
@@ -561,6 +554,19 @@ namespace BeaverLogic.UI {
         names.UnionWith(_globals.Names);
       }
       return names.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>How much of a good this building's wonder asks for; null when it isn't one or doesn't ask.</summary>
+    private int? WonderNeeds(string good) {
+      var wonder = _building.Readings.Wonder;
+      if (wonder) {
+        foreach (var required in wonder.RequiredGoods) {
+          if (required.Id == good) {
+            return required.Amount;
+          }
+        }
+      }
+      return null;
     }
 
     private string DefaultGood() {
@@ -2217,7 +2223,13 @@ namespace BeaverLogic.UI {
         }
         foreach (var id in holder.HeldGoods(!output)) {
           var good = id;
-          yield return (_text.GoodName(id), GoodIcon(id, 24), () => m.Good = good);
+          yield return (_text.GoodName(id), GoodIcon(id, 24), () => {
+            // A wonder's full amount follows the good, unless another number was typed.
+            if (WonderNeeds(m.Good) is { } before && m.Threshold == before && WonderNeeds(good) is { } after) {
+              m.Threshold = after;
+            }
+            m.Good = good;
+          });
         }
         yield break;
       }
