@@ -1927,7 +1927,7 @@ namespace BeaverLogic.UI {
     private IEnumerable<(string, VisualElement, Action)> SettingStateChoices(SettingCondition t) {
       foreach (var option in _building.Options(t.Setting)) {
         var id = option.Id;
-        yield return (option.Label, null, () => t.State = id);
+        yield return (option.Label, ActionIcon(new RuleAction(t.Setting, id), 24), () => t.State = id);
       }
     }
 
