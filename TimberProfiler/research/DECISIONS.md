@@ -1,5 +1,12 @@
 # Decisions
 
+## P4 implementation decisions
+
+- Follow the user's direction to pause game verification. Keep P3 gates visible and proceed with P4 implementation; automated checks remain part of implementation.
+- Replace display-name and assembly-name guessing with the research B6 read-only module join. Candidate DLLs come from the enabled ModDirectory's recursive enumeration, matching ModCodeStarter's source path; identity is name, version and manifest-module MVID. Use the game's existing System.Reflection.Metadata library without loading candidate assemblies. Identity equality is not a cryptographic payload integrity claim.
+- Candidate ownership keys include manifest ID and selected directory, with separate unique presentation labels. Repeated copies within one mod do not create duplicate owners; the same identity in several enabled mods remains ambiguous. Ambiguous modules remain discoverable for probes but their time rolls into unknown measured, never the first candidate mod. Names that resemble Game or another mod cannot establish ownership. Only assemblies physically under the installed managed directory receive the Game/Engine fallback.
+- Cache the payload catalogue for one colony recorder and refresh loaded assemblies between sessions. Changed disk payloads need a new colony instance; unknown, dynamic, unreadable and late external modules remain explicit. Evidence appears in TXT and System view. Code ownership, runtime receiver/task origin, and content contributors remain separate; the latter two are not inferred.
+
 ## P3 trial decisions
 
 ### Follow-up after the first paired captures

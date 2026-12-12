@@ -54,6 +54,8 @@ namespace TimberProfiler {
     private bool _sampleHot;
     private bool _frameOnly;
     private bool _phaseMode;
+    private SourceMap _sourceMap;
+    internal string[] SourceEvidence => _sourceMap?.Evidence ?? Array.Empty<string>();
     private bool _phaseWorkers;
     internal bool PhaseMode => _phaseMode;
     internal bool PhaseWorkers => _phaseWorkers;
@@ -569,7 +571,8 @@ namespace TimberProfiler {
           _deepMod = deep;
           _deepHookLimit = _timing.DeepHookLimit.Value;
         }
-        var sourceMap = new SourceMap(_mods);
+        var sourceMap = _sourceMap ??= new SourceMap(_mods);
+        sourceMap.Refresh();
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
         _sampleHot = !_frameOnly && !_phaseMode && _timing.SampleHot.Value;
         if (_frameOnly) {
@@ -616,15 +619,15 @@ namespace TimberProfiler {
         if (!_frameOnly && _timing.CollectModMetrics.Value) _modMetrics.Start(sourceMap);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in _mods.EnabledMods) {
-          if (_modColumns.Any(column => column.Name == mod.DisplayName)) continue;
-          var baseName = "mod_" + new string(mod.DisplayName.ToLowerInvariant()
+          var sourceLabel = sourceMap.Labels[mod];
+          var baseName = "mod_" + new string(sourceLabel.ToLowerInvariant()
               .Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_') + "_ms";
           var csvName = baseName;
           for (var suffix = 2; !usedNames.Add(csvName); suffix++) csvName = baseName + "_" + suffix;
           _modColumns.Add(new ModColumn {
-            Name = mod.DisplayName,
+            Name = sourceLabel,
             CsvName = csvName,
-            Slots = Probes.Slots.Where(s => s.Source == mod.DisplayName).ToArray()
+            Slots = Probes.Slots.Where(s => s.Source == sourceLabel).ToArray()
           });
         }
         var knownSources = new HashSet<string>(_modColumns.Select(column => column.Name)) { "Game" };
@@ -785,6 +788,7 @@ namespace TimberProfiler {
         OwnRecorderMs = own.Recorder, OwnPanelMs = own.Panel, OwnHooksMs = own.Hooks,
         Frames = frameStats, SlowestFrames = _history.Slowest(10), Stutters = _stutters,
         EnabledMods = _mods.EnabledMods.Select(mod => mod.DisplayName + " " + mod.Manifest.Version.Full).ToArray(),
+        OwnershipEvidence = SourceEvidence,
         Diagnostics = new ReportDiagnostics {
           Day = game.Day, Beavers = game.Beavers, Bots = game.Bots, Speed = game.Speed,
           EffectiveSpeed = Time.timeScale,

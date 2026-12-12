@@ -70,7 +70,7 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(ReadGameTimers, "TimberProfiler.ReadGameTimers");
       AddCustomModSetting(HotMethodLimit, "TimberProfiler.HotMethodLimit");
       if (!_mods.Mods.IsDefault) {
-        var deepOptions = new[] { "Off" }.Concat(_mods.EnabledMods.Where(mod => mod.Manifest.Id != ModId).Select(mod => mod.DisplayName).Distinct().OrderBy(name => name))
+        var deepOptions = new[] { "Off" }.Concat(SourceMap.BuildLabels(_mods.EnabledMods).Where(pair => pair.Key.Manifest.Id != ModId).Select(pair => pair.Value).OrderBy(name => name))
             .Select(name => new NonLocalizedLimitedStringModSettingValue(name)).ToArray();
         DeepScanMod = new LimitedStringModSetting(0, deepOptions, ModSettingDescriptor
             .Create("Deep scan one mod")

@@ -34,6 +34,7 @@ namespace TimberProfiler.Core {
     /// <summary>The recorded stutters (most recent kept), for the causes and the slowest frames' details.</summary>
     public StutterLog Stutters;
     public string[] EnabledMods = Array.Empty<string>();
+    public string[] OwnershipEvidence = Array.Empty<string>();
     public ReportDiagnostics Diagnostics = new ReportDiagnostics();
     public ReportSource[] Sources = Array.Empty<ReportSource>();
     public ReportModMetric[] ModMetrics = Array.Empty<ReportModMetric>();
@@ -295,6 +296,8 @@ namespace TimberProfiler.Core {
           + " includes the too-hot methods it calls.");
       foreach (var name in report.CallersNotFound) b.AppendLine("  No caller found for " + name);
       b.AppendLine("ATTRIBUTION LIMITS");
+      b.AppendLine("  Code ownership matches module name/version/MVID to enabled-mod payloads. It does not identify scheduling origin or content contributors.");
+      foreach (var item in report.OwnershipEvidence) b.AppendLine("  Module: " + item);
       b.AppendLine("  Source totals cover measured methods only; do not treat them as total mod cost.");
       b.AppendLine("  Patched game methods remain under Game. Patch code is listed under its source; transpiler time cannot be separated.");
       b.AppendLine("  Hot methods and failed or missing hooks are unmeasured. Inlined, native, and Burst code may be absent.");

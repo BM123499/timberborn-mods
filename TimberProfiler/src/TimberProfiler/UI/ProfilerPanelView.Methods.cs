@@ -527,6 +527,8 @@ namespace TimberProfiler.UI {
           ? "Whole-millisecond changes; the game's counters stay intact."
           : "Unavailable. Launch the game with -metrics and turn on this mod setting.");
       foreach (var timer in d.GameTimers) Line(timer.Context + " / " + timer.Name, timer.Milliseconds + " ms total");
+      Section("Code ownership", "Module identity matches enabled-mod DLLs. Unknown and ambiguous matches are not assigned to a mod. Receiver, scheduling and content ownership are separate and not measured.");
+      foreach (var item in _data.OwnershipEvidence) Line(item, "");
     }
 
     private void DrawStutters() {

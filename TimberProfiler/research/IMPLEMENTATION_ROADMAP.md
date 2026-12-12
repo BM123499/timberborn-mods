@@ -60,6 +60,19 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 
 ## Audit anchors for P0–P2
 
+## P4 implementation status
+
+User requested pausing game verification and proceeding to P4. P3 runtime gates remain open; no additional user capture is required while implementation proceeds.
+
+| Work | Status | Evidence or limit |
+|---|---|---|
+| Module identity attribution and ownership evidence | **Implemented; game validation deferred** | Read enabled-mod payloads by PE name/version/MVID, including secondary DLLs. Shared payloads stay ambiguous; unmatched modules stay unknown. Unique display labels avoid merged source columns. Catalogue cached per colony; loaded module map refreshed between sessions. 55 automated tests pass; production build passes. |
+| Scheduling/receiver and content provenance | **Not implemented** | Code identity does not establish indirect mod impact. Data-only mods have no measured code ownership. |
+| Incident annotations and confidence | **In progress** | See subsequent P4 changes. |
+| Unity clock identity, automation reset-boundary evidence and water freshness | **Pending** | Existing heuristic match and unknown freshness labels remain; V5/V7 deferred. |
+
+## Audit anchors for P0–P2 (baseline)
+
 The static audit anchors below are from the pre-P0 baseline. Consult the [reconstructed audit](PROFILER_AUDIT.md) and current source before making another change.
 
 These are confirmed static findings at the research baseline. Runtime reproduction is useful for impact, but it is not needed to justify correcting the accounting rules.
