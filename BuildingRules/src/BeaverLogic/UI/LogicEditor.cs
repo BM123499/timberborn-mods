@@ -43,7 +43,7 @@ namespace BeaverLogic.UI {
     /// <summary>Choices side by side in the picker window (5: presets and counts often come in fives).</summary>
     private const int PickerColumns = 5;
     /// <summary>A rule's "Then" edge and tag while it sets nothing now (bright amber while it does).</summary>
-    private static readonly Color ThenIdle = new(0.5f, 0.36f, 0.22f);
+    private static readonly Color ThenIdle = new(0.86f, 0.68f, 0.45f);
 
     private readonly PanelStack _panelStack;
     private readonly VisualElementLoader _loader;
@@ -80,6 +80,11 @@ namespace BeaverLogic.UI {
     /// <summary>What Copy / Paste did, until the next change.</summary>
     private Label _message;
     private string _messageText;
+
+    /// <summary>Rules folded to one line (the editor's own view state, not saved).</summary>
+    private readonly HashSet<Rule> _collapsed = new();
+    /// <summary>With more rules than this, a rule that sets nothing now starts folded.</summary>
+    private const int FoldAbove = 5;
 
     private LogicBuilding _building;
     private RuleSet _edit;
@@ -153,9 +158,8 @@ namespace BeaverLogic.UI {
         _enabled = !_enabled;
         Render();
       }));
-      _now = Layout.Add(header, Layout.Row(5));
-      _now.style.flexGrow = 1;
-      _now.style.flexShrink = 1;
+      var headSpace = Layout.Add(header, new VisualElement());
+      headSpace.style.flexGrow = 1;
       _message = Layout.Add(header, Skin.Text("", Skin.Small, Skin.Yellow));
       _message.style.flexShrink = 1;
       _message.style.whiteSpace = WhiteSpace.Normal;
@@ -170,6 +174,11 @@ namespace BeaverLogic.UI {
       var done = Layout.Add(header, _skin.Button(_text.T("Editor.Done"), () => OnUIConfirmed(), selected: true));
       done.style.minWidth = 110;
       done.style.minHeight = 32;
+
+      // What each setting is now: a strip of tiles under the header (not chips crowding the title row).
+      _now = Layout.Row(8);
+      _now.style.paddingBottom = 10;
+      window.Add(_now);
 
       _program = new ScrollView(ScrollViewMode.Vertical);
       _program.AddToClassList("game-scroll-view");
@@ -197,8 +206,24 @@ namespace BeaverLogic.UI {
       // A building without logic yet starts on: opening the editor is asking for some.
       _enabled = building.LogicOn || building.Rules.IsEmpty;
       ClosePicker();
+      _collapsed.Clear();
       Render();
+      FoldIdleRules();
       _panelStack.PushOverlay(this);
+    }
+
+    /// <summary>A long list opens with the rules that decide something now (and the first) unfolded.</summary>
+    private void FoldIdleRules() {
+      var entries = _edit.Walk();
+      if (entries.Count <= FoldAbove) {
+        return;
+      }
+      foreach (var entry in entries.Where(e => e.Depth == 0 && e.Index > 0)) {
+        if (!_evaluation.Results.Values.Any(r => r.Rule == entry.Index)) {
+          _collapsed.Add(entry.Rule);
+        }
+      }
+      Render();
     }
 
     /// <summary>Shows a storage automation example as an editable draft.</summary>
@@ -538,7 +563,10 @@ namespace BeaverLogic.UI {
       _program.schedule.Execute(() => _program.scrollOffset = offset);
     }
 
-    /// <summary>In the header: what each setting is now, and which rule (or default) set it.</summary>
+    /// <summary>Most result tiles shown; the rest are counted in a last note.</summary>
+    private const int MaxNowTiles = 8;
+
+    /// <summary>Under the header: a tile per setting (its name, what it is now, which rule or the default set it).</summary>
     private void RenderNow() {
       _now.Clear();
       if (!_enabled) {
@@ -547,20 +575,28 @@ namespace BeaverLogic.UI {
         Skin.Padding(off, 2, 10);
         return;
       }
-      Layout.Add(_now, Skin.Text(_text.T("Rule.ResultNow"), Skin.Small, Skin.Yellow, Skin.Bold));
       if (_evaluation.Results.Count == 0) {
         Layout.Add(_now, Skin.Text(_text.T("Rule.NothingYet"), Skin.Small));
       }
-      foreach (var pair in _evaluation.Results.OrderBy(p => Settings.Rank(p.Key))) {
-        var why = pair.Value.Rule < 0 ? _text.T("Rule.ByDefault") : _text.T("Rule.ByRule", pair.Value.Number);
+      var ordered = _evaluation.Results.OrderBy(p => Settings.Rank(p.Key)).ToList();
+      foreach (var pair in ordered.Take(MaxNowTiles)) {
+        var by = pair.Value.Rule < 0 ? _text.T("Rule.ByDefault") : _text.T("Rule.ByRule", pair.Value.Number);
         // A variable: its value now (the building's, from its last round).
         var what = Settings.IsVariable(pair.Key)
-            ? $"{SettingName(pair.Key)} = {(_building.VariableValue(pair.Key) is { } v ? BlockText.VariableNumber(v) : "–")}"
-            : ActionLabel(new RuleAction(pair.Key, pair.Value.State));
-        var chip = Layout.Add(_now, Skin.Text($"{what} · {why}", Skin.Small, Skin.Bold));
-        _skin.Chip(chip, pair.Key != Settings.Works || pair.Value.State == Settings.Work);
-        Skin.Padding(chip, 2, 9);
-        chip.style.marginTop = chip.style.marginBottom = 1;
+            ? (_building.VariableValue(pair.Key) is { } v ? BlockText.VariableNumber(v) : "–")
+            : _text.StateLabel(_building, pair.Key, pair.Value.State);
+        var tile = Layout.Add(_now, Layout.Column());
+        tile.userData = 0f;
+        tile.style.minWidth = 150;
+        tile.style.flexShrink = 1;
+        _skin.Chip(tile, pair.Key != Settings.Works || pair.Value.State == Settings.Work);
+        Skin.Padding(tile, 4, 12);
+        tile.Add(Skin.Text(SettingName(pair.Key).ToUpperInvariant(), Skin.Small, Skin.Yellow));
+        tile.Add(Skin.Text(what, Skin.Normal, Skin.Bold));
+        tile.Add(Skin.Text(by, Skin.Small));
+      }
+      if (ordered.Count > MaxNowTiles) {
+        Layout.Add(_now, Skin.Text(_text.T("Panel.More", ordered.Count - MaxNowTiles), Skin.Small, Skin.Yellow));
       }
     }
 
@@ -577,6 +613,9 @@ namespace BeaverLogic.UI {
       var active = index < _evaluation.Active.Count && _evaluation.Active[index];
       var decides = _enabled && _evaluation.Results.Values.Any(r => r.Rule == index);
 
+      if (_collapsed.Contains(rule)) {
+        return RenderFoldedRule(entry, value, decides);
+      }
       var box = Layout.Column();
       box.userData = 5f;
       if (entry.Depth % 2 == 0) {
@@ -586,9 +625,24 @@ namespace BeaverLogic.UI {
       }
       Skin.Padding(box, 9, 10);
 
+      if (!rule.Enabled) {
+        // A disabled rule says so: a banner with its Enable button, and the rule itself faded and with no light.
+        var banner = Layout.Add(box, Layout.Row(10));
+        banner.style.flexWrap = Wrap.NoWrap;
+        Layout.Add(banner, Skin.Text(_text.T("Rule.DisabledTag").ToUpperInvariant(), Skin.Normal, Skin.Bold, Skin.Yellow))
+            .style.letterSpacing = 3;
+        Layout.Add(banner, Skin.Text(_text.T("Rule.DisabledHint"), Skin.Small)).style.flexGrow = 1;
+        Layout.Add(banner, _skin.Button(_text.T("Rule.Enable"), () => {
+          rule.Enabled = true;
+          Render();
+        }, selected: true).Compact());
+      }
       var row = Layout.Add(box, Layout.Row(RuleGap));
       row.style.flexWrap = Wrap.NoWrap;
       row.style.alignItems = Align.FlexStart;
+      if (!rule.Enabled) {
+        row.style.opacity = 0.5f;
+      }
 
       // The number column: a checkmark when the rule sets a setting now, else its light; then its number.
       var number = Layout.Add(row, Layout.Row(4));
@@ -597,7 +651,7 @@ namespace BeaverLogic.UI {
       number.style.minWidth = NumberColumn;
       number.style.flexShrink = 0;
       number.style.paddingTop = 2;
-      var mark = decides ? _skin.Checkmark(RuleLight) : _skin.Light(Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight);
+      var mark = decides ? _skin.Checkmark(RuleLight) : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight);
       Layout.Add(number, mark);
       Layout.Add(number, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
       if (decides) {
@@ -617,27 +671,18 @@ namespace BeaverLogic.UI {
       head.style.alignItems = Align.FlexStart;
       // The rule's ↑ ↓ ✕ at the end of its condition's band, after "+ condition" / "+ logic".
       void RuleButtons(VisualElement band) {
-        Layout.Add(band, _skin.Button(_text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable"), () => {
-          rule.Enabled = !rule.Enabled;
+        // One "…" menu holds the rarely used commands; the fold button shrinks the rule to a line.
+        var menu = Layout.Add(band, _skin.Button("…", null).Compact());
+        menu.tooltip = _text.T("Rule.MenuHint");
+        menu.RegisterCallback<ClickEvent>(_ => {
+          _skin.ClickSound();
+          OpenDropdown(menu, RuleMenu(rule, siblings, position));
+        });
+        var fold = Layout.Add(band, _skin.Button("▾", () => {
+          _collapsed.Add(rule);
           Render();
-        }));
-        Layout.Add(band, _skin.Button(_text.T("Rule.Duplicate"), () => {
-          FlushValues();
-          var copy = new RuleSet();
-          copy.Rules.Add(rule);
-          siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
-          Render();
-        }));
-        if (position > 0) {
-          Layout.Add(band, _skin.Up(RuleIcon, () => SwapRules(siblings, position, position - 1)));
-        }
-        if (position < siblings.Count - 1) {
-          Layout.Add(band, _skin.Down(RuleIcon, () => SwapRules(siblings, position, position + 1)));
-        }
-        Layout.Add(band, _skin.Cross(RuleIcon, () => {
-          siblings.RemoveAt(position);
-          Render();
-        })).tooltip = _text.T("Rule.Remove");
+        }).Compact());
+        fold.tooltip = _text.T("Rule.Fold");
       }
       var condition = Layout.Add(head, RenderGroup((Group) rule.Condition, root: true, RuleButtons));
       condition.style.flexGrow = 1;
@@ -653,15 +698,13 @@ namespace BeaverLogic.UI {
       var thenHead = Layout.Add(acts, Band(Layout.Row(6)));
       thenHead.style.flexWrap = Wrap.NoWrap;
       thenHead.style.alignItems = Align.Center;
-      var thenTag = Layout.Add(thenHead, Skin.Text(_text.T("Rule.Then"), Skin.Small, Skin.Bold));
-      _skin.Chip(thenTag, null);
-      // Bright while the rule sets a setting now, muted otherwise: a colour change, so nothing moves.
+      // A plain label, not a button-looking chip: bright while the rule sets a setting now, muted otherwise.
       var thenColor = decides ? Skin.Amber : ThenIdle;
       acts.style.borderLeftColor = thenColor;
-      thenTag.style.unityBackgroundImageTintColor = thenColor;
-      Skin.Padding(thenTag, 0, 8);
-      Even(thenTag);
-      thenTag.style.unityTextAlign = TextAnchor.MiddleCenter;
+      var thenTag = Layout.Add(thenHead, Skin.Text(_text.T("Rule.Then").ToUpperInvariant(), Skin.Normal, Skin.Bold));
+      thenTag.style.color = thenColor;
+      thenTag.style.letterSpacing = 3;
+      thenTag.style.marginLeft = 4;
       Layout.Add(thenHead, Spacer());
       Layout.Add(thenHead, Slot(_text.T("Slot.Action"), () => OpenPicker(_text.T("Picker.Action"), ActionChoices(rule.Put))))
           .style.alignSelf = Align.Center;
@@ -688,6 +731,72 @@ namespace BeaverLogic.UI {
         nested.style.marginTop = 8;
         nested.style.marginLeft = nested.style.marginRight = 10;
       }
+      return box;
+    }
+
+    private string NoticeKindLabel(string state) => _text.T(NoticeState.Parse(state).Kind switch {
+      NoticeState.Alert => "State.NoticeAlert",
+      NoticeState.Icon => "State.NoticeIcon",
+      _ => "State.NoticeNone",
+    });
+
+    /// <summary>The "…" menu of a rule: disable, duplicate, move, delete.</summary>
+    private List<(string, VisualElement, Action)> RuleMenu(Rule rule, List<Rule> siblings, int position) {
+      var list = new List<(string, VisualElement, Action)> {
+        (_text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable"), null, () => rule.Enabled = !rule.Enabled),
+        (_text.T("Rule.Duplicate"), null, () => {
+          FlushValues();
+          var copy = new RuleSet();
+          copy.Rules.Add(rule);
+          siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
+        }),
+      };
+      if (position > 0) {
+        list.Add((_text.T("Rule.MoveUp"), null, () => (siblings[position], siblings[position - 1]) = (siblings[position - 1], siblings[position])));
+      }
+      if (position < siblings.Count - 1) {
+        list.Add((_text.T("Rule.MoveDown"), null, () => (siblings[position], siblings[position + 1]) = (siblings[position + 1], siblings[position])));
+      }
+      list.Add((_text.T("Rule.Delete"), null, () => siblings.RemoveAt(position)));
+      return list;
+    }
+
+    /// <summary>A rule folded to one line: [light, number] when → actions, and a button to unfold it.</summary>
+    private VisualElement RenderFoldedRule(RuleEntry entry, bool value, bool decides) {
+      var rule = entry.Rule;
+      var box = Layout.Row(RuleGap);
+      box.style.flexWrap = Wrap.NoWrap;
+      if (entry.Depth % 2 == 0) {
+        _skin.BrownBox(box);
+      } else {
+        _skin.Frame(box);
+      }
+      Skin.Padding(box, 7, 10);
+      var number = Layout.Add(box, Layout.Row(4));
+      number.style.flexWrap = Wrap.NoWrap;
+      number.style.minWidth = NumberColumn;
+      number.style.flexShrink = 0;
+      Layout.Add(number, decides ? _skin.Checkmark(RuleLight) : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight));
+      Layout.Add(number, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
+      var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
+      var actions = string.Join(", ", rule.Actions.Select(ActionLabel));
+      var summary = Layout.Add(box, Skin.Text(_text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…").Substring(entry.Number.Length + 3),
+          Skin.Small));
+      summary.style.flexGrow = 1;
+      summary.style.flexShrink = 1;
+      summary.style.minWidth = 0;
+      summary.style.whiteSpace = WhiteSpace.NoWrap;
+      summary.style.overflow = Overflow.Hidden;
+      summary.style.textOverflow = TextOverflow.Ellipsis;
+      if (!rule.Enabled) {
+        box.style.opacity = 0.6f;
+        summary.text = _text.T("Rule.DisabledTag").ToUpperInvariant() + " · " + summary.text;
+      }
+      var unfold = Layout.Add(box, _skin.Button("▸", () => {
+        _collapsed.Remove(rule);
+        Render();
+      }).Compact());
+      unfold.tooltip = _text.T("Rule.Unfold");
       return box;
     }
 
@@ -748,7 +857,10 @@ namespace BeaverLogic.UI {
       } else if (_building.Target(action.Setting) is INumberTarget number) {
         NumberAction(line, action, number);
       } else {
-        var state = Layout.Add(line, Choice(_building.StateLabel(action.Setting, action.State), SettingName(action.Setting),
+        // A warning's button names only its kind (Icon, Icon and alert, None): its text has a field of its own.
+        var stateText = action.Setting == Settings.Notice ? NoticeKindLabel(action.State)
+            : _building.StateLabel(action.Setting, action.State);
+        var state = Layout.Add(line, Choice(stateText, SettingName(action.Setting),
             () => StateChoices(action), amber: true));
         state.style.flexShrink = 1;
         if (action.Setting == Settings.Notice && NoticeState.Parse(action.State).Shown) {
@@ -1019,6 +1131,17 @@ namespace BeaverLogic.UI {
     /// The game's picture for an action: the recipe's icon, the work / pause / gate / workers / hauling / emptying
     /// icons, beaver / bot, the plant (faded icons for "not prioritized", "keep" and "no priority"), bars for a priority; null for floodgate heights.
     /// </summary>
+    /// <summary>The icon of a setting's state for the building panel (the editor is closed: borrow its helpers).</summary>
+    internal VisualElement PanelIcon(LogicBuilding building, RuleAction action, float size) {
+      var previous = _building;
+      _building = building;
+      try {
+        return ActionIcon(action, size);
+      } finally {
+        _building = previous;
+      }
+    }
+
     private VisualElement ActionIcon(RuleAction action, float size) {
       if (Settings.IsVariable(action.Setting)) {
         return null;  // its name isn't a good, even when it reads like one

@@ -117,19 +117,29 @@ namespace BeaverLogic.UI {
     /// The picker window. With <paramref name="accept"/> (the icon maker, whose picks apply at once and keep it open):
     /// an Accept button under the list closes it, in place of the ✕.
     /// </summary>
-    private const int RibbonHeight = 60;
+    /// <summary>Width of the picker's category list (conditions, actions and warnings come under captions).</summary>
+    private const float RailWidth = 170f;
+    private const int PickerItemWidth = 176;
 
+    /// <summary>
+    /// The picker window, variation A of the redesign: a header with the title and ✕ inside the frame (nothing hangs
+    /// over the editor), a search box, a list of the captions as categories on the left and the choices on the right.
+    /// With <paramref name="accept"/> (the icon maker, whose picks apply at once and keep it open): an Accept button
+    /// under the list closes it, in place of the ✕.
+    /// </summary>
     private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
                             string accept = null) {
       ClosePicker();
       var allChoices = choices.ToList();
+      var categories = allChoices.Where(c => c.Pick == null && c.Label.Length > 0).Select(c => c.Label).ToList();
+      var hasRail = categories.Count > 1;
+      string category = null;
       _picker = new VisualElement();
       _picker.style.position = Position.Absolute;
       _picker.style.left = _picker.style.right = _picker.style.top = _picker.style.bottom = 0;
-      _picker.style.backgroundColor = new Color(0, 0, 0, 0.45f);
+      _picker.style.backgroundColor = new Color(0, 0, 0, 0.55f);
       _picker.style.alignItems = Align.Center;
       _picker.style.justifyContent = Justify.Center;
-      _picker.style.paddingTop = 36;
       _picker.RegisterCallback<PointerDownEvent>(e => {
         if (e.target == _picker) {
           ClosePicker();
@@ -137,97 +147,157 @@ namespace BeaverLogic.UI {
       });
 
       var box = Layout.Column();
-      // PickerColumns columns of 176 + 6 margin, the frame's padding, and the scroll bar.
-      box.style.width = PickerColumns * 182 + 2 * 26 + 24;
-      // Short enough that the title ribbon, above the frame, stays inside the editor window.
-      box.style.maxHeight = 520;
+      box.userData = 10f;
+      box.style.width = (hasRail ? RailWidth + 30 : 0) + 4 * (PickerItemWidth + 6) + 2 * 26 + 24;
+      box.style.maxHeight = 640;
       _skin.Dialog(box);
       Skin.Padding(box, 22, 26);
       _picker.Add(box);
-      // The title on the game's header ribbon, centred on the frame's top edge like the game's panels; ✕ closes.
-      var head = Layout.Add(box, new VisualElement());
-      head.style.flexDirection = FlexDirection.Row;
-      head.style.justifyContent = Justify.Center;
-      // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip. Its
-      // middle sits on the frame's top edge (the frame's padding is 22).
-      head.style.marginTop = -22 - RibbonHeight / 2;
-      var ribbon = Layout.Add(head, new VisualElement());
-      _skin.Ribbon(ribbon);
-      Skin.Padding(ribbon, 0, 60);
-      ribbon.style.minHeight = RibbonHeight;
-      ribbon.style.justifyContent = Justify.Center;
-      ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
-      // The game's own close button (its "close-button" class, from the stylesheets Skin attaches), on the frame's
-      // top right corner like the game's windows.
-      var close = new Button(() => {
-        _skin.ClickSound();
-        ClosePicker();
-      });
-      close.AddToClassList("close-button");
-      close.style.position = Position.Absolute;
-      close.style.top = -6;
-      close.style.right = -6;
-      var scroll = new ScrollView(ScrollViewMode.Vertical);
-      scroll.AddToClassList("game-scroll-view");
-      scroll.style.marginTop = 16;
-      Skin.ThinScroller(scroll, ScrollerWidth);
-      var grid = new VisualElement();
-      var search = new TextField(_text.T("Picker.Search"));
-      search.style.marginTop = 12;
-      search.style.minHeight = 26;
-      search.tooltip = _text.T("Picker.Search");
-      search.RegisterValueChangedCallback(e => ShowChoices(e.newValue));
-      box.Add(search);
-      box.Add(scroll);
-      if (accept != null) {
-        var footer = Layout.Add(box, Layout.Row(0));
-        footer.style.justifyContent = Justify.FlexEnd;
-        footer.style.marginTop = 10;
-        Layout.Add(footer, _skin.Button(accept, ClosePicker, selected: true));
-      } else {
-        // Added last: drawn over the list and first to get the clicks.
+
+      // Header on one row: the title, then ✕ (the game's own close button class) at the right.
+      var head = Layout.Add(box, Layout.Row(10));
+      head.style.flexWrap = Wrap.NoWrap;
+      var titleLabel = Layout.Add(head, Skin.Text(title, Skin.Title, Skin.Bold));
+      titleLabel.style.flexGrow = 1;
+      if (accept == null) {
+        var close = new Button(() => {
+          _skin.ClickSound();
+          ClosePicker();
+        });
+        close.AddToClassList("close-button");
+        // On the frame's top right corner, a little outside it (like the game's windows).
+        close.style.position = Position.Absolute;
+        close.style.top = -10;
+        close.style.right = -10;
         box.Add(close);
       }
+
+      var searchBox = Layout.Add(box, SearchBox());
+      searchBox.style.marginBottom = 8;
+      var body = Layout.Add(box, Layout.Row(30));
+      body.style.flexWrap = Wrap.NoWrap;
+      body.style.alignItems = Align.Stretch;
+      body.style.flexGrow = 1;
+      body.style.minHeight = 0;
+      var rail = new VisualElement();
+      rail.style.width = RailWidth;
+      rail.style.flexShrink = 0;
+      if (hasRail) {
+        body.Add(rail);
+      }
+      var scroll = new ScrollView(ScrollViewMode.Vertical);
+      scroll.AddToClassList("game-scroll-view");
+      scroll.style.flexGrow = 1;
+      scroll.style.minHeight = 0;
+      Skin.ThinScroller(scroll, ScrollerWidth);
+      // The gap between the category list and the choices (the rail and the scroll are added directly, so no row gap).
+      scroll.style.marginLeft = hasRail ? 34 : 0;
+      body.Add(scroll);
+      var grid = new VisualElement();
       grid.style.flexDirection = FlexDirection.Row;
       grid.style.flexWrap = Wrap.Wrap;
       scroll.Add(grid);
+      if (accept != null) {
+        var footer = Layout.Add(box, Layout.Row(0));
+        footer.style.justifyContent = Justify.FlexEnd;
+        Layout.Add(footer, _skin.Button(accept, ClosePicker, selected: true));
+      }
+      searchBox.RegisterValueChangedCallback(e => ShowChoices(e.newValue));
+      ShowRail();
       ShowChoices("");
       _root.Add(_picker);
+
+      void ShowRail() {
+        rail.Clear();
+        if (!hasRail) {
+          return;
+        }
+        var all = _skin.Button(_text.T("Picker.AllCategories"), () => {
+          category = null;
+          ShowRail();
+          ShowChoices(searchBox.value);
+        }, category == null);
+        all.style.justifyContent = Justify.FlexStart;
+        all.style.minHeight = 32;
+        all.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
+        Layout.Add(rail, all);
+        foreach (var name in categories) {
+          var n = name;
+          var button = _skin.Button(name, () => {
+            category = n;
+            ShowRail();
+            ShowChoices(searchBox.value);
+          }, category == n).Compact();
+          button.style.justifyContent = Justify.FlexStart;
+          button.style.minHeight = 32;
+          button.style.marginTop = 10;
+          button.Label.style.whiteSpace = WhiteSpace.Normal;
+          button.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
+          rail.Add(button);
+        }
+      }
 
       void ShowChoices(string query) {
         grid.Clear();
         var searching = !string.IsNullOrWhiteSpace(query);
+        var current = (string) null;
         foreach (var (label, icon, pick) in allChoices) {
-        if (searching && (pick == null || label.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) < 0)) {
-          continue;
+          if (pick == null) {
+            current = label.Length > 0 ? label : current;
+            // With a category picked or a search typed the captions are not drawn (the rail names the category).
+            if (searching || category != null) {
+              continue;
+            }
+            var caption = Caption(label);
+            caption.style.width = Length.Percent(100);
+            caption.style.marginBottom = 6;
+            grid.Add(caption);
+            continue;
+          }
+          if (category != null && current != category) {
+            continue;
+          }
+          if (searching && label.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) < 0) {
+            continue;
+          }
+          var p = pick;
+          var selected = label.Length > 0 && label[0] == SelectedMark;
+          var item = _skin.Button(selected ? label.Substring(1) : label, () => {
+            p();
+            ClosePicker();
+            Render();
+          }, selected);
+          item.style.width = PickerItemWidth;
+          item.style.minHeight = 34;
+          item.style.justifyContent = Justify.FlexStart;
+          item.style.marginRight = item.style.marginBottom = 6;
+          item.Label.style.whiteSpace = WhiteSpace.Normal;
+          item.Label.style.flexShrink = 1;
+          item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
+          if (icon != null) {
+            item.SetIcon(icon);
+          }
+          grid.Add(item);
         }
-        if (pick == null) {
-          var caption = Caption(label);
-          caption.style.width = Length.Percent(100);
-          caption.style.marginBottom = 6;
-          grid.Add(caption);
-          continue;
-        }
-        var p = pick;
-        var selected = label.Length > 0 && label[0] == SelectedMark;
-        var item = _skin.Button(selected ? label.Substring(1) : label, () => {
-          p();
-          ClosePicker();
-          Render();
-        }, selected);
-        item.style.width = 176;
-        item.style.minHeight = 34;
-        item.style.justifyContent = Justify.FlexStart;
-        item.style.marginRight = item.style.marginBottom = 6;
-        item.Label.style.whiteSpace = WhiteSpace.Normal;
-        item.Label.style.flexShrink = 1;
-        item.Label.style.unityTextAlign = TextAnchor.MiddleLeft;
-        if (icon != null) {
-          item.SetIcon(icon);
-        }
-        grid.Add(item);
       }
+    }
+
+    /// <summary>The picker's search box: the game's input look, white text, a hint in the tooltip (no label).</summary>
+    private TextField SearchBox() {
+      var field = new TextField();
+      field.AddToClassList(Skin.Normal);
+      field.tooltip = _text.T("Picker.Search");
+      _skin.Input(field);
+      Skin.Padding(field, 3, 8);
+      field.style.minHeight = 28;
+      var input = field.Q(className: TextField.inputUssClassName);
+      if (input != null) {
+        input.style.backgroundColor = Color.clear;
+        input.style.color = Color.white;
+        input.style.borderLeftWidth = input.style.borderRightWidth = 0;
+        input.style.borderTopWidth = input.style.borderBottomWidth = 0;
       }
+      return field;
     }
 
     private void ClosePicker() {

@@ -22,6 +22,10 @@ namespace BeaverLogic.UI {
     private VisualElement _root;
     private VisualElement _rows;
     private VisualElement _shared;
+    private VisualElement _buildingsTab;
+    private VisualElement _sharedTab;
+    private readonly List<GameButton> _filterButtons = new();
+    private readonly List<GameButton> _tabButtons = new();
     private TextField _search;
     private TextField _manualName;
     private TextField _manualValue;
@@ -29,6 +33,13 @@ namespace BeaverLogic.UI {
     private readonly List<(string Name, Label Label)> _sharedLabels = new();
     private string _query = "";
     private int _filter;
+    private int _tab;
+
+    private static readonly string[] FilterKeys = { "Overview.All", "Overview.Active", "Overview.Disabled", "Overview.Overrides" };
+    private const float DistrictWidth = 110f;
+    private const float StatusWidth = 120f;
+    private const float NowWidth = 190f;
+    private const float ActionWidth = 110f;
 
     public LogicOverview(PanelStack panels, LogicService logic, GlobalVariables globals, LogicEditor editor,
                          Skin skin, BlockText text) {
@@ -50,44 +61,67 @@ namespace BeaverLogic.UI {
       _skin.AddStyles(_root);
 
       var frame = Layout.Column();
-      frame.style.width = 800;
-      frame.style.height = Length.Percent(96);
-      frame.style.maxHeight = 900;
+      frame.userData = 8f;
+      frame.style.width = 900;
+      frame.style.height = Length.Percent(92);
+      frame.style.maxHeight = 860;
       _skin.Dialog(frame);
-      Skin.Padding(frame, 20, 24);
+      Skin.Padding(frame, 24, 28);
       _root.Add(frame);
 
+      // Header: title, the two tabs, Close. Nothing overlaps: the title and buttons are on one flex row.
       var header = Layout.Add(frame, Layout.Row(12));
+      header.style.flexWrap = Wrap.NoWrap;
       Layout.Add(header, Skin.Text(_text.T("Overview.Title"), Skin.Title));
-      Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), Close));
+      var spacer = Layout.Add(header, new VisualElement());
+      spacer.style.flexGrow = 1;
+      var tabNames = new[] { "Overview.Buildings", "Overview.Shared" };
+      for (var i = 0; i < tabNames.Length; i++) {
+        var index = i;
+        _tabButtons.Add(Layout.Add(header, _skin.Button(_text.T(tabNames[i]), () => {
+          _tab = index;
+          Render();
+        })));
+      }
+      Layout.Add(header, _skin.Button(_text.T("Overview.Close"), Close));
 
-      var searchRow = Layout.Add(frame, Layout.Row(8));
-      Layout.Add(searchRow, Skin.Text(_text.T("Overview.Search"), Skin.Normal));
+      // Buildings: search and filters (with counts) in a bar of their own, then the table.
+      _buildingsTab = Layout.Add(frame, Layout.Column());
+      _buildingsTab.userData = 8f;
+      _buildingsTab.style.flexGrow = 1;
+      _buildingsTab.style.minHeight = 0;
+      var bar = Layout.Add(_buildingsTab, Layout.Row(8));
+      bar.style.flexWrap = Wrap.NoWrap;
       _search = Input(250);
       _search.style.flexGrow = 1;
+      _search.tooltip = _text.T("Overview.Search");
       _search.RegisterValueChangedCallback(e => {
         _query = e.newValue ?? "";
         Render();
       });
-      Layout.Add(searchRow, _search);
-
-      var filters = Layout.Add(frame, Layout.Row(8));
-      var names = new[] { "Overview.All", "Overview.Active", "Overview.Disabled", "Overview.Overrides" };
-      for (var i = 0; i < names.Length; i++) {
+      Layout.Add(bar, _search);
+      for (var i = 0; i < FilterKeys.Length; i++) {
         var selected = i;
-        Layout.Add(filters, _skin.Button(_text.T(names[i]), () => {
+        _filterButtons.Add(Layout.Add(bar, _skin.Button(_text.T(FilterKeys[i]), () => {
           _filter = selected;
           Render();
-        }));
+        })));
       }
-
+      Layout.Add(_buildingsTab, TableHeader());
       var scroll = new ScrollView(ScrollViewMode.Vertical);
+      scroll.AddToClassList("game-scroll-view");
       scroll.style.flexGrow = 1;
       scroll.style.minHeight = 100;
-      frame.Add(scroll);
+      Skin.ThinScroller(scroll, 10);
+      _buildingsTab.Add(scroll);
       _rows = Layout.Add(scroll, Layout.Column());
-      Layout.Add(frame, Skin.Text(_text.T("Overview.Shared"), Skin.Heading, Skin.Bold));
-      var manualRow = Layout.Add(frame, Layout.Row(8));
+
+      // Shared values: its own tab, with the manual value form at the top.
+      _sharedTab = Layout.Add(frame, Layout.Column());
+      _sharedTab.userData = 8f;
+      _sharedTab.style.flexGrow = 1;
+      _sharedTab.style.minHeight = 0;
+      var manualRow = Layout.Add(_sharedTab, Layout.Row(8));
       Layout.Add(manualRow, Skin.Text(_text.T("Overview.Name"), Skin.Normal));
       _manualName = Input(170);
       Layout.Add(manualRow, _manualName);
@@ -95,13 +129,51 @@ namespace BeaverLogic.UI {
       _manualValue = Input(90);
       Layout.Add(manualRow, _manualValue);
       Layout.Add(manualRow, _skin.Button(_text.T("Overview.Set"), SetManual));
-      _manualMessage = Layout.Add(frame, Skin.Text("", Skin.Small, Skin.Yellow));
+      _manualMessage = Layout.Add(_sharedTab, Skin.Text("", Skin.Small, Skin.Yellow));
       var sharedScroll = new ScrollView(ScrollViewMode.Vertical);
-      sharedScroll.style.height = 170;
-      sharedScroll.style.flexShrink = 0;
-      frame.Add(sharedScroll);
+      sharedScroll.AddToClassList("game-scroll-view");
+      sharedScroll.style.flexGrow = 1;
+      sharedScroll.style.minHeight = 100;
+      Skin.ThinScroller(sharedScroll, 10);
+      _sharedTab.Add(sharedScroll);
       _shared = Layout.Add(sharedScroll, Layout.Column());
+      _shared.userData = 6f;
       _root.schedule.Execute(RefreshValues).Every(1000);
+    }
+
+    /// <summary>The table's column titles: the same widths as a row's cells.</summary>
+    private VisualElement TableHeader() {
+      var head = Layout.Row(8);
+      head.style.flexWrap = Wrap.NoWrap;
+      Skin.Padding(head, 4, 8);
+      head.style.borderBottomWidth = 2;
+      head.style.borderBottomColor = Skin.Rim;
+      Cell(head, _text.T("Overview.ColBuilding"), 0, Skin.Yellow);
+      Cell(head, _text.T("Overview.ColDistrict"), DistrictWidth, Skin.Yellow);
+      Cell(head, _text.T("Overview.ColStatus"), StatusWidth, Skin.Yellow);
+      Cell(head, _text.T("Overview.ColNow"), NowWidth, Skin.Yellow);
+      var end = new VisualElement();
+      end.style.width = ActionWidth;
+      end.style.flexShrink = 0;
+      Layout.Add(head, end);
+      return head;
+    }
+
+    /// <summary>A table cell: fixed width (flexible when 0, the first column), one line, cut with "…".</summary>
+    private static Label Cell(VisualElement row, string text, float width, params string[] classes) {
+      var label = Layout.Add(row, Skin.Text(text, classes.Length == 0 ? new[] { Skin.Normal } : new[] { Skin.Small, classes[0] }));
+      if (width > 0) {
+        label.style.width = width;
+        label.style.flexShrink = 0;
+      } else {
+        label.style.flexGrow = 1;
+        label.style.flexShrink = 1;
+        label.style.minWidth = 0;
+      }
+      label.style.whiteSpace = WhiteSpace.NoWrap;
+      label.style.overflow = Overflow.Hidden;
+      label.style.textOverflow = TextOverflow.Ellipsis;
+      return label;
     }
 
     private TextField Input(float minWidth) {
@@ -122,6 +194,7 @@ namespace BeaverLogic.UI {
 
     public void Open() {
       _filter = 0;
+      _tab = 0;
       _query = "";
       _search.SetValueWithoutNotify("");
       _manualMessage.text = "";
@@ -143,28 +216,58 @@ namespace BeaverLogic.UI {
       Render();
     }
 
+    private bool Passes(LogicBuilding building, int filter) =>
+        !(filter == 1 && !building.LogicOn || filter == 2 && building.LogicOn || filter == 3 && !building.AnyStopped);
+
     private void Render() {
-      _rows.Clear();
+      _buildingsTab.ToggleDisplayStyle(_tab == 0);
+      _sharedTab.ToggleDisplayStyle(_tab == 1);
+      for (var i = 0; i < _tabButtons.Count; i++) {
+        _tabButtons[i].Selected = i == _tab;
+      }
       var buildings = _logic.Finished.Where(b => b && !b.Rules.IsEmpty)
           .OrderBy(b => b.DistrictName).ThenBy(b => b.DisplayName).ToList();
+      // The filters show how many buildings each one holds.
+      for (var i = 0; i < _filterButtons.Count; i++) {
+        _filterButtons[i].Text = _text.T(FilterKeys[i]) + " " + buildings.Count(b => Passes(b, i));
+        _filterButtons[i].Selected = i == _filter;
+      }
+      _rows.Clear();
       foreach (var building in buildings) {
-        if (_filter == 1 && !building.LogicOn || _filter == 2 && building.LogicOn
-            || _filter == 3 && !building.AnyStopped) continue;
-        var label = building.DisplayName + (building.DistrictName.Length == 0 ? "" : " · " + building.DistrictName);
-        if (_query.Length > 0 && label.IndexOf(_query, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+        if (!Passes(building, _filter)) continue;
+        var district = building.DistrictName;
+        if (_query.Length > 0
+            && (building.DisplayName + " " + district).IndexOf(_query, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+        // Two buildings with one name are told apart by where they stand.
+        var name = building.DisplayName;
+        if (buildings.Count(b => b.DisplayName == name && b.DistrictName == district) > 1) {
+          name += " (" + Where(building) + ")";
+        }
         var row = Layout.Add(_rows, Layout.Row(8));
-        Layout.Add(row, Skin.Text(label, Skin.Normal)).style.flexGrow = 1;
-        Layout.Add(row, Skin.Text(_text.T(building.LogicOn ? "Chip.Running" : "Chip.Disabled"), Skin.Small));
-        if (building.AnyStopped) Layout.Add(row, Skin.Text(_text.T("Overview.Overridden"), Skin.Small, Skin.Yellow));
-        Layout.Add(row, _skin.Button(_text.T("Panel.Edit"), () => {
+        row.style.flexWrap = Wrap.NoWrap;
+        Skin.Padding(row, 4, 8);
+        row.style.borderBottomWidth = 1;
+        row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
+        Cell(row, name, 0);
+        Cell(row, district.Length == 0 ? "–" : district, DistrictWidth, Skin.Small);
+        var status = building.AnyStopped ? _text.T("Overview.Overridden")
+            : _text.T(building.LogicOn ? "Chip.Running" : "Chip.Disabled");
+        var statusCell = Cell(row, status, StatusWidth, building.AnyStopped ? Skin.Yellow : Skin.Small);
+        Cell(row, RightNow(building), NowWidth, Skin.Small);
+        var edit = Layout.Add(row, _skin.Button(_text.T("Panel.Edit"), () => {
           Close();
           _editor.Open(building);
-        }));
+        }).Compact());
+        edit.style.width = ActionWidth;
+        edit.style.flexShrink = 0;
+      }
+      if (_rows.childCount == 0) {
+        Layout.Add(_rows, Skin.Text(_text.T("Overview.NoMatch"), Skin.Small));
       }
       _shared.Clear();
       _sharedLabels.Clear();
       foreach (var name in _globals.Names) {
-        var sharedLabel = Layout.Add(_shared, Skin.Text("", Skin.Small));
+        var sharedLabel = Layout.Add(_shared, Skin.Text("", Skin.Normal, Skin.Bold));
         _sharedLabels.Add((name, sharedLabel));
         if (_globals.TryGetManual(name, out var manual)) {
           var row = Layout.Add(_shared, Layout.Row(8));
@@ -172,22 +275,41 @@ namespace BeaverLogic.UI {
           Layout.Add(row, _skin.Button(_text.T("Overview.Edit"), () => {
             _manualName.SetValueWithoutNotify(name);
             _manualValue.SetValueWithoutNotify(BlockText.VariableNumber(manual));
-          }));
+          }).Compact());
           Layout.Add(row, _skin.Button(_text.T("Overview.Remove"), () => {
             _globals.RemoveManual(name);
             Render();
-          }));
+          }).Compact());
         }
         foreach (var (owner, contribution) in _globals.Contributors(name)) {
           if (owner is LogicBuilding building && building) {
             Layout.Add(_shared, _skin.Button(building.DisplayName + " · " + BlockText.VariableNumber(contribution), () => {
               Close();
               _editor.Open(building);
-            }));
+            }).Compact());
           }
         }
       }
+      if (_globals.Names.Count() == 0) {
+        Layout.Add(_shared, Skin.Text(_text.T("Overview.NoShared"), Skin.Small));
+      }
       RefreshValues();
+    }
+
+    /// <summary>Map coordinates of a building, for telling same-named ones apart.</summary>
+    private static string Where(LogicBuilding building) {
+      var block = building.GetComponent<Timberborn.BlockSystem.BlockObject>();
+      return block ? block.Coordinates.x + ", " + block.Coordinates.y : "?";
+    }
+
+    /// <summary>What the building's logic is doing: its Works state now (or the first result).</summary>
+    private string RightNow(LogicBuilding building) {
+      var last = building.Last;
+      if (!building.LogicOn || last == null || last.Results.Count == 0) return "–";
+      var pair = last.Results.TryGetValue(Settings.Works, out var works)
+          ? new KeyValuePair<string, SettingResult>(Settings.Works, works)
+          : last.Results.OrderBy(p => Settings.Rank(p.Key)).First();
+      return _text.SettingName(pair.Key) + ": " + _text.StateLabel(building, pair.Key, pair.Value.State);
     }
 
     private void RefreshValues() {

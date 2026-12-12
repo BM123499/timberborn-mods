@@ -224,7 +224,14 @@ namespace BeaverLogic.UI {
 
     public VisualElement Minus(float size, Action<bool> onClick) => Icon("minus", size, e => onClick(Shift(e)));
 
-    public VisualElement Cross(float size, Action onClick) => Icon("cross-bare", size, _ => onClick());
+    /// <summary>The ✕ is faint until the pointer is over it, so rows don't look crowded with close buttons.</summary>
+    public VisualElement Cross(float size, Action onClick) {
+      var cross = Icon("cross-bare", size, _ => onClick());
+      cross.style.opacity = 0.5f;
+      cross.RegisterCallback<PointerEnterEvent>(_ => cross.style.opacity = 1f);
+      cross.RegisterCallback<PointerLeaveEvent>(_ => cross.style.opacity = 0.5f);
+      return cross;
+    }
 
     public VisualElement Up(float size, Action onClick) => Icon("arrow-up", size, _ => onClick());
 
