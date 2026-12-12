@@ -50,7 +50,7 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 | Bounded worker batch aggregation and shared phase view | **Trial only** | Fixed slots, no task retention or per-task trace. System view and TXT expose main/worker elapsed and calls. CSV schema 3 adds capture mode and retains aggregate shared time in unknown measured. No per-mod or task identity inferred. |
 | Existing named game timers and cached water timings | **Implemented** | Named timers retain passive delta collection. Water mesh/texture scalars use IWaterRenderer; publication age explicitly unknown, values may be stale. |
 | Automated validation | **Passed** | 44 Core tests pass; production build passes with zero warnings. Tests do not exercise Harmony or Unity. |
-| P3 exit criteria | **Pending** | V4/V5 must verify reachability, overhead, exclusive nesting, frame-boundary alignment, worker coverage and no behavior/speed changes. No default replacement or performance improvement is claimed. |
+| P3 exit criteria | **Partially validated** | Two-minute 7× capture confirms calls at all seven boundaries and TXT/CSV reconciliation. One negative-residual frame confirms an interval attribution problem; cause unresolved. 3.36 million worker batches require observer-cost controls. V4/V5 alignment, overhead, nesting and lifecycle gates remain open; see runtime validation. No default replacement or performance improvement is claimed. |
 
 ## Audit anchors for P0–P2
 
