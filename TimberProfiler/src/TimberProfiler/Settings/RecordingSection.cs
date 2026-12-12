@@ -34,7 +34,8 @@ namespace TimberProfiler.Settings {
       WriteCsv = new ModSetting<bool>(true, ModSettingDescriptor
           .Create("Write frame CSV")
           .SetTooltip("Save a per-frame CSV alongside the text report.\n"
-              + "Turn off to reduce memory use during long recordings."));
+              + "While recording, buffered chunks are written to a temporary file.\n"
+              + "Turn off to avoid per-frame CSV processing and disk writes."));
     }
     protected override string ModId => "TimberProfiler";
     public override string HeaderLocKey => "TimberProfiler.Settings.Recording";

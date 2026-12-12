@@ -86,6 +86,7 @@ namespace TimberProfiler {
     /// </summary>
     internal void Watch(Stutter stutter) {
       if (!_active) return;
+      stutter.TimingStatus = TimingEvidenceStatus.Pending;
       _pending.Add(new PendingStutter { Stutter = stutter, FramesLeft = 8 });
     }
 
@@ -123,8 +124,14 @@ namespace TimberProfiler {
           stutter.GpuMs = timing.gpuFrameTime > 0 ? timing.gpuFrameTime : -1;
           changed = true;
         }
+        var expired = --pending.FramesLeft <= 0;
+        if (best >= 0 || expired || !_frameTimingAvailable) {
+          stutter.TimingStatus = best >= 0 ? TimingEvidenceStatus.HeuristicMatch
+              : _frameTimingAvailable ? TimingEvidenceStatus.Unmatched : TimingEvidenceStatus.Unavailable;
+          changed = true;
+          _pending.RemoveAt(i);
+        }
         if (changed) StutterUpdated?.Invoke(stutter);
-        if (best >= 0 || --pending.FramesLeft <= 0 || !_frameTimingAvailable) _pending.RemoveAt(i);
       }
     }
 
@@ -241,6 +248,7 @@ namespace TimberProfiler {
 
     internal void Stop() {
       if (!_active) return;
+      FinalizePending();
       CaptureMemory();
       if (_collectGameTimers) ReadGameTimers(accumulate: true);
       if (_allocationRecorderCreated) {
@@ -248,6 +256,17 @@ namespace TimberProfiler {
         _allocationRecorderCreated = false;
       }
       _active = false;
+    }
+
+    internal void FinalizePending() {
+      if (_pending.Count == 0) return;
+      ResolvePending();
+      foreach (var pending in _pending) {
+        pending.Stutter.TimingStatus = _frameTimingAvailable
+            ? TimingEvidenceStatus.Unmatched : TimingEvidenceStatus.Unavailable;
+        StutterUpdated?.Invoke(pending.Stutter);
+      }
+      _pending.Clear();
     }
 
     private void CaptureMemory() {

@@ -80,4 +80,18 @@ public sealed class RunReportTests {
     Assert.Contains("Breeze.NativeRun (no managed body)", text);
     Assert.Contains("Breeze.OptionalRun", text);
   }
+
+  [Fact]
+  public void FrameEvidenceReportPreservesUnknownAndSignedResidual() {
+    var evidence = new FrameEvidenceSummary();
+    evidence.Add(new FrameEvidence {
+      Interval = new FrameInterval(1, 2, 1, 0, 20, IntervalStatus.Accepted, 1, 1),
+      GameMs = 14, KnownModsMs = 5, UnknownMs = 2, ResidualMs = -1, WorkerMs = 30, WaitMs = 3
+    });
+    var report = new RunReport { Evidence = evidence };
+    var text = RunReportWriter.Write(report, 1000);
+    Assert.Contains("known mods 5.000; unknown measured 2.000; residual -1.000", text);
+    Assert.Contains("Worker elapsed 30.000 (overlaps frames); parallel wait subset 3.000", text);
+    Assert.Contains("Negative residual frames 1", text);
+  }
 }

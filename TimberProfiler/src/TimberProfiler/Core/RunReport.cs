@@ -17,6 +17,11 @@ namespace TimberProfiler.Core {
     public double ScaledInputSeconds;
     public int ExcludedIntervals, CoverageChanges;
     public bool FrameOnly, SimulationProgressAvailable;
+    public int ScreenWidth, ScreenHeight, VSyncCount, TargetFrameRate;
+    public FrameEvidenceSummary Evidence = new FrameEvidenceSummary();
+    public string CsvError;
+    public double CsvQueueMs;
+    public double CsvWriterMs;
     public int CapMinutes, HotMethodLimit, CachedHotCount, HookFailures;
     public bool CsvEnabled, ComponentHooks, PatchHooks;
     public long TicksRecorded, TicksInFrames, ObservedCalls;
@@ -98,11 +103,15 @@ namespace TimberProfiler.Core {
       var f = report.Frames;
       var d = report.Diagnostics;
       b.AppendLine("TIMBER PROFILER");
+      b.AppendLine("Report schema: " + FrameCsv.SchemaVersion);
       b.AppendLine("Recording options: cap " + report.CapMinutes + " min; frame CSV "
           + OnOff(report.CsvEnabled) + "; component hooks " + OnOff(report.ComponentHooks)
           + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
           + report.HotMethodLimit + " calls/frame");
       b.AppendLine("Capture mode: " + (report.FrameOnly ? "frame only (no method detours)" : "methods"));
+      b.AppendLine("Capture conditions at stop: " + report.ScreenWidth + "x" + report.ScreenHeight
+          + "; vSync " + report.VSyncCount + "; target FPS " + report.TargetFrameRate);
+      if (report.CsvError != null) b.AppendLine("Frame CSV unavailable: " + report.CsvError);
       if (report.DeepMod != null) {
         b.AppendLine("DEEP RECORDING: " + report.DeepMod + "; frame times and method costs may be inflated by extra probes.");
         b.AppendLine("  Initial extra method hooks: " + report.DeepHooked + " / " + report.DeepHookLimit
@@ -140,6 +149,24 @@ namespace TimberProfiler.Core {
           + Math.Max(0, report.TicksRecorded - report.TicksInFrames));
       b.AppendLine("  Actual singleton visits/s: " + N(report.AcceptedSeconds <= 0 ? 0
           : report.TicksInFrames / report.AcceptedSeconds, "F2"));
+      if (report.Evidence.Frames > 0) {
+        var e = report.Evidence;
+        b.AppendLine("FRAME EVIDENCE (accepted intervals; ms/frame, measured main-thread self time is partial)");
+        b.AppendLine("  Game " + N(e.GameMs / e.Frames) + "; known mods " + N(e.KnownModsMs / e.Frames)
+            + "; unknown measured " + N(e.UnknownMs / e.Frames) + "; residual "
+            + N(e.ResidualMs / e.Frames) + " (signed, includes untimed/native/pacing and alignment error)");
+        b.AppendLine("  Worker elapsed " + N(e.WorkerMs / e.Frames)
+            + " (overlaps frames); parallel wait subset " + N(e.WaitMs / e.Frames)
+            + "; recorder " + N(e.RecorderMs / e.Frames) + "; panel "
+            + N(e.PanelMs / e.Frames) + "; hook estimate " + N(e.HookEstimateMs / e.Frames));
+        b.AppendLine("  Negative residual frames " + e.NegativeResidualFrames
+            + "; profiler patch/work frames " + e.ProfilerWorkFrames
+            + "; accepted unfocused frames " + e.UnfocusedFrames
+            + "; CSV queue enqueue total " + N(report.CsvQueueMs)
+            + " ms; background CSV writes " + N(report.CsvWriterMs) + " ms");
+        b.AppendLine("  Parallel wait is included in measured Game time. Profiler hook estimates can overlap timed methods.");
+        foreach (var change in e.CoverageEvents.Take(100)) b.AppendLine("  Coverage change: " + change);
+      }
       if (report.SimulationProgressAvailable) {
         b.AppendLine("  Natural completed bucket cycles: " + report.NaturalCycles + "; forced completions: "
             + report.ForcedCycles + " (TickOnce " + report.TickOnceCalls + ", FinishFullTick "

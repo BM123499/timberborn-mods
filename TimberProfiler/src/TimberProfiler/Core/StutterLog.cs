@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 
 namespace TimberProfiler.Core {
+  internal enum TimingEvidenceStatus { Pending, HeuristicMatch, Unavailable, Unmatched }
   internal readonly struct StutterMethod {
     public readonly string Name;
     public readonly string Source;
@@ -39,6 +40,7 @@ namespace TimberProfiler.Core {
     public double GpuMs = -1, CpuMainMs = -1, PresentWaitMs = -1;
     public string Cause = "";
     public string Detail = "";
+    public TimingEvidenceStatus TimingStatus = TimingEvidenceStatus.Unavailable;
 
     public double UnmeasuredMs => Math.Max(0, FrameMs - MeasuredMs);
     public bool TimingResolved => GpuMs >= 0 || CpuMainMs >= 0;
@@ -97,7 +99,8 @@ namespace TimberProfiler.Core {
         "GC " + s.Collections,
         "timed " + Ms(s.MeasuredMs - s.WaitMs) + " ms",
         "wait " + Ms(s.WaitMs) + " ms",
-        "not timed " + Ms(s.UnmeasuredMs) + " ms"
+        "not timed " + Ms(s.UnmeasuredMs) + " ms",
+        "Unity timing " + s.TimingStatus.ToString().ToLowerInvariant()
       };
       if (s.AllocatedKiB >= 0) parts.Add("allocated " + Kib(s.AllocatedKiB));
       if (s.CpuMainMs >= 0) parts.Add("main thread " + Ms(s.CpuMainMs) + " ms");

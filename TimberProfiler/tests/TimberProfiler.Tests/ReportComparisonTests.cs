@@ -50,4 +50,13 @@ public sealed class ReportComparisonTests {
     Assert.Equal(6.25, ReportComparison.Parse(newReport).TicksPerSecond);
     Assert.Equal(6.25, ReportComparison.Parse(Sample("", "20.000", "6.25")).TicksPerSecond);
   }
+
+  [Fact]
+  public void WarnsWhenCaptureModesDiffer() {
+    var withMod = ReportComparison.Parse("Capture mode: methods\n" + Sample(
+        "    Beaver Breeze 1.1\n", "30.000", "7.50"));
+    var without = ReportComparison.Parse("Capture mode: frame only (no method detours)\n" + Sample(
+        "", "25.000", "8.00"));
+    Assert.Contains("WARNING: Capture modes differ", ReportComparison.Compare(withMod, without, "Beaver Breeze"));
+  }
 }

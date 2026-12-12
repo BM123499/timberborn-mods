@@ -9,6 +9,7 @@ namespace TimberProfiler.Core {
   internal sealed class ComparedRun {
     public string[] EnabledMods = Array.Empty<string>();
     public bool Deep;
+    public string CaptureMode;
     public int Day, Beavers, Bots, Frames;
     public double Speed, ActiveSeconds, AverageMs, P50Ms, P95Ms, P99Ms, TicksPerSecond;
   }
@@ -28,6 +29,8 @@ namespace TimberProfiler.Core {
       return new ComparedRun {
         EnabledMods = mods,
         Deep = lines.Any(line => line.StartsWith("DEEP RECORDING:", StringComparison.Ordinal)),
+        CaptureMode = lines.FirstOrDefault(line => line.StartsWith("Capture mode: ", StringComparison.Ordinal))
+            ?.Substring("Capture mode: ".Length),
         ActiveSeconds = Number(lines, @"Recorded duration: ([0-9.]+) s"),
         Day = (int)Number(lines, @"Day ([0-9]+); speed"),
         Speed = Number(lines, @"Day [0-9]+; speed ([0-9.]+)x"),
@@ -59,6 +62,9 @@ namespace TimberProfiler.Core {
           + N(withoutMod.Speed, "F1") + "x, " + N(withoutMod.ActiveSeconds, "F1") + " s.");
       if (Math.Abs(withMod.Speed - withoutMod.Speed) > 0.01)
         b.AppendLine("WARNING: Selected game speeds differ; this comparison is not controlled.");
+      if (withMod.CaptureMode != null && withoutMod.CaptureMode != null
+          && !withMod.CaptureMode.Equals(withoutMod.CaptureMode, StringComparison.OrdinalIgnoreCase))
+        b.AppendLine("WARNING: Capture modes differ; instrumentation overhead and coverage may differ.");
       if (withMod.Day != withoutMod.Day || withMod.Beavers != withoutMod.Beavers
           || withMod.Bots != withoutMod.Bots)
         b.AppendLine("WARNING: Colony snapshots differ; load the same save for a stronger comparison.");

@@ -14,6 +14,12 @@
 - Method/source/overhead readings use accepted slot snapshots and the accepted-frame denominator. Session totals may still describe the whole recording, but are labeled separately. The game's singleton-bucket cursor and request count supply completed natural cycles; `TickOnce` and `FinishFullTick` are separate forced completions. A successful batch with an unexpected cursor is marked failed rather than credited. V2 must confirm Harmony reachability and ordering in game.
 - Unity `Time.timeScale` is recorded as effective speed per accepted CSV row. The game's selected speed remains a distinct value. The TXT report uses their stop-time values. This is context, not proof of achieved simulation throughput.
 
+## P2 implementation decisions
+
+- A frame evidence value is created from each accepted interval and accumulated into the TXT summary. CSV consumes the same value after a nine-frame delay, so Unity's existing eight-frame stutter resolution window can finish before serialization. Stop finalizes remaining stutters as heuristic match, unavailable or unmatched. A duration-based Unity match is explicitly heuristic, pending frame-ID validation.
+- Frame evidence stores signed residual as frame elapsed minus measured Game, known-mod and unknown-source main self time. Worker elapsed is independent and parallel wait is a subset of measured Game time. Focus, profiler work and capture conditions are separate clues. No camera or pacing cost is inferred from residual.
+- CSV schema 2 appends evidence fields to the existing leading columns. Memory is bounded to ten pending frame values, a 64 KiB text chunk and eight queued chunks. A background writer owns the temporary file only during CSV recordings; completion moves it to the final name. If the queue stalls or file writing fails, TXT remains available and records the CSV error. TXT construction and formatting occur after collection retires; the report records their measured cost. V4 must quantify queue backpressure, file I/O and per-frame allocations.
+
 
 Status is **adopt for implementation** or **trial**. A trial outcome may change the chosen hook or collection mode. Existing evidence is in [execution boundaries](EXECUTION_BOUNDARIES.md) and [diagnostics](EXISTING_DIAGNOSTICS.md).
 

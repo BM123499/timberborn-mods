@@ -95,13 +95,20 @@ namespace TimberProfiler {
     /// <summary>Frames kept in a live session (older ones are dropped; the live results need only the last minute).</summary>
     private const int LiveKeptFrames = 40000;
     private bool _checkAutoStart;
-    private readonly StringBuilder _csv = new StringBuilder();
+    private readonly StringBuilder _csvChunk = new StringBuilder();
+    private readonly Queue<FrameEvidence> _pendingCsvFrames = new Queue<FrameEvidence>();
+    private FrameCsvSpool _csvSpool;
+    private FrameEvidenceSummary _evidence = new FrameEvidenceSummary();
+    private readonly Dictionary<string, int> _sourceColumnIndex = new Dictionary<string, int>();
+    private long _lastEvidenceRecorderTicks, _lastEvidencePanelTicks, _lastEvidenceCalls;
+    private int _lastEvidenceCoverageVersion = -1, _evidenceHookCount, _evidenceHotCount;
+    private long _csvEnqueueTicks;
+    private string _csvError;
     private readonly List<ModColumn> _modColumns = new List<ModColumn>();
     private sealed class ModColumn {
       public string Name;
       public string CsvName;
       public Probes.Slot[] Slots;
-      public long LastMainTicks;
     }
     public static Recorder Instance { get; private set; }
     /// <summary>Measuring: a live session or a recording to a file.</summary>
@@ -300,6 +307,10 @@ namespace TimberProfiler {
       _currentProgress.CopyInto(_lastProgress);
       _acceptedRecorderTicks = _ownRecorderTicks;
       _acceptedPanelTicks = _ownPanelTicks;
+      var frameMetrics = _modMetrics.DrainFrame();
+      var evidence = CaptureEvidence(interval, ms, stutterRecord, frameMetrics);
+      _evidence.Add(evidence);
+      if (_writeCsv) QueueCsv(evidence);
       Probes.NextFrame();
       if (Probes.Slots.Count != _slotCount) {
         // Callers of too-hot methods are hooked during the recording: keep the per-mod columns' lists current.
@@ -310,28 +321,80 @@ namespace TimberProfiler {
           mod.Slots = Probes.Slots.Where(s => mod.Name == "Unknown/other"
               ? !known.Contains(s.Source) : s.Source == mod.Name).ToArray();
       }
-      var frameMetrics = _modMetrics.DrainFrame();
-      if (_writeCsv) {
-        FrameCsv.FramePrefix(_csv, (int)_frames, ms, _intervals.AcceptedVisits, tickDelta, stutter);
-        foreach (var mod in _modColumns) {
-          long total = 0;
-          foreach (var slot in mod.Slots) total += slot.AcceptedMainTicks;
-          _csv.Append(',').Append((ProbeAccounting.Delta(total, mod.LastMainTicks) * 1000.0 / Stopwatch.Frequency)
-              .ToString("F4", CultureInfo.InvariantCulture));
-          mod.LastMainTicks = total;
-        }
-        _csv.Append(',').Append(FrameCsv.Escape(string.Join("|", frameMetrics
-            .Select(m => m.Source + "/" + m.Kind + "/" + m.Name + "="
-                + m.Total.ToString("F4", CultureInfo.InvariantCulture)))));
-        _csv.Append(',').Append(FrameCsv.Escape(stutterRecord == null ? ""
-            : stutterRecord.Cause + ": " + stutterRecord.Detail));
-        FrameCsv.IntervalSuffix(_csv, interval, _acceptedProgress.NaturalCycles,
-            _acceptedProgress.ForcedCycles, _diagnostics.SelectedSpeed, Time.timeScale,
-            _intervals.ExcludedMilliseconds);
-        _csv.AppendLine();
-      }
       Live.Frame(ms, _history.Count, _intervals.AcceptedVisits, _acceptedRecorderTicks,
           _acceptedPanelTicks, Probes.Slots, _acceptedProgress.NaturalCycles, _acceptedProgress.ForcedCycles);
+    }
+
+    private FrameEvidence CaptureEvidence(FrameInterval interval, double frameMs, Stutter stutter,
+        ModMetric[] metrics) {
+      var frame = new FrameEvidence {
+        Interval = interval, FrameMs = frameMs, Stutter = stutter,
+        Visits = _intervals.AcceptedVisits, NaturalCycles = _acceptedProgress.NaturalCycles,
+        ForcedCycles = _acceptedProgress.ForcedCycles,
+        SelectedSpeed = _diagnostics.SelectedSpeed, EffectiveSpeed = Time.timeScale,
+        ExcludedTotalMs = _intervals.ExcludedMilliseconds,
+        ModMs = _writeCsv ? new double[_modColumns.Count] : null,
+        ModMetrics = _writeCsv ? string.Join("|", metrics.Select(m => m.Source + "/" + m.Kind + "/"
+            + m.Name + "=" + m.Total.ToString("F4", CultureInfo.InvariantCulture))) : null,
+        ProfilerWork = Probes.ProfilerWorkThisFrame, Focused = Application.isFocused
+      };
+      if (_lastEvidenceCoverageVersion != interval.CoverageVersion) {
+        _lastEvidenceCoverageVersion = interval.CoverageVersion;
+        _evidenceHookCount = Probes.Slots.Count(slot => !slot.TooHot)
+            + (SimulationHooks.Active ? 4 : 0);
+        _evidenceHotCount = Probes.Slots.Count(slot => slot.TooHot);
+      }
+      frame.HookCount = _evidenceHookCount;
+      frame.HotCount = _evidenceHotCount;
+      long calls = 0;
+      foreach (var slot in Probes.Slots) {
+        var mainTicks = ProbeAccounting.Delta(slot.AcceptedMainTicks, slot.LastEvidenceMainTicks);
+        var workerTicks = ProbeAccounting.Delta(slot.AcceptedWorkerTicks, slot.LastEvidenceWorkerTicks);
+        slot.LastEvidenceMainTicks = slot.AcceptedMainTicks;
+        slot.LastEvidenceWorkerTicks = slot.AcceptedWorkerTicks;
+        var mainMs = Ms(mainTicks);
+        frame.WorkerMs += Ms(workerTicks);
+        calls += slot.AcceptedMainCalls;
+        if (slot.MethodKind == Probes.Kind.ParallelTickWait) frame.WaitMs += mainMs;
+        if (slot.Source == "Game") frame.GameMs += mainMs;
+        else if (_sourceColumnIndex.TryGetValue(slot.Source, out var index)) {
+          frame.KnownModsMs += mainMs;
+          if (frame.ModMs != null) frame.ModMs[index] += mainMs;
+        } else {
+          frame.UnknownMs += mainMs;
+          if (frame.ModMs != null) frame.ModMs[frame.ModMs.Length - 1] += mainMs;
+        }
+      }
+      frame.ResidualMs = frameMs - frame.GameMs - frame.KnownModsMs - frame.UnknownMs;
+      frame.RecorderMs = Ms(ProbeAccounting.Delta(_acceptedRecorderTicks, _lastEvidenceRecorderTicks));
+      frame.PanelMs = Ms(ProbeAccounting.Delta(_acceptedPanelTicks, _lastEvidencePanelTicks));
+      frame.HookEstimateMs = Probes.HookCostMs * ProbeAccounting.Delta(calls, _lastEvidenceCalls);
+      _lastEvidenceRecorderTicks = _acceptedRecorderTicks;
+      _lastEvidencePanelTicks = _acceptedPanelTicks;
+      _lastEvidenceCalls = calls;
+      return frame;
+    }
+
+    private void QueueCsv(in FrameEvidence frame) {
+      _pendingCsvFrames.Enqueue(frame);
+      if (_pendingCsvFrames.Count > 9) WriteCsvFrame(_pendingCsvFrames.Dequeue());
+    }
+
+    private void WriteCsvFrame(in FrameEvidence frame) {
+      if (!_writeCsv) return;
+      FrameCsv.Write(_csvChunk, frame);
+      if (_csvChunk.Length >= 65536) FlushCsvChunk();
+    }
+
+    private void FlushCsvChunk() {
+      if (!_writeCsv || _csvChunk.Length == 0) return;
+      var started = Stopwatch.GetTimestamp();
+      try { _csvSpool.Submit(_csvChunk.ToString()); _csvChunk.Clear(); }
+      catch (Exception e) {
+        _csvError = e.Message;
+        _writeCsv = false;
+        Debug.LogWarning("[TimberProfiler] Frame CSV stopped: " + e.Message);
+      } finally { _csvEnqueueTicks += Stopwatch.GetTimestamp() - started; }
     }
 
     /// <summary>
@@ -465,6 +528,15 @@ namespace TimberProfiler {
       _lastProgress = new SimulationProgress();
       _currentProgress = new SimulationProgress();
       _modColumns.Clear();
+      _sourceColumnIndex.Clear();
+      _pendingCsvFrames.Clear();
+      _csvChunk.Clear();
+      _csvSpool = null;
+      _csvError = null;
+      _csvEnqueueTicks = 0;
+      _evidence = new FrameEvidenceSummary();
+      _lastEvidenceRecorderTicks = _lastEvidencePanelTicks = _lastEvidenceCalls = 0;
+      _lastEvidenceCoverageVersion = -1;
       if (save) LastReportPath = null;
       try {
         SavesReport = save;
@@ -541,8 +613,22 @@ namespace TimberProfiler {
           Name = "Unknown/other", CsvName = "unknown_other_ms",
           Slots = Probes.Slots.Where(slot => !knownSources.Contains(slot.Source)).ToArray()
         });
-        _csv.Clear();
-        if (_writeCsv) FrameCsv.Header(_csv, _modColumns.Select(mod => mod.CsvName));
+        for (var i = 0; i < _modColumns.Count - 1; i++)
+          _sourceColumnIndex[_modColumns[i].Name] = i;
+        if (_writeCsv) {
+          try {
+            var folder = Path.Combine(Application.persistentDataPath, "TimberProfiler");
+            Directory.CreateDirectory(folder);
+            var pending = Path.Combine(folder, ".pending-" + Guid.NewGuid().ToString("N") + ".csv");
+            FrameCsv.Header(_csvChunk, _modColumns.Select(mod => mod.CsvName));
+            _csvSpool = new FrameCsvSpool(pending, _csvChunk.ToString());
+            _csvChunk.Clear();
+          } catch (Exception e) {
+            _csvError = e.Message;
+            _writeCsv = false;
+            Debug.LogWarning("[TimberProfiler] Frame CSV unavailable: " + e.Message);
+          }
+        }
         _start = _last = Stopwatch.GetTimestamp();
         _intervals = new FrameIntervalLedger(_start);
         SimulationHooks.CopyTo(_lastProgress);
@@ -562,6 +648,8 @@ namespace TimberProfiler {
         catch (Exception removal) { RetireHooks(false); Debug.LogWarning("[TimberProfiler] Hook removal failed after start error: " + removal.Message); }
         _modMetrics.Stop();
         _diagnostics.Stop();
+        try { _csvSpool?.Dispose(); } catch (Exception disposal) { Debug.LogWarning("[TimberProfiler] CSV cleanup failed: " + disposal.Message); }
+        _csvSpool = null;
         Debug.LogError("[TimberProfiler] Recording could not start: " + e);
       }
     }
@@ -585,9 +673,15 @@ namespace TimberProfiler {
       } else if (!keepHooks || !SafeToUnpatch() && !_wantLive && !_loadHookRequested)
         _pendingUninstall = true;
       _diagnostics.Stop();
+      if (_writeCsv) {
+        while (_pendingCsvFrames.Count > 0) WriteCsvFrame(_pendingCsvFrames.Dequeue());
+        FlushCsvChunk();
+      }
       try { _hotCache?.Save(); }
       catch (Exception e) { Debug.LogWarning("[TimberProfiler] Could not save hot-method exclusions: " + e.Message); }
       if (!save) {
+        try { _csvSpool?.Dispose(); } catch (Exception e) { Debug.LogWarning("[TimberProfiler] CSV cleanup failed: " + e.Message); }
+        _csvSpool = null;
         Debug.Log("[TimberProfiler] Live measuring stopped");
         return;
       }
@@ -597,15 +691,30 @@ namespace TimberProfiler {
         Directory.CreateDirectory(folder);
         var stem = Path.Combine(folder, "TimberProfiler_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")
             + "_" + Guid.NewGuid().ToString("N").Substring(0, 8));
-        using (var writer = new StreamWriter(new FileStream(stem + ".txt", FileMode.CreateNew)))
-          writer.Write(RunReportWriter.Write(BuildReport(seconds, excludedSeconds, frameStats), Stopwatch.Frequency));
-        if (_writeCsv)
-          using (var writer = new StreamWriter(new FileStream(stem + ".csv", FileMode.CreateNew)))
-            writer.Write(_csv.ToString());
+        if (_writeCsv) {
+          try { _csvSpool.CompleteTo(stem + ".csv"); }
+          catch (Exception csvFailure) {
+            _csvError = csvFailure.Message;
+            _writeCsv = false;
+            Debug.LogWarning("[TimberProfiler] Frame CSV could not be finalized: " + csvFailure.Message);
+          }
+        }
+        var buildStarted = Stopwatch.GetTimestamp();
+        var report = BuildReport(seconds, excludedSeconds, frameStats);
+        var buildMs = Ms(Stopwatch.GetTimestamp() - buildStarted);
+        var formatStarted = Stopwatch.GetTimestamp();
+        var text = RunReportWriter.Write(report, Stopwatch.Frequency);
+        var formatMs = Ms(Stopwatch.GetTimestamp() - formatStarted);
+        text += "Report build " + buildMs.ToString("F2", CultureInfo.InvariantCulture)
+            + " ms; TXT formatting " + formatMs.ToString("F2", CultureInfo.InvariantCulture) + " ms.\n";
+        using (var writer = new StreamWriter(new FileStream(stem + ".txt", FileMode.CreateNew))) writer.Write(text);
         LastReportPath = stem + ".txt";
         Debug.Log("[TimberProfiler] Report written to " + stem + ".txt");
       } catch (Exception e) {
         Debug.LogError("[TimberProfiler] Report could not be saved: " + e);
+      } finally {
+        try { _csvSpool?.Dispose(); } catch (Exception e) { Debug.LogWarning("[TimberProfiler] CSV cleanup failed: " + e.Message); }
+        _csvSpool = null;
       }
     }
 
@@ -617,6 +726,10 @@ namespace TimberProfiler {
           .Concat(new[] { new { Name = "Game", Slots = allSlots.Where(s => s.Source == "Game").ToArray() } });
       return new RunReport {
         ActiveSeconds = seconds, ExcludedSeconds = excludedSeconds,
+        ScreenWidth = Screen.width, ScreenHeight = Screen.height,
+        VSyncCount = QualitySettings.vSyncCount, TargetFrameRate = Application.targetFrameRate,
+        Evidence = _evidence, CsvError = _csvError, CsvQueueMs = Ms(_csvEnqueueTicks),
+        CsvWriterMs = _csvSpool == null ? 0 : Ms(_csvSpool.WriteTicks),
         AcceptedSeconds = (_intervals?.AcceptedMilliseconds ?? 0) / 1000.0,
         PartialStartMs = _intervals?.PartialStartMilliseconds ?? 0,
         PartialEndMs = _intervals?.PartialEndMilliseconds ?? 0,

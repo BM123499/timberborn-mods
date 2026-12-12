@@ -13,17 +13,24 @@ public sealed class FrameCsvTests {
       CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
       var output = new StringBuilder();
       FrameCsv.Header(output, new[] { "mod_beaver_currents_ms", "mod_other_ms" });
-      FrameCsv.FramePrefix(output, 3, 16.25, 42, 2, true);
-      output.Append(",0.5000,0.0000,Beaver Breeze/counter/Air ticks dropped=1.0000,Garbage collection: 1 collection");
       var interval = new FrameInterval(7, 4, 3, 100, 116, IntervalStatus.Accepted, 2, 9);
-      FrameCsv.IntervalSuffix(output, interval, 1, 0, 3, 2.5f, 12);
-      output.AppendLine();
+      var stutter = new Stutter { Cause = "provisional", TimingStatus = TimingEvidenceStatus.Pending };
+      var frame = new FrameEvidence {
+        Interval = interval, FrameMs = 16.25, Visits = 42, ModMs = new[] { 0.5, 0.0 },
+        ModMetrics = "Beaver Breeze/counter/Air ticks dropped=1.0000", Stutter = stutter,
+        NaturalCycles = 1, SelectedSpeed = 3, EffectiveSpeed = 2.5f, ExcludedTotalMs = 12,
+        GameMs = 5, KnownModsMs = 0.5, ResidualMs = 10.75, WorkerMs = 1.5, Focused = true
+      };
+      stutter.Cause = "final";
+      stutter.TimingStatus = TimingEvidenceStatus.HeuristicMatch;
+      FrameCsv.Write(output, frame);
 
       var rows = output.ToString().Trim().Split('\n');
       Assert.Equal("frame,frame_ms,cumulative_singleton_visits,singleton_visit_delta,stutter,mod_beaver_currents_ms,mod_other_ms,mod_metrics,"
-          + "stutter_cause,session_id,interval_id,start_timestamp,end_timestamp,interval_status,coverage_version,natural_cycles,forced_cycles,selected_speed,effective_speed,excluded_total_ms", rows[0].TrimEnd('\r'));
-      Assert.Equal("3,16.2500,42,2,1,0.5000,0.0000,Beaver Breeze/counter/Air ticks dropped=1.0000,"
-          + "Garbage collection: 1 collection,7,4,100,116,accepted,9,1,0,3.000,2.500,12.000", rows[1].TrimEnd('\r'));
+          + "stutter_cause,session_id,interval_id,start_timestamp,end_timestamp,interval_status,coverage_version,natural_cycles,forced_cycles,selected_speed,effective_speed,excluded_total_ms,schema_version,game_ms,known_mods_ms,unknown_ms,measured_main_ms,residual_ms,worker_elapsed_ms,wait_subset_ms,recorder_ms,panel_ms,hook_estimate_ms,profiler_work,focused,hook_count,hot_count,stutter_timing_status", rows[0].TrimEnd('\r'));
+      Assert.StartsWith("3,16.2500,42,2,1,0.5000,0.0000,Beaver Breeze/counter/Air ticks dropped=1.0000,"
+          + "final: ,7,4,100,116,accepted,9,1,0,3.000,2.500,12.000,2,5.0000,0.5000,0.0000,5.5000,10.7500,1.5000", rows[1].TrimEnd('\r'));
+      Assert.EndsWith(",heuristicmatch", rows[1].TrimEnd('\r'));
     } finally {
       CultureInfo.CurrentCulture = previousCulture;
     }

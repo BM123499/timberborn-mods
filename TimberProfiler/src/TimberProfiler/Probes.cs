@@ -41,6 +41,7 @@ namespace TimberProfiler {
       public List<string> Includes;
       /// <summary>Main-thread self time in the frame <see cref="FrameStamp"/> (older stamps mean none).</summary>
       public long FrameTicks, FrameStamp;
+      public long LastEvidenceMainTicks, LastEvidenceWorkerTicks;
 
 
     }

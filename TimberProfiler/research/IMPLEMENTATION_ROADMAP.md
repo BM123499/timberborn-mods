@@ -27,7 +27,18 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 | Session and interval IDs, accepted/partial/excluded windows, aligned method and source totals, coverage version, selected/effective speed | **Implemented** | Deterministic frame and counter tests pass. Focus and Unity ordering require V2. |
 | A1–A3 normal batches, singleton/entity buckets, completed natural and forced cycles | **Prototype implemented** | Source-supported arithmetic and unit tests pass. Hook reachability, cursor interpretation and exceptional paths require V2. |
 | P1 runtime exit criteria | **Partially complete** | No game session has yet validated frame IDs, focus transitions, paused save, forced completion or independent worker behavior. |
-| P2–P4 | **Pending** | No P2 work was started. |
+| P2–P4 | **Pending at P1 commit** | See current P2 status below. |
+
+## Status after P2 implementation
+
+| Work | Status | Evidence or gate |
+|---|---|---|
+| Versioned frame record for TXT/CSV with Game, known mods, unknown measured, signed residual, separate worker and wait, profiler work, focus and coverage | **Implemented** | Core tests reconcile fields; V3 game run pending. |
+| Delayed stutter CSV and explicit heuristic/unmatched/unavailable timing status | **Implemented** | Delayed record serialization tested; Unity timing correlation remains a heuristic pending V3/V7. |
+| Bounded CSV queue and temporary file, background chunk writes, capture conditions, capture-mode comparison warning, separately timed report build/format/CSV queue/UI work | **Implemented** | 39 unit tests and non-deploying build pass; V4 must quantify impact and exercise slow disk/failure. |
+| Frame-level camera/present-pacing attribution and asynchronous TXT finalization | **Pending** | Current residual explicitly retains pacing/native/unknown work. Per-frame Unity alignment requires V7; synchronous TXT is built after capture retires. |
+| P2 runtime exit criteria | **Partially complete** | No Timberborn session has yet validated report reconciliation, hook reachability, CSV finalization, or overhead claims. |
+| P3–P4 | **Pending** | No P3 work was started. |
 
 ## Audit anchors for P0–P2
 
