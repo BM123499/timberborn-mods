@@ -1,18 +1,11 @@
 ## :stopwatch: Timber Profiler 1.1.0
 
-The second release improves how Timber Profiler measures and explains colony slowdowns. New installations start in Frame only; Methods adds measured game and mod code time.
+This update improves measurement and diagnosis beyond the 1.0 release:
 
-**See it at a glance**
-- **Alt+P** opens the panel. It measures live while open and keeps the last minute, with no file and no time limit
-- **Compact:** a small strip for the side of the screen with FPS, a rating and the slowest 1%; measured mod share appears with method timing enabled
-- **Summary:** a frame graph, measured code time when enabled, and unattributed time
+- **Frame only** is the default for new installations. It shows FPS and frame times without method hooks; existing settings keep their selected mode.
+- **Phases** is a new option for shared game update and tick timing. Worker batch timing is optional and off by default.
+- **Reports** now reconcile frame and simulation counts and separate measured code, unattributed time, worker time and coverage gaps.
+- **Mod attribution** matches loaded code to mod DLLs and leaves unknown or ambiguous ownership visible.
+- **Stutters** show multiple provisional clues. The panel also flags sustained low FPS that does not appear as an isolated spike.
 
-**Find the cause**
-- **Methods:** every timed method, sortable and searchable, grouped by category or by mod
-- **Stutters:** isolated slow frames with provisional clues, plus a sustained slowdown notice
-- **System:** CPU and GPU time, memory, garbage collection and the game's own timers
-
-**Share it**
-- **Record** saves a text report you can send to a mod author when something is slow
-
-Reports now distinguish measured code, unattributed time and provisional stutter clues. Phases offers shared game timing with worker capture optional. Feedback is welcome!
+Feedback on the new capture modes and reports is welcome!

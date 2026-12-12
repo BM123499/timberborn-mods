@@ -1,17 +1,16 @@
 Version 1.1.0
 
-* Frame only is the default for new installations: live FPS and frame times with no method hooks. Existing capture mode preferences are kept.
-* Added Phases capture for shared game dispatch and exact parallel wait. Worker batch timing is optional and off by default.
-* Improved frame and simulation accounting, report reconciliation, and bounded CSV output. Reports distinguish measured code, unattributed time and coverage gaps.
-* Matched loaded code to enabled mods by module identity; unknown and ambiguous ownership stays visible.
-* Added contextual stutter clues, provisional confidence and a sustained slowdown notice.
-* Disabled an unsafe save observation hook after a Harmony patch failure. Screenshot request annotation remains available.
+* New Frame only capture mode is the default for new installations. It measures FPS and frame times without method hooks; existing capture mode choices stay as they were.
+* New Phases mode shows shared game update and tick timing, including parallel wait. Worker batch timing is optional and off by default.
+* More reliable frame and simulation accounting. TXT and CSV reports now reconcile frame IDs and show measured code, unattributed time, worker time and coverage gaps separately.
+* More accurate mod code ownership through DLL identity matching; unknown or ambiguous modules are shown instead of being assigned to the wrong mod.
+* Better stutter evidence with multiple clues and explicit uncertainty. The panel now calls out sustained low FPS even when there is no isolated spike.
 
 Version 1.0.0
 
-* First release: live FPS and measured mod methods in a panel styled like the game.
+* First release: live FPS and the cost of every mod in a panel styled like the game. Works with any mod.
 * Three views: Compact, a small strip for the side of the screen; Summary; and Detailed, with methods, stutters, system and mod metrics.
 * Measures live while the panel is open, keeping the last minute, with no file and no time limit.
 * Record saves a text report, and optionally a frame CSV, to share with mod authors.
-* One-mod deep scan for modders.
+* Deep recording of one mod's methods, for modders.
 * Game, Classic and Light themes. Alt+P opens the panel and Alt+Shift+P records; both can be changed in Controls.
