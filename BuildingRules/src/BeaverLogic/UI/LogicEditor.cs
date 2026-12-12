@@ -345,9 +345,14 @@ namespace BeaverLogic.UI {
     private IEnumerable<(string, Func<Node>)> ConditionFactories() {
       var readings = _building.Readings;
       var good = DefaultGood();
+      // Goods held outside a workshop (a breeding pod, an engine, a gatherer's flag); storages have their own.
+      var holds = !readings.HasRecipes && !readings.HasStockpile;
+      var inputs = holds ? readings.HeldGoods(true) : new List<string>();
+      var outputs = holds ? readings.HeldGoods(false) : new List<string>();
       if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply
           || readings.Yields != null || readings.HasProductivity || readings.HasStockpile
-          || readings.HasConstruction || readings.HasBreeding || readings.Wonder) {
+          || readings.HasConstruction || readings.HasBreeding || readings.Wonder || readings.IsHome
+          || readings.Planting != null || inputs.Count > 0 || outputs.Count > 0) {
         yield return (_text.T("Picker.ThisBuilding"), null);
       }
       if (readings.HasConstruction) {
@@ -366,6 +371,25 @@ namespace BeaverLogic.UI {
           yield return (_text.T("Leaf.MeasureGood", _text.MeasureName(Measure.InputStock), _text.GoodName(id)),
               () => new MeasureCondition(Measure.InputStock, id, Direction.AtLeast, amount));
         }
+      }
+      if (!readings.Wonder && inputs.Count > 0) {
+        var first = inputs[0];
+        yield return (_text.MeasureName(Measure.InputStock),
+            () => new MeasureCondition(Measure.InputStock, first, Direction.Below, 1));
+      }
+      if (outputs.Count > 0) {
+        yield return (_text.MeasureName(Measure.OutputStock),
+            () => new MeasureCondition(Measure.OutputStock, "", Direction.Above, 0));
+      }
+      if (readings.IsHome) {
+        yield return (_text.MeasureName(Measure.Residents),
+            () => new MeasureCondition(Measure.Residents, "", Direction.Below, 1));
+        yield return (_text.MeasureName(Measure.FreeBedsHere),
+            () => new MeasureCondition(Measure.FreeBedsHere, "", Direction.Above, 0));
+      }
+      if (readings.Planting != null) {
+        yield return (_text.MeasureName(Measure.SpotsToPlant),
+            () => new MeasureCondition(Measure.SpotsToPlant, "", Direction.Above, 0));
       }
       if (readings.HasRecipes) {
         yield return (_text.T("Leaf.Inputs"), () => new InputsCondition());
@@ -439,6 +463,21 @@ namespace BeaverLogic.UI {
         yield return (_text.MeasureName(Measure.DistrictWellbeing), () => new MeasureCondition(Measure.DistrictWellbeing, "", Direction.Below, 10));
         var need = _text.Needs.FirstOrDefault()?.Id ?? "";
         yield return (_text.MeasureName(Measure.DistrictNeed), () => new MeasureCondition(Measure.DistrictNeed, need, Direction.Below, 50));
+        yield return (_text.T("Picker.Population"), null);
+        yield return (_text.MeasureName(Measure.DistrictPopulation), () => new MeasureCondition(Measure.DistrictPopulation, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictAdults), () => new MeasureCondition(Measure.DistrictAdults, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictChildren), () => new MeasureCondition(Measure.DistrictChildren, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictOccupiedBeds), () => new MeasureCondition(Measure.DistrictOccupiedBeds, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictFreeBeds), () => new MeasureCondition(Measure.DistrictFreeBeds, "", Direction.Below, 5));
+        yield return (_text.MeasureName(Measure.DistrictJobs), () => new MeasureCondition(Measure.DistrictJobs, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictEmployed), () => new MeasureCondition(Measure.DistrictEmployed, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictVacancies), () => new MeasureCondition(Measure.DistrictVacancies, "", Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.DistrictWorkers), () => new MeasureCondition(Measure.DistrictWorkers, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictHealthyWorkers), () => new MeasureCondition(Measure.DistrictHealthyWorkers, "", Direction.Below, 50));
+        yield return (_text.MeasureName(Measure.DistrictUnhealthyWorkers), () => new MeasureCondition(Measure.DistrictUnhealthyWorkers, "", Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.DistrictContaminated), () => new MeasureCondition(Measure.DistrictContaminated, "", Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.DistrictContaminatedAdults), () => new MeasureCondition(Measure.DistrictContaminatedAdults, "", Direction.Above, 0));
+        yield return (_text.MeasureName(Measure.DistrictContaminatedChildren), () => new MeasureCondition(Measure.DistrictContaminatedChildren, "", Direction.Above, 0));
       }
       if (readings.HasPower) {
         yield return (_text.T("Picker.Power"), null);
@@ -453,6 +492,8 @@ namespace BeaverLogic.UI {
       yield return (_text.MeasureName(Measure.DaysUntilTemperate), () => new MeasureCondition(Measure.DaysUntilTemperate, "", Direction.Below, 1));
       yield return (_text.T("Palette.Hours"), () => new HoursCondition(6, 18));
       yield return (_text.T("Leaf.WorkingHours"), () => new WorkingHoursCondition(true));
+      yield return (_text.MeasureName(Measure.DayNumber), () => new MeasureCondition(Measure.DayNumber, "", Direction.AtLeast, 10));
+      yield return (_text.MeasureName(Measure.CycleNumber), () => new MeasureCondition(Measure.CycleNumber, "", Direction.AtLeast, 2));
       if (readings.HasIntakeWater || readings.HasOutletWater) {
         yield return (_text.T("Picker.Water"), null);
         // The intake's (upstream, only spot) first, then the outlet's (downstream).
@@ -1988,7 +2029,9 @@ namespace BeaverLogic.UI {
       Measure.SciencePoints => 100f,
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
           or Measure.DistrictUnemployed or Measure.Workers or Measure.Visitors or Measure.DistrictWellbeing => 1f,
-      Measure.SupplyHours => 1f,
+      Measure.SupplyHours or Measure.Residents or Measure.FreeBedsHere or Measure.SpotsToPlant or Measure.DayNumber
+          or Measure.CycleNumber => 1f,
+      _ when DistrictMeasures.IsPopulation(measure) => 1f,
       Measure.Variable or Measure.GlobalVariable => 1f,
       _ => 0.5f,
     };
@@ -2154,13 +2197,6 @@ namespace BeaverLogic.UI {
     /// that matter for its input and output conditions), then every other good. A null action is a caption.
     /// </summary>
     private IEnumerable<(string, VisualElement, Action)> GoodChoices(MeasureCondition m) {
-      if (m.Measure == Measure.InputStock && _building.Readings.Wonder is { } wonder && wonder) {
-        foreach (var required in wonder.RequiredGoods) {
-          var id = required.Id;
-          yield return (_text.GoodName(id), GoodIcon(id, 24), () => m.Good = id);
-        }
-        yield break;
-      }
       if (m.Measure == Measure.ReadyToCollect && _building.Readings.Yields is { } yields) {
         // Only what this building collects: everything together, then each good.
         yield return (_text.T("Picker.ThisBuilding"), null, null);
@@ -2168,6 +2204,20 @@ namespace BeaverLogic.UI {
         foreach (var id in yields.Goods.Where(g => _goods.HasGood(g))) {
           var good = id;
           yield return (_goods.GetGood(id).PluralDisplayName.Value, Icon(_goodDescriber.GetIcon(id)), () => m.Good = good);
+        }
+        yield break;
+      }
+      var holder = _building.Readings;
+      if (m.Measure is Measure.InputStock or Measure.OutputStock && !holder.HasRecipes) {
+        // Only what it holds: a pod's nutrients, an engine's fuel, what a flag gathered.
+        var output = m.Measure == Measure.OutputStock;
+        yield return (_text.T("Picker.ThisBuilding"), null, null);
+        if (output) {
+          yield return (_text.T("Good.Products"), null, () => m.Good = "");
+        }
+        foreach (var id in holder.HeldGoods(!output)) {
+          var good = id;
+          yield return (_text.GoodName(id), GoodIcon(id, 24), () => m.Good = good);
         }
         yield break;
       }

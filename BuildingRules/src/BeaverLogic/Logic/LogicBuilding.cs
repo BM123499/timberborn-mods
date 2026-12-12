@@ -16,6 +16,7 @@ using Timberborn.ConstructionSites;
 using Timberborn.Reproduction;
 using Timberborn.Debugging;
 using Timberborn.DistributionSystem;
+using Timberborn.DwellingSystem;
 using Timberborn.DuplicationSystem;
 using Timberborn.Explosions;
 using Timberborn.FireworkSystem;
@@ -339,7 +340,8 @@ namespace BeaverLogic.Logic {
           YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>(),
           name => _locals.TryGetValue(name, out var value) ? value : 0f, GetComponent<Stockpile>(),
           () => _finishedBatches, gauge, _site, GetComponent<BreedingPod>(),
-          GetComponent<WonderInventory>());
+          GetComponent<WonderInventory>(), GetComponent<Inventories>(), GetComponent<Dwelling>(),
+          PlantingCounter.For(this, _services.Planting));
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;

@@ -38,6 +38,11 @@ Construction sites have logic too: while a building is being built its rules can
 progress at least 100 → Warning" tells you when it is finished. Breeding pods have **Breeding progress**, and stream
 gauges **Greatest depth** and a **Reset** action.
 
+Conditions also cover the game's population counts (adults, kits, jobs, vacancies, healthy and contaminated beavers and
+more), what any building holds (a breeding pod's nutrients, an engine's fuel, what a gatherer brought in), a home's
+residents and free beds, the tiles a forester or farmhouse can plant, and the day and cycle number. The job and worker counts
+are beavers only (no bots); spots to plant leaves out tiles a beaver is already heading to.
+
 Each active building checks its rules once every ten simulation ticks. A counter such as `x = x + 1` advances once
 per check. Completed workshop batches are counted from production events, including batches between checks.
 TimberProfiler can record Beaver Logic evaluation, rule engine, district need reading, building panel, and editor

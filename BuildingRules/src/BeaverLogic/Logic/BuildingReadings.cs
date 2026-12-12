@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using BeaverLogic.Core.Blocks;
 using Timberborn.Attractions;
 using Timberborn.Automation;
@@ -17,6 +19,9 @@ using Timberborn.GameCycleSystem;
 using Timberborn.GameDistricts;
 using Timberborn.Goods;
 using Timberborn.GoodsSampling;
+using Timberborn.InventorySystem;
+using Timberborn.Planting;
+using Timberborn.Population;
 using Timberborn.HazardousWeatherSystem;
 using Timberborn.ResourceCountingSystem;
 using Timberborn.TimeSystem;
@@ -49,13 +54,36 @@ namespace BeaverLogic.Logic {
     public readonly GlobalGoodSamplingRegistry GlobalSamples;
     public readonly IBlockService Blocks;
     public readonly GlobalVariables Globals;
+    public readonly PlantingService Planting;
+    private readonly PopulationService _population;
+    private readonly PopulationDataCollector _collector;
+    private readonly Dictionary<DistrictCenter, (int Frame, PopulationData Data)> _districtPopulations = new();
+
+    /// <summary>The counts the game's population counter shows, of one district, collected once per frame.</summary>
+    public PopulationData PopulationOf(DistrictCenter district) {
+      if (!_districtPopulations.TryGetValue(district, out var cached)) {
+        cached = (-1, new PopulationData());
+      }
+      if (cached.Frame != Time.frameCount) {
+        _collector.CollectData(district, cached.Data);
+        _districtPopulations[district] = (Time.frameCount, cached.Data);
+      }
+      return cached.Data;
+    }
+
+    /// <summary>The same counts for the whole settlement (the game keeps them).</summary>
+    public PopulationData GlobalPopulation => _population.GlobalPopulationData;
 
     public ReadingServices(ResourceCountingService resourceCounting, IGoodService goods, WeatherService weather,
                            HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
                            IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
                            ScienceService science, DistrictCenterRegistry districts,
                            GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder,
-                           WellbeingService wellbeing, IBlockService blocks, GlobalVariables globals) {
+                           WellbeingService wellbeing, IBlockService blocks, GlobalVariables globals, PlantingService planting,
+                           PopulationService population, PopulationDataCollector collector) {
+      Planting = planting;
+      _population = population;
+      _collector = collector;
       Globals = globals;
       Blocks = blocks;
       Wellbeing = wellbeing;
@@ -85,6 +113,9 @@ namespace BeaverLogic.Logic {
     private readonly ConstructionSite _site;
     private readonly BreedingPod _pod;
     private readonly WonderInventory _wonder;
+    private readonly Inventories _inventories;
+    private readonly Dwelling _dwelling;
+    private readonly PlantingCounter _planting;
     private readonly System.Func<float?> _finishedBatches;
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
@@ -110,7 +141,11 @@ namespace BeaverLogic.Logic {
                             YieldCounter yields = null, WorkshopProductivityCounter productivity = null,
                             System.Func<string, float?> local = null, Stockpile stockpile = null,
                             System.Func<float?> finishedBatches = null, StreamGauge streamGauge = null,
-                            ConstructionSite site = null, BreedingPod pod = null, WonderInventory wonder = null) {
+                            ConstructionSite site = null, BreedingPod pod = null, WonderInventory wonder = null, Inventories inventories = null,
+                            Dwelling dwelling = null, PlantingCounter planting = null) {
+      _inventories = inventories ? inventories : null;
+      _dwelling = dwelling ? dwelling : null;
+      _planting = planting;
       _wonder = wonder ? wonder : null;
       _site = site ? site : null;
       _pod = pod ? pod : null;
@@ -145,6 +180,46 @@ namespace BeaverLogic.Logic {
     public bool HasStreamGauge => _streamGauge;
     /// <summary>A wonder: it takes goods of its own before it can launch.</summary>
     public WonderInventory Wonder => _wonder;
+    public bool IsHome => _dwelling;
+    /// <summary>A forester or farmhouse: what's ready to be planted.</summary>
+    public PlantingCounter Planting => _planting;
+
+    /// <summary>
+    /// The building's inventories that take goods in (<paramref name="input"/>) or give them out, without the
+    /// construction site's. Read when asked: the game attaches them after this is made.
+    /// </summary>
+    private IEnumerable<Inventory> Held(bool input) => _inventories == null
+        ? Enumerable.Empty<Inventory>()
+        : _inventories.AllInventories.Where(i => (!_site || i != _site.Inventory) && (input ? i.IsInput : i.IsOutput));
+
+    public List<string> HeldGoods(bool input) {
+      var goods = new SortedSet<string>(System.StringComparer.Ordinal);
+      foreach (var inventory in Held(input)) {
+        // The game's read-only sets aren't IEnumerable: go through the allowed goods.
+        foreach (var allowed in inventory.AllowedGoods) {
+          var id = allowed.StorableGood.GoodId;
+          if ((input ? inventory.InputGoods.Contains(id) : inventory.OutputGoods.Contains(id)) && _s.Goods.HasGood(id)) {
+            goods.Add(id);
+          }
+        }
+      }
+      return goods.ToList();
+    }
+
+    private float? HeldStock(string good, bool input) {
+      var found = false;
+      var total = 0;
+      foreach (var inventory in Held(input)) {
+        if (string.IsNullOrEmpty(good)) {
+          found = true;
+          total += inventory.TotalAmountInStock;
+        } else if (input ? inventory.InputGoods.Contains(good) : inventory.OutputGoods.Contains(good)) {
+          found = true;
+          total += inventory.AmountInStock(good);
+        }
+      }
+      return found ? total : null;
+    }
     public WaterNaming WaterNaming => _water?.Naming ?? WaterNaming.Single;
     public bool HasPower => _mechanicalNode;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
@@ -197,16 +272,26 @@ namespace BeaverLogic.Logic {
         case Measure.DistrictConsumed:
         case Measure.DistrictNet:
           return Daily(measure, good, scope, days);
+        case Measure.Residents:
+          return _dwelling ? _dwelling.NumberOfDwellers : null;
+        case Measure.FreeBedsHere:
+          return _dwelling ? Mathf.Max(0, _dwelling.MaxBeavers - _dwelling.NumberOfDwellers) : null;
+        case Measure.SpotsToPlant:
+          return _planting?.Spots();
+        case Measure.DayNumber:
+          return _s.DayNight.DayNumber;
+        case Measure.CycleNumber:
+          return _s.GameCycle.Cycle;
         case Measure.OutputStock:
-          return OutputStock(good);
+          return _manufactory ? OutputStock(good) : HeldStock(good, false);
         case Measure.InputStock:
-          if (_wonder) {
-            return _wonder.Inventory == null || string.IsNullOrEmpty(good) ? null : _wonder.Inventory.AmountInStock(good);
-          }
-          if (!_manufactory || _manufactory.Inventory == null || string.IsNullOrEmpty(good)) {
+          if (string.IsNullOrEmpty(good)) {
             return null;
           }
-          return _manufactory.Inventory.AmountInStock(good);
+          if (!_manufactory) {
+            return HeldStock(good, true);
+          }
+          return _manufactory.Inventory == null ? null : _manufactory.Inventory.AmountInStock(good);
         case Measure.WaterDepth:
         case Measure.WaterFlow:
         case Measure.WaterContamination:
@@ -262,8 +347,38 @@ namespace BeaverLogic.Logic {
         case Measure.ProductionProgress:
           return _manufactory && _manufactory.HasCurrentRecipe ? _manufactory.ProductionProgress * 100f : null;
         default:
-          return null;
+          return DistrictMeasures.IsPopulation(measure) ? Counted(measure, scope) : null;
       }
+    }
+
+    private float? Counted(Measure measure, DistrictScope scope) {
+      PopulationData data;
+      if (scope.IsAll) {
+        data = _s.GlobalPopulation;
+      } else {
+        var district = DistrictOf(scope);
+        if (!district) {
+          return null;
+        }
+        data = _s.PopulationOf(district);
+      }
+      return measure switch {
+        Measure.DistrictPopulation => data.TotalPopulation,
+        Measure.DistrictAdults => data.NumberOfAdults,
+        Measure.DistrictChildren => data.NumberOfChildren,
+        Measure.DistrictOccupiedBeds => data.BedData.OccupiedBeds,
+        Measure.DistrictFreeBeds => data.BedData.FreeBeds,
+        Measure.DistrictJobs => data.BeaverWorkplaceData.TotalWorkslots,
+        Measure.DistrictEmployed => data.BeaverWorkplaceData.OccupiedWorkslots,
+        Measure.DistrictVacancies => data.BeaverWorkplaceData.FreeWorkslots,
+        Measure.DistrictWorkers => data.BeaverWorkforceData.Total,
+        Measure.DistrictHealthyWorkers => data.BeaverWorkforceData.Employable,
+        Measure.DistrictUnhealthyWorkers => data.BeaverWorkforceData.Unemployable,
+        Measure.DistrictContaminated => data.ContaminationData.ContaminatedTotal,
+        Measure.DistrictContaminatedAdults => data.ContaminationData.ContaminatedAdults,
+        Measure.DistrictContaminatedChildren => data.ContaminationData.ContaminatedChildren,
+        _ => null,
+      };
     }
 
     /// <summary>The building's power network, like the game's power meter (null: not on one).</summary>

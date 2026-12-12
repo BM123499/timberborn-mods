@@ -499,3 +499,23 @@ BeaverLogic.Setting.resetdepth,Greatest depth,A stream gauge
 BeaverLogic.State.KeepDepth,Keep,A stream gauge's greatest depth
 BeaverLogic.State.ResetDepth,Reset,A stream gauge's greatest depth
 BeaverLogic.Panel.Construction,Under construction: only pause and warnings run.,A construction site's logic
+BeaverLogic.Measure.DistrictPopulation,Population,"Condition, district: beavers and bots"
+BeaverLogic.Measure.DistrictAdults,Adult beavers,"Condition, district: adults only"
+BeaverLogic.Measure.DistrictChildren,Kits,"Condition, district: children only"
+BeaverLogic.Measure.DistrictOccupiedBeds,Occupied beds,"Condition, district: beds taken"
+BeaverLogic.Measure.DistrictFreeBeds,Free beds,"Condition, district: beds nobody has"
+BeaverLogic.Measure.DistrictJobs,Jobs,"Condition, district: beaver jobs, taken or not"
+BeaverLogic.Measure.DistrictEmployed,Employed beavers,"Condition, district: beavers with a job (bots not counted)"
+BeaverLogic.Measure.DistrictVacancies,Vacancies,"Condition, district: beaver jobs nobody has"
+BeaverLogic.Measure.DistrictWorkers,Working-age beavers,"Condition, district: beavers who can have a job, healthy or not"
+BeaverLogic.Measure.DistrictHealthyWorkers,Healthy workers,"Condition, district: beavers able to work"
+BeaverLogic.Measure.DistrictUnhealthyWorkers,Unhealthy workers,"Condition, district: beavers refusing work (sick, contaminated...)"
+BeaverLogic.Measure.DistrictContaminated,Contaminated beavers,"Condition, district: adults and kits"
+BeaverLogic.Measure.DistrictContaminatedAdults,Contaminated adults,"Condition, district: adults only"
+BeaverLogic.Measure.DistrictContaminatedChildren,Contaminated kits,"Condition, district: children only"
+BeaverLogic.Measure.Residents,Residents here,"Condition, a home: beavers living in it"
+BeaverLogic.Measure.FreeBedsHere,Free beds here,"Condition, a home: beds nobody has"
+BeaverLogic.Measure.SpotsToPlant,Spots to plant,"Condition, a forester or farmhouse: marked tiles in range ready to plant"
+BeaverLogic.Measure.DayNumber,Day number,"Condition: the game's day count"
+BeaverLogic.Measure.CycleNumber,Cycle number,"Condition: the game's cycle count"
+BeaverLogic.Picker.Population,Population,Caption over the population counts in the conditions picker

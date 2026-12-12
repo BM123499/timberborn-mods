@@ -159,7 +159,8 @@ namespace BeaverLogic.UI {
         measure is Measure.DistrictStock or Measure.OutputStock or Measure.InputStock or Measure.StockpileStock or Measure.FinishedBatches or Measure.DistrictBeavers
             or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless or Measure.DistrictUnemployed
             or Measure.Workers or Measure.SciencePoints or Measure.Visitors or Measure.DistrictWellbeing
-            or Measure.ReadyToCollect;
+            or Measure.ReadyToCollect or Measure.Residents or Measure.FreeBedsHere or Measure.SpotsToPlant
+            or Measure.DayNumber or Measure.CycleNumber || DistrictMeasures.IsPopulation(measure);
 
     /// <summary>The unit after a value of the measure, with its space ("", " %", " m").</summary>
     public string Unit(Measure measure) =>

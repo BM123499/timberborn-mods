@@ -557,8 +557,10 @@ def iron_teeth():
         }, name=name)
 
     logic(pod(106, "BreedingPod", [("Water", 2), ("Berries", 2)], [("Log", 10)], "Breeding pod 1"),
-          "pause while anyone has no bed, else work",
-          [(compare("DistrictHomeless", "", "A", 0), {"works": "pause"})], {"works": "work"})
+          "pause while anyone has no bed, else work; icon while it has no water",
+          [(compare("DistrictHomeless", "", "A", 0), {"works": "pause"}),
+           (compare("InputStock", "Water", "B", 1), {"notice": "icon|NotEnoughWater|Pod out of water"})],
+          {"works": "work", "notice": "none"})
     logic(pod(108, "BreedingPod", [("Water", 2), ("Berries", 2)], [("Log", 10)], "Breeding pod 2"),
           "work only while the district has at most 15 beavers",
           [(compare("DistrictBeavers", "", "L", 15), {"works": "work"})], {"works": "pause"})
@@ -570,7 +572,11 @@ def iron_teeth():
           {"works": "pause", "notice": "none"})
 
     for x in (112, 114, 116):
-        building(F("Rowhouse"), x, north, 1, 2, [("Log", 20)], name="Rowhouse (beds)")
+        home = building(F("Rowhouse"), x, north, 1, 2, [("Log", 20)], name="Rowhouse (beds)")
+    logic(home, "icon while nobody lives here; alert once the settlement has over 40 beavers and bots",
+          [(compare("Residents", "", "L", 0), {"notice": "icon|NothingToDo|Nobody lives here"}),
+           (compare("DistrictPopulation", "", "A", 40)[:-1] + ";all;1]", {"notice": "alert|GenericError|Over 40"})],
+          {"notice": "none"})
     building(F("Barrack"), 118, north, 3, 2, [("Log", 40)], name="Barrack (beds)")
     logic(building(F("Campfire"), 122, north, 3, 3, [("Log", 15)],
                    {"AttractionLoadRate": {"MaxLoad": [0] * 24, "ActualLoad": [0] * 24}}, name="Campfire"),
@@ -630,7 +636,9 @@ def iron_teeth():
                    worker({"Forester": {"ReplantDeadTrees": False}}), name="Forester"),
           "logs below 100 -> birch first; homeless -> pine first; else oak",
           [(measure("DistrictStock", "Log", True, 100), {"planting": "Birch"}),
-           (measure("DistrictHomeless", "", False, 0), {"planting": "Pine"})], {"planting": "Oak"})
+           (measure("DistrictHomeless", "", False, 0), {"planting": "Pine"}),
+           (compare("SpotsToPlant", "", "L", 0), {"notice": "icon|NothingToDo|Nothing to plant"})],
+          {"planting": "Oak", "notice": "none"})
     take(116, ROAD2, 1, 1, "gate")
     gate = entity(F("Gate"), 116, ROAD2, G,
                   {**cost(("Plank", 6), ("Gear", 4), ("ScrapMetal", 4)), "Gate": {"OpeningMode": "Open"},

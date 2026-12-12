@@ -142,6 +142,44 @@ namespace BeaverLogic.Core.Blocks {
     BreedingProgress,
     /// <summary>A stream gauge's greatest water depth since its last reset.</summary>
     GreatestWaterDepth,
+    /// <summary>District: beavers and bots.</summary>
+    DistrictPopulation,
+    /// <summary>District: adults only.</summary>
+    DistrictAdults,
+    /// <summary>District: children only.</summary>
+    DistrictChildren,
+    /// <summary>District: beds taken.</summary>
+    DistrictOccupiedBeds,
+    /// <summary>District: beds nobody has.</summary>
+    DistrictFreeBeds,
+    /// <summary>District: beaver jobs, taken or not.</summary>
+    DistrictJobs,
+    /// <summary>District: beavers with a job (bots not counted).</summary>
+    DistrictEmployed,
+    /// <summary>District: beaver jobs nobody has.</summary>
+    DistrictVacancies,
+    /// <summary>District: beavers who can have a job, healthy or not.</summary>
+    DistrictWorkers,
+    /// <summary>District: beavers able to work.</summary>
+    DistrictHealthyWorkers,
+    /// <summary>District: beavers refusing work (sick, contaminated...).</summary>
+    DistrictUnhealthyWorkers,
+    /// <summary>District: adults and kits.</summary>
+    DistrictContaminated,
+    /// <summary>District: adults only.</summary>
+    DistrictContaminatedAdults,
+    /// <summary>District: children only.</summary>
+    DistrictContaminatedChildren,
+    /// <summary>Beavers living in it.</summary>
+    Residents,
+    /// <summary>Beds nobody has.</summary>
+    FreeBedsHere,
+    /// <summary>Marked tiles in range ready to plant.</summary>
+    SpotsToPlant,
+    /// <summary>The game's day count.</summary>
+    DayNumber,
+    /// <summary>The game's cycle count.</summary>
+    CycleNumber,
   }
 
   public static class VariableMeasures {
@@ -189,7 +227,13 @@ namespace BeaverLogic.Core.Blocks {
         m is Measure.DistrictStock or Measure.DistrictFillRate or Measure.DistrictProduced or Measure.DistrictConsumed
             or Measure.DistrictNet or Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds
             or Measure.DistrictHomeless or Measure.DistrictUnemployed or Measure.DistrictWellbeing
-            or Measure.DistrictNeed;
+            or Measure.DistrictNeed || IsPopulation(m);
+
+    /// <summary>The population counter's counts.</summary>
+    public static bool IsPopulation(Measure m) => m is Measure.DistrictPopulation or Measure.DistrictAdults or Measure.DistrictChildren or Measure.DistrictOccupiedBeds
+        or Measure.DistrictFreeBeds or Measure.DistrictJobs or Measure.DistrictEmployed or Measure.DistrictVacancies
+        or Measure.DistrictWorkers or Measure.DistrictHealthyWorkers or Measure.DistrictUnhealthyWorkers or Measure.DistrictContaminated
+        or Measure.DistrictContaminatedAdults or Measure.DistrictContaminatedChildren;
 
     /// <summary>Per-day measures, averaged over some days.</summary>
     public static bool IsDaily(Measure m) =>

@@ -1,3 +1,4 @@
+using System;
 using BeaverLogic.Core.Blocks;
 using Xunit;
 
@@ -147,6 +148,18 @@ namespace BeaverLogic.Tests {
       var read = ProgramText.Read(text).AllNodes().OfType<MeasureCondition>().ToList();
       Assert.Equal(measures, read.Select(c => c.Measure));
       Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+    }
+
+    [Fact]
+    public void PopulationAndBuildingCountsRoundTrip() {
+      var measures = Enum.GetValues<Measure>().Where(m => m >= Measure.DistrictPopulation).ToArray();
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
+          measures.Select(m => (Node) new MeasureCondition(m, "", Direction.Above, 1) {
+              District = DistrictMeasures.IsDistrict(m) ? DistrictScope.All : DistrictScope.Own,
+          }).ToArray()));
+      var read = ProgramText.Read(ProgramText.Write(program)).AllNodes().OfType<MeasureCondition>().ToList();
+      Assert.Equal(measures, read.Select(c => c.Measure));
+      Assert.All(read.Where(c => DistrictMeasures.IsDistrict(c.Measure)), c => Assert.True(c.District.IsAll));
     }
 
     [Fact]
