@@ -36,7 +36,7 @@ namespace TimberProfiler {
         _done = true;
         return;
       }
-      if (!_timingSettings.HookOnLoad.Value) {
+      if (_recordingSettings.CaptureMode.Value == "Frame only" || !_timingSettings.HookOnLoad.Value) {
         _recorder.ReleaseLoadHook();
         _done = true;
         return;

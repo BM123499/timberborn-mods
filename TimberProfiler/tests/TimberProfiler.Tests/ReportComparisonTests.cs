@@ -24,7 +24,7 @@ public sealed class ReportComparisonTests {
     var result = ReportComparison.Compare(withMod, without, "Beaver Breeze");
     Assert.Contains("Average frame", result);
     Assert.Contains("+5.000 ms (20.0%)", result);
-    Assert.Contains("Actual ticks/s", result);
+    Assert.Contains("Singleton visits/s", result);
     Assert.Contains("Measured method totals are partial", result);
     Assert.DoesNotContain("WARNING:", result);
   }
@@ -41,5 +41,13 @@ public sealed class ReportComparisonTests {
   public void RejectsMissingTargetMod() {
     var both = ReportComparison.Parse(Sample("    Harmony 2.4\n", "25.000", "8.00"));
     Assert.Throws<ArgumentException>(() => ReportComparison.Compare(both, both, "Beaver Breeze"));
+  }
+
+  [Fact]
+  public void ParsesNewSingletonVisitLabelAndLegacyTickLabel() {
+    var newReport = Sample("", "20.000", "6.25")
+        .Replace("Actual ticks/s:", "Actual singleton visits/s:");
+    Assert.Equal(6.25, ReportComparison.Parse(newReport).TicksPerSecond);
+    Assert.Equal(6.25, ReportComparison.Parse(Sample("", "20.000", "6.25")).TicksPerSecond);
   }
 }

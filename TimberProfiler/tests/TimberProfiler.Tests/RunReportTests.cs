@@ -34,9 +34,9 @@ public sealed class RunReportTests {
       };
       var text = RunReportWriter.Write(report, 1000);
       Assert.Contains("Frames: 2; average 30.875 ms", text);
-      Assert.Contains("Ticks in frames: 3", text);
-      Assert.Contains("Ticks recorded: 4; after final frame: 1", text);
-      Assert.Contains("#2 | 45.500 ms | 2 ticks | multiple game ticks", text);
+      Assert.Contains("Singleton visits in accepted frames: 3", text);
+      Assert.Contains("Singleton visits recorded: 4; outside accepted frames: 1", text);
+      Assert.Contains("#2 | 45.500 ms | 2 singleton visits | multiple singleton visits", text);
       Assert.Contains("Beaver Breeze: 500.000 ms main self total", text);
       Assert.Contains("UNMEASURED Hot.Update", text);
       Assert.Contains("Behavior / Tick: 30 ms", text);
@@ -58,11 +58,11 @@ public sealed class RunReportTests {
     var report = new RunReport {
       Frames = history.Summarize(), TicksInFrames = 2, TicksRecorded = 2
     };
-    Assert.StartsWith("frame,frame_ms,cumulative_ticks,tick_delta,stutter,\"Mod, \"\"quoted\"\"\nname\"",
+    Assert.StartsWith("frame,frame_ms,cumulative_singleton_visits,singleton_visit_delta,stutter,\"Mod, \"\"quoted\"\"\nname\"",
         csv.ToString());
     Assert.Contains("1,16.2500,2,2,0,0.5000", csv.ToString());
     Assert.Contains("Frames: 1", RunReportWriter.Write(report, 1000));
-    Assert.Contains("Ticks in frames: 2", RunReportWriter.Write(report, 1000));
+    Assert.Contains("Singleton visits in accepted frames: 2", RunReportWriter.Write(report, 1000));
   }
 
   [Fact]

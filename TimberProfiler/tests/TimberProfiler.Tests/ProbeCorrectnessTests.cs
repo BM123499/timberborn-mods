@@ -41,4 +41,22 @@ public sealed class ProbeCorrectnessTests {
     ledger.Add("mod/steps", 7);
     Assert.Equal(7, ledger.Drain()[0].Value);
   }
+
+  [Fact]
+  public void AcceptedCountersExcludePartialAndFocusGapWithoutLosingEarlierFrames() {
+    var slot = new TimingCounters { MainSelfTicks = 10, MainCalls = 1 };
+    slot.BeginFrames();
+    slot.MainSelfTicks += 20;
+    slot.MainCalls++;
+    slot.AcceptFrame();
+    Assert.Equal(20, slot.AcceptedMainTicks);
+    slot.MainSelfTicks += 100;
+    slot.MainCalls += 3;
+    slot.SkipInterval();
+    slot.MainSelfTicks += 30;
+    slot.MainCalls++;
+    slot.AcceptFrame();
+    Assert.Equal(50, slot.AcceptedMainTicks);
+    Assert.Equal(2, slot.AcceptedCalls);
+  }
 }

@@ -120,6 +120,7 @@ namespace TimberProfiler {
     public bool Recording;
     /// <summary>The session is a recording that writes a report.</summary>
     public bool Saving;
+    public bool FrameOnly;
     public string DeepMod;
     public bool Starting;
     public string Status = "Ready";
@@ -132,6 +133,9 @@ namespace TimberProfiler {
     public double TicksPerSecond;
     public long FramesRecorded;
     public long TicksRecorded;
+    public bool SimulationProgressAvailable;
+    public long NaturalCycles, ForcedCycles, RequestedBuckets;
+    public float EffectiveSpeed;
     public double AverageFrameMs;
     public int Stutters;
     /// <summary>The commonest cause among the stutters of the recent frames (null when none).</summary>

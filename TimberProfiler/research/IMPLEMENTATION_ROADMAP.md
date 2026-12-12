@@ -17,7 +17,17 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 | Stable prefix slot, generation retirement, nesting restoration, historical hot totals, burst reset and nested accounting | **Implemented** | New deterministic Core checks and clean build; V1/V3 game runs pending. |
 | Atomic PerfKit frame drain including first frame; distinct fallback source bucket; paused stop with deferred detour removal; guarded, collision-resistant export | **Implemented** | Unit suite and build pass; verify in a Timberborn session under V1/V3. |
 | Safe worker quiescence for detour removal and live report reconciliation | **Partially complete** | Barrier gating and slot retirement are implemented. Independent mod workers and report/UI behavior require runtime evidence. |
-| P1–P4 | **Pending** | No P1 work was started. |
+| P1–P4 | **Pending at P0 commit** | See current P1 status below. |
+
+## Status after P1 implementation
+
+| Work | Status | Evidence or gate |
+|---|---|---|
+| Frame-only mode with no method hooks or forced save-load tick | **Implemented** | Build and Core tests pass; verify actual Harmony count in V2/V4. |
+| Session and interval IDs, accepted/partial/excluded windows, aligned method and source totals, coverage version, selected/effective speed | **Implemented** | Deterministic frame and counter tests pass. Focus and Unity ordering require V2. |
+| A1–A3 normal batches, singleton/entity buckets, completed natural and forced cycles | **Prototype implemented** | Source-supported arithmetic and unit tests pass. Hook reachability, cursor interpretation and exceptional paths require V2. |
+| P1 runtime exit criteria | **Partially complete** | No game session has yet validated frame IDs, focus transitions, paused save, forced completion or independent worker behavior. |
+| P2–P4 | **Pending** | No P2 work was started. |
 
 ## Audit anchors for P0–P2
 

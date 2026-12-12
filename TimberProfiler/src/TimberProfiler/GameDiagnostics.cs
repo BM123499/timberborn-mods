@@ -47,6 +47,7 @@ namespace TimberProfiler {
     private readonly CharacterPopulation _characters;
     private readonly IDayNightCycle _dayNightCycle;
     private readonly SpeedManager _speed;
+    internal float SelectedSpeed => _speed.CurrentSpeed;
     private readonly IMetricsService _metrics;
     private readonly ISingletonRepository _singletons;
     private ITickableSingletonService _ticks;

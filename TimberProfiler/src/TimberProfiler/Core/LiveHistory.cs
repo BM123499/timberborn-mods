@@ -9,6 +9,11 @@ namespace TimberProfiler.Core {
     public long SelfTicks => MainSelfTicks + Interlocked.Read(ref WorkerSelfTicks);
     public long MainSelfTicks;
     public long Calls => MainCalls + Interlocked.Read(ref WorkerCalls);
+    private long _baselineMain, _baselineWorker, _baselineMainCalls, _baselineWorkerCalls;
+    public long AcceptedMainTicks, AcceptedWorkerTicks, AcceptedMainCalls, AcceptedWorkerCalls;
+    public long AcceptedWorstTicks;
+    public long AcceptedCalls => AcceptedMainCalls + AcceptedWorkerCalls;
+    public long AcceptedSelfTicks => AcceptedMainTicks + AcceptedWorkerTicks;
     public int Index = -1;
     private long _mainPeak, _workerPeak, _recordPeak;
     public long IntervalPeak => Math.Max(_mainPeak, Interlocked.Read(ref _workerPeak));
@@ -22,6 +27,37 @@ namespace TimberProfiler.Core {
       _mainPeak = _recordPeak = 0;
       Interlocked.Exchange(ref _workerPeak, 0);
       Index = -1;
+      _baselineMain = _baselineWorker = _baselineMainCalls = _baselineWorkerCalls = 0;
+      AcceptedMainTicks = AcceptedWorkerTicks = AcceptedMainCalls = AcceptedWorkerCalls = 0;
+      AcceptedWorstTicks = 0;
+    }
+
+    public void BeginFrames() {
+      _baselineMain = MainSelfTicks;
+      _baselineWorker = Interlocked.Read(ref WorkerSelfTicks);
+      _baselineMainCalls = MainCalls;
+      _baselineWorkerCalls = Interlocked.Read(ref WorkerCalls);
+      AcceptedMainTicks = AcceptedWorkerTicks = AcceptedMainCalls = AcceptedWorkerCalls = 0;
+      AcceptedWorstTicks = 0;
+      _mainPeak = _recordPeak = 0;
+      Interlocked.Exchange(ref _workerPeak, 0);
+    }
+
+    public void AcceptFrame() {
+      AcceptedMainTicks = Math.Max(0, MainSelfTicks - _baselineMain);
+      AcceptedWorkerTicks = Math.Max(0, Interlocked.Read(ref WorkerSelfTicks) - _baselineWorker);
+      AcceptedMainCalls = Math.Max(0, MainCalls - _baselineMainCalls);
+      AcceptedWorkerCalls = Math.Max(0, Interlocked.Read(ref WorkerCalls) - _baselineWorkerCalls);
+      AcceptedWorstTicks = Math.Max(AcceptedWorstTicks, IntervalPeak);
+    }
+
+    public void SkipInterval() {
+      _baselineMain = MainSelfTicks - AcceptedMainTicks;
+      _baselineWorker = Interlocked.Read(ref WorkerSelfTicks) - AcceptedWorkerTicks;
+      _baselineMainCalls = MainCalls - AcceptedMainCalls;
+      _baselineWorkerCalls = Interlocked.Read(ref WorkerCalls) - AcceptedWorkerCalls;
+      _mainPeak = 0;
+      Interlocked.Exchange(ref _workerPeak, 0);
     }
 
     public void MainPeak(long ticks) { if (ticks > _mainPeak) _mainPeak = ticks; }
@@ -48,7 +84,7 @@ namespace TimberProfiler.Core {
     private sealed class Checkpoint {
       public double Seconds;
       public int Frames;
-      public long Ticks, Recorder, Panel, MainCalls;
+      public long Ticks, Recorder, Panel, MainCalls, NaturalCycles, ForcedCycles;
       public Reading[] Slots = Array.Empty<Reading>();
       public int Count;
     }
@@ -62,7 +98,8 @@ namespace TimberProfiler.Core {
     private Checkpoint Back(int n) => _points[(_head - n + Capacity) % Capacity];
     public LiveHistory() { _points[0] = new Checkpoint(); }
 
-    public void Frame(double ms, int frames, long ticks, long recorder, long panel, IReadOnlyList<TimingCounters> slots) {
+    public void Frame(double ms, int frames, long ticks, long recorder, long panel, IReadOnlyList<TimingCounters> slots,
+        long naturalCycles = 0, long forcedCycles = 0) {
       _seconds += ms / 1000;
       if (_seconds - Back(0).Seconds < 1) return;
       _head = (_head + 1) % Capacity;
@@ -71,6 +108,8 @@ namespace TimberProfiler.Core {
       point.Seconds = _seconds;
       point.Frames = frames;
       point.Ticks = ticks;
+      point.NaturalCycles = naturalCycles;
+      point.ForcedCycles = forcedCycles;
       point.Recorder = recorder;
       point.Panel = panel;
       point.MainCalls = 0;
@@ -79,9 +118,9 @@ namespace TimberProfiler.Core {
       for (var i = 0; i < point.Count; i++) {
         var slot = slots[i];
         slot.Index = i;
-        point.MainCalls += slot.MainCalls;
-        point.Slots[i] = new Reading { Main = slot.MainSelfTicks, Worker = Interlocked.Read(ref slot.WorkerSelfTicks),
-            Calls = slot.Calls, Peak = slot.CloseInterval() };
+        point.MainCalls += slot.AcceptedMainCalls;
+        point.Slots[i] = new Reading { Main = slot.AcceptedMainTicks, Worker = slot.AcceptedWorkerTicks,
+            Calls = slot.AcceptedCalls, Peak = slot.CloseInterval() };
       }
     }
 
@@ -96,6 +135,8 @@ namespace TimberProfiler.Core {
     public long StartRecorder => Start.Recorder;
     public long StartPanel => Start.Panel;
     public long StartCalls => Start.MainCalls;
+    public long StartNaturalCycles => Start.NaturalCycles;
+    public long StartForcedCycles => Start.ForcedCycles;
 
     public Reading Read(TimingCounters slot, bool includePeak = false) {
       var i = slot.Index;
@@ -108,9 +149,9 @@ namespace TimberProfiler.Core {
           if (i >= 0 && i < point.Count) peak = Math.Max(peak, point.Slots[i].Peak);
         }
       }
-      return new Reading { Main = slot.MainSelfTicks - before.Main,
-          Worker = Interlocked.Read(ref slot.WorkerSelfTicks) - before.Worker,
-          Calls = slot.Calls - before.Calls, Peak = peak };
+      return new Reading { Main = slot.AcceptedMainTicks - before.Main,
+          Worker = slot.AcceptedWorkerTicks - before.Worker,
+          Calls = slot.AcceptedCalls - before.Calls, Peak = peak };
     }
   }
 }

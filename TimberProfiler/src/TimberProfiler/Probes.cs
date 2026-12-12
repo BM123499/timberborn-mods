@@ -54,6 +54,10 @@ namespace TimberProfiler {
     /// <summary>Called at the frame boundary the recorder measures frames between.</summary>
     internal static void NextFrame() { FrameStamp++; }
 
+    internal static void BeginFrames() { foreach (var slot in Slots) slot.BeginFrames(); }
+    internal static void SkipInterval() { foreach (var slot in Slots) slot.SkipInterval(); }
+    internal static void AcceptFrame() { foreach (var slot in Slots) slot.AcceptFrame(); }
+
     internal static string WorkDetail { get; private set; }
     private static void MarkProfilerWork(string detail) {
       WorkDetail = ProfilerWorkThisFrame ? WorkDetail + ", " + detail : detail;
@@ -604,8 +608,9 @@ namespace TimberProfiler {
     }
 
     internal static bool PatchHookNotMeasurable(Slot slot) {
-      if (!slot.IsPatchCode || slot.Calls != 0 || slot.PatchedMethods == null) return false;
-      return slot.PatchedMethods.Any(parent => ByMethod.TryGetValue(parent, out var parentSlot) && parentSlot.Calls > 0);
+      if (!slot.IsPatchCode || slot.AcceptedCalls != 0 || slot.PatchedMethods == null) return false;
+      return slot.PatchedMethods.Any(parent => ByMethod.TryGetValue(parent, out var parentSlot)
+          && parentSlot.AcceptedCalls > 0);
     }
 
     internal static void RemoveHotMethods(long frames, int callsPerFrameLimit) {
@@ -658,6 +663,17 @@ namespace TimberProfiler {
       EndBurst();
       new Harmony(HarmonyId).UnpatchAll(HarmonyId);
       Active = false;
+    }
+
+    internal static void PrepareFrameOnly() {
+      Uninstall();
+      ByMethod.Clear();
+      PublishRegistry();
+      Slots.Clear();
+      TooHot.Clear();
+      CachedHotCount = Failures = BurstCount = CallerHooks = 0;
+      HookCostMs = 0;
+      MetadataVersion++;
     }
 
     internal static void Retire(bool canUnpatch = true) {

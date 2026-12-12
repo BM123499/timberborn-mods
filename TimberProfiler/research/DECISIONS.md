@@ -7,6 +7,13 @@
 - PerfKit frame values drain under the receiver lock once per accepted frame, including the first. Sources not matching Game or an enabled display name receive an explicit `Unknown/other` column. Identity matching remains a P4 concern.
 - A stop may retire collection while detours remain installed if the game barrier is unsafe; removal is retried at a safe update. Export errors leave recording closed and are logged. Output uses a random suffix and exclusive file creation to avoid overwrite.
 
+## P1 implementation decisions
+
+- `Frame only` is an explicit capture setting. It never calls `Probes.Install` or `SimulationHooks.Install`, skips PerfKit registration, and suppresses the save-load `TickOnce`. Normal mode retains the existing detailed hooks plus four low-frequency A1–A3 detours.
+- The first callback interval is partial; focus gaps are excluded; the tail after the final accepted frame is partial. TXT reports their durations and singleton visits. Accepted CSV rows carry the session ID, interval ID, monotonic stopwatch timestamps, status and coverage version. Existing CSV tick headers were renamed to singleton visits because they never represented full simulation cycles.
+- Method/source/overhead readings use accepted slot snapshots and the accepted-frame denominator. Session totals may still describe the whole recording, but are labeled separately. The game's singleton-bucket cursor and request count supply completed natural cycles; `TickOnce` and `FinishFullTick` are separate forced completions. A successful batch with an unexpected cursor is marked failed rather than credited. V2 must confirm Harmony reachability and ordering in game.
+- Unity `Time.timeScale` is recorded as effective speed per accepted CSV row. The game's selected speed remains a distinct value. The TXT report uses their stop-time values. This is context, not proof of achieved simulation throughput.
+
 
 Status is **adopt for implementation** or **trial**. A trial outcome may change the chosen hook or collection mode. Existing evidence is in [execution boundaries](EXECUTION_BOUNDARIES.md) and [diagnostics](EXISTING_DIAGNOSTICS.md).
 

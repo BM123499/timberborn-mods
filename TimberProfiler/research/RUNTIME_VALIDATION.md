@@ -4,6 +4,8 @@
 
 **P0 automated checks (2026-12-12).** A non-deploying production build passed with no warnings. The Core unit suite passed 29/29, including new checks for generation retirement, nested hot-call accounting, monotonic deltas and one-time frame metric draining. The test project emitted three existing unused-field warnings. These checks do not prove Harmony callback ordering, barrier safety, paused stop, PerfKit worker timing, or filesystem behavior inside Timberborn. V1 and V3 remain pending in game.
 
+**P1 automated checks (2026-12-12).** A non-deploying production build passed with no warnings. The Core suite passed 35/35 after adding interval, accepted counter and bucket arithmetic checks. These tests do not execute Harmony or Unity. V2 and the frame-only part of V4 are pending in game. In V2, compare CSV singleton visits with the TXT accepted total; check that `normal singleton buckets + forced singleton buckets` reconciles with visits when hooks are reachable and there are no failed batches. Verify `natural_cycles` independently by crossing 129 bucket steps, then use a partial cycle plus save/`TickOnce` to validate forced counts. Record any mismatch rather than relabeling it as a full tick.
+
 Use the same save, camera, speed, resolution, vSync/cap, mod versions, warm-up and capture length where applicable. Alternate paired runs and repeat at least three times for overhead claims; run an A/A pair first to estimate noise. Establish the tolerated change before comparison. Use independent capture where possible for the no-profiler control. Test deliberate screenshots/saves separately from benchmarks.
 
 | ID | Experiment | Evidence required |

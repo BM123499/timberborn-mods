@@ -69,6 +69,7 @@ namespace TimberProfiler {
       var snapshot = new PanelSnapshot {
         Recording = _recorder.IsRecording,
         Saving = _recorder.SavesReport,
+        FrameOnly = _recorder.FrameOnly,
         DeepMod = _recorder.SavesReport ? _recorder.DeepMod : null,
         Starting = _recorder.IsStarting,
         LastReportName = _recorder.LastReportPath == null ? null : Path.GetFileName(_recorder.LastReportPath)
@@ -91,7 +92,8 @@ namespace TimberProfiler {
       live.Select(seconds);
       var stats = _recorder.RecentFrameSummary;
       snapshot.Status = (snapshot.Saving ? "REC " + TimeSpan.FromSeconds(_recorder.ElapsedSeconds).ToString(@"m\:ss")
-          : "LIVE") + " · " + Math.Min(seconds, (int)live.Duration) + "s";
+          : "LIVE") + " · " + Math.Min(seconds, (int)live.Duration) + "s"
+          + (snapshot.FrameOnly ? " · frame only" : "");
       snapshot.RecentMs = snapshot.AverageFrameMs = stats.AverageMs;
       snapshot.Fps = stats.AverageMs > 0 ? 1000 / stats.AverageMs : 0;
       snapshot.P50Ms = stats.P50Ms;
@@ -100,6 +102,11 @@ namespace TimberProfiler {
       snapshot.FramesRecorded = stats.Count;
       snapshot.TicksRecorded = _recorder.TicksRecorded - live.StartTicks;
       snapshot.TicksPerSecond = live.Duration > 0 ? snapshot.TicksRecorded / live.Duration : 0;
+      snapshot.SimulationProgressAvailable = _recorder.SimulationProgressAvailable;
+      snapshot.NaturalCycles = _recorder.AcceptedProgress.NaturalCycles - live.StartNaturalCycles;
+      snapshot.ForcedCycles = _recorder.AcceptedProgress.ForcedCycles - live.StartForcedCycles;
+      snapshot.RequestedBuckets = _recorder.AcceptedProgress.RequestedBuckets;
+      snapshot.EffectiveSpeed = Time.timeScale;
       snapshot.Stutters = snapshot.StutterTotal = stats.Stutters;
       if (stats.Stutters > 0) {
         var recent = _recorder.Stutters.Recent(stats.Stutters).Where(s => s.Frame > live.StartFrame).ToArray();

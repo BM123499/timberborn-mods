@@ -15,6 +15,7 @@ public class LiveHistoryTests {
         slot.MainCalls++;
         slot.MainSelfTicks += 3;
         slot.WorkerPeak(second == 45 ? 80 : 2);
+        slot.AcceptFrame();
       }
       history.Frame(1000, second, 2 * second, 0, 0, slots);
     }

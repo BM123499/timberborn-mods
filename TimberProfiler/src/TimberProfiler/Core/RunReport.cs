@@ -8,6 +8,15 @@ namespace TimberProfiler.Core {
 #pragma warning disable CS0649
   internal sealed class RunReport {
     public double ActiveSeconds, ExcludedSeconds;
+    public double AcceptedSeconds, PartialStartMs, PartialEndMs, ExcludedIntervalMs;
+    public long SessionId, RequestedBuckets, NormalBuckets, NaturalCycles, ForcedBuckets, ForcedCycles;
+    public long PartialStartVisits, PartialEndVisits, ExcludedVisits;
+    public long NormalSingletonBuckets, NormalEntityBuckets, ForcedSingletonBuckets, ForcedEntityBuckets;
+    public long TickOnceCalls, FinishFullTickCalls, FailedBatches;
+    public long TickerUpdates, TickerUpdateTicks;
+    public double ScaledInputSeconds;
+    public int ExcludedIntervals, CoverageChanges;
+    public bool FrameOnly, SimulationProgressAvailable;
     public int CapMinutes, HotMethodLimit, CachedHotCount, HookFailures;
     public bool CsvEnabled, ComponentHooks, PatchHooks;
     public long TicksRecorded, TicksInFrames, ObservedCalls;
@@ -40,6 +49,7 @@ namespace TimberProfiler.Core {
   internal sealed class ReportDiagnostics {
     public int Day, Beavers, Bots, FrameSamples, GpuSamples, Gc0, Gc1, Gc2, SampledBeavers;
     public float Speed;
+    public float EffectiveSpeed;
     public bool FrameTimingAvailable, GpuTimingAvailable, AllocationAvailable, GameTimersEnabled;
     public double CpuFrameMs, CpuMainMs, CpuRenderMs, CpuPresentWaitMs, GpuFrameMs;
     public double ParallelTickMs, ParallelWaitMsPerFrame, AllocationMiBPerSecond;
@@ -92,6 +102,7 @@ namespace TimberProfiler.Core {
           + OnOff(report.CsvEnabled) + "; component hooks " + OnOff(report.ComponentHooks)
           + "; patch hooks " + OnOff(report.PatchHooks) + "; hot method limit "
           + report.HotMethodLimit + " calls/frame");
+      b.AppendLine("Capture mode: " + (report.FrameOnly ? "frame only (no method detours)" : "methods"));
       if (report.DeepMod != null) {
         b.AppendLine("DEEP RECORDING: " + report.DeepMod + "; frame times and method costs may be inflated by extra probes.");
         b.AppendLine("  Initial extra method hooks: " + report.DeepHooked + " / " + report.DeepHookLimit
@@ -107,21 +118,41 @@ namespace TimberProfiler.Core {
       }
       b.AppendLine("Recorded duration: " + N(report.ActiveSeconds, "F1")
           + " s (unfocused pauses excluded)");
+      b.AppendLine("Accepted frame duration: " + N(report.AcceptedSeconds, "F3") + " s; session " + report.SessionId);
+      b.AppendLine("Excluded intervals: " + report.ExcludedIntervals + " (" + N(report.ExcludedIntervalMs)
+          + " ms); partial start " + N(report.PartialStartMs) + " ms; trailing "
+          + N(report.PartialEndMs) + " ms; coverage changes " + report.CoverageChanges);
+      b.AppendLine("Visits outside accepted frames: partial start " + report.PartialStartVisits
+          + "; excluded " + report.ExcludedVisits + "; trailing " + report.PartialEndVisits);
       if (report.ExcludedSeconds > 0)
         b.AppendLine("Unfocused pause excluded: " + N(report.ExcludedSeconds, "F1") + " s");
       b.AppendLine("CONTEXT");
       b.AppendLine("  Day " + d.Day + "; speed " + N(d.Speed, "F1") + "x; "
           + d.Beavers + " beavers; " + d.Bots + " bots");
+      b.AppendLine("  Effective Unity time scale at stop: " + N(d.EffectiveSpeed, "F2") + "x");
       b.AppendLine("  Enabled mods:");
       foreach (var mod in report.EnabledMods) b.AppendLine("    " + mod);
-      b.AppendLine("FRAME AND TICK TOTALS");
+      b.AppendLine("FRAME AND SIMULATION TOTALS");
       b.AppendLine("  Frames: " + f.Count + "; average " + N(f.AverageMs) + " ms");
-      b.AppendLine("  Ticks in frames: " + report.TicksInFrames
-          + (report.CsvEnabled && f.Count > 0 ? " (matches the final CSV cumulative_ticks value)" : ""));
-      b.AppendLine("  Ticks recorded: " + report.TicksRecorded + "; after final frame: "
+      b.AppendLine("  Singleton visits in accepted frames: " + report.TicksInFrames
+          + (report.CsvEnabled && f.Count > 0 ? " (matches final CSV cumulative_singleton_visits)" : ""));
+      b.AppendLine("  Singleton visits recorded: " + report.TicksRecorded + "; outside accepted frames: "
           + Math.Max(0, report.TicksRecorded - report.TicksInFrames));
-      b.AppendLine("  Actual ticks/s: " + N(report.ActiveSeconds <= 0 ? 0
-          : report.TicksRecorded / report.ActiveSeconds, "F2"));
+      b.AppendLine("  Actual singleton visits/s: " + N(report.AcceptedSeconds <= 0 ? 0
+          : report.TicksInFrames / report.AcceptedSeconds, "F2"));
+      if (report.SimulationProgressAvailable) {
+        b.AppendLine("  Natural completed bucket cycles: " + report.NaturalCycles + "; forced completions: "
+            + report.ForcedCycles + " (TickOnce " + report.TickOnceCalls + ", FinishFullTick "
+            + report.FinishFullTickCalls + ")");
+        b.AppendLine("  Requested normal buckets " + report.RequestedBuckets + "; completed normal buckets "
+            + report.NormalBuckets + " (singleton " + report.NormalSingletonBuckets + ", entity "
+            + report.NormalEntityBuckets + "); forced buckets " + report.ForcedBuckets
+            + " (singleton " + report.ForcedSingletonBuckets + ", entity " + report.ForcedEntityBuckets + ")"
+            + "; failed or mismatched batches " + report.FailedBatches);
+        b.AppendLine("  Ticker.Update calls " + report.TickerUpdates + "; scaled input "
+            + N(report.ScaledInputSeconds, "F3") + " s; update envelope "
+            + Ms(report.TickerUpdateTicks, stopwatchFrequency) + " ms wall elapsed");
+      } else b.AppendLine("  Completed bucket cycles: unavailable in frame-only capture or if boundary hooks failed");
       b.AppendLine("FRAME DISTRIBUTION");
       b.AppendLine("  p50 " + N(f.P50Ms) + " ms | p95 " + N(f.P95Ms)
           + " ms | p99 " + N(f.P99Ms) + " ms | max " + N(f.MaxMs) + " ms");
@@ -130,16 +161,16 @@ namespace TimberProfiler.Core {
       foreach (var frame in report.SlowestFrames) {
         var stutter = report.Stutters?.Find(frame.Frame);
         b.AppendLine("  #" + frame.Frame + " | " + N(frame.Milliseconds)
-            + " ms | " + frame.Ticks + " ticks | "
+            + " ms | " + frame.Ticks + " singleton visits | "
             + (stutter != null ? stutter.Cause + ": " + stutter.Detail
-                : frame.Ticks > 1 ? "multiple game ticks in this frame" : "cause not resolved per frame"));
+                : frame.Ticks > 1 ? "multiple singleton visits in this frame" : "cause not resolved per frame"));
         if (stutter != null) b.AppendLine("      " + StutterCauses.Facts(stutter));
       }
       if (report.Stutters != null && report.Stutters.Total > 0) {
         b.AppendLine("STUTTER CAUSES (" + report.Stutters.Total + " stutters; likeliest cause per frame)");
         foreach (var (cause, count, ms) in report.Stutters.Causes())
           b.AppendLine("  " + cause + ": " + count + " (" + N(ms / count, "F1") + " ms average)");
-        b.AppendLine("  Read from each stutter frame: garbage collections, game ticks, main-thread wait for workers,");
+        b.AppendLine("  Read from each stutter frame: garbage collections, singleton visits, main-thread wait for workers,");
         b.AppendLine("  each timed method's main-thread self time, Unity's CPU/GPU frame timings, profiler patching.");
       }
       b.AppendLine("STUTTER CLUES (run averages)");
@@ -197,6 +228,8 @@ namespace TimberProfiler.Core {
       b.AppendLine("Hook failures: " + report.HookFailures);
       b.AppendLine("Hook installation: " + N(report.InstallMs) + " ms; burst sampling " + (report.SampleHot ? "on" : "off"));
       b.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted)");
+      if (report.SimulationProgressAvailable)
+        b.AppendLine("  Excludes four simulation-boundary hooks; compare capture modes to measure their effect.");
       b.AppendLine("  " + N(report.HookCostMs, "F6") + " ms/call; " + report.ObservedCalls
           + " observed calls; roughly " + N(report.HookCostMs * report.ObservedCalls, "F1") + " ms");
       b.AppendLine("PROFILER OWN COST (main thread, ms/frame; never hooked, so in no method's time)");

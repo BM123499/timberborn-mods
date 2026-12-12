@@ -109,7 +109,7 @@ namespace TimberProfiler.UI {
       foreach (var (filter, text, tip) in new[] {
           (RunFilter.All, "All", "Every method"),
           (RunFilter.EveryFrame, "Frame", "Called at least once in most frames"),
-          (RunFilter.EveryTick, "Tick", "Called at least once in most game ticks"),
+          (RunFilter.EveryTick, "Visit", "Called at least once in most singleton-bucket visits"),
           (RunFilter.Patches, "Patch", "Harmony patches and the methods they patch") }) {
         var button = Add(runs, _skin.Button(text, () => { _runFilter = filter; Rebuilt(); }).Small(), 4);
         Tip(button, tip);
@@ -491,7 +491,13 @@ namespace TimberProfiler.UI {
       var d = _data.Diagnostics;
       string Timing(bool available, double ms) => available ? ms.ToString("F2") + " ms" : "unavailable";
       Section("Colony", "The same mods cost more in a bigger colony and at a higher speed.");
-      Line("Day " + d.Day + " · " + d.Beavers + " beavers · " + d.Bots + " bots", d.Speed.ToString("F1") + "x speed");
+      Line("Day " + d.Day + " · " + d.Beavers + " beavers · " + d.Bots + " bots",
+          d.Speed.ToString("F1") + "x selected · " + _data.EffectiveSpeed.ToString("F1") + "x effective");
+      Section("Simulation progress", "Singleton visits are one bucket in a 129-bucket cycle; forced completion is separate.");
+      Line("Singleton visits in range", _data.TicksRecorded.ToString());
+      Line("Singleton visits/s", _data.TicksPerSecond.ToString("F2"));
+      Line("Completed natural cycles", _data.SimulationProgressAvailable ? _data.NaturalCycles.ToString() : "unavailable");
+      Line("Forced completions", _data.SimulationProgressAvailable ? _data.ForcedCycles.ToString() : "unavailable");
       Section("Frame and thread timing", "Unity timings are recording averages. Observed frame time and main thread wait use the selected range.");
       Line("Observed frame average", FormatMs(_data.AverageFrameMs) + " ms");
       Line("Unity CPU frame (recording average)", Timing(d.FrameTimingAvailable, d.CpuFrameMs));
@@ -556,7 +562,7 @@ namespace TimberProfiler.UI {
     private static string ShortCause(string cause) => cause switch {
       StutterCauses.Gc => "GC",
       StutterCauses.Profiler => "the profiler",
-      StutterCauses.Catchup => "catch-up ticks",
+      StutterCauses.Catchup => "multiple visits",
       StutterCauses.Wait => "waiting for workers",
       StutterCauses.Gpu => "the GPU",
       StutterCauses.Outside => "untimed code",

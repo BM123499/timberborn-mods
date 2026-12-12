@@ -38,7 +38,7 @@ namespace TimberProfiler.Core {
         P50Ms = Number(lines, @"p50 ([0-9.]+) ms"),
         P95Ms = Number(lines, @"p95 ([0-9.]+) ms"),
         P99Ms = Number(lines, @"p99 ([0-9.]+) ms"),
-        TicksPerSecond = Number(lines, @"Actual ticks/s: ([0-9.]+)")
+        TicksPerSecond = Number(lines, @"Actual (?:singleton visits|ticks)/s: ([0-9.]+)")
       };
     }
 
@@ -70,8 +70,8 @@ namespace TimberProfiler.Core {
       Row(b, "p50 frame", withMod.P50Ms, withoutMod.P50Ms, "ms", higherIsWorse: true);
       Row(b, "p95 frame", withMod.P95Ms, withoutMod.P95Ms, "ms", higherIsWorse: true);
       Row(b, "p99 frame", withMod.P99Ms, withoutMod.P99Ms, "ms", higherIsWorse: true);
-      Row(b, "Actual ticks/s", withMod.TicksPerSecond, withoutMod.TicksPerSecond,
-          "ticks/s", higherIsWorse: false);
+      Row(b, "Singleton visits/s", withMod.TicksPerSecond, withoutMod.TicksPerSecond,
+          "visits/s", higherIsWorse: false);
       b.AppendLine("Difference = with mod minus without mod. Positive frame-time differences mean slower frames.");
       b.AppendLine("Separate runs can differ because of simulation state, camera view, screenshots, or background work.");
       b.AppendLine("Measured method totals are partial and are not used as the mod's full cost.");

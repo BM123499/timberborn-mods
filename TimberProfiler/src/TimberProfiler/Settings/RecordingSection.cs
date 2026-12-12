@@ -1,5 +1,6 @@
 using ModSettings.Common;
 using ModSettings.Core;
+using System.Linq;
 using Timberborn.Modding;
 using Timberborn.SettingsSystem;
 
@@ -7,6 +8,12 @@ namespace TimberProfiler.Settings {
   public sealed class RecordingSection : ModSettingsOwner {
     public readonly ModSetting<bool> LiveWhileOpen, AutoRecordOnLoad;
     public readonly ModSetting<bool> WriteCsv;
+    public readonly LimitedStringModSetting CaptureMode = new LimitedStringModSetting(1,
+        new[] { "Frame only", "Methods" }
+            .Select(value => new NonLocalizedLimitedStringModSettingValue(value)).ToArray(),
+        ModSettingDescriptor.Create("Capture mode")
+            .SetTooltip("Frame only: frame times, simulation progress and passive diagnostics; no method hooks or forced load tick.\n"
+                + "Methods: current detailed game and mod timing. Applies to the next session."));
     public readonly RangeIntModSetting RecordCapMinutes;
     public RecordingSection(ISettings settings, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(settings, registry, mods) {
@@ -39,6 +46,7 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(AutoRecordOnLoad, "TimberProfiler.AutoRecordOnLoad");
       AddCustomModSetting(RecordCapMinutes, "TimberProfiler.RecordCapMinutes");
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
+      AddCustomModSetting(CaptureMode, "TimberProfiler.CaptureMode");
     }
   }
 }

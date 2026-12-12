@@ -51,7 +51,7 @@ namespace TimberProfiler.Core {
   internal static class StutterCauses {
     public const string Profiler = "Profiler's own work";
     public const string Gc = "Garbage collection";
-    public const string Catchup = "Several game ticks";
+    public const string Catchup = "Several singleton visits";
     public const string Wait = "Waiting for workers";
     public const string Gpu = "Graphics card";
     public const string Outside = "Outside timed code";
@@ -78,14 +78,14 @@ namespace TimberProfiler.Core {
       } else if (topMs >= unmeasured) {
         if (s.Ticks >= 2) {
           s.Cause = Catchup;
-          s.Detail = s.Ticks + " ticks · " + top.Name + " " + Ms(topMs) + " ms";
+          s.Detail = s.Ticks + " singleton visits · " + top.Name + " " + Ms(topMs) + " ms";
         } else {
           s.Cause = top.Name;
           s.Detail = top.Source + " · " + Ms(topMs) + " ms";
         }
       } else {
         s.Cause = s.Ticks >= 2 ? Catchup : Outside;
-        s.Detail = (s.Ticks >= 2 ? s.Ticks + " ticks · " : "")
+        s.Detail = (s.Ticks >= 2 ? s.Ticks + " singleton visits · " : "")
             + Ms(unmeasured) + " ms not in timed methods (rendering, engine or untimed code)";
       }
     }
@@ -93,7 +93,7 @@ namespace TimberProfiler.Core {
     /// <summary>Everything measured in the frame, in one line.</summary>
     public static string Facts(Stutter s) {
       var parts = new List<string> {
-        s.Ticks + (s.Ticks == 1 ? " tick" : " ticks"),
+        s.Ticks + (s.Ticks == 1 ? " singleton visit" : " singleton visits"),
         "GC " + s.Collections,
         "timed " + Ms(s.MeasuredMs - s.WaitMs) + " ms",
         "wait " + Ms(s.WaitMs) + " ms",
