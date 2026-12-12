@@ -169,7 +169,8 @@ namespace BeaverLogic.UI {
       _ when IsCount(measure) => value.ToString("0", CultureInfo.CurrentCulture),
       Measure.Variable or Measure.GlobalVariable => VariableNumber(value),
       Measure.DistrictFillRate or Measure.StockpileFill or Measure.DistrictNeed or Measure.WaterContamination or Measure.BatteryCharge or Measure.PowerMet or Measure.PowerSupply
-          or Measure.PowerDemand or Measure.Productivity or Measure.ProductionProgress => value.ToString("0", CultureInfo.CurrentCulture),
+          or Measure.PowerDemand or Measure.Productivity or Measure.ProductionProgress
+          or Measure.ConstructionProgress or Measure.BreedingProgress => value.ToString("0", CultureInfo.CurrentCulture),
       // Averages per day: 12.3.
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => value.ToString("0.#", CultureInfo.CurrentCulture),
       // Up to two decimals: 0.3 m, 0.25 m, 1.5 m³/s.

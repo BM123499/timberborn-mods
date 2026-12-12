@@ -17,6 +17,7 @@ namespace BeaverLogic.Logic {
     private readonly HashSet<LogicBuilding> _finished = new();
     private int _tick;
 
+    /// <summary>Every placed building with logic, built or under construction.</summary>
     public IEnumerable<LogicBuilding> Finished => _finished;
 
     public void RegisterFinished(LogicBuilding building) => _finished.Add(building);

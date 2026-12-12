@@ -31,7 +31,12 @@ setting until you choose **Resume logic**, edit the rules, or turn the program o
 Rules can set local counters and shared numeric values. A floodgate can follow a named shared value, such as water
 depth published by a water wheel or stream gauge. If the source disappears, the building panel reports that the
 value is unavailable. The settlement overview can also create a manual shared value that is saved with the
-settlement. An unfinished construction site's panel offers **Notify when finished**.
+settlement.
+
+Construction sites have logic too: while a building is being built its rules can pause it and raise warnings, using
+**Construction progress** and the usual conditions; its other settings start once it is built. A rule "Construction
+progress at least 100 → Warning" tells you when it is finished. Breeding pods have **Breeding progress**, and stream
+gauges **Greatest depth** and a **Reset** action.
 
 Each active building checks its rules once every ten simulation ticks. A counter such as `x = x + 1` advances once
 per check. Completed workshop batches are counted from production events, including batches between checks.

@@ -12,6 +12,8 @@ using Timberborn.BaseComponentSystem;
 using Timberborn.BlockingSystem;
 using Timberborn.BlockSystem;
 using Timberborn.Buildings;
+using Timberborn.ConstructionSites;
+using Timberborn.Reproduction;
 using Timberborn.Debugging;
 using Timberborn.DistributionSystem;
 using Timberborn.DuplicationSystem;
@@ -35,6 +37,7 @@ using Timberborn.Persistence;
 using Timberborn.StatusSystem;
 using Timberborn.WaterBuildings;
 using Timberborn.WaterSourceSystem;
+using Timberborn.Wonders;
 using Timberborn.Fields;
 using Timberborn.Workshops;
 using Timberborn.WorkSystem;
@@ -52,7 +55,7 @@ namespace BeaverLogic.Logic {
   /// fight the player; the other settings keep running.
   /// </summary>
   public class LogicBuilding : BaseComponent, IAwakableComponent, IInitializableEntity, IFinishedStateListener,
-                               IDeletableEntity, IPersistentEntity, IPostLoadableEntity, IDuplicable<LogicBuilding> {
+                               IUnfinishedStateListener, IDeletableEntity, IPersistentEntity, IPostLoadableEntity, IDuplicable<LogicBuilding> {
 
     private static readonly ComponentKey Key = new("BeaverLogic.Program");
     private static readonly PropertyKey<string> ProgramKey = new("Program");
@@ -94,6 +97,10 @@ namespace BeaverLogic.Logic {
     private BlockableObject _blockableObject;
     private PausableBuilding _pausableBuilding;
     private bool _hasFinishedPausable;
+    private bool _hasUnfinishedPausable;
+    private ConstructionSite _site;
+    /// <summary>Nothing to control once built (a path, a levee): only the warning, so no panel until it has rules.</summary>
+    private bool _bare;
     private AutoEmptiableBlockerToggle _emptiableToggle;
     private StatusToggle _pausedStatus;
     private NoticeTarget _notice;
@@ -127,20 +134,25 @@ namespace BeaverLogic.Logic {
 
     public bool IsFinished => _blockObject && _blockObject.IsFinished;
 
+    /// <summary>A construction site: its rules run, but only pause, the warning and variables apply.</summary>
+    public bool IsSite => _blockObject && _blockObject.IsUnfinished && _site;
+
     /// <summary>The settings this building has, in <see cref="Settings.Order"/>.</summary>
     public IReadOnlyList<string> Available => _available;
 
     public bool HasSettings => _available.Count > 0;
 
     /// <summary>Shown in the panel now: a water source's logic only in dev mode (its rules still run).</summary>
-    public bool Shown => HasSettings && (!_devOnlyEntity || _devMode.Enabled);
+    public bool Shown => HasSettings && (!_devOnlyEntity || _devMode.Enabled)
+        && (IsSite || IsFinished && (!_bare || !Rules.IsEmpty || _unreadableProgram != null));
 
     /// <summary>
     /// A setting players can't change outside dev mode (an unstable core's detonation and radius, as in the game's own
     /// panel): not offered in the editor, and its actions are shown but locked. Rules already holding it still run.
     /// </summary>
     public bool Locked(string setting) => _devOnly.Contains(setting) && !_devMode.Enabled
-        || setting == Settings.Color && ColorLocked;
+        || setting == Settings.Color && ColorLocked
+        || setting == Settings.Works && IsFinished && !_hasFinishedPausable;
 
     /// <summary>The settings the editor offers now: <see cref="Available"/> without the locked ones.</summary>
     public IEnumerable<string> Offered => _available.Where(s => !Locked(s));
@@ -174,6 +186,10 @@ namespace BeaverLogic.Logic {
       // Attractions with no pause of their own (showers, the lido, campfires…): the game closes a blocked
       // attraction (Attraction.IsUsable), so ours can still pause it.
       _hasFinishedPausable = pausables.Count > 0 || GetComponent<Attraction>();
+      var unfinishedPausables = new List<IUnfinishedPausable>();
+      GetComponents(unfinishedPausables);
+      _hasUnfinishedPausable = unfinishedPausables.Count > 0;
+      _site = GetComponent<ConstructionSite>();
       var emptiable = GetComponent<AutoEmptiableBlocker>();
       _emptiableToggle = emptiable ? emptiable.CreateToggle() : null;
       _pausedStatus = StatusToggle.CreatePriorityStatusWithFloatingIcon("PausedByAutomation", _loc.T("BeaverLogic.Status.Paused"));
@@ -300,9 +316,14 @@ namespace BeaverLogic.Logic {
         Add(new WholeNumberTarget(Settings.PowerUse, 0, PowerUse.Full, 5, "%", "BeaverLogic.State.Percent",
             () => powerUse.Percent, powerUse.Set, _loc, 25, 50, 75, 100));
       }
+      var gauge = GetComponent<StreamGauge>();
+      if (gauge) {
+        Add(new DepthResetTarget(gauge, _loc));
+      }
       _notice = new NoticeTarget(_loc, _badges, _sounds);
       Add(_notice);
-      if (CanPause) {
+      _bare = !_hasFinishedPausable && _targets.Count == 1;
+      if (_pausableBuilding && _blockableObject && (_hasFinishedPausable || _hasUnfinishedPausable)) {
         _available.Add(Settings.Works);
         _worksOptions = new[] {
             new StateOption(Settings.Work, _loc.T("BeaverLogic.State.Work")),
@@ -317,7 +338,8 @@ namespace BeaverLogic.Logic {
           StateNow, GetComponent<Attraction>(), GetComponent<Enterable>(), GetComponent<GoodConsumingBuilding>(),
           YieldCounter.For(this, _services.Blocks), GetComponent<WorkshopProductivityCounter>(),
           name => _locals.TryGetValue(name, out var value) ? value : 0f, GetComponent<Stockpile>(),
-          () => _finishedBatches, GetComponent<StreamGauge>());
+          () => _finishedBatches, gauge, _site, GetComponent<BreedingPod>(),
+          GetComponent<WonderInventory>());
     }
 
     private void Add(IStateTarget target) => _targets[target.Setting] = target;
@@ -336,7 +358,8 @@ namespace BeaverLogic.Logic {
     }
 
     /// <summary>Whether it can be switched off (the "works" setting).</summary>
-    public bool CanPause => _pausableBuilding && _blockableObject && _hasFinishedPausable;
+    public bool CanPause => _pausableBuilding && _blockableObject
+        && (IsSite ? _hasUnfinishedPausable : _hasFinishedPausable);
 
     /// <summary>Whether a rule here can set it: one of its settings, or a variable.</summary>
     public bool Has(string setting) =>
@@ -435,6 +458,18 @@ namespace BeaverLogic.Logic {
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void OnEnterUnfinishedState() {
+      _logicService.RegisterFinished(this);  // the overview lists sites too
+      UpdateSchedule();
+    }
+
+    /// <summary>Built, or deleted: the pause of the construction phase is lifted until the next round.</summary>
+    public void OnExitUnfinishedState() {
+      _logicService.Unregister(this);
+      _logicService.UnregisterFinished(this);
+      SetBlocked(false);
+    }
+
     public void OnEnterFinishedState() {
       _logicService.RegisterFinished(this);
       UpdateSchedule();
@@ -442,7 +477,10 @@ namespace BeaverLogic.Logic {
     }
 
     /// <summary>True while this building's rules, not the game's wire, decide whether it works.</summary>
-    public bool LogicControls => LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null
+    public bool LogicControls => Running && IsFinished;
+
+    /// <summary>The rules are being run: on a built building, or on a construction site.</summary>
+    public bool Running => LogicOn && (IsFinished || IsSite) && !Rules.IsEmpty && _unreadableProgram == null
         && (!IsSignalProducer || UsesModOutput);
 
     public void SetOutputController(bool useMod) {
@@ -453,11 +491,11 @@ namespace BeaverLogic.Logic {
       _runs.Clear();
       UpdateSchedule();
       if (useMod) {
-        AutomationControl.Write(_output, false);
+        if (!IsSite) AutomationControl.Write(_output, false);
         Evaluate();
       } else {
         ClearOutputs();
-        AutomationControl.RestoreNative(_output);
+        if (!IsSite) AutomationControl.RestoreNative(_output);
       }
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -551,7 +589,7 @@ namespace BeaverLogic.Logic {
       } else {
         ClearOutputs();
       }
-      if (wasModOutput && !UsesModOutput) AutomationControl.RestoreNative(_output);
+      if (wasModOutput && !UsesModOutput && !IsSite) AutomationControl.RestoreNative(_output);
       ProgramChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -575,8 +613,7 @@ namespace BeaverLogic.Logic {
     }
 
     private void UpdateSchedule() {
-      if (LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null
-          && (!IsSignalProducer || UsesModOutput)) {
+      if (Running) {
         _logicService.Register(this);
       } else {
         _logicService.Unregister(this);
@@ -584,7 +621,7 @@ namespace BeaverLogic.Logic {
     }
 
     private void ClearOutputs() {
-      if (UsesModOutput && _output) AutomationControl.Write(_output, false);
+      if (UsesModOutput && _output && !IsSite) AutomationControl.Write(_output, false);
       Last = null;
       SetBlocked(false);
       _notice.Set(NoticeState.None);
@@ -595,8 +632,7 @@ namespace BeaverLogic.Logic {
     /// <summary>Runs the rules and applies them. Called by <see cref="LogicService"/> about once a second.</summary>
     public void Evaluate() {
       ApplyControl();
-      if (!LogicOn || !IsFinished || Rules.IsEmpty || _unreadableProgram != null
-          || IsSignalProducer && !UsesModOutput) {
+      if (!Running) {
         ClearOutputs();
         return;
       }
@@ -622,14 +658,15 @@ namespace BeaverLogic.Logic {
           signalOn = pair.Value.State == "on";
         } else if (Settings.IsVariable(pair.Key)) {
           // Set by RunVariables.
-        } else {
+        } else if (IsFinished) {
+          // A construction site keeps the other settings for when it is built.
           stopped |= Apply(pair.Key, pair.Value.State);
         }
       }
-      if (UsesModOutput && !LeverByHand) AutomationControl.Write(_output, signalOn);
+      if (UsesModOutput && IsFinished && !LeverByHand) AutomationControl.Write(_output, signalOn);
       SetBlocked(blocked);
       _notice.Set(notice);
-      SetPowerUse(powerUse);
+      SetPowerUse(IsFinished ? powerUse : null);
       if (stopped) {
         ProgramChanged?.Invoke(this, EventArgs.Empty);
       }
@@ -735,6 +772,8 @@ namespace BeaverLogic.Logic {
     }
 
     public void Save(IEntitySaver entitySaver) {
+      // Every path and levee has one of these: save nothing until there is something to keep.
+      if (_bare && Rules.IsEmpty && _unreadableProgram == null) return;
       var saver = entitySaver.GetComponent(Key);
       if (IsSignalProducer) saver.Set(ModOutputKey, UsesModOutput);
       if (_unreadableProgram != null) {
@@ -842,7 +881,7 @@ namespace BeaverLogic.Logic {
       _finishedBatches = 0;
       _services.Globals.RemoveAll(this);
       SetProgram(RuleText.Copy(source.Rules), source.LogicOn);
-      if (IsSignalProducer && !UsesModOutput) AutomationControl.RestoreNative(_output);
+      if (IsSignalProducer && !UsesModOutput && !IsSite) AutomationControl.RestoreNative(_output);
     }
 
     public string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";

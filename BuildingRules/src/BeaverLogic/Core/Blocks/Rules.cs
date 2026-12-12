@@ -38,6 +38,8 @@ namespace BeaverLogic.Core.Blocks {
     public const string Regulator = "regulator";
     /// <summary>A water source's strength (dev mode only, as in the game).</summary>
     public const string WaterStrength = "waterstrength";
+    /// <summary>A stream gauge's greatest depth: keep it, or reset it.</summary>
+    public const string ResetDepth = "resetdepth";
     /// <summary>A warning on the building: none, an icon, or an icon and an alert.</summary>
     public const string Notice = "notice";
     /// <summary>A powered workshop's power use, 0..100 % (it works at most that fast); ours alone, like the warning.</summary>
@@ -74,7 +76,7 @@ namespace BeaverLogic.Core.Blocks {
 
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
-        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Color, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
+        Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, ResetDepth, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Color, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
         FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, DistrictWorkerType, WorkerType, Workers, Priority,
         Haulers, Emptying, Local, Global, Notice,
     };

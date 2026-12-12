@@ -139,6 +139,17 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void ProgressAndGreatestDepthRoundTrip() {
+      var measures = new[] { Measure.ConstructionProgress, Measure.BreedingProgress, Measure.GreatestWaterDepth };
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
+          measures.Select(m => (Node) new MeasureCondition(m, "", Direction.AtLeast, 100)).ToArray()));
+      var text = ProgramText.Write(program);
+      var read = ProgramText.Read(text).AllNodes().OfType<MeasureCondition>().ToList();
+      Assert.Equal(measures, read.Select(c => c.Measure));
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+    }
+
+    [Fact]
     public void NewBlocksRoundTrip() {
       var program = BlockProgram.WorksWhen(new Group(GroupKind.Any,
           new BuildingStateCondition(BuildingState.OutputFull),

@@ -279,7 +279,7 @@ namespace BeaverLogic.UI {
     }
 
     private bool Passes(LogicBuilding building, int filter) =>
-        !(filter == 1 && !building.LogicControls || filter == 2 && building.LogicControls || filter == 3 && !building.AnyStopped);
+        !(filter == 1 && !building.Running || filter == 2 && building.Running || filter == 3 && !building.AnyStopped);
 
     private void Render() {
       _buildingsTab.ToggleDisplayStyle(_tab == 0);

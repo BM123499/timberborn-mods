@@ -6,6 +6,8 @@ using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.NeedSystem;
 using Timberborn.Wellbeing;
 using Timberborn.BlockSystem;
+using Timberborn.ConstructionSites;
+using Timberborn.Reproduction;
 using Timberborn.DwellingSystem;
 using Timberborn.MechanicalSystem;
 using Timberborn.PopulationWorkStatistics;
@@ -22,6 +24,7 @@ using Timberborn.WaterSystem;
 using Timberborn.WaterBuildings;
 using Timberborn.WeatherSystem;
 using Timberborn.WorkSystem;
+using Timberborn.Wonders;
 using Timberborn.Workshops;
 using UnityEngine;
 using TimberProfiler.Metrics;
@@ -79,6 +82,9 @@ namespace BeaverLogic.Logic {
     private readonly Manufactory _manufactory;
     private readonly Stockpile _stockpile;
     private readonly StreamGauge _streamGauge;
+    private readonly ConstructionSite _site;
+    private readonly BreedingPod _pod;
+    private readonly WonderInventory _wonder;
     private readonly System.Func<float?> _finishedBatches;
     private readonly Automatable _automatable;
     private readonly MechanicalNode _mechanicalNode;
@@ -103,8 +109,12 @@ namespace BeaverLogic.Logic {
                             Enterable enterable = null, GoodConsumingBuilding consuming = null,
                             YieldCounter yields = null, WorkshopProductivityCounter productivity = null,
                             System.Func<string, float?> local = null, Stockpile stockpile = null,
-                            System.Func<float?> finishedBatches = null, StreamGauge streamGauge = null) {
-      _streamGauge = streamGauge;
+                            System.Func<float?> finishedBatches = null, StreamGauge streamGauge = null,
+                            ConstructionSite site = null, BreedingPod pod = null, WonderInventory wonder = null) {
+      _wonder = wonder ? wonder : null;
+      _site = site ? site : null;
+      _pod = pod ? pod : null;
+      _streamGauge = streamGauge ? streamGauge : null;
       _finishedBatches = finishedBatches;
       _stockpile = stockpile;
       _local = local;
@@ -129,6 +139,12 @@ namespace BeaverLogic.Logic {
     /// <summary>Only buildings that touch water read it (<see cref="WaterSpots"/>).</summary>
     public bool HasIntakeWater => _water?.Intake != null || _streamGauge;
     public bool HasOutletWater => _water?.Outlet != null;
+    /// <summary>Still a construction site (the condition is offered only then; once built it reads 100).</summary>
+    public bool HasConstruction => _site && _blockObject.IsUnfinished;
+    public bool HasBreeding => _pod;
+    public bool HasStreamGauge => _streamGauge;
+    /// <summary>A wonder: it takes goods of its own before it can launch.</summary>
+    public WonderInventory Wonder => _wonder;
     public WaterNaming WaterNaming => _water?.Naming ?? WaterNaming.Single;
     public bool HasPower => _mechanicalNode;
     public bool UsesPower => _mechanicalNode && _mechanicalNode.IsConsumer;
@@ -145,6 +161,14 @@ namespace BeaverLogic.Logic {
 
     public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
       switch (measure) {
+        // Rounded down, as the game's bars are, so "at least 100" is true only when it is.
+        case Measure.ConstructionProgress:
+          if (_blockObject && _blockObject.IsFinished) return 100f;
+          return _site ? Mathf.Floor(_site.BuildTimeProgress * 100f) : null;
+        case Measure.BreedingProgress:
+          return _pod ? Mathf.Floor(_pod.CalculateProgress() * 100f) : null;
+        case Measure.GreatestWaterDepth:
+          return _streamGauge ? _streamGauge.HighestWaterLevel : null;
         case Measure.FinishedBatches:
           return _manufactory ? _finishedBatches?.Invoke() : null;
         case Measure.StockpileStock:
@@ -176,6 +200,9 @@ namespace BeaverLogic.Logic {
         case Measure.OutputStock:
           return OutputStock(good);
         case Measure.InputStock:
+          if (_wonder) {
+            return _wonder.Inventory == null || string.IsNullOrEmpty(good) ? null : _wonder.Inventory.AmountInStock(good);
+          }
           if (!_manufactory || _manufactory.Inventory == null || string.IsNullOrEmpty(good)) {
             return null;
           }

@@ -210,10 +210,6 @@ BeaverLogic.Overview.Edit,Edit,
 BeaverLogic.Overview.Remove,Remove,
 BeaverLogic.Overview.Manual,Manual,
 BeaverLogic.Overview.InvalidValue,Enter a name and a valid number.,
-BeaverLogic.Construction.Title,Construction notice,
-BeaverLogic.Construction.TurnOn,Notify when finished,
-BeaverLogic.Construction.TurnOff,Completion notice on,
-BeaverLogic.Status.ConstructionComplete,Construction complete,
 BeaverLogic.Picker.Search,Type to filter choices,
 BeaverLogic.Picker.SearchHint,Search…,Hint inside the picker search box
 BeaverLogic.Picker.AllCategories,All,
@@ -493,3 +489,13 @@ BeaverLogic.Picker.ANumber,A number,
 BeaverLogic.Picker.Op,Operation,Picker title
 BeaverLogic.Picker.Combine,Read the buildings' values as,Picker title for how a global variable's values combine
 BeaverLogic.Picker.VariableName,Pick a variable,Picker title
+BeaverLogic.Measure.ConstructionProgress,Construction progress,"Condition, a construction site: how much of the building work is done; 100 once built"
+BeaverLogic.Unit.ConstructionProgress,%,
+BeaverLogic.Measure.BreedingProgress,Breeding progress,"Condition, a breeding pod: how far the beaver has grown; back to 0 when it is born"
+BeaverLogic.Unit.BreedingProgress,%,
+BeaverLogic.Measure.GreatestWaterDepth,Greatest depth,"Condition, a stream gauge"
+BeaverLogic.Unit.GreatestWaterDepth,m,
+BeaverLogic.Setting.resetdepth,Greatest depth,A stream gauge
+BeaverLogic.State.KeepDepth,Keep,A stream gauge's greatest depth
+BeaverLogic.State.ResetDepth,Reset,A stream gauge's greatest depth
+BeaverLogic.Panel.Construction,Under construction: only pause and warnings run.,A construction site's logic

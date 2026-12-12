@@ -198,7 +198,7 @@ namespace BeaverLogic.UI {
 
     public void UpdateFragment() {
       HideGameAutomation(_building && !_building.IsSignalProducer && _building.LogicControls);
-      if (!_building || !_building.IsFinished || !_building.Shown) {
+      if (!_building || !_building.Shown) {
         _root.ToggleDisplayStyle(false);
         return;
       }
@@ -247,7 +247,8 @@ namespace BeaverLogic.UI {
         _reason.text = _building.AnyStopped
             ? _text.T(rules.UsedSettings().Count(s => _building.Run(s)?.Stopped == true) > 1
                 ? "Panel.StoppedByPlayerMany" : "Panel.StoppedByPlayer")
-            : _building.Last == null ? _text.T("Panel.Waiting") : "";
+            : _building.Last == null ? _text.T("Panel.Waiting")
+            : _building.IsSite ? _text.T("Panel.Construction") : "";
       }
       _reason.ToggleDisplayStyle(_reason.text.Length > 0);
       RenderOverrides(rules);

@@ -35,13 +35,11 @@ namespace BeaverLogic {
       Bind<GlobalVariables>().AsSingleton();
       Bind<LogicBuilding>().AsTransient();
       Bind<PowerUse>().AsTransient();
-      Bind<ConstructionNotice>().AsTransient();
       Bind<BlockText>().AsSingleton();
       Bind<Skin>().AsSingleton();
       Bind<LogicEditor>().AsSingleton();
       Bind<LogicOverview>().AsSingleton();
       Bind<LogicFragment>().AsSingleton();
-      Bind<ConstructionNoticeFragment>().AsSingleton();
       MultiBind<TemplateModule>().ToProvider(ProvideTemplateModule).AsSingleton();
       MultiBind<EntityPanelModule>().ToProvider<EntityPanelModuleProvider>().AsSingleton();
     }
@@ -74,7 +72,8 @@ namespace BeaverLogic {
       builder.AddDecorator<UnstableCore, LogicBuilding>();
       builder.AddDecorator<WaterSourceRegulator, LogicBuilding>();
       builder.AddDecorator<WaterSource, LogicBuilding>();
-      builder.AddDecorator<ConstructionSite, ConstructionNotice>();
+      // Every construction site: pause and warnings while it is built.
+      builder.AddDecorator<ConstructionSite, LogicBuilding>();
       builder.AddDecorator<StreamGauge, LogicBuilding>();
       // Workshops' power use (every workshop has the switch; only powered ones use it).
       builder.AddDecorator<WorkplacePowerConsumptionSwitch, PowerUse>();
@@ -83,18 +82,13 @@ namespace BeaverLogic {
 
     private class EntityPanelModuleProvider : IProvider<EntityPanelModule> {
       private readonly LogicFragment _fragment;
-      private readonly ConstructionNoticeFragment _construction;
 
-      public EntityPanelModuleProvider(LogicFragment fragment, ConstructionNoticeFragment construction) {
-        _fragment = fragment;
-        _construction = construction;
-      }
+      public EntityPanelModuleProvider(LogicFragment fragment) => _fragment = fragment;
 
       public EntityPanelModule Get() {
         var builder = new EntityPanelModule.Builder();
         // Next to the game's automation section (bottom, order 100).
         builder.AddBottomFragment(_fragment, 101);
-        builder.AddBottomFragment(_construction, 102);
         return builder.Build();
       }
     }

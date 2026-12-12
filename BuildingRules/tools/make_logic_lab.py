@@ -529,11 +529,14 @@ def iron_teeth():
 
     for x in range(151, 156):
         path(x, ROAD)
-    take(155, north, 1, 1, "completion-notice site")
-    entity(F("SmallWarehouse"), 155, north, G, {
+    take(155, north, 1, 1, "construction-progress site")
+    site = entity(F("SmallWarehouse"), 155, north, G, {
         **cost(("Log", 3)), "BlockObjectState": {"Finished": False},
-        "ConstructionSite": {"BuildTimeProgressInHours": 0.0}, "BeaverLogic.ConstructionNotice": {"Enabled": True}})
-    labels.append("Unfinished small warehouse with completion notice: (155, 130)")
+        "ConstructionSite": {"BuildTimeProgressInHours": 0.0}})
+    labels.append("Unfinished small warehouse with a construction-progress alert: (155, 130)")
+    logic(site, "alert when the construction progress reaches 100% (that is, when it is built)",
+          [(compare("ConstructionProgress", "", "G", 100), {"notice": "alert|WellbeingHighscore|Construction complete"})],
+          {"notice": "none"})
 
     launcher = building(F("FireworkLauncher"), 99, north, 1, 1, [("Gear", 1), ("TreatedPlank", 2)], {
         "FireworkLauncher": {"FireworkId": "Firework.CometBlue", "Heading": 0, "Pitch": 0, "FlightDistance": 20,
@@ -561,8 +564,10 @@ def iron_teeth():
           [(compare("DistrictBeavers", "", "L", 15), {"works": "work"})], {"works": "pause"})
     logic(pod(110, "AdvancedBreedingPod", [("Berries", 2), ("Extract", 2)], [("TreatedPlank", 5), ("MetalBlock", 2)],
               "Advanced breeding pod"),
-          "work while no beaver is unemployed (exactly 0), else pause",
-          [(compare("DistrictUnemployed", "", "E", 0), {"works": "work"})], {"works": "pause"})
+          "work while no beaver is unemployed (exactly 0), else pause; an icon once the beaver is 90% grown",
+          [(compare("DistrictUnemployed", "", "E", 0), {"works": "work"}),
+           (compare("BreedingProgress", "", "A", 90), {"notice": "icon|Hunger|Beaver almost grown"})],
+          {"works": "pause", "notice": "none"})
 
     for x in (112, 114, 116):
         building(F("Rowhouse"), x, north, 1, 2, [("Log", 20)], name="Rowhouse (beds)")
@@ -875,17 +880,19 @@ stock("MediumWarehouse.Folktails", 106, 3, 2, [("Log", 15)], "GrilledChestnut", 
 logic(stock("SmallWarehouse.Folktails", 97, 1, 1, [("Log", 3)], "Chestnut", 10),
       "stored good: chestnuts 6:00-18:00, spadderdock otherwise (haulers empty out the other good)",
       [(hours(6, 18), {"storedgood": "Chestnut"})], {"storedgood": "Spadderdock"})
-# An unfinished site with a one-time completion notice, accessible from the east end of the main road.
+# An unfinished site with a construction-progress alert, accessible from the east end of the main road.
 for x in range(151, 156):
     path(x, ROAD)
-take(155, ROAD + 1, 1, 1, "completion-notice site")
-entity("SmallWarehouse.Folktails", 155, ROAD + 1, G, {
+take(155, ROAD + 1, 1, 1, "construction-progress site")
+site = entity("SmallWarehouse.Folktails", 155, ROAD + 1, G, {
     **cost(("Log", 3)),
     "BlockObjectState": {"Finished": False},
     "ConstructionSite": {"BuildTimeProgressInHours": 0.0},
-    "BeaverLogic.ConstructionNotice": {"Enabled": True},
 })
-labels.append("Unfinished small warehouse with completion notice: (155, 130)")
+labels.append("Unfinished small warehouse with a construction-progress alert: (155, 130)")
+logic(site, "alert when the construction progress reaches 100% (that is, when it is built)",
+      [(compare("ConstructionProgress", "", "G", 100), {"notice": "alert|WellbeingHighscore|Construction complete"})],
+      {"notice": "none"})
 # Firework launcher: 1 x 1, entrance south (on the road); wired to the lever like grill 2, so it fires while it's On.
 launcher = building("FireworkLauncher.Folktails", 99, ROAD + 1, 1, 1, [("Gear", 1), ("TreatedPlank", 2)], {
     "FireworkLauncher": {"FireworkId": "Firework.CometBlue", "Heading": 0, "Pitch": 0, "FlightDistance": 20,

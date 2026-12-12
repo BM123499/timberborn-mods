@@ -318,7 +318,8 @@ namespace BeaverLogic.UI {
       }
       _evaluation = EvaluateInPlace();
       // A Copy / Paste message shows once: the next change clears it.
-      _message.text = _messageText ?? (_building.ColorLocked ? _text.T("Editor.ColorLocked") : "");
+      _message.text = _messageText ?? (_building.IsSite ? _text.T("Panel.Construction")
+          : _building.ColorLocked ? _text.T("Editor.ColorLocked") : "");
       _messageText = null;
       _enabledButton.Text = _text.T(_enabled ? "Editor.On" : "Editor.Off");
       _enabledButton.Selected = _enabled;
@@ -345,8 +346,26 @@ namespace BeaverLogic.UI {
       var readings = _building.Readings;
       var good = DefaultGood();
       if (readings.HasRecipes || readings.HasWorkers || readings.UsesPower || readings.HasVisitors || readings.HasSupply
-          || readings.Yields != null || readings.HasProductivity || readings.HasStockpile) {
+          || readings.Yields != null || readings.HasProductivity || readings.HasStockpile
+          || readings.HasConstruction || readings.HasBreeding || readings.Wonder) {
         yield return (_text.T("Picker.ThisBuilding"), null);
+      }
+      if (readings.HasConstruction) {
+        yield return (_text.MeasureName(Measure.ConstructionProgress),
+            () => new MeasureCondition(Measure.ConstructionProgress, "", Direction.AtLeast, 100));
+      }
+      if (readings.HasBreeding) {
+        yield return (_text.MeasureName(Measure.BreedingProgress),
+            () => new MeasureCondition(Measure.BreedingProgress, "", Direction.Above, 90));
+      }
+      if (readings.Wonder) {
+        // One condition per good it asks for, at its full amount.
+        foreach (var required in readings.Wonder.RequiredGoods) {
+          var id = required.Id;
+          var amount = required.Amount;
+          yield return (_text.T("Leaf.MeasureGood", _text.MeasureName(Measure.InputStock), _text.GoodName(id)),
+              () => new MeasureCondition(Measure.InputStock, id, Direction.AtLeast, amount));
+        }
       }
       if (readings.HasRecipes) {
         yield return (_text.T("Leaf.Inputs"), () => new InputsCondition());
@@ -389,7 +408,7 @@ namespace BeaverLogic.UI {
       }
       // "This building's recipe is …": every setting it has but the warning (ours alone).
       // Not the district's import / export (a setting per good: too many to list).
-      var settings = _building.Offered.Where(s => s != Settings.Notice && Settings.GoodOf(s) == null).ToList();
+      var settings = _building.Offered.Where(s => s != Settings.Notice && s != Settings.ResetDepth && Settings.GoodOf(s) == null).ToList();
       if (settings.Count > 0) {
         yield return (_text.T("Picker.Settings"), null);
         foreach (var setting in settings) {
@@ -449,6 +468,10 @@ namespace BeaverLogic.UI {
             var t = threshold;
             yield return (_text.MeasureName(measure, readings.WaterNaming), () => new MeasureCondition(measure, "", d, t));
           }
+        }
+        if (readings.HasStreamGauge) {
+          yield return (_text.MeasureName(Measure.GreatestWaterDepth),
+              () => new MeasureCondition(Measure.GreatestWaterDepth, "", Direction.Above, 1));
         }
       }
       yield return (_text.T("Picker.Other"), null);
@@ -1957,9 +1980,10 @@ namespace BeaverLogic.UI {
       Measure.DistrictProduced or Measure.DistrictConsumed or Measure.DistrictNet => 1f,
       Measure.OutputStock or Measure.InputStock or Measure.ReadyToCollect or Measure.FinishedBatches => 1f,
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.DistrictNeed => 5f,
-      Measure.WaterDepth => 0.1f,
+      Measure.WaterDepth or Measure.GreatestWaterDepth => 0.1f,
       Measure.WaterFlow => 0.1f,
-      Measure.BatteryCharge or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress => 5f,
+      Measure.BatteryCharge or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress
+          or Measure.ConstructionProgress or Measure.BreedingProgress => 5f,
       Measure.PowerSupply or Measure.PowerDemand => 10f,
       Measure.SciencePoints => 100f,
       Measure.DistrictBeavers or Measure.DistrictBots or Measure.DistrictBeds or Measure.DistrictHomeless
@@ -1975,12 +1999,13 @@ namespace BeaverLogic.UI {
 
     private static float Max(Measure measure) => WaterMeasures.Base(measure) switch {
       Measure.DistrictFillRate or Measure.WaterContamination or Measure.BatteryCharge or Measure.DistrictNeed
-          or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress => 100f,
+          or Measure.PowerMet or Measure.Productivity or Measure.ProductionProgress
+          or Measure.ConstructionProgress or Measure.BreedingProgress => 100f,
       Measure.Workers => 20f,
       Measure.Visitors => 50f,
       Measure.DistrictWellbeing => 100f,
       Measure.SupplyHours => 240f,
-      Measure.WaterDepth => 30f,
+      Measure.WaterDepth or Measure.GreatestWaterDepth => 30f,
       Measure.WaterFlow => 10f,
       Measure.DaysUntilHazard or Measure.DaysUntilTemperate => 60f,
       _ => 100000f,
@@ -2129,6 +2154,13 @@ namespace BeaverLogic.UI {
     /// that matter for its input and output conditions), then every other good. A null action is a caption.
     /// </summary>
     private IEnumerable<(string, VisualElement, Action)> GoodChoices(MeasureCondition m) {
+      if (m.Measure == Measure.InputStock && _building.Readings.Wonder is { } wonder && wonder) {
+        foreach (var required in wonder.RequiredGoods) {
+          var id = required.Id;
+          yield return (_text.GoodName(id), GoodIcon(id, 24), () => m.Good = id);
+        }
+        yield break;
+      }
       if (m.Measure == Measure.ReadyToCollect && _building.Readings.Yields is { } yields) {
         // Only what this building collects: everything together, then each good.
         yield return (_text.T("Picker.ThisBuilding"), null, null);

@@ -136,6 +136,12 @@ namespace BeaverLogic.Core.Blocks {
     StockpileFill,
     /// <summary>Completed production cycles since this workshop's recipe last changed.</summary>
     FinishedBatches,
+    /// <summary>How far this building's construction is, 0..100 % (100 once built).</summary>
+    ConstructionProgress,
+    /// <summary>How far a breeding pod's beaver has grown, 0..100 % (back to 0 when it is born).</summary>
+    BreedingProgress,
+    /// <summary>A stream gauge's greatest water depth since its last reset.</summary>
+    GreatestWaterDepth,
   }
 
   public static class VariableMeasures {

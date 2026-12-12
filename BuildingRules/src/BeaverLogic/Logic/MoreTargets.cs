@@ -19,6 +19,31 @@ using UnityEngine;
 namespace BeaverLogic.Logic {
 
   /// <summary>
+  /// A stream gauge's "Reset" button: reset while a rule says so (the greatest depth then follows the depth). It
+  /// always reads "keep", so it is never taken as changed by hand.
+  /// </summary>
+  internal sealed class DepthResetTarget : IStateTarget {
+    public const string Keep = "keep";
+    public const string Reset = "reset";
+    private readonly StreamGauge _gauge;
+
+    public DepthResetTarget(StreamGauge gauge, ILoc loc) {
+      _gauge = gauge;
+      Options = new[] { new StateOption(Keep, loc.T("BeaverLogic.State.KeepDepth")),
+          new StateOption(Reset, loc.T("BeaverLogic.State.ResetDepth")) };
+    }
+
+    public string Setting => Settings.ResetDepth;
+    public string TitleLocKey => "BeaverLogic.Setting." + Settings.ResetDepth;
+    public IReadOnlyList<StateOption> Options { get; }
+    public string Current => Keep;
+
+    public void Set(string state) {
+      if (state == Reset) _gauge.ResetHighestWaterLevel();
+    }
+  }
+
+  /// <summary>
   /// A warning on the building: nothing, an icon (status and floating icon), or an icon and an alert, with the
   /// game's status icon and a text the player may choose (<see cref="NoticeState"/>). The game can't unregister a
   /// status, so there is one per icon / text / kind shown so far, made when first needed.
