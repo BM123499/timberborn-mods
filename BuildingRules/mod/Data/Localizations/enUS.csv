@@ -172,7 +172,8 @@ BeaverLogic.Panel.Wired,Wired input: {0},"{0} = Wire.On / Wire.Off"
 BeaverLogic.Panel.WiredRead,"Wired input: {0} (read only: the logic controls this building)","{0} = Wire.On / Wire.Off"
 BeaverLogic.Panel.Off,The logic is off.,
 BeaverLogic.Panel.Empty,No logic yet: click Edit logic.,
-BeaverLogic.Panel.StoppedByPlayer,"A setting you changed by hand is no longer controlled. Turn the logic off and on, or edit it, to let it decide again.",
+BeaverLogic.Panel.StoppedByPlayer,Set by hand. The logic leaves it alone.,
+BeaverLogic.Panel.StoppedByPlayerMany,Set by hand. The logic leaves them alone.,"More than one setting was changed by hand"
 BeaverLogic.Panel.Waiting,Waiting for the first simulation tick,
 BeaverLogic.Panel.Unreadable,This saved program cannot be read by this version. Its original data is preserved when saving.,
 BeaverLogic.Panel.CopyOriginal,Copy original program,

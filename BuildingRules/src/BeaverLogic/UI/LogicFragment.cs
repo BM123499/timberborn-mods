@@ -36,6 +36,7 @@ namespace BeaverLogic.UI {
     private VisualElement _knob;
     private GameButton _edit;
     private Label _reason;
+    private VisualElement _notice;
     private VisualElement _tree;
     private VisualElement _overrides;
     private string _shownOverrides;
@@ -107,9 +108,11 @@ namespace BeaverLogic.UI {
       }));
       Layout.Add(head, IconButton(false, _text.T("Overview.Open"), _overview.Open));
 
-      _reason = Layout.Add(_content, Skin.Text("", "entity-panel__text", Skin.Normal));
+      // The message and its "Resume logic" buttons: an amber box of their own while a hand has taken a setting over.
+      _notice = Layout.Add(_content, Layout.Column());
+      _reason = Layout.Add(_notice, Skin.Text("", "entity-panel__text", Skin.Normal));
 
-      _overrides = Layout.Add(_content, Layout.Column());
+      _overrides = Layout.Add(_notice, Layout.Column());
 
       _tree = Layout.Add(_content, Layout.Column());
       _skin.BrownBox(_tree);
@@ -198,6 +201,8 @@ namespace BeaverLogic.UI {
       }
       _root.ToggleDisplayStyle(true);
       var rules = _building.Rules;
+      BoxNotice(_building.LogicOn && !rules.IsEmpty && _building.UnreadableProgram == null && _building.AnyStopped
+          && !(_building.IsSignalProducer && !_building.UsesModOutput));
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
       _edit.ToggleDisplayStyle(rules.IsEmpty && _building.UnreadableProgram == null);
       if (_building.IsSignalProducer && !_building.UsesModOutput) {
@@ -237,12 +242,21 @@ namespace BeaverLogic.UI {
         _reason.text = _text.T("Panel.Empty");
       } else {
         SetChip(_text.T("Chip.Running"), _building.AnyStopped ? null : true);
-        _reason.text = _building.AnyStopped ? _text.T("Panel.StoppedByPlayer")
+        _reason.text = _building.AnyStopped
+            ? _text.T(rules.UsedSettings().Count(s => _building.Run(s)?.Stopped == true) > 1
+                ? "Panel.StoppedByPlayerMany" : "Panel.StoppedByPlayer")
             : _building.Last == null ? _text.T("Panel.Waiting") : "";
       }
       _reason.ToggleDisplayStyle(_reason.text.Length > 0);
       RenderOverrides(rules);
       RenderTree(rules, _building.Last);
+    }
+
+    /// <summary>The amber box around the hand-set message, or nothing around any other message.</summary>
+    private void BoxNotice(bool amber) {
+      _notice.style.backgroundColor = amber ? new Color(0.29f, 0.2f, 0.09f) : StyleKeyword.Null;
+      Skin.Rimmed(_notice, new Color(0.79f, 0.6f, 0.23f), amber ? 2 : 0, 3);
+      Skin.Padding(_notice, amber ? 4 : 0, amber ? 8 : 0);
     }
 
     private void RenderOverrides(RuleSet rules) {
