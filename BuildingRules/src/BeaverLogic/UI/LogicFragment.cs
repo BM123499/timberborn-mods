@@ -114,6 +114,9 @@ namespace BeaverLogic.UI {
       _skin.BrownBox(_tree);
       Skin.Padding(_tree, 6, 8);
       _tree.userData = 2f;
+      // Always almost the panel's full width, whatever the rows hold.
+      _tree.style.alignSelf = Align.Stretch;
+      _tree.style.marginLeft = _tree.style.marginRight = 6;
 
       // A labelled button for the first time only; afterwards the icon in the header does it.
       _edit = Layout.Add(_content, _skin.Button(_text.T("Panel.Edit"), () => {
