@@ -241,7 +241,13 @@ namespace BeaverLogic.Logic {
     private static readonly string[] ReadingNames = System.Enum.GetValues(typeof(Measure)).Cast<Measure>()
         .Select(m => "Beaver Logic reading: " + m).ToArray();
 
+    /// <summary>Time each reading for Timber Profiler (dev mode only: set before each evaluation).</summary>
+    public static bool TimeEachReading;
+
     public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
+      if (!TimeEachReading) {
+        return ReadValue(measure, good, scope, days);
+      }
       var index = (int) measure;
       using var timing = PerfKit.Measure(index >= 0 && index < ReadingNames.Length ? ReadingNames[index]
           : "Beaver Logic reading: other");
@@ -558,7 +564,14 @@ namespace BeaverLogic.Logic {
     }
 
     public bool? Signal(string id, string name) {
+      if (!TimeEachReading) {
+        return ReadSignal(id, name);
+      }
       using var timing = PerfKit.Measure("Beaver Logic reading: Signal");
+      return ReadSignal(id, name);
+    }
+
+    private bool? ReadSignal(string id, string name) {
       var source = _s.Signals.Find(id, name);
       return source && source.State != AutomatorState.Error ? source.State == AutomatorState.On : null;
     }
@@ -665,25 +678,32 @@ namespace BeaverLogic.Logic {
 
     public bool? InputsAvailable {
       get {
+        if (!TimeEachReading) {
+          return ReadInputs();
+        }
         using var timing = PerfKit.Measure("Beaver Logic reading: Inputs");
-        var recipe = _manufactory ? _manufactory.CurrentRecipe : null;
-        if (recipe == null || !recipe.ConsumesIngredients || _manufactory.Inventory == null) {
-          return null;
-        }
-        var district = _districtBuilding ? _districtBuilding.GetInstantOrConstructionDistrict() : null;
-        var counter = district ? _s.ResourceCounting.GetDistrictResourceCounter(district) : null;
-        foreach (var ingredient in recipe.Ingredients) {
-          var have = _manufactory.Inventory.AmountInStock(ingredient.Id);
-          if (have >= ingredient.Amount) {
-            continue;
-          }
-          var available = counter ? counter.GetResourceCount(ingredient.Id).AvailableStock : 0;
-          if (have + available < ingredient.Amount) {
-            return false;
-          }
-        }
-        return true;
+        return ReadInputs();
       }
+    }
+
+    private bool? ReadInputs() {
+      var recipe = _manufactory ? _manufactory.CurrentRecipe : null;
+      if (recipe == null || !recipe.ConsumesIngredients || _manufactory.Inventory == null) {
+        return null;
+      }
+      var district = _districtBuilding ? _districtBuilding.GetInstantOrConstructionDistrict() : null;
+      var counter = district ? _s.ResourceCounting.GetDistrictResourceCounter(district) : null;
+      foreach (var ingredient in recipe.Ingredients) {
+        var have = _manufactory.Inventory.AmountInStock(ingredient.Id);
+        if (have >= ingredient.Amount) {
+          continue;
+        }
+        var available = counter ? counter.GetResourceCount(ingredient.Id).AvailableStock : 0;
+        if (have + available < ingredient.Amount) {
+          return false;
+        }
+      }
+      return true;
     }
 
     public Season Season {

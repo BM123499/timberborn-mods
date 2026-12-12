@@ -1,8 +1,10 @@
 """Builds the "LogicLab" test save for Beaver Logic from an existing Timberborn save.
 
-Usage: python make_logic_lab.py <base.timber> <out.timber> [Folktails|IronTeeth] [--stress N] [--stress-only | --aa]
+Usage: python make_logic_lab.py <base.timber> <out.timber> [Folktails|IronTeeth] [--stress N]
+       [--stress-only | --aa | --no-rules]
 (--stress-only: Beaver Logic rules on the stress grid alone; --aa: Advanced Automation scripts doing the same work
-on the stress grid and no Beaver Logic rules, to compare the two mods' cost.)
+on the stress grid and no Beaver Logic rules; --no-rules: the same buildings with no rules at all, the control run.
+Compare the two mods' cost as each run's frame and tick time minus the control's.)
 (base = Saves/BreezeLab/BreezeLab.timber: flat 256x256 Folktails map with a district centre at (101, 130) and
 beavers; out = Saves/LogicLab/LogicLab.timber, or Saves/LogicLab_IronTeeth/LogicLab_IronTeeth.timber.)
 
@@ -62,9 +64,12 @@ if "--stress" in argv:
 # --stress-only: Beaver Logic rules on the stress grid only (a fair baseline next to --aa).
 # --aa: the stress grid gets Advanced Automation scripts doing the same work instead, and no building keeps
 # Beaver Logic rules (to compare the two mods' cost with Timber Profiler).
+# --no-rules: the same buildings with no rules from either mod (the control run: each mod's cost is its run
+# minus this one).
 AA = "--aa" in argv
-STRESS_ONLY = AA or "--stress-only" in argv
-argv = [a for a in argv if a not in ("--aa", "--stress-only")]
+NO_RULES = "--no-rules" in argv
+STRESS_ONLY = AA or NO_RULES or "--stress-only" in argv
+argv = [a for a in argv if a not in ("--aa", "--stress-only", "--no-rules")]
 STRESS_IDS = set()
 base_path, out_path = argv[0], argv[1]
 FACTION = argv[2] if len(argv) > 2 else "Folktails"
@@ -302,9 +307,11 @@ def finish(dc_logic):
     world["Entities"] = entities
     if STRESS_ONLY:
         for e in entities:
-            if e["Id"] not in STRESS_IDS:
+            if e["Id"] not in STRESS_IDS or NO_RULES:
                 e["Components"].pop("BeaverLogic.Program", None)
-        labels.append("AA scripts on the stress grid; no Beaver Logic rules anywhere" if AA
+                e["Components"].pop("IgorZ.Automation.AutomationSystem.AutomationBehavior", None)
+        labels.append("No rules from either mod (control)" if NO_RULES
+                      else "AA scripts on the stress grid; no Beaver Logic rules anywhere" if AA
                       else "Beaver Logic rules on the stress grid only")
 
     # ---- Terrain, water, singletons --------------------------------------------------------------------------------
@@ -344,6 +351,13 @@ def finish(dc_logic):
                                                                            "eMka.ModSettings", "BeaverLogic")]
     meta["Mods"].append({"Id": "BeaverLogic", "Name": "Beaver Logic", "Version": "0.1.0.0"})
     meta["Mods"].append({"Id": "Harmony", "Name": "Harmony", "Version": "2.4.1"})
+    if AA:
+        meta["Mods"] = [m for m in meta["Mods"] if m["Id"] != "BeaverLogic"]
+        meta["Mods"] += [{"Id": "eMka.ModSettings", "Name": "Mod Settings", "Version": "1.1.1"},
+                         {"Id": "Timberborn.IgorZ.CustomTools", "Name": "CustomTools", "Version": "1.4.2"},
+                         {"Id": "Timberborn.IgorZ.Automation", "Name": "Advanced Automation", "Version": "4.12.1"}]
+    elif NO_RULES:
+        meta["Mods"] = [m for m in meta["Mods"] if m["Id"] != "BeaverLogic"]
     files["save_metadata.json"] = json.dumps(meta, separators=(",", ":")).encode()
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():

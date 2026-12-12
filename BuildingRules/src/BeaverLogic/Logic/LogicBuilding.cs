@@ -650,39 +650,55 @@ namespace BeaverLogic.Logic {
         ClearOutputs();
         return;
       }
-      var allocatedBefore = AllocatedBytes();
-      try {
-        using var whole = PerfKit.Measure("Beaver Logic evaluation");
-        PerfKit.Count("Beaver Logic evaluations");
-        using (PerfKit.Measure("Beaver Logic rule engine")) {
-          var into = _evaluations[_nextEvaluation];
-          _nextEvaluation = 1 - _nextEvaluation;
-          Last = RuleEvaluator.Evaluate(_prepared, Readings, into);
-        }
-        using (PerfKit.Measure("Beaver Logic variables")) {
-          RunVariables();
-        }
-        using (PerfKit.Measure("Beaver Logic applying settings")) {
-          ApplyResults();
-        }
-      } finally {
-        if (allocatedBefore >= 0) {
-          var allocated = AllocatedBytes();
-          if (allocated >= allocatedBefore) PerfKit.Value("Beaver Logic bytes allocated", "bytes", allocated - allocatedBefore);
-        }
+      // Timings of each reading only in dev mode: they cost time, and the profiler allocates for each one it gets.
+      BuildingReadings.TimeEachReading = _devMode.Enabled;
+      // Bytes are counted around the work alone: every profiler publish allocates, so none may fall inside.
+      long bytes = 0;
+      using var whole = PerfKit.Measure("Beaver Logic evaluation");
+      PerfKit.Count("Beaver Logic evaluations");
+      using (PerfKit.Measure("Beaver Logic rule engine")) {
+        var start = AllocatedBytes();
+        var into = _evaluations[_nextEvaluation];
+        _nextEvaluation = 1 - _nextEvaluation;
+        Last = RuleEvaluator.Evaluate(_prepared, Readings, into);
+        bytes += AllocatedBytes() - start;
+      }
+      using (PerfKit.Measure("Beaver Logic variables")) {
+        var start = AllocatedBytes();
+        RunVariables();
+        bytes += AllocatedBytes() - start;
+      }
+      using (PerfKit.Measure("Beaver Logic applying settings")) {
+        var start = AllocatedBytes();
+        ApplyResults();
+        bytes += AllocatedBytes() - start;
+      }
+      if (AllocationCounter.Works && !BuildingReadings.TimeEachReading) {
+        PerfKit.Count("Beaver Logic bytes allocated", bytes);
       }
     }
 
-    private static bool _allocationCounterMissing;
+    private static long AllocatedBytes() => AllocationCounter.Works ? GC.GetAllocatedBytesForCurrentThread() : 0;
 
-    /// <summary>Bytes this thread has allocated so far; -1 when the runtime can't say.</summary>
-    private static long AllocatedBytes() {
-      if (_allocationCounterMissing) return -1;
-      try {
-        return GC.GetAllocatedBytesForCurrentThread();
-      } catch (Exception) {
-        _allocationCounterMissing = true;
-        return -1;
+    /// <summary>
+    /// Whether the runtime counts this thread's allocations: checked once by allocating 16 KB (Unity's runtime might
+    /// not count them, or not finely), and written to the log.
+    /// </summary>
+    private static class AllocationCounter {
+      public static readonly bool Works = Check();
+
+      private static bool Check() {
+        try {
+          var before = GC.GetAllocatedBytesForCurrentThread();
+          var block = new byte[16384];
+          var after = GC.GetAllocatedBytesForCurrentThread();
+          var works = block.Length > 0 && after - before >= 16384 && after - before < 65536;
+          Debug.Log($"[BeaverLogic] Allocation counter {(works ? "works" : "doesn't work")} (16 KB counted as {after - before} bytes).");
+          return works;
+        } catch (Exception e) {
+          Debug.Log($"[BeaverLogic] No allocation counter: {e.Message}");
+          return false;
+        }
       }
     }
 
