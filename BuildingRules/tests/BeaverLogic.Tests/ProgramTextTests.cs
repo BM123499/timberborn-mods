@@ -22,6 +22,18 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void WireStatesRoundTrip() {
+      foreach (var (wire, text) in new[] { (new WireCondition(false), "X[0]"), (new WireCondition(true), "X[1]"),
+                                           (new WireCondition(false, notWired: true), "X[2]") }) {
+        var written = ProgramText.Write(BlockProgram.WorksWhen(wire));
+        Assert.EndsWith(text, written);
+        var read = (WireCondition)ProgramText.Read(written).AllNodes().Single(n => n is WireCondition);
+        Assert.Equal(wire.On, read.On);
+        Assert.Equal(wire.NotWired, read.NotWired);
+      }
+    }
+
+    [Fact]
     public void LatchSurvives() {
       var read = ProgramText.Read(ProgramText.Write(CanvasProgram()));
       var planks = read.AllNodes().OfType<MeasureCondition>().Single(m => m.Good == "Plank");

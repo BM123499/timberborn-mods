@@ -416,14 +416,20 @@ namespace BeaverLogic.Core.Blocks {
   /// <summary>Reads the game's automation input of this building: a sensor or relay wired to it.</summary>
   public sealed class WireCondition : Condition {
     public bool On;
+    /// <summary>True: matches when nothing is wired to the building (then <see cref="On"/> is ignored).</summary>
+    public bool NotWired;
 
-    public WireCondition(bool on) {
+    public WireCondition(bool on, bool notWired = false) {
       On = on;
+      NotWired = notWired;
     }
 
     public override bool Evaluate(IReadings readings, out float? reading) {
       reading = null;
       var state = readings.Wire;
+      if (NotWired) {
+        return state == WireState.Disconnected;
+      }
       return On ? state == WireState.On : state == WireState.Off;
     }
   }

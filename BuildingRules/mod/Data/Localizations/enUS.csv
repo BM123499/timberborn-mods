@@ -81,6 +81,7 @@ BeaverLogic.Leaf.WorkingHours,During working hours,
 BeaverLogic.Leaf.NonWorkingHours,Outside working hours,
 BeaverLogic.Leaf.WireOn,Wired signal is On,Condition: the game's automation input of this building
 BeaverLogic.Leaf.WireOff,Wired signal is Off,
+BeaverLogic.Leaf.WireNone,Wired signal is not connected,Condition: nothing is wired to this building
 BeaverLogic.Season.Temperate,Temperate,
 BeaverLogic.Season.Drought,Drought,
 BeaverLogic.Season.Badtide,Badtide,
@@ -88,7 +89,7 @@ BeaverLogic.Season.None,none,
 BeaverLogic.Or,or,Between seasons
 BeaverLogic.Wire.On,On,
 BeaverLogic.Wire.Off,Off,
-BeaverLogic.Wire.Disconnected,not wired,
+BeaverLogic.Wire.Disconnected,Not connected,
 BeaverLogic.Reading.Now,now {0},Live reading on a block
 BeaverLogic.Reading.None,can't read here,
 BeaverLogic.Reading.InputsYes,"now: enough",
@@ -135,7 +136,11 @@ BeaverLogic.Panel.Title,Beaver Logic,Building panel section title
 BeaverLogic.Panel.Edit,Edit logic,
 BeaverLogic.Panel.TurnOn,Turn on,
 BeaverLogic.Panel.TurnOff,Turn off,
-BeaverLogic.Panel.More,… {0} more,
+BeaverLogic.Panel.More,… {0} more settings,
+BeaverLogic.Panel.Fewer,Show fewer,
+BeaverLogic.Panel.ShowRules,Show rules ({0}),
+BeaverLogic.Panel.HideRules,Hide rules ({0}),
+BeaverLogic.Panel.Wired,Wired input: {0},"{0} = Wire.On / Wire.Off"
 BeaverLogic.Panel.Off,The logic is off.,
 BeaverLogic.Panel.Empty,No logic yet: click Edit logic.,
 BeaverLogic.Panel.StoppedByPlayer,"A setting you changed by hand is no longer controlled. Turn the logic off and on, or edit it, to let it decide again.",

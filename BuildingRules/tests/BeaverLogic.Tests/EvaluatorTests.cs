@@ -123,6 +123,14 @@ namespace BeaverLogic.Tests {
     }
 
     [Fact]
+    public void WireNotConnectedMatchesOnlyDisconnected() {
+      var none = BlockProgram.WorksWhen(new WireCondition(false, notWired: true));
+      Assert.True(Evaluator.Evaluate(none, new FakeReadings { Wire = WireState.Disconnected }).Works);
+      Assert.False(Evaluator.Evaluate(none, new FakeReadings { Wire = WireState.Off }).Works);
+      Assert.False(Evaluator.Evaluate(none, new FakeReadings { Wire = WireState.On }).Works);
+    }
+
+    [Fact]
     public void WireOffIsNotDisconnected() {
       var off = BlockProgram.WorksWhen(new WireCondition(false));
       Assert.False(Evaluator.Evaluate(off, new FakeReadings { Wire = WireState.Disconnected }).Works);

@@ -131,7 +131,7 @@ namespace BeaverLogic.Core.Blocks {
           sb.Append("K[").Append(w.Working ? '1' : '0').Append(']');
           return;
         case WireCondition x:
-          sb.Append("X[").Append(x.On ? '1' : '0').Append(']');
+          sb.Append("X[").Append(x.NotWired ? '2' : x.On ? '1' : '0').Append(']');
           return;
         case BuildingStateCondition b:
           sb.Append("B[").Append(b.State).Append(']');
@@ -241,7 +241,7 @@ namespace BeaverLogic.Core.Blocks {
           return new WorkingHoursCondition(args[0] == "1");
         case 'X':
           Expect(args, 1, tag);
-          return new WireCondition(args[0] == "1");
+          return new WireCondition(args[0] == "1", args[0] == "2");
         case 'B':
           Expect(args, 1, tag);
           if (!Enum.TryParse<BuildingState>(args[0], out var state)) {

@@ -17,7 +17,8 @@ namespace BeaverLogic.UI {
   /// </summary>
   internal class LogicFragment : IEntityPanelFragment {
 
-    private const int MaxTreeLines = 12;
+    // Settings shown before "… n more"; the rules list is folded away until asked for.
+    private const int MaxSettingLines = 6;
 
     private readonly VisualElementLoader _visualElementLoader;
     private readonly Skin _skin;
@@ -41,6 +42,8 @@ namespace BeaverLogic.UI {
     private GameButton _gathererPreset;
     private LogicBuilding _building;
     private string _shownTree;
+    private bool _showAllSettings;
+    private bool _showRules;
 
     public LogicFragment(VisualElementLoader visualElementLoader, Skin skin, BlockText text, LogicEditor editor,
                          LogicOverview overview) {
@@ -76,8 +79,8 @@ namespace BeaverLogic.UI {
       Skin.Padding(_tree, 6, 8);
       _tree.userData = 2f;
 
-      var buttons = Layout.Add(_content, Layout.Row(8));
-      buttons.style.flexWrap = Wrap.NoWrap;
+      // Edit, Settlement logic and Turn off on one row (they wrap on a narrow panel).
+      var buttons = Layout.Add(_content, Layout.Row(6));
       var edit = Layout.Add(buttons, _skin.Button(_text.T("Panel.Edit"), () => {
         if (_building) {
           _editor.Open(_building);
@@ -92,7 +95,8 @@ namespace BeaverLogic.UI {
         }
       }));
       _toggle.style.minHeight = 30;
-      Layout.Add(_content, _skin.Button(_text.T("Overview.Open"), _overview.Open));
+      var settlement = Layout.Add(buttons, _skin.Button(_text.T("Overview.Open"), _overview.Open));
+      settlement.style.minHeight = 30;
       _storagePreset = Layout.Add(_content, _skin.Button(_text.T("Panel.StoragePreset"), () => {
         if (_building) _editor.OpenStoragePreset(_building);
       }));
@@ -120,6 +124,8 @@ namespace BeaverLogic.UI {
       _building = entity.GetComponent<LogicBuilding>();
       _shownTree = null;
       _shownOverrides = null;
+      _showAllSettings = false;
+      _showRules = false;
     }
 
     public void ClearFragment() {
@@ -208,6 +214,12 @@ namespace BeaverLogic.UI {
     private void RenderTree(RuleSet rules, RuleEvaluation last) {
       using var timing = PerfKit.Measure("Beaver Logic building panel");
       var lines = new List<(int Depth, string Text, bool? Value, bool Bold)>();
+      // The game's automation input, when something is wired to the building: the rules can read it too.
+      var wire = _building.Readings.Wire;
+      if (wire != WireState.Disconnected) {
+        lines.Add((0, _text.T("Panel.Wired", _text.T("Wire." + wire)), null, true));
+      }
+      var settingCount = 0;
       foreach (var setting in rules.UsedSettings()) {
         var name = _text.SettingName(setting);
         string text;
@@ -226,7 +238,9 @@ namespace BeaverLogic.UI {
           text = name;
         }
         lines.Add((0, text, null, true));
+        settingCount++;
       }
+      var ruleLines = new List<(int Depth, string Text, bool? Value, bool Bold)>();
       foreach (var entry in rules.Walk()) {
         var rule = entry.Rule;
         var i = entry.Index;
@@ -234,27 +248,53 @@ namespace BeaverLogic.UI {
         var actions = string.Join(", ", rule.Actions.Select(a => a.Setting == Settings.Works
             ? _building.StateLabel(a.Setting, a.State) : _text.SettingName(a.Setting)));
         var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
-        lines.Add((entry.Depth, _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
+        ruleLines.Add((entry.Depth, _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
       }
-      var key = string.Join("\n", lines.Select(l => $"{l.Depth}|{l.Text}|{l.Value}"));
+      var key = string.Join("\n", lines.Concat(ruleLines).Select(l => $"{l.Depth}|{l.Text}|{l.Value}"))
+          + $"#{_showAllSettings}{_showRules}";
       if (key == _shownTree) {
         return;
       }
       _shownTree = key;
       _tree.Clear();
-      _tree.ToggleDisplayStyle(lines.Count > 0);
-      foreach (var (depth, text, value, bold) in lines.Take(MaxTreeLines)) {
-        var line = Layout.Add(_tree, Layout.Row(6));
-        line.style.flexWrap = Wrap.NoWrap;
-        line.style.paddingLeft = depth * 14;
-        if (value.HasValue) {
-          line.Add(_skin.Light(value, 11));
+      _tree.ToggleDisplayStyle(lines.Count + ruleLines.Count > 0);
+      var wireLines = lines.Count - settingCount;
+      var shown = _showAllSettings ? lines.Count : System.Math.Min(lines.Count, MaxSettingLines + wireLines);
+      foreach (var (depth, text, value, bold) in lines.Take(shown)) {
+        AddTreeLine(depth, text, value, bold);
+      }
+      if (lines.Count > shown) {
+        AddToggle(_text.T("Panel.More", lines.Count - shown), () => _showAllSettings = true);
+      } else if (_showAllSettings && settingCount > MaxSettingLines) {
+        AddToggle(_text.T("Panel.Fewer"), () => _showAllSettings = false);
+      }
+      if (ruleLines.Count > 0) {
+        AddToggle(_text.T(_showRules ? "Panel.HideRules" : "Panel.ShowRules", ruleLines.Count), () => _showRules = !_showRules);
+        if (_showRules) {
+          foreach (var (depth, text, value, bold) in ruleLines) {
+            AddTreeLine(depth, text, value, bold);
+          }
         }
-        Layout.Add(line, bold ? Skin.Text(text, Skin.Small, Skin.Bold) : Skin.Text(text, Skin.Small));
       }
-      if (lines.Count > MaxTreeLines) {
-        Layout.Add(_tree, Skin.Text(_text.T("Panel.More", lines.Count - MaxTreeLines), Skin.Small, Skin.Yellow));
+    }
+
+    private void AddTreeLine(int depth, string text, bool? value, bool bold) {
+      var line = Layout.Add(_tree, Layout.Row(6));
+      line.style.flexWrap = Wrap.NoWrap;
+      line.style.paddingLeft = depth * 14;
+      if (value.HasValue) {
+        line.Add(_skin.Light(value, 11));
       }
+      Layout.Add(line, bold ? Skin.Text(text, Skin.Small, Skin.Bold) : Skin.Text(text, Skin.Small));
+    }
+
+    /// <summary>A yellow clickable line in the tree ("… 3 more", "Show rules (4)").</summary>
+    private void AddToggle(string text, System.Action click) {
+      var label = Layout.Add(_tree, Skin.Text(text, Skin.Small, Skin.Yellow));
+      label.RegisterCallback<ClickEvent>(_ => {
+        click();
+        _shownTree = null;
+      });
     }
   }
 }

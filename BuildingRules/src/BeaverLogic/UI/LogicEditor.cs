@@ -1567,9 +1567,10 @@ namespace BeaverLogic.UI {
           break;
         case WireCondition x:
           Layout.Add(tile, Skin.Text(_text.T("Field.Wire"), Skin.Normal, Skin.Bold));
-          Layout.Add(tile, Choice(_text.T(x.On ? "Wire.On" : "Wire.Off"), null, () => new (string, VisualElement, Action)[] {
-            (_text.T("Wire.On"), null, () => x.On = true),
-            (_text.T("Wire.Off"), null, () => x.On = false),
+          Layout.Add(tile, Choice(_text.T(x.NotWired ? "Wire.Disconnected" : x.On ? "Wire.On" : "Wire.Off"), null, () => new (string, VisualElement, Action)[] {
+            (_text.T("Wire.On"), null, () => { x.On = true; x.NotWired = false; }),
+            (_text.T("Wire.Off"), null, () => { x.On = false; x.NotWired = false; }),
+            (_text.T("Wire.Disconnected"), null, () => x.NotWired = true),
           }));
           break;
       }
