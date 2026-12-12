@@ -127,6 +127,8 @@ namespace BeaverLogic.UI {
     /// With <paramref name="accept"/> (the icon maker, whose picks apply at once and keep it open): an Accept button
     /// under the list closes it, in place of the ✕.
     /// </summary>
+    private const int RibbonHeight = 60;
+
     private void OpenPicker(string title, IEnumerable<(string Label, VisualElement Icon, Action Pick)> choices,
                             string accept = null) {
       ClosePicker();
@@ -140,6 +142,7 @@ namespace BeaverLogic.UI {
       _picker.style.backgroundColor = new Color(0, 0, 0, 0.55f);
       _picker.style.alignItems = Align.Center;
       _picker.style.justifyContent = Justify.Center;
+      _picker.style.paddingTop = 36;
       _picker.RegisterCallback<PointerDownEvent>(e => {
         if (e.target == _picker) {
           ClosePicker();
@@ -149,16 +152,26 @@ namespace BeaverLogic.UI {
       var box = Layout.Column();
       box.userData = 10f;
       box.style.width = (hasRail ? RailWidth + 30 : 0) + 4 * (PickerItemWidth + 6) + 2 * 26 + 24;
-      box.style.maxHeight = 640;
+      // Short enough that the title ribbon, above the frame, stays inside the editor window.
+      box.style.maxHeight = 600;
       _skin.Dialog(box);
       Skin.Padding(box, 22, 26);
       _picker.Add(box);
 
-      // Header on one row: the title, then ✕ (the game's own close button class) at the right.
-      var head = Layout.Add(box, Layout.Row(10));
-      head.style.flexWrap = Wrap.NoWrap;
-      var titleLabel = Layout.Add(head, Skin.Text(title, Skin.Title, Skin.Bold));
-      titleLabel.style.flexGrow = 1;
+      // The title on the game's header ribbon, centred on the frame's top edge like the game's panels; ✕ closes.
+      var head = Layout.Add(box, new VisualElement());
+      head.style.flexDirection = FlexDirection.Row;
+      head.style.justifyContent = Justify.Center;
+      // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip. Its
+      // middle sits on the frame's top edge (the frame's padding is 22).
+      head.style.marginTop = -22 - RibbonHeight / 2;
+      head.style.marginBottom = 14;
+      var ribbon = Layout.Add(head, new VisualElement());
+      _skin.Ribbon(ribbon);
+      Skin.Padding(ribbon, 0, 60);
+      ribbon.style.minHeight = RibbonHeight;
+      ribbon.style.justifyContent = Justify.Center;
+      ribbon.Add(Skin.Text(title, Skin.Title, Skin.Bold));
       if (accept == null) {
         var close = new Button(() => {
           _skin.ClickSound();
@@ -172,26 +185,35 @@ namespace BeaverLogic.UI {
         box.Add(close);
       }
 
-      var searchBox = Layout.Add(box, SearchBox());
-      searchBox.style.marginBottom = 8;
-      var body = Layout.Add(box, Layout.Row(30));
+      var body = Layout.Add(box, Layout.Row(0));
       body.style.flexWrap = Wrap.NoWrap;
       body.style.alignItems = Align.Stretch;
       body.style.flexGrow = 1;
       body.style.minHeight = 0;
+      // The left column: the search box over the category list; a line separates it from the choices.
+      var left = new VisualElement();
+      left.style.width = RailWidth;
+      left.style.flexShrink = 0;
+      var searchBox = SearchBox();
+      searchBox.style.marginBottom = 12;
+      left.Add(searchBox);
       var rail = new VisualElement();
-      rail.style.width = RailWidth;
-      rail.style.flexShrink = 0;
+      left.Add(rail);
+      body.Add(left);
       if (hasRail) {
-        body.Add(rail);
+        var line = new VisualElement();
+        line.style.width = 2;
+        line.style.flexShrink = 0;
+        line.style.marginLeft = line.style.marginRight = 17;
+        line.style.backgroundColor = new Color(Skin.Rim.r, Skin.Rim.g, Skin.Rim.b, 0.55f);
+        body.Add(line);
       }
       var scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
       scroll.style.flexGrow = 1;
       scroll.style.minHeight = 0;
       Skin.ThinScroller(scroll, ScrollerWidth);
-      // The gap between the category list and the choices (the rail and the scroll are added directly, so no row gap).
-      scroll.style.marginLeft = hasRail ? 34 : 0;
+      scroll.style.marginLeft = hasRail ? 0 : 20;
       body.Add(scroll);
       var grid = new VisualElement();
       grid.style.flexDirection = FlexDirection.Row;
