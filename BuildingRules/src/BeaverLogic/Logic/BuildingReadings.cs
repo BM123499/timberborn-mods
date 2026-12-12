@@ -237,7 +237,18 @@ namespace BeaverLogic.Logic {
 
     public string StateOf(string setting) => _stateOf?.Invoke(setting);
 
+    /// <summary>Timer names, one per measure, made once (no string built per reading).</summary>
+    private static readonly string[] ReadingNames = System.Enum.GetValues(typeof(Measure)).Cast<Measure>()
+        .Select(m => "Beaver Logic reading: " + m).ToArray();
+
     public float? Read(Measure measure, string good, DistrictScope scope = default, int days = 1) {
+      var index = (int) measure;
+      using var timing = PerfKit.Measure(index >= 0 && index < ReadingNames.Length ? ReadingNames[index]
+          : "Beaver Logic reading: other");
+      return ReadValue(measure, good, scope, days);
+    }
+
+    private float? ReadValue(Measure measure, string good, DistrictScope scope, int days) {
       // No doorway, no district of its own: "this district" reads all of them.
       if (!_districtBuilding && scope.IsOwn) {
         scope = DistrictScope.All;
@@ -469,7 +480,6 @@ namespace BeaverLogic.Logic {
     /// wellbeing window ("12 / 30"); for a need that only ever hurts (IsNeverPositive), those it hurts now.
     /// </summary>
     private float? NeedMet(string need, DistrictScope scope) {
-      using var timing = PerfKit.Measure("Beaver Logic district need reading");
       if (string.IsNullOrEmpty(need)) {
         return null;
       }
@@ -548,6 +558,7 @@ namespace BeaverLogic.Logic {
     }
 
     public bool? Signal(string id, string name) {
+      using var timing = PerfKit.Measure("Beaver Logic reading: Signal");
       var source = _s.Signals.Find(id, name);
       return source && source.State != AutomatorState.Error ? source.State == AutomatorState.On : null;
     }
@@ -654,6 +665,7 @@ namespace BeaverLogic.Logic {
 
     public bool? InputsAvailable {
       get {
+        using var timing = PerfKit.Measure("Beaver Logic reading: Inputs");
         var recipe = _manufactory ? _manufactory.CurrentRecipe : null;
         if (recipe == null || !recipe.ConsumesIngredients || _manufactory.Inventory == null) {
           return null;

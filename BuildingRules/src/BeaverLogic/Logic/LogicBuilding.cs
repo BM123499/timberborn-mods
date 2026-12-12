@@ -644,12 +644,41 @@ namespace BeaverLogic.Logic {
         ClearOutputs();
         return;
       }
-      using var whole = PerfKit.Measure("Beaver Logic evaluation");
-      PerfKit.Count("Beaver Logic evaluations");
-      using (PerfKit.Measure("Beaver Logic rule engine")) {
-        Last = RuleEvaluator.Evaluate(_prepared, Readings);
+      var allocatedBefore = AllocatedBytes();
+      try {
+        using var whole = PerfKit.Measure("Beaver Logic evaluation");
+        PerfKit.Count("Beaver Logic evaluations");
+        using (PerfKit.Measure("Beaver Logic rule engine")) {
+          Last = RuleEvaluator.Evaluate(_prepared, Readings);
+        }
+        using (PerfKit.Measure("Beaver Logic variables")) {
+          RunVariables();
+        }
+        using (PerfKit.Measure("Beaver Logic applying settings")) {
+          ApplyResults();
+        }
+      } finally {
+        if (allocatedBefore >= 0) {
+          var allocated = AllocatedBytes();
+          if (allocated >= allocatedBefore) PerfKit.Value("Beaver Logic bytes allocated", "bytes", allocated - allocatedBefore);
+        }
       }
-      RunVariables();
+    }
+
+    private static bool _allocationCounterMissing;
+
+    /// <summary>Bytes this thread has allocated so far; -1 when the runtime can't say.</summary>
+    private static long AllocatedBytes() {
+      if (_allocationCounterMissing) return -1;
+      try {
+        return GC.GetAllocatedBytesForCurrentThread();
+      } catch (Exception) {
+        _allocationCounterMissing = true;
+        return -1;
+      }
+    }
+
+    private void ApplyResults() {
       var blocked = false;
       var stopped = false;
       var notice = NoticeState.None;

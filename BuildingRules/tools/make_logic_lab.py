@@ -1,6 +1,8 @@
 """Builds the "LogicLab" test save for Beaver Logic from an existing Timberborn save.
 
-Usage: python make_logic_lab.py <base.timber> <out.timber> [Folktails|IronTeeth] [--stress N]
+Usage: python make_logic_lab.py <base.timber> <out.timber> [Folktails|IronTeeth] [--stress N] [--stress-only | --aa]
+(--stress-only: Beaver Logic rules on the stress grid alone; --aa: Advanced Automation scripts doing the same work
+on the stress grid and no Beaver Logic rules, to compare the two mods' cost.)
 (base = Saves/BreezeLab/BreezeLab.timber: flat 256x256 Folktails map with a district centre at (101, 130) and
 beavers; out = Saves/LogicLab/LogicLab.timber, or Saves/LogicLab_IronTeeth/LogicLab_IronTeeth.timber.)
 
@@ -57,6 +59,13 @@ if "--stress" in argv:
     i = argv.index("--stress")
     STRESS = int(argv[i + 1])
     del argv[i:i + 2]
+# --stress-only: Beaver Logic rules on the stress grid only (a fair baseline next to --aa).
+# --aa: the stress grid gets Advanced Automation scripts doing the same work instead, and no building keeps
+# Beaver Logic rules (to compare the two mods' cost with Timber Profiler).
+AA = "--aa" in argv
+STRESS_ONLY = AA or "--stress-only" in argv
+argv = [a for a in argv if a not in ("--aa", "--stress-only")]
+STRESS_IDS = set()
 base_path, out_path = argv[0], argv[1]
 FACTION = argv[2] if len(argv) > 2 else "Folktails"
 assert FACTION in ("Folktails", "IronTeeth"), FACTION
@@ -291,6 +300,12 @@ def finish(dc_logic):
             c["Character"]["Position"]["Y"] = float(G)
             entities.append(e)
     world["Entities"] = entities
+    if STRESS_ONLY:
+        for e in entities:
+            if e["Id"] not in STRESS_IDS:
+                e["Components"].pop("BeaverLogic.Program", None)
+        labels.append("AA scripts on the stress grid; no Beaver Logic rules anywhere" if AA
+                      else "Beaver Logic rules on the stress grid only")
 
     # ---- Terrain, water, singletons --------------------------------------------------------------------------------
     voxels = ["0"] * (N * Z)
@@ -381,6 +396,55 @@ def stress_rules(i):
     ], {own_a: value(0), own_b: KEEP, own_c: KEEP, shared: KEEP})
 
 
+def aa_rules(e, rules):
+    """Advanced Automation scripts (its save format: AutomationBehavior's Actions, Lisp syntax, numbers x 100).
+    rules: [(condition, action)]."""
+    e["Components"]["IgorZ.Automation.AutomationSystem.AutomationBehavior"] = {"Actions": [
+        {"TypeId": "IgorZ.Automation.Actions.ScriptedAction", "Expression": action,
+         "Condition": {"TypeId": "IgorZ.Automation.Conditions.ScriptedCondition", "Expression": condition}}
+        for condition, action in rules]}
+    return e
+
+
+def aa_num(v):
+    return str(round(v * 100))
+
+
+def aa_stock(good):
+    return f"(sig District.ResourceStock.{good})"
+
+
+def aa_set(name, value):
+    return f"(act Signals.Set '{name}' {value})"
+
+
+def aa_hours(start, end):
+    minutes = "(sig Time.MinuteOfDay)"
+    return f"(and (ge {minutes} {aa_num(start * 60)}) (lt {minutes} {aa_num(end * 60)}))"
+
+
+def stress_aa_rules(i):
+    """The same work as stress_rules(i), as AA scripts. AA has no variables of a building's own, so they are custom
+    signals named after the building; no latch, so the log rule is two scripts; AA reads only the building's own
+    district, so "all districts" is the own one (the lab has one)."""
+    level, hard, part = f"S{i}Level", f"S{i}Hard", f"S{i}Part"
+    low = 20 + i % 40
+    start, end = i % 12, 12 + i % 12
+    shared = f"(sig Signals.Stress{(i + 1) % 20})"
+    return [
+        (f"(lt {aa_stock('Log')} {aa_num(low)})", aa_set(level, aa_num(1))),
+        (f"(ge {aa_stock('Log')} {aa_num(low + 20)})", aa_set(level, aa_num(0))),
+        (f"(or (ne (sig Weather.Season) 'TemperateWeather') (lt {aa_stock('Plank')} {aa_num(10 + i % 30)}))",
+         aa_set(hard, aa_num(1))),
+        (aa_hours(start, end),
+         aa_set(f"Stress{i % 20}", f"(add {aa_stock('Water')} {aa_num(i % 7)})")),
+        (f"(and (ge {aa_stock('Berries')} {aa_num(10)}) (le {aa_stock('Berries')} {aa_num(50 + i % 50)}) "
+         f"(ge (sig District.Beavers) {aa_num(5)}))", aa_set(part, aa_num(2))),
+        (f"(ne (sig Signals.{level}) 0)", aa_set(part, f"(add (sig Signals.{level}) {aa_num(1)})")),
+        (f"(or (lt {shared} {aa_num(5)}) (gt {shared} {aa_num(500)}))", aa_set(hard, aa_num(0))),
+    ]
+
+
 def stress():
     if STRESS <= 0:
         return
@@ -404,12 +468,23 @@ def stress():
         if i % 6 == 5:
             take(x, y + 1, 1, 1, "stress lantern")
             e = entity(F("Lantern"), x, y + 1, G, cost(("Log", 2), ("Plank", 4)))
-            logic(e, "", [(hours(6, 18), {"color": "00ff00"}),
-                          (compare("DistrictStock", "Log", "L", 30 + i % 50), {"color": "ffaa00"})],
-                  {"color": "ff0000"})
+            if AA:
+                # AA can't colour a lantern: the colour's choice goes to a signal (2 day, 1 logs low, 0 else).
+                low_logs = f"(le {aa_stock('Log')} {aa_num(30 + i % 50)})"
+                aa_rules(e, [(aa_hours(6, 18), aa_set(f"L{i}Color", aa_num(2))),
+                             (f"(and (not {aa_hours(6, 18)}) {low_logs})", aa_set(f"L{i}Color", aa_num(1))),
+                             (f"(and (not {aa_hours(6, 18)}) (not {low_logs}))", aa_set(f"L{i}Color", aa_num(0)))])
+            else:
+                logic(e, "", [(hours(6, 18), {"color": "00ff00"}),
+                              (compare("DistrictStock", "Log", "L", 30 + i % 50), {"color": "ffaa00"})],
+                      {"color": "ff0000"})
         else:
             e = stock(F("SmallWarehouse"), x, 1, 1, [("Log", 3)], idle, 0, y=y + 1)
-            logic(e, "", *stress_rules(i))
+            if AA:
+                aa_rules(e, stress_aa_rules(i))
+            else:
+                logic(e, "", *stress_rules(i))
+        STRESS_IDS.add(e["Id"])
     del labels[listed:]
     labels.append(f"Stress grid: {STRESS} buildings with rules, x {STRESS_X}-{STRESS_X + STRESS_ROW - 1}, "
                   f"y {STRESS_Y}-{top + 1} ({rows} rows on their own roads, spine x 58)")
