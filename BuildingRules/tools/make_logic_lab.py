@@ -332,6 +332,34 @@ logic(launcher,
       {"firework": "Firework.CometBlue", "fireworkmode": "once", "fireworkheading": "-90", "fireworkpitch": "15",
        "fireworkdistance": "20"})
 
+# ---- UI stress test: one building with a long rule list (UI redesign screenshots) ---------------------------------
+labels.append("UI stress test: small warehouse of planks at (146, %d) with 14 rules, nested rules, long notice texts, variables" % (ROAD + 1))
+logic(stock("SmallWarehouse.Folktails", 146, 1, 1, [("Log", 3)], "Plank", 40),
+      "UI stress test: 14 rules (4 with nested rules), all-of / any-of / none-of groups, shared and own variables, "
+      "long warning texts, a keep variable; for screenshots of a very long rule list at the smallest UI scale",
+      [(ALL(season(DROUGHT), measure("DistrictStock", "Plank", True, 50, 80)),
+        {"notice": notice("icon", "NoStorage", "Drought and the planks are running low: stop building anything that is not essential", sound=CHIME)},
+        [(measure("DistrictStock", "Log", True, 100, scope="all"), {var("plank alarm"): value(2)}),
+         (ANY(wire(True), working(False)), {var("plank alarm"): value(1)},
+          [(measure("DistrictUnemployed", "", False, 2), {var("plank alarm"): value(measure("Variable", "plank alarm", False, 0), "+", 1)})])]),
+       (measure("DistrictStock", "Plank", True, 20), {var("planks wanted", True): value(40)}),
+       (measure("DistrictStock", "Plank", False, 200), {var("planks wanted", True): value(0)}),
+       (ANY(season(BADTIDE), season(DROUGHT)), {var("hard times"): value(1)}),
+       (NONE(season(DROUGHT | BADTIDE)), {var("hard times"): value(0)}),
+       (measure("Variable", "hard times", False, 0), {"notice": notice("icon", "", "Hard times: the weather is against us")}),
+       (hours(6, 18), {var("day ticks"): value(measure("Variable", "day ticks", False, 0), "+", 1)}),
+       (hours(18, 24), {var("night ticks"): value(measure("Variable", "night ticks", False, 0), "+", 1)}),
+       (measure("DistrictBots", "", False, 0), {var("bots seen"): value(1)}),
+       (measure("DistrictStock", "Log", True, 50), {var("log alarm"): value(1)}),
+       (measure("DistrictStock", "Log", False, 300), {var("log alarm"): value(0)}),
+       (ALL(measure("DistrictStock", "Plank", False, 60), measure("DistrictStock", "Log", False, 60)),
+        {var("surplus"): value(measure("DistrictStock", "Plank", False, 0), "min", measure("DistrictStock", "Log", False, 0))}),
+       (setting("works", "pause"), {}, [(wire(False), {var("paused by lever"): value(1)})]),
+       (measure("Variable", "plank alarm", False, 1), {"notice": notice("icon", "", "Plank alarm raised by a nested rule")})],
+      {"notice": "none", var("plank alarm"): KEEP, var("hard times"): KEEP, var("day ticks"): KEEP,
+       var("night ticks"): KEEP, var("bots seen"): KEEP, var("log alarm"): KEEP, var("surplus"): KEEP,
+       var("paused by lever"): value(0), var("planks wanted", True): KEEP})
+
 # ---- Side road: wood, gate, bushes -----------------------------------------------------------------------------
 labels.append(f"Side road y {ROAD2}, x 104-149, joined to the main road along x 104")
 logic(building("LumberjackFlag.Folktails", 108, ROAD2 + 1, 1, 1, [("Log", 4)], dict(WORKER), name="Lumberjack flag"),
