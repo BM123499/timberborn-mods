@@ -59,6 +59,30 @@ namespace BeaverCurrents {
     }
   }
 
+  /// <summary>
+  /// Map editor: friction, momentum and the water overlay (no wheels can be built there). The water settings are
+  /// saved with the map.
+  /// </summary>
+  [Context("MapEditor")]
+  public class BeaverCurrentsMapEditorConfigurator : Configurator {
+
+    protected override void Configure() {
+      Bind<WaterSection>().AsSingleton();
+      Bind<WaterWheelSection>().AsSingleton();
+      Bind<OverlaySection>().AsSingleton();
+      MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<StepSliderElementFactory>().AsSingleton();
+      MultiBind<ModSettings.CoreUI.IModSettingElementFactory>().To<DevSettingElementFactory>().AsSingleton();
+      Bind<GameplaySettingsStore>().To<MapGameplaySettings>().AsSingleton();
+      Bind<CurrentsSettings>().AsSingleton();
+      Bind<FrictionState>().AsSingleton();
+      Bind<WaterMomentumState>().AsSingleton();
+      Bind<WheelDragMap>().AsSingleton(); // stays empty: the overlay and the readout ask it about wheels
+      Bind<WaterFlowOverlay>().AsSingleton();
+      Bind<OverlayModeButton>().AsSingleton();
+      Bind<WaterReadout>().AsSingleton();
+    }
+  }
+
   /// <summary>Main menu: the settings screen; water wheel settings are the defaults for new games.</summary>
   [Context("MainMenu")]
   public class BeaverCurrentsMainMenuConfigurator : Configurator {

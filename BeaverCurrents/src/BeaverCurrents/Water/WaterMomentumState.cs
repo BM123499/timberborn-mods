@@ -3,6 +3,7 @@ using System.Threading;
 using BeaverCurrents.Core;
 using BeaverCurrents.Settings;
 using Timberborn.Common;
+using Timberborn.MapEditorTickSystem;
 using Timberborn.MapIndexSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -28,6 +29,7 @@ namespace BeaverCurrents.Water {
   /// before the step that publishes them (Volatile.Write / Volatile.Read). Two threads racing both compute the same
   /// values from the same read-only inputs, so whichever write wins is right.
   /// </summary>
+  [MapEditorTickable] // the editor ticks only singletons marked so
   public class WaterMomentumState : ILoadableSingleton, ITickableSingleton, IUnloadableSingleton {
 
     public const int Bottom = 0, Left = 1, Top = 2, Right = 3;

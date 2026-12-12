@@ -9,12 +9,15 @@ using UnityEngine;
 namespace BeaverCurrents.Settings {
   /// <summary>
   /// Where the gameplay settings (the water and water wheel sections) are kept: in the main menu the game's
-  /// settings on this computer (the defaults for new games), in a game the save.
+  /// settings on this computer (the defaults for new games), in a game the save, in the map editor the map.
   /// </summary>
   public abstract class GameplaySettingsStore : ISettings {
 
     /// <summary>True in a game: the values belong to this save.</summary>
     public abstract bool PerGame { get; }
+
+    /// <summary>What the settings screen's section headers add to say where the values are kept.</summary>
+    public abstract string HeaderVariant { get; }
 
     public abstract int GetInt(string key, int defaultValue);
     public abstract void SetInt(string key, int value);
@@ -47,6 +50,7 @@ namespace BeaverCurrents.Settings {
     public GlobalGameplaySettings(ISettings settings) => _settings = settings;
 
     public override bool PerGame => false;
+    public override string HeaderVariant => ".NewGames";
     public override int GetInt(string key, int defaultValue) => _settings.GetInt(key, defaultValue);
     public override void SetInt(string key, int value) => _settings.SetInt(key, value);
     public override bool GetBool(string key, bool defaultValue = false) => _settings.GetBool(key, defaultValue);
@@ -64,7 +68,7 @@ namespace BeaverCurrents.Settings {
   /// settings were saved, a new setting) is taken from the main menu's and kept from then on, so later changes in
   /// the main menu do not change this game. Changes made in the game stay in the game.
   /// </summary>
-  internal sealed class SavedGameplaySettings : GameplaySettingsStore, ISaveableSingleton {
+  internal class SavedGameplaySettings : GameplaySettingsStore, ISaveableSingleton {
 
     private static readonly SingletonKey SettingsKey = new("BeaverCurrents.Settings");
     private static readonly ListKey<string> EntriesKey = new("Entries");
@@ -79,6 +83,10 @@ namespace BeaverCurrents.Settings {
     }
 
     public override bool PerGame => true;
+    public override string HeaderVariant => ".ThisSave";
+
+    /// <summary>Whether a value is written to the file.</summary>
+    protected virtual bool Kept(string key) => true;
 
     /// <summary>Read from the save on first use (the setting owners load before or after us, whichever).</summary>
     private SettingsSnapshot Snapshot {
@@ -95,14 +103,17 @@ namespace BeaverCurrents.Settings {
           Debug.LogWarning($"[BeaverCurrents] Could not read the settings saved with this game, using the main "
                            + $"menu's: {e.Message}");
         }
-        Debug.Log($"[BeaverCurrents] Settings saved with this game: {_snapshot.Count}"
+        Debug.Log($"[BeaverCurrents] Settings saved in this file: {_snapshot.Count}"
                   + (_snapshot.Count == 0 ? " (first load: starting from the main menu's)" : ""));
         return _snapshot;
       }
     }
 
     public void Save(ISingletonSaver singletonSaver) {
-      singletonSaver.GetSingleton(SettingsKey).Set(EntriesKey, Snapshot.ToEntries());
+      var entries = Snapshot.ToEntries();
+      // Keys hold no '=': an entry's key ends at the first one.
+      entries.RemoveAll(e => !Kept(e.Substring(0, e.IndexOf('='))));
+      singletonSaver.GetSingleton(SettingsKey).Set(EntriesKey, entries);
     }
 
     public override int GetInt(string key, int defaultValue) {
@@ -145,5 +156,29 @@ namespace BeaverCurrents.Settings {
     public override void SetString(string key, string value) => Snapshot.SetString(key, value);
     public override bool Has(string key) => Snapshot.Has(key) || _global.Has(key);
     public override void Clear(string key) => Snapshot.Remove(key);
+  }
+
+  /// <summary>
+  /// In the map editor: the water settings saved with the map, so a new game on it starts with what its rivers were
+  /// made for (the game reads them as it reads a save's). A map without them starts from the main menu's. The other
+  /// settings (water wheels) are never written: they stay each player's own.
+  /// </summary>
+  internal sealed class MapGameplaySettings : SavedGameplaySettings {
+
+    public MapGameplaySettings(ISettings global, ISingletonLoader singletonLoader)
+        : base(global, singletonLoader) {
+    }
+
+    public override bool PerGame => false;
+    public override string HeaderVariant => ".ThisMap";
+
+    protected override bool Kept(string key) {
+      foreach (var id in WaterSection.MapSettingIds) {
+        if (key.EndsWith("." + id, StringComparison.Ordinal)) {
+          return true;
+        }
+      }
+      return false;
+    }
   }
 }

@@ -1,5 +1,6 @@
 using BeaverCurrents.Settings;
 using Timberborn.Common;
+using Timberborn.MapEditorTickSystem;
 using Timberborn.MapIndexSystem;
 using Timberborn.SingletonSystem;
 using Timberborn.TickSystem;
@@ -12,6 +13,7 @@ namespace BeaverCurrents.Water {
   /// on the main thread once a tick, read by the water threads: the columns are the game's thread-safe copy (one
   /// tick old at most, harmless for friction), indexed like the water simulation (3D column index).
   /// </summary>
+  [MapEditorTickable] // the editor ticks only singletons marked so
   public class FrictionState : ILoadableSingleton, ITickableSingleton, IUnloadableSingleton {
 
     /// <summary>Manning's n of the bed, walls and wetted ceilings (s/m^(1/3)); 0 = off or outside a game.</summary>
@@ -45,6 +47,9 @@ namespace BeaverCurrents.Water {
       VerticalStride = _mapIndexService.VerticalStride;
       OpenSkyCeiling = _mapIndexService.TotalSize.z + 1;
       Tick();
+      // In the game and the map editor: shows the water state loaded, with the settings it got.
+      UnityEngine.Debug.Log($"[BeaverCurrents] Water state loaded: roughness {Roughness}, "
+                            + $"momentum {_settings.WaterMomentumPercent}%");
     }
 
     public void Tick() {

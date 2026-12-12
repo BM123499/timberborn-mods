@@ -11,7 +11,8 @@ namespace BeaverCurrents.Settings {
   /// One titled section of the mod's settings screen (Mod Settings draws each owner as a section, by Order).
   /// Settings are public fields registered in display order under "BeaverCurrents.{Name}" (a public ModSetting
   /// property would be registered a second time by Mod Settings). Per-save sections (stored in a
-  /// <see cref="GameplaySettingsStore"/>) say so in their header: ".NewGames" in the main menu, ".ThisSave" in a game.
+  /// <see cref="GameplaySettingsStore"/>) say so in their header: ".NewGames" in the main menu, ".ThisSave" in a game,
+  /// ".ThisMap" in the map editor.
   /// </summary>
   public abstract class CurrentsSection : ModSettingsOwner {
 
@@ -23,7 +24,7 @@ namespace BeaverCurrents.Settings {
                               int order, string header)
         : base(settings, registry, modRepository) {
       _order = order;
-      var variant = settings is GameplaySettingsStore store ? store.PerGame ? ".ThisSave" : ".NewGames" : "";
+      var variant = settings is GameplaySettingsStore store ? store.HeaderVariant : "";
       _headerLocKey = "BeaverCurrents.Settings." + header + variant;
     }
 
@@ -79,8 +80,15 @@ namespace BeaverCurrents.Settings {
     }
   }
 
-  /// <summary>The water itself: saved with each game; in the main menu, the defaults for new games.</summary>
+  /// <summary>
+  /// The water itself: saved with each game and with each map; in the main menu, the defaults for new games.
+  /// </summary>
   public class WaterSection : CurrentsSection {
+
+    // The keys, without the "BeaverCurrents." prefix: these are written into maps too (MapGameplaySettings).
+    private const string RoughnessId = "BedRoughnessThousandths", MomentumId = "WaterMomentum",
+        EasedStartPercentId = "EasedStartPercent", EasedStartDayId = "EasedStartFullDayStep";
+    internal static readonly string[] MapSettingIds = { RoughnessId, MomentumId, EasedStartPercentId, EasedStartDayId };
 
     /// <summary>
     /// Manning's n of the bed, walls and wetted ceilings in thousandths (25 = 0.025); 0 = off (Core/Friction).
@@ -120,7 +128,7 @@ namespace BeaverCurrents.Settings {
 
     public WaterSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 0, "Water") {
-      RoughnessThousandths = Slider("BedRoughnessThousandths", 25, 0, 60, Describe(
+      RoughnessThousandths = Slider(RoughnessId, 25, 0, 60, Describe(
           "Roughness (0.001)",
           "The ground the water touches slows it: the bed, the banks and walls beside it,\n"
           + "and a ceiling when water reaches it. Shallow, fast water is held back most; deep water runs fast.\n"
@@ -128,21 +136,21 @@ namespace BeaverCurrents.Settings {
           + "15 = smooth, 25 = earth, 35 = natural river, 50 = rough and weedy.\n"
           + "0 = off (the game's water)."));
       // Its own key: under the old dev one ("WaterMomentumPercent") every save already holds the test default, 0.
-      WaterMomentumPercent = Slider("WaterMomentum", 100, 0, 300, Describe(
+      WaterMomentumPercent = Slider(MomentumId, 100, 0, 300, Describe(
           "Momentum (%)",
           "Moving water keeps going: a jet crosses a lake, a bend throws the current to the outer bank.\n"
           + "100 = like real water; more exaggerates it.\n"
           + "0 = off (the game's water).\n"
           + "Water falling off a ledge keeps its speed into the water below.\n"
           + "Floodgates, dams and water under bridges keep the game's rules."));
-      EasedStartPercent = Slider("EasedStartPercent", 100, 0, 100, Describe(
+      EasedStartPercent = Slider(EasedStartPercentId, 100, 0, 100, Describe(
           "Water at the start (%)",
           "The map's water sources (clean and badwater) start at this share of their strength\n"
           + "and grow day by day to full strength, so you can build before the rivers run at full force.\n"
           + "Drought and badtide still apply on top. Drilled underground sources aren't eased.\n"
           + "0 = dry until they grow. 100 = off (the map's water from the start)."));
       bool Eased() => EasedStartPercent.Value < 100;
-      EasedStartFullDay = Steps("EasedStartFullDayStep", EasedStartDefaultStep, EasedStartDayLabels, Describe(
+      EasedStartFullDay = Steps(EasedStartDayId, EasedStartDefaultStep, EasedStartDayLabels, Describe(
           "Full strength on day",
           "The day the water sources reach the map's strength; they grow evenly until then.\n"
           + "Never = they stay at the starting share for the whole game.\n"
@@ -160,6 +168,9 @@ namespace BeaverCurrents.Settings {
     public readonly ModSetting<bool> WheelDragEnabled, FollowDemandEnabled, RealisticPowerEnabled;
     public readonly RangeIntModSetting WheelLoadingPercent, MinOutputPercent, FullPowerCurrentTenths,
                                        TorqueLimitPercent;
+
+    // Greyed out in the map editor: no wheels there.
+    public override ModSettingsContext ChangeableOn => ModSettingsContext.MainMenu | ModSettingsContext.Game;
 
     public WaterWheelSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods)
         : base(store, registry, mods, 1, "WaterWheels") {
