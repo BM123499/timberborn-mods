@@ -1,5 +1,26 @@
 # Runtime validation
 
+## Observed Methods comparison: 2026-12-12
+
+`TimberProfiler_20261212_142451_56ddc996.txt/.csv`: 122.187 accepted seconds, 7,330 frames, 1,425 accepted singleton visits, 7× selected/effective speed, 1920×1080, vSync 1, CSV enabled. CSV frame and interval IDs are sequential; summed duration (122,186.7621 ms), main elapsed (14,140.441 ms), worker elapsed (450.9891 ms), wait envelope (5.0562 ms), and final visits reconcile with TXT. All residual arithmetic holds; no negative residual rows. One stutter at frame 1126 has finalized unmatched Unity timing and matching CSV/TXT label. There were 333 total hooks, zero reported failures, and 1,358.344 ms installation time.
+
+| Observation | Phases `141722` | Methods `142451` |
+|---|---:|---:|
+| Stop-time day / beavers | 12 / 13 | 14 / 11 |
+| Average frame ms | 17.276 | 16.669 |
+| p99 / maximum frame ms | 34.568 / 373.156 | 22.477 / 43.303 |
+| Detected stutters / gen-0 collections | 50 / 1 | 1 / 0 |
+| Installed timing + progress hooks | 11 | 333 |
+| Observed timed calls | 3,394,706 | 1,767,838 |
+| Recorder / panel main ms per frame | 0.084 / 0.018 | 0.094 / 0.008 |
+| Estimated main hook ms per frame | 0.002 | 0.080 |
+
+These are not controlled overhead results: colony state, frame incidents, GC and measurement coverage differ; camera and warm-up equivalence are not independently established. Phases' all-thread callback count is higher despite fewer hooks because ExecuteTask runs per batch. Its total calibration-based hook estimate is about 1,025 ms versus Methods' 590 ms, which motivates worker capture controls but does not prove slowdown. Worker elapsed and wait are not comparable across modes because coverage and wait envelopes differ.
+
+Methods' expensive recurring measured calls include InputService.UpdateSingleton (about 0.353 ms/frame), WaterRenderer.Tick (0.244), and ThreadSafeWaterMap.Tick (0.236). The single detected 43.303 ms stutter includes DistrictCitizenAssigner.Tick (16 ms), NavigationSynchronizer.Tick (3.7 ms) and NavMeshObserver.Tick (2.3 ms), plus about 17 ms residual. It does not reproduce Phases' long UpdateAll events, so no receiver or mod can be assigned to those earlier incidents. Beaver Logic and Beaver Currents observed main self averages are 0.054 and 0.006 ms/frame respectively; hot exclusions and untimed effects prevent treating these as total mod costs.
+
+Prioritize resolving interval attribution and controlling worker capture before promoting P3 or drawing performance conclusions. Further performance trials must use matching save state and repeated controls.
+
 ## Observed P3 capture: 2026-12-12
 
 `TimberProfiler_20261212_141722_bcbbab4e.txt/.csv` in the game's TimberProfiler output folder: 121.210 accepted seconds, day 12, 13 beavers, 7× selected/effective speed, 1920×1080, vSync 1, CSV enabled. This is one observation, not a controlled overhead comparison.
