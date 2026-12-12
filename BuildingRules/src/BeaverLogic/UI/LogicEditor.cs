@@ -448,6 +448,8 @@ namespace BeaverLogic.UI {
       }
       yield return (_text.T("Picker.Other"), null);
       yield return (_text.MeasureName(Measure.SciencePoints), () => new MeasureCondition(Measure.SciencePoints, "", Direction.Above, 1000));
+      yield return (_text.T("Leaf.True"), () => new ConstantCondition(true));
+      yield return (_text.T("Leaf.False"), () => new ConstantCondition(false));
       var locals = KnownVariables(false);
       var globals = KnownVariables(true);
       if (locals.Count + globals.Count > 0) {
@@ -1758,6 +1760,13 @@ namespace BeaverLogic.UI {
               () => new (string, VisualElement, Action)[] {
                 (_text.T("Leaf.WorkingHours"), null, () => w.Working = true),
                 (_text.T("Leaf.NonWorkingHours"), null, () => w.Working = false),
+              }));
+          break;
+        case ConstantCondition c:
+          Layout.Add(tile, Choice(_text.T(c.Value ? "Leaf.True" : "Leaf.False"), null,
+              () => new (string, VisualElement, Action)[] {
+                (_text.T("Leaf.True"), null, () => c.Value = true),
+                (_text.T("Leaf.False"), null, () => c.Value = false),
               }));
           break;
         case BuildingStateCondition b:

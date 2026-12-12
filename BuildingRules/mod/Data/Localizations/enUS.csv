@@ -82,6 +82,8 @@ BeaverLogic.Leaf.Again,"{0}, again at {1}","{0} = comparison, {1} = the restart 
 BeaverLogic.Leaf.Inputs,Inputs available,Condition: one cycle's ingredients here or in the district
 BeaverLogic.Leaf.Season,Season is {0},
 BeaverLogic.Leaf.Hours,Between {0} and {1},
+BeaverLogic.Leaf.True,True,
+BeaverLogic.Leaf.False,False,
 BeaverLogic.Leaf.WorkingHours,During working hours,
 BeaverLogic.Leaf.NonWorkingHours,Outside working hours,
 BeaverLogic.Leaf.WireOn,Wired signal is On,Condition: the game's automation input of this building

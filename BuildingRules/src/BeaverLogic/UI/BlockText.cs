@@ -222,6 +222,8 @@ namespace BeaverLogic.UI {
           return T("Leaf.Hours", Hours(h.From), Hours(h.To));
         case WorkingHoursCondition w:
           return T(w.Working ? "Leaf.WorkingHours" : "Leaf.NonWorkingHours");
+        case ConstantCondition c:
+          return T(c.Value ? "Leaf.True" : "Leaf.False");
         case WireCondition x:
           return T(x.NotWired ? "Leaf.WireNone" : x.On ? "Leaf.WireOn" : "Leaf.WireOff");
         case BuildingStateCondition b:

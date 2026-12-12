@@ -341,6 +341,20 @@ namespace BeaverLogic.Core.Blocks {
     }
   }
 
+  /// <summary>Always true, or always false: a rule that always applies, or one switched off by its condition.</summary>
+  public sealed class ConstantCondition : Condition {
+    public bool Value;
+
+    public ConstantCondition(bool value) {
+      Value = value;
+    }
+
+    public override bool Evaluate(IReadings readings, out float? reading) {
+      reading = null;
+      return Value;
+    }
+  }
+
   /// <summary>Something about this building that is true or not.</summary>
   public enum BuildingState {
     /// <summary>It lacks ingredients for a production cycle (here, not counting the district).</summary>

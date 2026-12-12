@@ -15,6 +15,15 @@ namespace BeaverLogic.Tests {
             new WorkingHoursCondition(false))));
 
     [Fact]
+    public void TrueAndFalseRoundTrip() {
+      var program = BlockProgram.WorksWhen(new Group(GroupKind.Any, new ConstantCondition(true), new ConstantCondition(false)));
+      var text = ProgramText.Write(program);
+      Assert.Contains("C[1]", text);
+      Assert.Contains("C[0]", text);
+      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
+    }
+
+    [Fact]
     public void WorksWhenRoundTrip() {
       var text = ProgramText.Write(CanvasProgram());
       Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));

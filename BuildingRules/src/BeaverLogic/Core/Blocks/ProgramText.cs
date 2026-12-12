@@ -130,6 +130,9 @@ namespace BeaverLogic.Core.Blocks {
         case WorkingHoursCondition w:
           sb.Append("K[").Append(w.Working ? '1' : '0').Append(']');
           return;
+        case ConstantCondition c:
+          sb.Append("C[").Append(c.Value ? '1' : '0').Append(']');
+          return;
         case WireCondition x:
           sb.Append("X[").Append(x.NotWired ? '2' : x.On ? '1' : '0').Append(']');
           return;
@@ -239,6 +242,9 @@ namespace BeaverLogic.Core.Blocks {
         case 'K':
           Expect(args, 1, tag);
           return new WorkingHoursCondition(args[0] == "1");
+        case 'C':
+          Expect(args, 1, tag);
+          return new ConstantCondition(args[0] == "1");
         case 'X':
           Expect(args, 1, tag);
           return new WireCondition(args[0] == "1", args[0] == "2");
