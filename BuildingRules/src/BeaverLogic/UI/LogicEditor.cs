@@ -139,7 +139,12 @@ namespace BeaverLogic.UI {
         e.style.alignItems = Align.Stretch;
         e.style.flexGrow = 1;
         e.style.minHeight = 0;
+        e.style.marginTop = e.style.marginBottom = 0;
+        e.style.paddingTop = e.style.paddingBottom = 0;
       }
+      // The dialog's own padding leaves a wide empty band above and below: just clear of the frame's edge instead.
+      frame.style.paddingTop = 30;
+      frame.style.paddingBottom = 24;
       _root.Q("Message")?.ToggleDisplayStyle(false);
       _root.Q("InfoButton")?.ToggleDisplayStyle(false);
       // The dialog's own Cancel / Confirm row is hidden: ours sit at the top right (Escape / Enter still work).
@@ -153,7 +158,7 @@ namespace BeaverLogic.UI {
       var header = Layout.Row(14);
       header.style.flexWrap = Wrap.NoWrap;
       header.style.paddingBottom = 8;
-      header.style.marginTop = 24;  // clear of the title ribbon (the copy / paste message sits in the middle)
+      header.style.marginTop = 16;  // clear of the title ribbon (the copy / paste message sits in the middle)
       window.Add(header);
       _skin.TitleRibbon(frame, _text.T("Editor.Title"));
       _enabledButton = Layout.Add(header, _skin.Button("", () => {
@@ -534,10 +539,9 @@ namespace BeaverLogic.UI {
     /// <summary>Under the header: a tile per setting (its name, what it is now, which rule or the default set it).</summary>
     private void RenderNow() {
       _now.Clear();
+      // Off: the header's button already says so, and there is nothing to show under it.
+      _now.ToggleDisplayStyle(_enabled);
       if (!_enabled) {
-        var off = Layout.Add(_now, Skin.Text(_text.T("Chip.Disabled"), Skin.Small, Skin.Bold));
-        _skin.Chip(off, null);
-        Skin.Padding(off, 2, 10);
         return;
       }
       if (_evaluation.Results.Count == 0) {
