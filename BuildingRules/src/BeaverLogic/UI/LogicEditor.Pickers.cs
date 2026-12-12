@@ -164,7 +164,7 @@ namespace BeaverLogic.UI {
       head.style.justifyContent = Justify.Center;
       // The ribbon's image has 30 px top and bottom edges: shorter than 60 px it is squeezed into a strip. Its
       // middle sits on the frame's top edge (the frame's padding is 22).
-      head.style.marginTop = -22 - RibbonHeight / 2 + 24;
+      head.style.marginTop = -22 - RibbonHeight / 2 + 19;
       head.style.marginBottom = -6;
       var ribbon = Layout.Add(head, new VisualElement());
       _skin.Ribbon(ribbon);
