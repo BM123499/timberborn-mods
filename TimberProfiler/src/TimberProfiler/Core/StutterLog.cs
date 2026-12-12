@@ -32,6 +32,7 @@ namespace TimberProfiler.Core {
     public double WaitMs;
     /// <summary>Timed main-thread self time in the frame, the wait included.</summary>
     public double MeasuredMs;
+    public bool MethodTimingAvailable = true;
     /// <summary>The profiler hooked or unhooked methods, or timed a burst, in the frame.</summary>
     public bool ProfilerWork;
     public string WorkDetail;
@@ -57,6 +58,7 @@ namespace TimberProfiler.Core {
     public const string Wait = "Waiting for workers";
     public const string Gpu = "Graphics card";
     public const string Outside = "Outside timed code";
+    public const string FrameOnly = "Unattributed (frame only)";
 
     public static void Classify(Stutter s) {
       var top = s.Top.Length > 0 ? s.Top[0] : default;
@@ -74,6 +76,9 @@ namespace TimberProfiler.Core {
       } else if (gpuBound) {
         s.Cause = Gpu;
         s.Detail = "GPU " + Ms(s.GpuMs) + " ms, main thread " + Ms(s.CpuMainMs) + " ms";
+      } else if (!s.MethodTimingAvailable) {
+        s.Cause = FrameOnly;
+        s.Detail = "Method timing disabled; frame and passive diagnostics only";
       } else if (s.WaitMs >= topMs && s.WaitMs >= unmeasured) {
         s.Cause = Wait;
         s.Detail = "simulation threads still busy · " + Ms(s.WaitMs) + " ms";
@@ -97,11 +102,13 @@ namespace TimberProfiler.Core {
       var parts = new List<string> {
         s.Ticks + (s.Ticks == 1 ? " singleton visit" : " singleton visits"),
         "GC " + s.Collections,
-        "timed " + Ms(s.MeasuredMs - s.WaitMs) + " ms",
-        "wait " + Ms(s.WaitMs) + " ms",
-        "not timed " + Ms(s.UnmeasuredMs) + " ms",
         "Unity timing " + s.TimingStatus.ToString().ToLowerInvariant()
       };
+      if (s.MethodTimingAvailable) {
+        parts.Insert(2, "timed " + Ms(s.MeasuredMs - s.WaitMs) + " ms");
+        parts.Insert(3, "wait " + Ms(s.WaitMs) + " ms");
+        parts.Insert(4, "not timed " + Ms(s.UnmeasuredMs) + " ms");
+      } else parts.Insert(2, "method timing off");
       if (s.AllocatedKiB >= 0) parts.Add("allocated " + Kib(s.AllocatedKiB));
       if (s.CpuMainMs >= 0) parts.Add("main thread " + Ms(s.CpuMainMs) + " ms");
       if (s.GpuMs >= 0) parts.Add("GPU " + Ms(s.GpuMs) + " ms");

@@ -165,6 +165,7 @@ namespace TimberProfiler.Core {
             + "; CSV queue enqueue total " + N(report.CsvQueueMs)
             + " ms; background CSV writes " + N(report.CsvWriterMs) + " ms");
         b.AppendLine("  Parallel wait is included in measured Game time. Profiler hook estimates can overlap timed methods.");
+        if (report.FrameOnly) b.AppendLine("  Frame-only capture has no method timing; residual is the full frame, not a diagnosis of untimed code.");
         foreach (var change in e.CoverageEvents.Take(100)) b.AppendLine("  Coverage change: " + change);
       }
       if (report.SimulationProgressAvailable) {

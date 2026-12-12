@@ -425,6 +425,7 @@ namespace TimberProfiler {
       }
       var stutter = new Stutter {
         Frame = _frames, Seconds = ElapsedSeconds, FrameMs = ms, Ticks = ticks, Collections = collections,
+        MethodTimingAvailable = !_frameOnly,
         WaitMs = Ms(wait), MeasuredMs = Ms(measured), ProfilerWork = Probes.ProfilerWorkThisFrame, WorkDetail = Probes.WorkDetail,
         Top = _top.Take(count).ToArray()
       };

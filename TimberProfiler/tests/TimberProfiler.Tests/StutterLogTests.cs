@@ -48,4 +48,14 @@ public sealed class StutterLogTests {
     Assert.Same(s, log.Find(s.Frame));
     Assert.Contains("GPU 66 ms", StutterCauses.Facts(s));
   }
+
+  [Fact]
+  public void FrameOnlyDoesNotClaimTimeWasOutsideTimedCode() {
+    var s = Frame(49, ticks: 0);
+    s.MethodTimingAvailable = false;
+    StutterCauses.Classify(s);
+    Assert.Equal(StutterCauses.FrameOnly, s.Cause);
+    Assert.Contains("method timing off", StutterCauses.Facts(s));
+    Assert.DoesNotContain("not timed", StutterCauses.Facts(s));
+  }
 }
