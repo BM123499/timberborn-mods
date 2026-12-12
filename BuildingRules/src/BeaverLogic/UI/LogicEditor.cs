@@ -636,38 +636,33 @@ namespace BeaverLogic.UI {
           Render();
         }, selected: true).Compact());
       }
-      // The rule's name: what the building's panel shows for it (empty: "Rule 3").
+      // The rule's first row: its light (a checkmark when it sets a setting now), its name (what the building's
+      // panel shows for it; empty: "Rule 3"), and its commands as icons.
       var nameRow = Layout.Add(box, Layout.Row(6));
       nameRow.style.flexWrap = Wrap.NoWrap;
       nameRow.style.alignItems = Align.Center;
+      var mark = Layout.Add(nameRow, decides ? _skin.Checkmark(RuleLight)
+          : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight));
+      if (decides) {
+        mark.tooltip = _text.T("Rule.Decides");
+      } else if (value && !active && entry.Parent >= 0) {
+        mark.tooltip = _text.T("Rule.OuterFalse", entries[entry.Parent].Number);
+      }
       var defaultName = _text.T("Rule.DefaultName", entry.Number);
       var nameField = Layout.Add(nameRow, InputField(rule.Name.Length > 0 ? rule.Name : defaultName, text => {
         text = (text ?? "").Trim();
         rule.Name = text == defaultName ? "" : text;
       }, RuleNameLimit, 120, false));
       nameField.style.flexGrow = 1;
+      nameField.style.flexShrink = 1;
       nameField.tooltip = _text.T("Rule.NameHint");
+      RuleCommands(nameRow, rule, siblings, position);
       var row = Layout.Add(box, Layout.Row(RuleGap));
       row.style.flexWrap = Wrap.NoWrap;
       row.style.alignItems = Align.FlexStart;
+      row.style.marginTop = 6;
       if (!rule.Enabled) {
         row.style.opacity = 0.5f;
-      }
-
-      // The number column: a checkmark when the rule sets a setting now, else its light; then its number.
-      var number = Layout.Add(row, Layout.Row(4));
-      number.style.flexWrap = Wrap.NoWrap;
-      number.style.alignItems = Align.Center;
-      number.style.minWidth = NumberColumn;
-      number.style.flexShrink = 0;
-      number.style.paddingTop = 2;
-      var mark = decides ? _skin.Checkmark(RuleLight) : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight);
-      Layout.Add(number, mark);
-      Layout.Add(number, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
-      if (decides) {
-        number.tooltip = _text.T("Rule.Decides");
-      } else if (value && !active && entry.Parent >= 0) {
-        number.tooltip = _text.T("Rule.OuterFalse", entries[entry.Parent].Number);
       }
 
       // The body: the condition (with the rule's ↑ ↓ ✕ at its top right), and under it the actions on one row.
@@ -679,22 +674,7 @@ namespace BeaverLogic.UI {
       var head = Layout.Add(body, Layout.Row(4));
       head.style.flexWrap = Wrap.NoWrap;
       head.style.alignItems = Align.FlexStart;
-      // The rule's ↑ ↓ ✕ at the end of its condition's band, after "+ condition" / "+ logic".
-      void RuleButtons(VisualElement band) {
-        // One "…" menu holds the rarely used commands; the fold button shrinks the rule to a line.
-        var menu = Layout.Add(band, _skin.Button("…", null).Compact());
-        menu.tooltip = _text.T("Rule.MenuHint");
-        menu.RegisterCallback<ClickEvent>(_ => {
-          _skin.ClickSound();
-          OpenDropdown(menu, RuleMenu(rule, siblings, position));
-        });
-        var fold = Layout.Add(band, _skin.Button("▾", () => {
-          _collapsed.Add(rule);
-          Render();
-        }).Compact());
-        fold.tooltip = _text.T("Rule.Fold");
-      }
-      var condition = Layout.Add(head, RenderGroup((Group) rule.Condition, root: true, RuleButtons));
+      var condition = Layout.Add(head, RenderGroup((Group) rule.Condition, root: true));
       condition.style.flexGrow = 1;
       condition.style.flexShrink = 1;
       condition.style.minWidth = 0;
@@ -751,24 +731,58 @@ namespace BeaverLogic.UI {
     });
 
     /// <summary>The "…" menu of a rule: disable, duplicate, move, delete.</summary>
-    private List<(string, VisualElement, Action)> RuleMenu(Rule rule, List<Rule> siblings, int position) {
-      var list = new List<(string, VisualElement, Action)> {
-        (_text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable"), null, () => rule.Enabled = !rule.Enabled),
-        (_text.T("Rule.Duplicate"), null, () => {
+    /// <summary>The rule's commands as small icons on its name row: move, duplicate, delete, fold, and disable.</summary>
+    private void RuleCommands(VisualElement row, Rule rule, List<Rule> siblings, int position) {
+      GameButton Command(string glyph, string tooltip, Action action, bool enabled = true) {
+        var button = Layout.Add(row, _skin.Button(glyph, () => {
           FlushValues();
-          var copy = new RuleSet();
-          copy.Rules.Add(rule);
-          siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
-        }),
-      };
-      if (position > 0) {
-        list.Add((_text.T("Rule.MoveUp"), null, () => (siblings[position], siblings[position - 1]) = (siblings[position - 1], siblings[position])));
+          action();
+          Render();
+        }).Compact());
+        button.tooltip = tooltip;
+        button.style.minWidth = 26;
+        Skin.Padding(button, 2, 4);
+        button.SetEnabled(enabled);
+        return button;
       }
-      if (position < siblings.Count - 1) {
-        list.Add((_text.T("Rule.MoveDown"), null, () => (siblings[position], siblings[position + 1]) = (siblings[position + 1], siblings[position])));
+      Command("↑", _text.T("Rule.MoveUp"), () => (siblings[position], siblings[position - 1]) = (siblings[position - 1], siblings[position]),
+          position > 0);
+      Command("↓", _text.T("Rule.MoveDown"), () => (siblings[position], siblings[position + 1]) = (siblings[position + 1], siblings[position]),
+          position < siblings.Count - 1);
+      var duplicate = Command("", _text.T("Rule.Duplicate"), () => {
+        var copy = new RuleSet();
+        copy.Rules.Add(rule);
+        siblings.Insert(position + 1, RuleText.Copy(copy).Rules[0]);
+      });
+      duplicate.SetIcon(TwoSquares());
+      duplicate.Label.ToggleDisplayStyle(false);
+      Command("✕", _text.T("Rule.Delete"), () => siblings.RemoveAt(position));
+      Command("▾", _text.T("Rule.Fold"), () => _collapsed.Add(rule));
+      if (rule.Enabled) {
+        Command(_text.T("Rule.DisableShort"), _text.T("Rule.Disable"), () => rule.Enabled = false);
       }
-      list.Add((_text.T("Rule.Delete"), null, () => siblings.RemoveAt(position)));
-      return list;
+    }
+
+    /// <summary>Two overlapping squares: the duplicate icon.</summary>
+    private static VisualElement TwoSquares() {
+      var icon = new VisualElement();
+      icon.style.width = icon.style.height = 14;
+      icon.style.marginRight = 0;
+      icon.pickingMode = PickingMode.Ignore;
+      for (var i = 0; i < 2; i++) {
+        var square = new VisualElement();
+        square.style.position = Position.Absolute;
+        square.style.left = i * 4;
+        square.style.top = i * 4;
+        square.style.width = square.style.height = 9;
+        square.style.borderLeftWidth = square.style.borderRightWidth = square.style.borderTopWidth = square.style.borderBottomWidth = 2;
+        square.style.borderLeftColor = square.style.borderRightColor = square.style.borderTopColor = square.style.borderBottomColor = Skin.Highlight;
+        if (i == 1) {
+          square.style.backgroundColor = new Color(0.2f, 0.12f, 0.1f);
+        }
+        icon.Add(square);
+      }
+      return icon;
     }
 
     /// <summary>A rule folded to one line: [light, number] when → actions, and a button to unfold it.</summary>
@@ -789,10 +803,9 @@ namespace BeaverLogic.UI {
       Skin.Padding(box, 7, 10);
       var number = Layout.Add(box, Layout.Row(4));
       number.style.flexWrap = Wrap.NoWrap;
-      number.style.minWidth = NumberColumn;
+      number.style.minWidth = 0f;
       number.style.flexShrink = 0;
       Layout.Add(number, decides ? _skin.Checkmark(RuleLight) : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight));
-      Layout.Add(number, Skin.Text(entry.Number, Skin.Normal, Skin.Bold, Skin.Yellow));
       var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
       var actions = string.Join(", ", rule.Actions.Select(ActionLabel));
       var summary = Layout.Add(box, Skin.Text(rule.Name.Length > 0 ? rule.Name

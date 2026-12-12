@@ -373,6 +373,7 @@ BeaverLogic.Rule.DisabledTag,Disabled,
 BeaverLogic.Rule.DisabledHint,"This rule never applies, whatever its conditions say",
 BeaverLogic.Rule.Delete,Delete rule,
 BeaverLogic.Rule.Disable,Disable rule,
+BeaverLogic.Rule.DisableShort,Off,Button on a rule: turn the rule off
 BeaverLogic.Rule.Enable,Enable rule,
 BeaverLogic.Setting.import,Import {0},"A district's import of a good, {0} = good"
 BeaverLogic.Setting.import.Group,Import (district),Caption of the import actions in the action picker
