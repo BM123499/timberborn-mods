@@ -396,6 +396,30 @@ namespace BeaverLogic.Logic {
     public void OnEnterFinishedState() {
       _logicService.RegisterFinished(this);
       UpdateSchedule();
+      ApplyControl();
+    }
+
+    /// <summary>True while this building's rules, not the game's wire, decide whether it works.</summary>
+    public bool LogicControls => LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null;
+
+    /// <summary>
+    /// One controller at a time: while the logic runs, the wire's pause is switched off (the wire is still readable
+    /// as a condition); otherwise the game's own wire pause works as usual.
+    /// </summary>
+    private void ApplyControl() {
+      var terminal = GetComponent<PausableBuildingTerminal>();
+      if (terminal == null || !IsFinished) {
+        return;
+      }
+      var logic = LogicControls;
+      if (terminal.Enabled == logic) {
+        if (logic) {
+          terminal.DisableComponent();
+        } else {
+          terminal.EnableComponent();
+        }
+        terminal.Evaluate();
+      }
     }
 
     public void OnExitFinishedState() {
@@ -405,6 +429,7 @@ namespace BeaverLogic.Logic {
       SetBlocked(false);
       _notice.Set(NoticeState.None);
       SetPowerUse(null);
+      ApplyControl();
     }
 
     public void DeleteEntity() {
@@ -458,6 +483,7 @@ namespace BeaverLogic.Logic {
       LogicOn = enabled;
       _runs.Clear();
       UpdateSchedule();
+      ApplyControl();
       if (LogicOn) {
         Evaluate();
       } else {
@@ -499,6 +525,7 @@ namespace BeaverLogic.Logic {
 
     /// <summary>Runs the rules and applies them. Called by <see cref="LogicService"/> about once a second.</summary>
     public void Evaluate() {
+      ApplyControl();
       if (!LogicOn || !IsFinished || Rules.IsEmpty) {
         ClearOutputs();
         return;

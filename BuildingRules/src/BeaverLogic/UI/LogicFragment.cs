@@ -27,10 +27,15 @@ namespace BeaverLogic.UI {
     private readonly LogicOverview _overview;
 
     private VisualElement _root;
+    private VisualElement _gameAutomation;
+    private bool _gameAutomationHidden;
     private VisualElement _content;
     private Label _title;
     private Label _chip;
-    private bool? _chipState;
+    private GameButton _power;
+    private VisualElement _powerRing;
+    private VisualElement _powerBar;
+    private GameButton _edit;
     private Label _reason;
     private VisualElement _tree;
     private VisualElement _overrides;
@@ -66,17 +71,19 @@ namespace BeaverLogic.UI {
       var head = Layout.Add(_content, Layout.Row(8));
       head.style.flexWrap = Wrap.NoWrap;
       _title = Layout.Add(head, Skin.Text(_text.T("Panel.Title"), Skin.Heading, Skin.Bold));
+      // The power button (design D): green while the logic runs, red when it is off; a click flips it, and with it
+      // who controls the building.
       _chip = Layout.Add(head, Skin.Text("", Skin.Small, Skin.Bold));
-      Skin.Padding(_chip, 2, 10);
-      // The chip is the on / off switch (design D): a click turns the logic on or off.
-      _chip.tooltip = _text.T("Panel.SwitchHint");
-      _chip.RegisterCallback<ClickEvent>(_ => {
-        if (_building && _building.UnreadableProgram == null && !_building.Rules.IsEmpty) {
-          _skin.ClickSound();
-          _building.SetEnabled(!_building.LogicOn);
-          _shownTree = null;
+      _chip.ToggleDisplayStyle(false);
+      var spacer = Layout.Add(head, new VisualElement());
+      spacer.style.flexGrow = 1;
+      _power = Layout.Add(head, PowerButton());
+      Layout.Add(head, IconButton(true, _text.T("Panel.Edit"), () => {
+        if (_building) {
+          _editor.Open(_building);
         }
-      });
+      }));
+      Layout.Add(head, IconButton(false, _text.T("Overview.Open"), _overview.Open));
 
       _reason = Layout.Add(_content, Skin.Text("", "entity-panel__text", Skin.Normal));
 
@@ -87,17 +94,13 @@ namespace BeaverLogic.UI {
       Skin.Padding(_tree, 6, 8);
       _tree.userData = 2f;
 
-      // Edit, Settlement logic and Turn off on one row (they wrap on a narrow panel).
-      var buttons = Layout.Add(_content, Layout.Row(6));
-      var edit = Layout.Add(buttons, _skin.Button(_text.T("Panel.Edit"), () => {
+      // A labelled button for the first time only; afterwards the icon in the header does it.
+      _edit = Layout.Add(_content, _skin.Button(_text.T("Panel.Edit"), () => {
         if (_building) {
           _editor.Open(_building);
         }
       }));
-      edit.style.flexGrow = 1;
-      edit.style.minHeight = 30;
-      var settlement = Layout.Add(buttons, _skin.Button(_text.T("Overview.Open"), _overview.Open));
-      settlement.style.minHeight = 30;
+      _edit.style.minHeight = 30;
       _storagePreset = Layout.Add(_content, _skin.Button(_text.T("Panel.StoragePreset"), () => {
         if (_building) _editor.OpenStoragePreset(_building);
       }));
@@ -127,18 +130,55 @@ namespace BeaverLogic.UI {
 
     public void ShowFragment(BaseComponent entity) {
       _building = entity.GetComponent<LogicBuilding>();
+      ShowGameAutomation();
       _shownTree = null;
       _shownOverrides = null;
       _showAllSettings = false;
       _showRules = false;
     }
 
+    /// <summary>Gives the game's selector back (it is shared by every building).</summary>
+    private void ShowGameAutomation() {
+      if (_gameAutomation != null) {
+        _gameAutomation.style.position = StyleKeyword.Null;
+        _gameAutomation.style.visibility = StyleKeyword.Null;
+        _gameAutomation = null;
+        _gameAutomationHidden = false;
+      }
+    }
+
     public void ClearFragment() {
+      ShowGameAutomation();
       _building = null;
       _root.ToggleDisplayStyle(false);
     }
 
+    /// <summary>
+    /// The game's own "Automate" selector sits in a sibling fragment that shows itself every update, so it is hidden
+    /// with properties it doesn't touch (taken out of the layout, invisible) while the logic controls the building.
+    /// </summary>
+    private void HideGameAutomation(bool hide) {
+      if (_gameAutomation == null && _root.panel != null) {
+        // Every fragment of the entity panel lives in one tree; the game's selector is named "Input".
+        // Relays, timers and memories have one too: take the one that is on screen for this building.
+        var selector = _root.panel.visualTree.Query<VisualElement>("Input").Build()
+            .FirstOrDefault(e => e.GetType().Name == "TransmitterSelector"
+                && e.parent != null && e.parent.resolvedStyle.display == DisplayStyle.Flex);
+        _gameAutomation = selector?.parent;
+        if (_gameAutomation != null) {
+          Debug.Log("[BeaverLogic] Found the game's automation selector to hide while the logic runs.");
+        }
+      }
+      if (_gameAutomation == null || hide == _gameAutomationHidden) {
+        return;
+      }
+      _gameAutomationHidden = hide;
+      _gameAutomation.style.position = hide ? Position.Absolute : StyleKeyword.Null;
+      _gameAutomation.style.visibility = hide ? Visibility.Hidden : StyleKeyword.Null;
+    }
+
     public void UpdateFragment() {
+      HideGameAutomation(_building && _building.LogicControls);
       if (!_building || !_building.IsFinished || !_building.Shown) {
         _root.ToggleDisplayStyle(false);
         return;
@@ -152,6 +192,7 @@ namespace BeaverLogic.UI {
       _gathererPreset.ToggleDisplayStyle(rules.IsEmpty && _building.Readings.Yields != null
           && _building.Has(Settings.Gathering) && _building.CanPause);
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
+      _edit.ToggleDisplayStyle(rules.IsEmpty && _building.UnreadableProgram == null);
       if (_building.UnreadableProgram != null) {
         _overrides.Clear();
         _shownOverrides = null;
@@ -202,10 +243,87 @@ namespace BeaverLogic.UI {
 
     private void SetChip(string text, bool? on) {
       _chip.text = text;
-      if (_chipState != on || _chip.style.backgroundImage.keyword == StyleKeyword.Undefined) {
-        _chipState = on;
-        _skin.Chip(_chip, on);
+      var color = on == true ? new Color(0.35f, 0.85f, 0.45f)
+          : on == false ? new Color(0.95f, 0.38f, 0.33f) : new Color(1f, 0.7f, 0.3f);
+      if (_building != null && !_building.LogicOn) {
+        color = new Color(0.95f, 0.38f, 0.33f);
       }
+      _powerRing.style.borderLeftColor = _powerRing.style.borderRightColor = _powerRing.style.borderBottomColor = color;
+      _powerBar.style.backgroundColor = color;
+      _power.tooltip = text + ": " + _text.T("Panel.SwitchHint");
+    }
+
+    /// <summary>The power symbol (a ring with a gap at the top and a bar), the logic's on / off button.</summary>
+    private GameButton PowerButton() {
+      var button = _skin.Button("", () => {
+        if (_building && _building.UnreadableProgram == null && !_building.Rules.IsEmpty) {
+          _building.SetEnabled(!_building.LogicOn);
+          _shownTree = null;
+        }
+      });
+      button.style.minWidth = 30;
+      button.style.minHeight = 28;
+      Skin.Padding(button, 3, 5);
+      var icon = new VisualElement();
+      icon.style.width = icon.style.height = 16;
+      icon.pickingMode = PickingMode.Ignore;
+      _powerRing = new VisualElement();
+      _powerRing.style.position = Position.Absolute;
+      _powerRing.style.left = 1;
+      _powerRing.style.top = 2;
+      _powerRing.style.width = _powerRing.style.height = 14;
+      Skin.Rimmed(_powerRing, Color.white, 2, 7);
+      _powerRing.style.borderTopColor = Color.clear;
+      _powerBar = new VisualElement();
+      _powerBar.style.position = Position.Absolute;
+      _powerBar.style.left = 7;
+      _powerBar.style.top = 0;
+      _powerBar.style.width = 2;
+      _powerBar.style.height = 8;
+      icon.Add(_powerRing);
+      icon.Add(_powerBar);
+      button.SetIcon(icon);
+      icon.style.marginRight = 0;
+      button.Label.ToggleDisplayStyle(false);
+      return button;
+    }
+
+    /// <summary>A small square icon button drawn from shapes (a pencil, or four tiles), with a tooltip.</summary>
+    private GameButton IconButton(bool pencil, string tooltip, System.Action onClick) {
+      var button = _skin.Button("", onClick);
+      button.tooltip = tooltip;
+      button.style.minWidth = 30;
+      button.style.minHeight = 28;
+      Skin.Padding(button, 3, 5);
+      var icon = new VisualElement();
+      icon.style.width = icon.style.height = 16;
+      icon.pickingMode = PickingMode.Ignore;
+      var color = new Color(0.96f, 0.78f, 0.31f);
+      if (pencil) {
+        var bar = new VisualElement();
+        bar.style.position = Position.Absolute;
+        bar.style.left = 6;
+        bar.style.top = 0;
+        bar.style.width = 4;
+        bar.style.height = 15;
+        bar.style.backgroundColor = color;
+        bar.style.rotate = new Rotate(new Angle(45f));
+        icon.Add(bar);
+      } else {
+        for (var i = 0; i < 4; i++) {
+          var tile = new VisualElement();
+          tile.style.position = Position.Absolute;
+          tile.style.left = i % 2 * 9;
+          tile.style.top = i / 2 * 9;
+          tile.style.width = tile.style.height = 7;
+          tile.style.backgroundColor = color;
+          icon.Add(tile);
+        }
+      }
+      button.SetIcon(icon);
+      icon.style.marginRight = 0;
+      button.Label.ToggleDisplayStyle(false);
+      return button;
     }
 
     /// <summary>
@@ -214,8 +332,6 @@ namespace BeaverLogic.UI {
     /// </summary>
     private void RenderTree(RuleSet rules, RuleEvaluation last) {
       using var timing = PerfKit.Measure("Beaver Logic building panel");
-      // The game's automation input, when something is wired to the building: the rules can read it too.
-      var wire = _building.Readings.Wire;
       var settings = new List<(string Setting, string Name, string Value, string Why, bool Stopped, string State)>();
       foreach (var setting in rules.UsedSettings()) {
         var name = _text.SettingName(setting);
@@ -243,7 +359,7 @@ namespace BeaverLogic.UI {
         var when = rule.Condition == null ? "…" : _text.Describe(rule.Condition, _building.StateLabel, _building.Readings.WaterNaming);
         ruleLines.Add((entry.Depth, _text.T("Panel.Rule", entry.Number, when, actions.Length > 0 ? actions : "…"), value, false));
       }
-      var key = wire + "|" + string.Join("\n", settings.Select(x => $"{x.Setting}|{x.Value}|{x.Why}|{x.Stopped}"))
+      var key = "" + string.Join("\n", settings.Select(x => $"{x.Setting}|{x.Value}|{x.Why}|{x.Stopped}"))
           + "\n" + string.Join("\n", ruleLines.Select(l => $"{l.Depth}|{l.Text}|{l.Value}"))
           + $"#{_showAllSettings}{_showRules}";
       if (key == _shownTree) {
@@ -251,13 +367,7 @@ namespace BeaverLogic.UI {
       }
       _shownTree = key;
       _tree.Clear();
-      _tree.ToggleDisplayStyle(settings.Count + ruleLines.Count > 0 || wire != WireState.Disconnected);
-      if (wire != WireState.Disconnected) {
-        var row = Layout.Add(_tree, Layout.Row(6));
-        row.style.flexWrap = Wrap.NoWrap;
-        row.Add(_skin.Light(wire == WireState.On, 16));
-        Layout.Add(row, Skin.Text(_text.T("Panel.Wired", _text.T("Wire." + wire)), Skin.Small, Skin.Bold));
-      }
+      _tree.ToggleDisplayStyle(settings.Count + ruleLines.Count > 0);
       var shown = _showAllSettings ? settings.Count : System.Math.Min(settings.Count, MaxSettingLines);
       foreach (var setting in settings.Take(shown)) {
         AddSettingRow(setting.Setting, setting.Name, setting.Value, setting.Why, setting.Stopped, setting.State);

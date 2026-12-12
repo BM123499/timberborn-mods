@@ -483,7 +483,6 @@ namespace BeaverLogic.UI {
         }
       }
       yield return (_text.T("Picker.Other"), null);
-      yield return (_text.T("Leaf.WireOn"), () => new WireCondition(true));
       yield return (_text.MeasureName(Measure.SciencePoints), () => new MeasureCondition(Measure.SciencePoints, "", Direction.Above, 1000));
       var locals = KnownVariables(false);
       var globals = KnownVariables(true);

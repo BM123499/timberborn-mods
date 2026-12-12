@@ -143,6 +143,7 @@ BeaverLogic.Panel.Fewer,Show fewer,
 BeaverLogic.Panel.ShowRules,Show rules ({0}),
 BeaverLogic.Panel.HideRules,Hide rules ({0}),
 BeaverLogic.Panel.Wired,Wired input: {0},"{0} = Wire.On / Wire.Off"
+BeaverLogic.Panel.WiredRead,"Wired input: {0} (read only: the logic controls this building)","{0} = Wire.On / Wire.Off"
 BeaverLogic.Panel.Off,The logic is off.,
 BeaverLogic.Panel.Empty,No logic yet: click Edit logic.,
 BeaverLogic.Panel.StoppedByPlayer,"A setting you changed by hand is no longer controlled. Turn the logic off and on, or edit it, to let it decide again.",
