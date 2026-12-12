@@ -52,12 +52,17 @@ namespace BeaverLogic.Logic {
   /// fight the player; the other settings keep running.
   /// </summary>
   public class LogicBuilding : BaseComponent, IAwakableComponent, IInitializableEntity, IFinishedStateListener,
-                               IDeletableEntity, IPersistentEntity, IDuplicable<LogicBuilding> {
+                               IDeletableEntity, IPersistentEntity, IPostLoadableEntity, IDuplicable<LogicBuilding> {
 
     private static readonly ComponentKey Key = new("BeaverLogic.Program");
     private static readonly PropertyKey<string> ProgramKey = new("Program");
     private static readonly PropertyKey<bool> EnabledKey = new("Enabled");
     private static readonly PropertyKey<bool> OffByLeverKey = new("OffByLever");
+    private static readonly PropertyKey<bool> ModOutputKey = new("ModOutput");
+    private Automator _output;
+    public bool IsSignalProducer => _output;
+    public bool UsesModOutput { get; private set; }
+    public bool ColorLocked => GetComponent<CustomizableIlluminator>() is { } light && light && light.IsLocked;
     private static readonly PropertyKey<string> LastSetKey = new("LastSet");
     private static readonly PropertyKey<string> SettingsKey = new("Settings");
     private static readonly PropertyKey<string> VariablesKey = new("Variables");
@@ -138,7 +143,8 @@ namespace BeaverLogic.Logic {
     /// A setting players can't change outside dev mode (an unstable core's detonation and radius, as in the game's own
     /// panel): not offered in the editor, and its actions are shown but locked. Rules already holding it still run.
     /// </summary>
-    public bool Locked(string setting) => _devOnly.Contains(setting) && !_devMode.Enabled;
+    public bool Locked(string setting) => _devOnly.Contains(setting) && !_devMode.Enabled
+        || setting == Settings.Color && ColorLocked;
 
     /// <summary>The settings the editor offers now: <see cref="Available"/> without the locked ones.</summary>
     public IEnumerable<string> Offered => _available.Where(s => !Locked(s));
@@ -213,8 +219,9 @@ namespace BeaverLogic.Logic {
       if (GetComponent<Clutch>() is { } clutch && clutch) {
         Add(new ClutchTarget(clutch, _loc));
       }
-      if (GetComponent<Lever>() is { } lever && lever) {
-        Add(new LeverTarget(lever, _loc));
+      if (GetComponent<ITransmitter>() != null) {
+        _output = GetComponent<Automator>();
+        Add(new SignalTarget(_output, _loc));
       }
       if (GetComponent<CustomizableIlluminator>() is { } light && light) {
         Add(new ColorTarget(light, _illumination, _loc));
@@ -324,6 +331,11 @@ namespace BeaverLogic.Logic {
       }
     }
 
+    public void PostLoadEntity() {
+      if (UsesModOutput) Evaluate();
+      else if (IsSignalProducer) ClearOutputs();
+    }
+
     /// <summary>Whether it can be switched off (the "works" setting).</summary>
     public bool CanPause => _pausableBuilding && _blockableObject && _hasFinishedPausable;
 
@@ -410,7 +422,23 @@ namespace BeaverLogic.Logic {
     }
 
     /// <summary>True while this building's rules, not the game's wire, decide whether it works.</summary>
-    public bool LogicControls => LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null;
+    public bool LogicControls => LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null
+        && (!IsSignalProducer || UsesModOutput);
+
+    public void SetOutputController(bool useMod) {
+      if (!IsSignalProducer || UsesModOutput == useMod) return;
+      UsesModOutput = useMod;
+      _runs.Clear();
+      UpdateSchedule();
+      if (useMod) {
+        AutomationControl.Write(_output, false);
+        Evaluate();
+      } else {
+        ClearOutputs();
+        AutomationControl.RestoreNative(_output);
+      }
+      ProgramChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// One controller at a time: while the logic runs, the wire's pause is switched off (the wire is still readable
@@ -520,7 +548,8 @@ namespace BeaverLogic.Logic {
     }
 
     private void UpdateSchedule() {
-      if (LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null) {
+      if (LogicOn && IsFinished && !Rules.IsEmpty && _unreadableProgram == null
+          && (!IsSignalProducer || UsesModOutput)) {
         _logicService.Register(this);
       } else {
         _logicService.Unregister(this);
@@ -528,6 +557,7 @@ namespace BeaverLogic.Logic {
     }
 
     private void ClearOutputs() {
+      if (UsesModOutput && _output) AutomationControl.Write(_output, false);
       Last = null;
       SetBlocked(false);
       _notice.Set(NoticeState.None);
@@ -538,7 +568,8 @@ namespace BeaverLogic.Logic {
     /// <summary>Runs the rules and applies them. Called by <see cref="LogicService"/> about once a second.</summary>
     public void Evaluate() {
       ApplyControl();
-      if (!LogicOn || !IsFinished || Rules.IsEmpty) {
+      if (!LogicOn || !IsFinished || Rules.IsEmpty || _unreadableProgram != null
+          || IsSignalProducer && !UsesModOutput) {
         ClearOutputs();
         return;
       }
@@ -552,6 +583,7 @@ namespace BeaverLogic.Logic {
       var stopped = false;
       var notice = NoticeState.None;
       string powerUse = null;
+      var signalOn = false;
       foreach (var pair in Last.Results) {
         if (pair.Key == Settings.Works) {
           blocked = CanPause && pair.Value.State == Settings.Pause;
@@ -559,12 +591,15 @@ namespace BeaverLogic.Logic {
           notice = pair.Value.State;  // ours alone: the player can't change it, so it never stops
         } else if (pair.Key == Settings.PowerUse) {
           powerUse = pair.Value.State;  // ours alone too
+        } else if (pair.Key == Settings.Lever && UsesModOutput) {
+          signalOn = pair.Value.State == "on";
         } else if (Settings.IsVariable(pair.Key)) {
           // Set by RunVariables.
         } else {
           stopped |= Apply(pair.Key, pair.Value.State);
         }
       }
+      if (UsesModOutput) AutomationControl.Write(_output, signalOn);
       if (_leverChangedByHand) {
         _leverChangedByHand = false;
         SetEnabled(false);
@@ -620,6 +655,7 @@ namespace BeaverLogic.Logic {
       if (target == null || string.IsNullOrEmpty(state)) {
         return false;
       }
+      if (setting == Settings.Color && ColorLocked) return false;
       if (setting == Settings.Floodgate && state.StartsWith(GlobalHeightPrefix, StringComparison.Ordinal)) {
         var name = state.Substring(GlobalHeightPrefix.Length);
         var height = _services.Globals.Read(name, Combine.Average);
@@ -685,6 +721,7 @@ namespace BeaverLogic.Logic {
 
     public void Save(IEntitySaver entitySaver) {
       var saver = entitySaver.GetComponent(Key);
+      if (IsSignalProducer) saver.Set(ModOutputKey, UsesModOutput);
       if (_unreadableProgram != null) {
         saver.Set(ProgramKey, _unreadableProgram);
         saver.Set(EnabledKey, _unreadableEnabled);
@@ -711,6 +748,7 @@ namespace BeaverLogic.Logic {
       if (!entityLoader.TryGetComponent(Key, out var loader)) {
         return;
       }
+      UsesModOutput = IsSignalProducer && loader.Has(ModOutputKey) && loader.Get(ModOutputKey);
       _finishedBatches = loader.Has(FinishedBatchesKey) ? loader.Get(FinishedBatchesKey) : 0;
       if (loader.Has(ProgramKey)) {
         var text = loader.Get(ProgramKey);
@@ -781,11 +819,13 @@ namespace BeaverLogic.Logic {
     }
 
     public void DuplicateFrom(LogicBuilding source) {
+      UsesModOutput = IsSignalProducer && source.UsesModOutput;
       // The rules, not the values: its variables start again.
       _locals.Clear();
       _finishedBatches = 0;
       _services.Globals.RemoveAll(this);
       SetProgram(RuleText.Copy(source.Rules), source.LogicOn);
+      if (IsSignalProducer && !UsesModOutput) AutomationControl.RestoreNative(_output);
     }
 
     public string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";

@@ -30,6 +30,9 @@ namespace BeaverLogic.UI {
     private VisualElement _gameAutomation;
     private bool _gameAutomationHidden;
     private VisualElement _content;
+    private VisualElement _controllerRow;
+    private GameButton _nativeController;
+    private GameButton _modController;
     private Label _title;
     private Label _chip;
     private VisualElement _switch;
@@ -68,6 +71,15 @@ namespace BeaverLogic.UI {
       _content.style.width = Length.Percent(100);
       _root.Add(_content);
 
+      _controllerRow = Layout.Add(_content, Layout.Row(8));
+      _nativeController = Layout.Add(_controllerRow, _skin.Button(_text.T("Controller.Native"), () => {
+        _building?.SetOutputController(false);
+        _shownTree = null;
+      }));
+      _modController = Layout.Add(_controllerRow, _skin.Button(_text.T("Controller.Mod"), () => {
+        _building?.SetOutputController(true);
+        _shownTree = null;
+      }));
       var head = Layout.Add(_content, Layout.Row(8));
       head.style.flexWrap = Wrap.NoWrap;
       _title = Layout.Add(head, Skin.Text(_text.T("Panel.Title"), Skin.Heading, Skin.Bold));
@@ -191,15 +203,28 @@ namespace BeaverLogic.UI {
     }
 
     public void UpdateFragment() {
-      HideGameAutomation(_building && _building.LogicControls);
+      HideGameAutomation(_building && !_building.IsSignalProducer && _building.LogicControls);
       if (!_building || !_building.IsFinished || !_building.Shown) {
         _root.ToggleDisplayStyle(false);
         return;
       }
       _root.ToggleDisplayStyle(true);
+      _controllerRow.ToggleDisplayStyle(_building.IsSignalProducer);
+      _nativeController.Selected = !_building.UsesModOutput;
+      _modController.Selected = _building.UsesModOutput;
       var rules = _building.Rules;
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
       _edit.ToggleDisplayStyle(rules.IsEmpty && _building.UnreadableProgram == null);
+      if (_building.IsSignalProducer && !_building.UsesModOutput) {
+        SetChip(_text.T("Controller.Native"), null);
+        _reason.text = _text.T("Controller.NativeHint");
+        _reason.ToggleDisplayStyle(true);
+        _tree.ToggleDisplayStyle(false);
+        _shownTree = null;
+        _overrides.Clear();
+        _shownOverrides = null;
+        return;
+      }
       if (_building.UnreadableProgram != null) {
         _overrides.Clear();
         _shownOverrides = null;

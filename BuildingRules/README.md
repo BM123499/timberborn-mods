@@ -1,5 +1,16 @@
 # Beaver Logic
 
+Requires the Harmony mod (2.4.1 or newer).
+
+Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, offer a
+**Native / Beaver Logic** controller selector. Beaver Logic mode hides native logic controls and uses rules with
+an **Output: On / Off** action to drive existing wires. Disabled or empty programs output Off until enabled;
+switch to Native explicitly to restore the game's logic. Native settings and wires are preserved. Timers and
+memory restart from Off when returning to Native.
+
+Buildings with customizable lights also offer color actions. An indicator copying its input's color must have
+color replication disabled before rules can control its color.
+
 Beaver Logic adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
 inventory and production, seasons, water, power, workers, and wired automation. Actions can pause a building,
 change a recipe or floodgate height, control storage, show a warning, and more.

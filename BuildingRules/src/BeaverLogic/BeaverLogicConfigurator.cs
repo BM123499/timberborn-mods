@@ -1,4 +1,6 @@
 using Timberborn.Attractions;
+using Timberborn.Automation;
+using Timberborn.Illumination;
 using BeaverLogic.Logic;
 using BeaverLogic.UI;
 using Bindito.Core;
@@ -55,6 +57,8 @@ namespace BeaverLogic {
       builder.AddDecorator<Emptiable, LogicBuilding>();
       builder.AddDecorator<Clutch, LogicBuilding>();
       builder.AddDecorator<Lever, LogicBuilding>();
+      builder.AddDecorator<ITransmitter, LogicBuilding>();
+      builder.AddDecorator<CustomizableIlluminator, LogicBuilding>();
       builder.AddDecorator<FillValve, LogicBuilding>();
       builder.AddDecorator<ThrottlingValve, LogicBuilding>();
       // Showers: their pipe depth (pumps get it through their other decorators).

@@ -24,6 +24,14 @@
     <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <HarmonyDll Include="$(WorkshopDir)\**\0Harmony.dll" />
+    <Reference Include="@(HarmonyDll)" Private="false" />
+  </ItemGroup>
+  <Target Name="RequireHarmony" BeforeTargets="CoreCompile" Condition="'@(HarmonyDll)' == ''">
+    <Error Text="0Harmony.dll not found. Subscribe to the Harmony mod on Steam Workshop." />
+  </Target>
+
   <!-- Pure code (Core/) has no Unity deps and is shared with the test project. -->
 
   <Target Name="DeployMod" AfterTargets="Build" Condition="'$(Deploy)' != 'false'">

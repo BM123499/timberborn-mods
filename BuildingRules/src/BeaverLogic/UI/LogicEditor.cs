@@ -310,7 +310,7 @@ namespace BeaverLogic.UI {
       }
       _evaluation = EvaluateInPlace();
       // A Copy / Paste message shows once: the next change clears it.
-      _message.text = _messageText ?? "";
+      _message.text = _messageText ?? (_building.ColorLocked ? _text.T("Editor.ColorLocked") : "");
       _messageText = null;
       _enabledButton.Text = _text.T(_enabled ? "Editor.On" : "Editor.Off");
       _enabledButton.Selected = _enabled;
@@ -878,7 +878,8 @@ namespace BeaverLogic.UI {
       if (_building.Locked(action.Setting)) {
         // Dev mode only: shown, not changed (it can still be removed).
         var state = Layout.Add(line, Skin.Text(_building.StateLabel(action.Setting, action.State), Skin.Normal, Skin.Yellow));
-        state.tooltip = _text.T("Editor.DevOnly");
+        state.tooltip = _text.T(action.Setting == Settings.Color && _building.ColorLocked
+            ? "Editor.ColorLocked" : "Editor.DevOnly");
       } else if (Settings.IsVariable(action.Setting)) {
         VariableAction(line, action);
       } else if (_building.Target(action.Setting) is INumberTarget number) {

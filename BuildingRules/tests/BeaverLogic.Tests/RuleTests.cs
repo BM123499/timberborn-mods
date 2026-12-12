@@ -5,6 +5,19 @@ using Xunit;
 namespace BeaverLogic.Tests {
   public class RuleTests {
 
+    [Fact]
+    public void SignalOutputAndColorSurviveSaveAndFollowConditions() {
+      var set = RuleText.Read("v3\nR|lever=on,color=00ff00|S[2]\nO|lever=off,color=ff0000");
+      var copy = RuleText.Read(RuleText.Write(set));
+      var prepared = new PreparedRules(copy);
+      var drought = RuleEvaluator.Evaluate(prepared, new FakeReadings { Season = Season.Drought });
+      var temperate = RuleEvaluator.Evaluate(prepared, new FakeReadings());
+      Assert.Equal("on", drought.Results[Settings.Lever].State);
+      Assert.Equal("00ff00", drought.Results[Settings.Color].State);
+      Assert.Equal("off", temperate.Results[Settings.Lever].State);
+      Assert.Equal("ff0000", temperate.Results[Settings.Color].State);
+    }
+
     /// <summary>The grill on the design canvas (option A).</summary>
     private static RuleSet Grill() {
       var set = new RuleSet();

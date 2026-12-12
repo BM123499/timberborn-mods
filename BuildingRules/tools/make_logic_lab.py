@@ -218,6 +218,8 @@ def logic(e, description, rules, otherwise):
             yield from walk(inner[0] if inner else [], depth + 1)
     lines = ["v3"] + list(walk(rules, 0)) + [f"O|{actions(otherwise)}"]
     e["Components"]["BeaverLogic.Program"] = {"Program": "\n".join(lines), "Enabled": True}
+    if any("lever" in acts for _, acts, *_ in rules):
+        e["Components"]["BeaverLogic.Program"]["ModOutput"] = True
     labels.append(f"    logic: {description}")
     return e
 
@@ -642,16 +644,37 @@ logic(building("Campfire.Folktails", 135, ROAD + 1, 3, 3, [("Log", 15)],
 # ---- The game's own automation: a weather station (drought) and a relay (NOT) wired to the fill valve -----------
 station_id, relay_id = new_id(), new_id()
 take(140, ROAD + 1, 3, 1, "weather station")
-entity("WeatherStation.Folktails", 140, ROAD + 1, G,
+station = entity("WeatherStation.Folktails", 140, ROAD + 1, G,
        {**cost(("TreatedPlank", 8), ("Gear", 10)),
         "WeatherStation": {"Mode": "Drought", "EarlyActivationEnabled": False, "EarlyActivationHours": 0},
         "Automator": {"State": "Off"}, "NamedEntity": {"EntityName": "Drought"}}, station_id)
+logic(station, "Beaver Logic output on 6:00-18:00; switch to Native to restore drought detection",
+      [(hours(6, 18), {"lever": "on"})], {"lever": "off"})
 take(144, ROAD + 1, 1, 1, "relay")
 entity("Relay.Folktails", 144, ROAD + 1, G,
        {**cost(("Plank", 1), ("Gear", 1)), "Relay": {"Mode": "Not", "Inputs": [station_id], "InputsCount": 1},
         "Automator": {"State": "On"}, "NamedEntity": {"EntityName": "Not drought"}}, relay_id)
 fill_valve["Components"]["Automatable"] = {"Input": relay_id}
 labels.append(f"Weather station (drought) x 140-142, y {ROAD + 1} -> relay NOT (144, {ROAD + 1}) -> the fill valve")
+
+# Controller handoff and customizable-light fixtures, away from the production yard.
+for x, template, components in (
+    (160, "Timer.Folktails", {"Timer": {"Mode": "Oscillator", "Input": station_id,
+        "TimerIntervalA": {"Ticks": 20}, "TimerIntervalB": {"Ticks": 20}, "Counter": 0}}),
+    (162, "Memory.Folktails", {"Memory": {"Mode": "Toggle", "InputA": station_id}}),
+):
+    take(x, 150, 1, 1, template)
+    fixture = entity(template, x, 150, G, {**cost(("Plank", 1), ("Gear", 1)), **components,
+        "Automator": {"State": "Off"}})
+    logic(fixture, "Output on during daytime; Native restarts the saved timer or memory from Off",
+          [(hours(6, 18), {"lever": "on"})], {"lever": "off"})
+    labels.append(f"Controller fixture {template}: ({x}, 150)")
+for x, template in ((164, "Indicator.Folktails"), (166, "Lantern.Folktails")):
+    take(x, 150, 1, 1, template)
+    components = {"Indicator": {}, "Automatable": {"Input": station_id}} if x == 164 else {}
+    fixture = entity(template, x, 150, G, {**cost(("Log", 1)), **components})
+    logic(fixture, "green light during daytime, red otherwise; indicator replication locks color control",
+          [(hours(6, 18), {"color": "00ff00"})], {"color": "ff0000"})
 
 # ---- The mechanical pump and the two showers the user built in the lab (01h17m autosave) ------------------------
 # MechanicalPump.Folktails 3 x 3 turned Cw90 at (150, 107): x 150-152, y 105-107, over the side channels.
@@ -766,6 +789,7 @@ meta["Timestamp"] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
 meta["Mods"] = [m for m in meta.get("Mods", []) if m.get("Id") not in ("BeaverCurrents", "BeaverBreeze", "Harmony",
                                                                        "eMka.ModSettings", "BeaverLogic")]
 meta["Mods"].append({"Id": "BeaverLogic", "Name": "Beaver Logic", "Version": "0.1.0.0"})
+meta["Mods"].append({"Id": "Harmony", "Name": "Harmony", "Version": "2.4.1"})
 files["save_metadata.json"] = json.dumps(meta, separators=(",", ":")).encode()
 with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
     for name, data in files.items():

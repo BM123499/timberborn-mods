@@ -1,4 +1,8 @@
 ID,Text,Comment
+BeaverLogic.Controller.Native,Native,
+BeaverLogic.Controller.Mod,Beaver Logic,
+BeaverLogic.Controller.NativeHint,Native automation controls this output. Select Beaver Logic to use its rules.,
+BeaverLogic.Editor.ColorLocked,Color follows the input. Disable input color replication to control it with rules.,
 BeaverLogic.Status.Paused,Paused by its logic,Status icon text on a building paused by its Beaver Logic program
 BeaverLogic.State.Open,Open,Gate state
 BeaverLogic.State.Closed,Closed,Gate state
@@ -281,7 +285,7 @@ BeaverLogic.Setting.valve,Valve,A throttling valve's outflow limit
 BeaverLogic.Setting.pumpfluid,Fluid,A mechanical pump's fluid filter
 BeaverLogic.Setting.pumpflow,Flow rate,A mechanical pump's flow rate
 BeaverLogic.Setting.pumpdepth,Pipe depth,A pump's depth limit
-BeaverLogic.Setting.lever,Lever,
+BeaverLogic.Setting.lever,Output,
 BeaverLogic.Setting.planting,Plant first,A farmhouse's or forester's planting priority
 BeaverLogic.Setting.gathering,Gather first,A gatherer flag's priority
 BeaverLogic.Setting.poweruse,Power use,"A powered workshop's power use: it draws that share of its power and works at most that fast"

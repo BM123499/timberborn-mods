@@ -217,7 +217,7 @@ namespace BeaverLogic.UI {
     }
 
     private bool Passes(LogicBuilding building, int filter) =>
-        !(filter == 1 && !building.LogicOn || filter == 2 && building.LogicOn || filter == 3 && !building.AnyStopped);
+        !(filter == 1 && !building.LogicControls || filter == 2 && building.LogicControls || filter == 3 && !building.AnyStopped);
 
     private void Render() {
       _buildingsTab.ToggleDisplayStyle(_tab == 0);
@@ -250,7 +250,8 @@ namespace BeaverLogic.UI {
         row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
         Cell(row, name, 0);
         Cell(row, district.Length == 0 ? "–" : district, DistrictWidth, Skin.Small);
-        var status = building.AnyStopped ? _text.T("Overview.Overridden")
+        var status = building.IsSignalProducer && !building.UsesModOutput ? _text.T("Controller.Native")
+            : building.AnyStopped ? _text.T("Overview.Overridden")
             : _text.T(building.LogicOn ? "Chip.Running" : "Chip.Disabled");
         var statusCell = Cell(row, status, StatusWidth, building.AnyStopped ? Skin.Yellow : Skin.Small);
         Cell(row, RightNow(building), NowWidth, Skin.Small);
