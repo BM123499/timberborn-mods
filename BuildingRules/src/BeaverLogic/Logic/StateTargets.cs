@@ -120,7 +120,7 @@ namespace BeaverLogic.Logic {
 
     public void Set(string id) {
       if (ValueOf(id) is { } height) {
-        // Not SetHeightAndSynchronize: synchronized neighbours have programs of their own.
+        // Not SetHeightAndSynchronize, which would overwrite neighbours with rules: see FloodgateRow.
         _floodgate.SetHeight(Mathf.Clamp(height, 0f, Max));
       }
     }

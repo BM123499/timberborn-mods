@@ -18,6 +18,9 @@ inventory and production, seasons, water, power, workers, wired automation, and 
 signal of any lever or sensor in the settlement, with no wire. Actions can pause a building,
 change a recipe or floodgate height, control storage, show a warning, and more.
 
+A floodgate height set by rules follows **Synchronize with adjacent floodgates**: the connected ticked gates move
+with it, except those whose own rules set their height.
+
 ## Start with a preset
 
 Select an empty warehouse and choose **Empty this storage above 70% and stop below 30%**. The preset opens in the

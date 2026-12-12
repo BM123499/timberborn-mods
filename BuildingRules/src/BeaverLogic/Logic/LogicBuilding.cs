@@ -478,6 +478,12 @@ namespace BeaverLogic.Logic {
       ApplyControl();
     }
 
+    private bool? _wasSynchronized;
+
+    /// <summary>A floodgate whose own rules set its height (a synchronized neighbour leaves it alone).</summary>
+    public bool ControlsHeight => LogicControls
+        && Rules.Walk().SelectMany(e => e.Rule.Actions).Concat(Rules.Otherwise).Any(a => a.Setting == Settings.Floodgate);
+
     /// <summary>True while this building's rules, not the game's wire, decide whether it works.</summary>
     public bool LogicControls => Running && IsFinished;
 
@@ -728,6 +734,14 @@ namespace BeaverLogic.Logic {
       if (!_runs.TryGetValue(setting, out var run)) {
         _runs[setting] = run = new SettingRun();
       }
+      var floodgate = setting == Settings.Floodgate ? GetComponent<Floodgate>() : null;
+      if (floodgate) {
+        // Ticking "Synchronize" gives this gate its neighbour's height: that's not a height set by hand.
+        if (_wasSynchronized == false && floodgate.IsSynchronized) {
+          run.LastSet = null;
+        }
+        _wasSynchronized = floodgate.IsSynchronized;
+      }
       if (run.Stopped) {
         return false;
       }
@@ -741,6 +755,10 @@ namespace BeaverLogic.Logic {
         target.Set(state);
       }
       run.LastSet = target.Current ?? state;
+      // Every round, not only on a change: a gate added to the row or ticked later follows too.
+      if (floodgate) {
+        FloodgateRow.Follow(floodgate, _services.Blocks);
+      }
       return false;
     }
 
