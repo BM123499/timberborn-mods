@@ -30,6 +30,7 @@ namespace TimberProfiler.Core {
     public double AllocatedKiB = -1;
     /// <summary>Main thread waiting for the parallel (worker) part of the game tick.</summary>
     public double WaitMs;
+    public bool ExactWait;
     /// <summary>Timed main-thread self time in the frame, the wait included.</summary>
     public double MeasuredMs;
     public bool MethodTimingAvailable = true;
@@ -41,6 +42,9 @@ namespace TimberProfiler.Core {
     public double GpuMs = -1, CpuMainMs = -1, PresentWaitMs = -1;
     public string Cause = "";
     public string Detail = "";
+    public string Incidents = "", Context = "";
+    public string Confidence => TimingStatus == TimingEvidenceStatus.HeuristicMatch
+        ? "observed clues; Unity link heuristic; cause unproven" : "observed clues; cause unproven";
     public TimingEvidenceStatus TimingStatus = TimingEvidenceStatus.Unavailable;
 
     public double UnmeasuredMs => Math.Max(0, FrameMs - MeasuredMs);
@@ -48,15 +52,14 @@ namespace TimberProfiler.Core {
   }
 
   /// <summary>
-  /// Names the likeliest cause of each stutter from what its frame measured. The order matters: the profiler's own
-  /// work and garbage collections pause everything, so they come before the largest measured part.
+  /// Builds a provisional summary label; Facts preserves concurrent clues and their confidence separately.
   /// </summary>
   internal static class StutterCauses {
     public const string Profiler = "Profiler's own work";
     public const string Gc = "Garbage collection";
     public const string Catchup = "Several singleton visits";
-    public const string Wait = "Waiting for workers";
-    public const string Gpu = "Graphics card";
+    public const string Wait = "Parallel wait clue";
+    public const string Gpu = "GPU timing clue";
     public const string Outside = "Outside timed code";
     public const string FrameOnly = "Unattributed (frame only)";
 
@@ -70,8 +73,8 @@ namespace TimberProfiler.Core {
         s.Detail = (s.WorkDetail ?? "hooking or unhooking methods") + (topMs > 0 ? " · top " + top.Name + " " + Ms(topMs) + " ms" : "");
       } else if (s.Collections > 0) {
         s.Cause = Gc;
-        s.Detail = (s.Collections > 1 ? s.Collections + " collections" : "1 collection")
-            + (topMs >= 0.3 * s.FrameMs ? ", during " + top.Name : "")
+        s.Detail = (s.Collections > 1 ? s.Collections + " collections observed" : "1 collection observed")
+            + (topMs >= 0.3 * s.FrameMs ? "; top coincident scope " + top.Name : "")
             + (s.AllocatedKiB >= 0 ? " · " + Kib(s.AllocatedKiB) + " allocated" : "");
       } else if (gpuBound) {
         s.Cause = Gpu;
@@ -79,10 +82,11 @@ namespace TimberProfiler.Core {
       } else if (!s.MethodTimingAvailable) {
         s.Cause = FrameOnly;
         s.Detail = "Method timing disabled; frame and passive diagnostics only";
-      } else if (s.WaitMs >= topMs && s.WaitMs >= unmeasured) {
+      } else if (s.WaitMs > 0 && s.WaitMs >= topMs && s.WaitMs >= unmeasured) {
         s.Cause = Wait;
-        s.Detail = "simulation threads still busy · " + Ms(s.WaitMs) + " ms";
-      } else if (topMs >= unmeasured) {
+        s.Detail = (s.ExactWait ? "Parallelizer.Wait" : "FinishParallelTick envelope (includes bookkeeping)")
+            + " · " + Ms(s.WaitMs) + " ms";
+      } else if (topMs > 0 && topMs >= unmeasured) {
         if (s.Ticks >= 2) {
           s.Cause = Catchup;
           s.Detail = s.Ticks + " singleton visits · " + top.Name + " " + Ms(topMs) + " ms";
@@ -106,7 +110,7 @@ namespace TimberProfiler.Core {
       };
       if (s.MethodTimingAvailable) {
         parts.Insert(2, "timed " + Ms(s.MeasuredMs - s.WaitMs) + " ms");
-        parts.Insert(3, "wait " + Ms(s.WaitMs) + " ms");
+        parts.Insert(3, (s.ExactWait ? "exact wait " : "wait envelope ") + Ms(s.WaitMs) + " ms");
         parts.Insert(4, "not timed " + Ms(s.UnmeasuredMs) + " ms");
       } else parts.Insert(2, "method timing off");
       if (s.AllocatedKiB >= 0) parts.Add("allocated " + Kib(s.AllocatedKiB));
@@ -114,6 +118,9 @@ namespace TimberProfiler.Core {
       if (s.GpuMs >= 0) parts.Add("GPU " + Ms(s.GpuMs) + " ms");
       if (s.PresentWaitMs > 0.5) parts.Add("present wait " + Ms(s.PresentWaitMs) + " ms");
       if (s.ProfilerWork) parts.Add("profiler patched methods");
+      if (!string.IsNullOrEmpty(s.Incidents)) parts.Add("overlapping incidents: " + s.Incidents);
+      if (!string.IsNullOrEmpty(s.Context)) parts.Add("boundary context: " + s.Context);
+      parts.Add(s.Confidence);
       var text = string.Join(" · ", parts);
       if (s.Top.Length > 0)
         text += " · top: " + string.Join(", ", s.Top.Select(m => m.Name + " " + Ms(m.Ms) + " ms"));

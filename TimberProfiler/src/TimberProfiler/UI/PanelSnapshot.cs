@@ -119,6 +119,7 @@ namespace TimberProfiler {
     /// <summary>Measuring (live or recording).</summary>
     public bool Recording;
     public bool PhaseMode;
+    public string IncidentCoverage;
     public string[] OwnershipEvidence = Array.Empty<string>();
     public bool PhaseWorkers;
     public ReportPhase[] Phases = Array.Empty<ReportPhase>();

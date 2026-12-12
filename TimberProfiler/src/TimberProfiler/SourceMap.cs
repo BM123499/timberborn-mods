@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -15,8 +17,11 @@ namespace TimberProfiler {
     private readonly List<string> _issues = new();
     private readonly List<string> _evidence = new();
     private readonly string _managedRoot = Path.GetDirectoryName(typeof(ModRepository).Assembly.Location);
+    private double _indexMs, _refreshMs;
     public readonly Dictionary<Mod, string> Labels;
-    internal string[] Evidence => _issues.Concat(_evidence).ToArray();
+    internal string[] Evidence => new[] { "Ownership catalogue " + _indexMs.ToString("F2", CultureInfo.InvariantCulture)
+        + " ms (once per colony); loaded module refresh " + _refreshMs.ToString("F2", CultureInfo.InvariantCulture) + " ms" }
+        .Concat(_issues).Concat(_evidence).ToArray();
 
     // Labels are presentation keys; candidates use manifest ID + directory identity.
     internal static Dictionary<Mod, string> BuildLabels(IEnumerable<Mod> mods) {
@@ -25,6 +30,8 @@ namespace TimberProfiler {
       var result = new Dictionary<Mod, string>();
       foreach (var mod in all) {
         var name = mod.DisplayName;
+        if (name.StartsWith("Unknown:", StringComparison.Ordinal) || name.StartsWith("Ambiguous:", StringComparison.Ordinal))
+          name = "Mod: " + name;
         if (all.Count(other => other.DisplayName == name) > 1 || used.Contains(name)) name += " [" + mod.Manifest.Id + "]";
         var label = name;
         for (var suffix = 2; !used.Add(label); suffix++) label = name + " #" + suffix;
@@ -34,6 +41,7 @@ namespace TimberProfiler {
     }
 
     public SourceMap(ModRepository repository) {
+      var started = Stopwatch.GetTimestamp();
       Labels = BuildLabels(repository.EnabledMods);
       foreach (var item in Labels) {
         var mod = item.Key;
@@ -47,10 +55,12 @@ namespace TimberProfiler {
           }
         } catch (Exception e) { _issues.Add("Module enumeration failed: " + item.Value + ": " + e.GetType().Name); }
       }
+      _indexMs = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
       Refresh();
     }
 
     public void Refresh() {
+      var started = Stopwatch.GetTimestamp();
       _evidence.Clear();
       foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) {
         var name = assembly.GetName();
@@ -58,7 +68,15 @@ namespace TimberProfiler {
         try {
           var identity = new ModuleIdentity(name.Name, name.Version, assembly.ManifestModule.ModuleVersionId);
           var owners = _modules.Owners(identity);
-          if (owners.Length > 0) {
+          var location = assembly.IsDynamic ? "" : assembly.Location;
+          var stock = !string.IsNullOrEmpty(location) && !string.IsNullOrEmpty(_managedRoot)
+              && Path.GetFullPath(location).StartsWith(Path.GetFullPath(_managedRoot).TrimEnd(Path.DirectorySeparatorChar)
+                  + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+          if (stock) {
+            source = name.Name.StartsWith("Timberborn.", StringComparison.Ordinal) ? "Game" : "Engine";
+            if (owners.Length > 0) _evidence.Add(name.Name + " -> " + source
+                + " (loaded from installed managed directory; copies in mod folders do not establish mod ownership)");
+          } else if (owners.Length > 0) {
             _modAssemblies.Add(assembly);
             source = owners.Length == 1 ? _ownerLabels[owners[0]]
                 : "Ambiguous: " + string.Join(" / ", owners.Select(owner => _ownerLabels[owner]));
@@ -66,13 +84,8 @@ namespace TimberProfiler {
                 + (owners.Length == 1 ? " (unique module match)" : " (duplicate payload; owner unresolved)")
                 + "; manifest IDs " + string.Join(", ", owners.Select(owner => owner.Substring(0, owner.IndexOf('|')))));
           } else {
-            var location = assembly.IsDynamic ? "" : assembly.Location;
-            var stock = !string.IsNullOrEmpty(location) && !string.IsNullOrEmpty(_managedRoot)
-                && Path.GetFullPath(location).StartsWith(Path.GetFullPath(_managedRoot).TrimEnd(Path.DirectorySeparatorChar)
-                    + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            source = stock ? name.Name.StartsWith("Timberborn.", StringComparison.Ordinal) ? "Game" : "Engine"
-                : "Unknown: " + name.Name;
-            if (!stock) _evidence.Add(name.Name + " " + name.Version + " -> " + source + " (no verified enabled-mod payload)");
+            source = "Unknown: " + name.Name;
+            _evidence.Add(name.Name + " " + name.Version + " -> " + source + " (no verified enabled-mod payload)");
           }
         } catch (Exception e) {
           source = "Unknown: " + name.Name;
@@ -80,6 +93,7 @@ namespace TimberProfiler {
         }
         _sources[assembly] = source;
       }
+      _refreshMs = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
     }
 
     public string Of(Assembly assembly) => _sources.TryGetValue(assembly, out var source) ? source : "Unknown: " + assembly.GetName().Name;

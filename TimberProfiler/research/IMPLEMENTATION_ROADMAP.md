@@ -58,8 +58,6 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 
 **Worker-on validation:** `145935_d78c0a84` reconciles 6,652 frames with zero negative residuals and all seven timing boundaries active, including 3.48 million worker batches. Both effective worker configurations now have export/alignment observations on the corrected build. A Beaver Currents version change and differing colony/GPU conditions prevent a controlled overhead conclusion. Lifecycle, forced/focus paths and broader worker quiescence remain pending; worker capture stays opt-in/off by default.
 
-## Audit anchors for P0–P2
-
 ## P4 implementation status
 
 User requested pausing game verification and proceeding to P4. P3 runtime gates remain open; no additional user capture is required while implementation proceeds.
@@ -68,7 +66,7 @@ User requested pausing game verification and proceeding to P4. P3 runtime gates 
 |---|---|---|
 | Module identity attribution and ownership evidence | **Implemented; game validation deferred** | Read enabled-mod payloads by PE name/version/MVID, including secondary DLLs. Shared payloads stay ambiguous; unmatched modules stay unknown. Unique display labels avoid merged source columns. Catalogue cached per colony; loaded module map refreshed between sessions. 55 automated tests pass; production build passes. |
 | Scheduling/receiver and content provenance | **Not implemented** | Code identity does not establish indirect mod impact. Data-only mods have no measured code ownership. |
-| Incident annotations and confidence | **In progress** | See subsequent P4 changes. |
+| Incident annotations, passive context and confidence | **Implemented; game validation deferred** | Optional two managed observation hooks in Methods/Phases; no incident detours in Frame only. Bounded save/screenshot overlap ledger; concurrent clues and cause-unproven confidence in UI/TXT/CSV schema 4. Per-frame background/vSync/cap context. 61 automated tests pass. |
 | Unity clock identity, automation reset-boundary evidence and water freshness | **Pending** | Existing heuristic match and unknown freshness labels remain; V5/V7 deferred. |
 
 ## Audit anchors for P0–P2 (baseline)

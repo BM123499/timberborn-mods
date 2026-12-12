@@ -6,6 +6,9 @@ namespace TimberProfiler.Core {
   // not extra pieces to add to main-thread measured self time.
   internal struct FrameEvidence {
     public string CaptureMode;
+    public string Incidents;
+    public bool BackgroundRunning;
+    public int VSync, TargetFps;
     public FrameInterval Interval;
     public double FrameMs, GameMs, KnownModsMs, UnknownMs, WorkerMs, WaitMs, ResidualMs;
     public double RecorderMs, PanelMs, HookEstimateMs;

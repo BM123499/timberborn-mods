@@ -528,6 +528,7 @@ namespace TimberProfiler.UI {
           : "Unavailable. Launch the game with -metrics and turn on this mod setting.");
       foreach (var timer in d.GameTimers) Line(timer.Context + " / " + timer.Name, timer.Milliseconds + " ms total");
       Section("Code ownership", "Module identity matches enabled-mod DLLs. Unknown and ambiguous matches are not assigned to a mod. Receiver, scheduling and content ownership are separate and not measured.");
+      Line("Incident observation", _data.IncidentCoverage);
       foreach (var item in _data.OwnershipEvidence) Line(item, "");
     }
 

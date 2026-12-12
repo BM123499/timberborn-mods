@@ -8,6 +8,12 @@ namespace TimberProfiler.Settings {
   public sealed class RecordingSection : ModSettingsOwner {
     public readonly ModSetting<bool> LiveWhileOpen, AutoRecordOnLoad;
     public readonly ModSetting<bool> WriteCsv;
+    public readonly ModSetting<bool> AnnotateIncidents = new ModSetting<bool>(true,
+        ModSettingDescriptor.Create("Annotate saves and screenshots")
+            .SetTooltip("Add two infrequent observation hooks in Methods and Phases.\n"
+                + "Report managed save/screenshot requests overlapping a frame as clues, not proven causes.\n"
+                + "Native screenshot completion and OS screenshots are not observed.\n"
+                + "Frame only keeps zero method hooks. Applies to the next session."));
     public readonly ModSetting<bool> PhaseWorkers = new ModSetting<bool>(false,
         ModSettingDescriptor.Create("Time worker batches in Phases")
             .SetTooltip("Only applies to Phases (experimental), from the next session.\n"
@@ -57,6 +63,7 @@ namespace TimberProfiler.Settings {
       AddCustomModSetting(WriteCsv, "TimberProfiler.WriteCsv");
       AddCustomModSetting(CaptureMode, "TimberProfiler.CaptureMode");
       AddCustomModSetting(PhaseWorkers, "TimberProfiler.PhaseWorkers");
+      AddCustomModSetting(AnnotateIncidents, "TimberProfiler.AnnotateIncidents");
     }
   }
 }

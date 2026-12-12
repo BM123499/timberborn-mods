@@ -69,6 +69,7 @@ namespace TimberProfiler {
       var snapshot = new PanelSnapshot {
         Recording = _recorder.IsRecording,
         PhaseMode = _recorder.PhaseMode,
+        IncidentCoverage = _recorder.IncidentCoverage,
         OwnershipEvidence = _recorder.SourceEvidence,
         PhaseWorkers = _recorder.PhaseWorkers,
         Phases = _recorder.ReadPhases(),

@@ -4,6 +4,27 @@ using Xunit;
 namespace TimberProfiler.Tests;
 
 public sealed class StutterLogTests {
+  [Fact]
+  public void ConcurrentCluesRemainVisibleWithoutClaimingCausality() {
+    var s = new Stutter { FrameMs = 60, Collections = 1, ProfilerWork = true,
+      Incidents = "Screenshot request (native completion unobserved)",
+      Context = "unfocused; background True", TimingStatus = TimingEvidenceStatus.HeuristicMatch };
+    StutterCauses.Classify(s);
+    var facts = StutterCauses.Facts(s);
+    Assert.Contains("GC 1", facts);
+    Assert.Contains("profiler patched methods", facts);
+    Assert.Contains("Screenshot request", facts);
+    Assert.Contains("unfocused", facts);
+    Assert.Contains("Unity link heuristic; cause unproven", facts);
+  }
+
+  [Fact]
+  public void MissingMeasurementsDoNotProduceAZeroDurationWorkerWaitClaim() {
+    var s = new Stutter();
+    StutterCauses.Classify(s);
+    Assert.Equal(StutterCauses.Outside, s.Cause);
+  }
+
   private static Stutter Frame(double ms, int ticks = 1, int gc = 0, double wait = 0, double topMs = 0,
       double measured = -1, bool profiler = false) => new Stutter {
     FrameMs = ms, Ticks = ticks, Collections = gc, WaitMs = wait, ProfilerWork = profiler,
@@ -23,7 +44,7 @@ public sealed class StutterLogTests {
     foreach (var s in new[] { gc, method, catchup, wait, outside, profiler }) log.Add(s);
 
     Assert.Equal(StutterCauses.Gc, gc.Cause);
-    Assert.Contains("during BehaviorManager.Tick", gc.Detail);
+    Assert.Contains("top coincident scope BehaviorManager.Tick", gc.Detail);
     Assert.Equal("BehaviorManager.Tick", method.Cause);
     Assert.Equal(StutterCauses.Catchup, catchup.Cause);
     Assert.Equal(StutterCauses.Wait, wait.Cause);

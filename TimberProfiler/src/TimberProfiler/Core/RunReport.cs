@@ -35,6 +35,8 @@ namespace TimberProfiler.Core {
     public StutterLog Stutters;
     public string[] EnabledMods = Array.Empty<string>();
     public string[] OwnershipEvidence = Array.Empty<string>();
+    public string IncidentCoverage = "unavailable";
+    public int DroppedIncidents;
     public ReportDiagnostics Diagnostics = new ReportDiagnostics();
     public ReportSource[] Sources = Array.Empty<ReportSource>();
     public ReportModMetric[] ModMetrics = Array.Empty<ReportModMetric>();
@@ -216,7 +218,7 @@ namespace TimberProfiler.Core {
         if (stutter != null) b.AppendLine("      " + StutterCauses.Facts(stutter));
       }
       if (report.Stutters != null && report.Stutters.Total > 0) {
-        b.AppendLine("STUTTER CAUSES (" + report.Stutters.Total + " stutters; likeliest cause per frame)");
+        b.AppendLine("STUTTER SUMMARY CLUES (" + report.Stutters.Total + " stutters; provisional label per frame)");
         foreach (var (cause, count, ms) in report.Stutters.Causes())
           b.AppendLine("  " + cause + ": " + count + " (" + N(ms / count, "F1") + " ms average)");
         b.AppendLine("  Read from each stutter frame: garbage collections, singleton visits, main-thread wait for workers,");
@@ -258,7 +260,7 @@ namespace TimberProfiler.Core {
             + " ms main self total; " + N(f.Count == 0 ? 0
                 : source.MainSelfTicks * 1000.0 / stopwatchFrequency / f.Count)
             + " ms/frame; patch code " + Ms(source.PatchSelfTicks, stopwatchFrequency)
-            + " ms; worker CPU " + Ms(source.WorkerSelfTicks, stopwatchFrequency)
+            + " ms; worker elapsed " + Ms(source.WorkerSelfTicks, stopwatchFrequency)
             + " ms; " + source.HotMethods + " hot methods unmeasured");
         foreach (var name in source.UnmeasuredMethods) b.AppendLine("    UNMEASURED " + name);
         foreach (var method in source.TopMethods) WriteMethod(b, method, stopwatchFrequency, "    ");
@@ -268,9 +270,9 @@ namespace TimberProfiler.Core {
         b.AppendLine("  " + metric.Source + " | " + metric.Name + " | " + metric.Kind
             + " | " + N(metric.Kind == "value" ? metric.Latest : metric.Total)
             + " " + metric.Unit + " | " + metric.Calls + " samples | max " + N(metric.Maximum));
-      b.AppendLine("TIMED METHODS (top 100 by observed CPU self time)");
+      b.AppendLine("TIMED METHODS (top 100 by observed elapsed self time)");
       foreach (var method in report.TimedMethods) WriteMethod(b, method, stopwatchFrequency, "  ");
-      b.AppendLine("BACKGROUND THREADS (CPU self time; do not add to frame time)");
+      b.AppendLine("BACKGROUND THREADS (elapsed self time; do not add to frame time)");
       foreach (var method in report.WorkerMethods.Where(m => m.WorkerSelfTicks > 0)
           .OrderByDescending(m => m.WorkerSelfTicks).Take(20))
         b.AppendLine("  " + method.Source + " | " + method.Name + " | "
@@ -281,7 +283,7 @@ namespace TimberProfiler.Core {
       b.AppendLine("Hook installation: " + N(report.InstallMs) + " ms; burst sampling " + (report.SampleHot ? "on" : "off"));
       b.AppendLine("HOOK OVERHEAD (calibration estimate; not subtracted)");
       if (report.SimulationProgressAvailable)
-        b.AppendLine("  Excludes four simulation-boundary hooks; compare capture modes to measure their effect.");
+        b.AppendLine("  Excludes simulation and incident observer hook costs; compare capture modes to measure their effect.");
       b.AppendLine("  " + N(report.HookCostMs, "F6") + " ms/call; " + report.ObservedCalls
           + " observed calls; roughly " + N(report.HookCostMs * report.ObservedCalls, "F1") + " ms");
       b.AppendLine("PROFILER OWN COST (main thread, ms/frame; recorder/panel measured directly; may overlap phase scopes)");
@@ -296,13 +298,15 @@ namespace TimberProfiler.Core {
           + " includes the too-hot methods it calls.");
       foreach (var name in report.CallersNotFound) b.AppendLine("  No caller found for " + name);
       b.AppendLine("ATTRIBUTION LIMITS");
+      b.AppendLine("  Incident annotations: " + report.IncidentCoverage + "; dropped events " + report.DroppedIncidents);
+      b.AppendLine("  Stutter labels summarize clues, not proven causes. Incident overlap and heuristic Unity matching do not establish causality.");
       b.AppendLine("  Code ownership matches module name/version/MVID to enabled-mod payloads. It does not identify scheduling origin or content contributors.");
       foreach (var item in report.OwnershipEvidence) b.AppendLine("  Module: " + item);
       b.AppendLine("  Source totals cover measured methods only; do not treat them as total mod cost.");
       b.AppendLine("  Patched game methods remain under Game. Patch code is listed under its source; transpiler time cannot be separated.");
       b.AppendLine("  Hot methods and failed or missing hooks are unmeasured. Inlined, native, and Burst code may be absent.");
       b.AppendLine("  Allocation rate is global; this recording cannot identify allocation sources.");
-      b.AppendLine("  Worker CPU time is separate from frame time and may overlap with main-thread work.");
+      b.AppendLine("  Worker elapsed time is separate from frame time and may overlap with main-thread work; it is not CPU utilization.");
       if (report.DeepMod != null)
         b.AppendLine("  Deep recording adds hook overhead; compare frame times using ordinary recordings only.");
       return b.ToString();

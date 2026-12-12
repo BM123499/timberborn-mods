@@ -55,6 +55,9 @@ namespace TimberProfiler {
     private bool _frameOnly;
     private bool _phaseMode;
     private SourceMap _sourceMap;
+    private string _frameIncidents = "", _incidentCoverage = "disabled";
+    private int _incidentHookCount;
+    internal string IncidentCoverage => _incidentCoverage;
     internal string[] SourceEvidence => _sourceMap?.Evidence ?? Array.Empty<string>();
     private bool _phaseWorkers;
     internal bool PhaseMode => _phaseMode;
@@ -211,6 +214,8 @@ namespace TimberProfiler {
         try { UninstallHooks(); }
         catch (Exception e) { RetireHooks(false); Debug.LogWarning("[TimberProfiler] Hook removal failed on unload: " + e.Message); }
       } else RetireHooks(false);
+      try { IncidentHooks.Uninstall(); }
+      catch (Exception e) { Debug.LogWarning("[TimberProfiler] Incident hook removal failed: " + e.Message); }
       if (_focusWatcher != null) UnityEngine.Object.Destroy(_focusWatcher);
       Instance = null;
     }
@@ -289,6 +294,7 @@ namespace TimberProfiler {
       Probes.SplitPhaseFrame(now);
       var excluded = _focus.BeforeFrame(now, _last, _ticks - _lastFrameTicks) || _last == 0;
       var interval = _intervals.Boundary(now, _ticks, excluded, Probes.MetadataVersion, Stopwatch.Frequency);
+      _frameIncidents = IncidentHooks.ReadWindow(interval.StartedAt, interval.EndedAt);
       _last = now;
       _lastFrameTicks = _ticks;
       if (interval.Status != IntervalStatus.Accepted) {
@@ -352,12 +358,14 @@ namespace TimberProfiler {
         ModMs = _writeCsv ? new double[_modColumns.Count] : null,
         ModMetrics = _writeCsv ? string.Join("|", metrics.Select(m => m.Source + "/" + m.Kind + "/"
             + m.Name + "=" + m.Total.ToString("F4", CultureInfo.InvariantCulture))) : null,
-        ProfilerWork = Probes.ProfilerWorkThisFrame, Focused = Application.isFocused
+        ProfilerWork = Probes.ProfilerWorkThisFrame, Focused = Application.isFocused,
+        Incidents = _frameIncidents, BackgroundRunning = Application.runInBackground,
+        VSync = QualitySettings.vSyncCount, TargetFps = Application.targetFrameRate
       };
       if (_lastEvidenceCoverageVersion != interval.CoverageVersion) {
         _lastEvidenceCoverageVersion = interval.CoverageVersion;
         _evidenceHookCount = Probes.Slots.Count(slot => !slot.TooHot)
-            + (SimulationHooks.Active ? 4 : 0);
+            + (SimulationHooks.Active ? 4 : 0) + _incidentHookCount;
         _evidenceHotCount = Probes.Slots.Count(slot => slot.TooHot);
       }
       frame.HookCount = _evidenceHookCount;
@@ -442,6 +450,12 @@ namespace TimberProfiler {
       var stutter = new Stutter {
         Frame = _frames, Seconds = ElapsedSeconds, FrameMs = ms, Ticks = ticks, Collections = collections,
         MethodTimingAvailable = !_frameOnly,
+        ExactWait = _phaseMode,
+        Incidents = _frameIncidents,
+        Context = (Application.isFocused ? "focused" : "unfocused") + "; background "
+            + Application.runInBackground + "; selected " + _diagnostics.SelectedSpeed.ToString("F1", CultureInfo.InvariantCulture)
+            + "x; effective " + Time.timeScale.ToString("F1", CultureInfo.InvariantCulture) + "x; vSync "
+            + QualitySettings.vSyncCount + "; frame cap " + Application.targetFrameRate,
         WaitMs = Ms(wait), MeasuredMs = Ms(measured), ProfilerWork = Probes.ProfilerWorkThisFrame, WorkDetail = Probes.WorkDetail,
         Top = _top.Take(count).ToArray()
       };
@@ -502,10 +516,13 @@ namespace TimberProfiler {
 
     private bool SafeToUnpatch() => _tickService == null || _tickService.ParalleTicklIsFinished;
 
-    private static void RetireHooks(bool safe) { SimulationHooks.Retire(); Probes.Retire(safe); }
+    private static void RetireHooks(bool safe) { IncidentHooks.Retire(); SimulationHooks.Retire(); Probes.Retire(safe); }
     private static void UninstallHooks() {
-      try { SimulationHooks.Uninstall(); }
-      finally { Probes.Uninstall(); }
+      try { IncidentHooks.Uninstall(); }
+      finally {
+        try { SimulationHooks.Uninstall(); }
+        finally { Probes.Uninstall(); }
+      }
     }
 
     /// <summary>
@@ -571,8 +588,9 @@ namespace TimberProfiler {
           _deepMod = deep;
           _deepHookLimit = _timing.DeepHookLimit.Value;
         }
-        var sourceMap = _sourceMap ??= new SourceMap(_mods);
-        sourceMap.Refresh();
+        if (_sourceMap == null) _sourceMap = new SourceMap(_mods);
+        else _sourceMap.Refresh();
+        var sourceMap = _sourceMap;
         _selfName = sourceMap.Of(typeof(Recorder).Assembly);
         _sampleHot = !_frameOnly && !_phaseMode && _timing.SampleHot.Value;
         if (_frameOnly) {
@@ -615,6 +633,9 @@ namespace TimberProfiler {
           _deepConfig = deepConfig;
         }
         _simulationProgressAvailable = !_frameOnly && SimulationHooks.Active;
+        IncidentHooks.Start(!_frameOnly && _recordingSettings.AnnotateIncidents.Value);
+        _incidentCoverage = IncidentHooks.Status;
+        _incidentHookCount = IncidentHooks.Count;
         _diagnostics.Start(_timing.ReadGameTimers.Value);
         if (!_frameOnly && _timing.CollectModMetrics.Value) _modMetrics.Start(sourceMap);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -789,6 +810,7 @@ namespace TimberProfiler {
         Frames = frameStats, SlowestFrames = _history.Slowest(10), Stutters = _stutters,
         EnabledMods = _mods.EnabledMods.Select(mod => mod.DisplayName + " " + mod.Manifest.Version.Full).ToArray(),
         OwnershipEvidence = SourceEvidence,
+        IncidentCoverage = _incidentCoverage, DroppedIncidents = IncidentHooks.Dropped,
         Diagnostics = new ReportDiagnostics {
           Day = game.Day, Beavers = game.Beavers, Bots = game.Bots, Speed = game.Speed,
           EffectiveSpeed = Time.timeScale,
