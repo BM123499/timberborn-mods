@@ -161,7 +161,6 @@ BeaverLogic.Panel.TurnOff,Turn off,
 BeaverLogic.Panel.More,… {0} more settings,
 BeaverLogic.Panel.SwitchHint,Click to turn the logic on or off,
 BeaverLogic.Panel.NoWarning,No warning,
-BeaverLogic.Panel.OffByLever,The logic was turned off because the lever was changed by hand.,
 BeaverLogic.Rule.DefaultName,Rule {0},{0} = rule number
 BeaverLogic.Rule.NameHint,"Name this rule: the building's panel shows this name",
 BeaverLogic.Panel.ByHand,Changed by hand,

@@ -15,7 +15,8 @@ namespace BeaverLogic.Logic {
 
     public static bool Owns(Automator automator) => automator
         && automator.GetComponent<LogicBuilding>() is { } logic && logic.UsesModOutput;
-    public static bool CanWrite(Automator automator) => !Owns(automator) || _writer == automator;
+    public static bool CanWrite(Automator automator) => !Owns(automator) || _writer == automator
+        || automator.GetComponent<LogicBuilding>().LeverByHand;
 
     public static void Write(Automator automator, bool on) {
       var previous = _writer;
@@ -65,12 +66,23 @@ namespace BeaverLogic.Logic {
     private static bool Prefix(Automator __instance) => AutomationControl.CanWrite(__instance);
   }
 
+  /// <summary>Anything else switching an owned lever (the HTTP API, say) is ignored, unless it was taken by hand.</summary>
+  [HarmonyPatch(typeof(Lever), nameof(Lever.SwitchState))]
+  internal static class NativeLeverSwitchPatch {
+    private static bool Prefix(Lever __instance) => AutomationControl.CanWrite(__instance.GetComponent<Automator>());
+  }
+
   [HarmonyPatch]
   internal static class NativeLeverInteractionPatch {
+    // The player's clicks (the building's panel and the pinned levers): they take the lever over, like any setting
+    // changed by hand, until "Resume logic".
     private static IEnumerable<MethodBase> TargetMethods() {
-      foreach (var name in new[] { "Press", "Release", "SwitchState" })
+      foreach (var name in new[] { "Press", "Release" })
         yield return AccessTools.Method(typeof(Lever), name);
     }
-    private static bool Prefix(Lever __instance) => AutomationControl.CanWrite(__instance.GetComponent<Automator>());
+    private static bool Prefix(Lever __instance) {
+      var automator = __instance.GetComponent<Automator>();
+      return AutomationControl.CanWrite(automator) || automator.GetComponent<LogicBuilding>().TakeLeverByHand();
+    }
   }
 }

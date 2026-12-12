@@ -57,7 +57,6 @@ namespace BeaverLogic.Logic {
     private static readonly ComponentKey Key = new("BeaverLogic.Program");
     private static readonly PropertyKey<string> ProgramKey = new("Program");
     private static readonly PropertyKey<bool> EnabledKey = new("Enabled");
-    private static readonly PropertyKey<bool> OffByLeverKey = new("OffByLever");
     private static readonly PropertyKey<bool> ModOutputKey = new("ModOutput");
     private Automator _output;
     public bool IsSignalProducer => _output;
@@ -120,9 +119,6 @@ namespace BeaverLogic.Logic {
 
     public RuleSet Rules { get; private set; } = new();
     public bool LogicOn { get; private set; }
-    /// <summary>The logic turned itself off because someone switched this lever by hand (shown in the panel).</summary>
-    public bool OffByLever { get; private set; }
-    private bool _leverChangedByHand;
     public string UnreadableProgram => _unreadableProgram;
     public BuildingReadings Readings { get; private set; }
 
@@ -403,6 +399,26 @@ namespace BeaverLogic.Logic {
 
     public bool AnyStopped => _runs.Values.Any(r => r.Stopped);
 
+    /// <summary>The player has this lever's output: the logic leaves it alone until resumed.</summary>
+    public bool LeverByHand => _runs.TryGetValue(Settings.Lever, out var run) && run.Stopped;
+
+    /// <summary>
+    /// The player clicked a lever whose output the rules decide: hand it over. False (the click does nothing) while
+    /// the rules don't set the output, or before their first round after a load.
+    /// </summary>
+    public bool TakeLeverByHand() {
+      if (!UsesModOutput || Last == null || !Rules.UsedSettings().Contains(Settings.Lever)) {
+        return false;
+      }
+      if (!_runs.TryGetValue(Settings.Lever, out var run)) {
+        _runs[Settings.Lever] = run = new SettingRun();
+      }
+      run.Stopped = true;
+      run.LastSet = null;
+      ProgramChanged?.Invoke(this, EventArgs.Empty);
+      return true;
+    }
+
     /// <summary>Returns just one manually changed setting to this program's control.</summary>
     public void Resume(string setting) {
       if (!LogicOn || !_runs.TryGetValue(setting, out var run) || !run.Stopped) {
@@ -524,7 +540,6 @@ namespace BeaverLogic.Logic {
       _unreadableLastSet = null;
       LogicOn = enabled;
       if (IsSignalProducer) UsesModOutput = enabled;
-      if (enabled) OffByLever = false;
       _runs.Clear();
       UpdateSchedule();
       ApplyControl();
@@ -546,7 +561,6 @@ namespace BeaverLogic.Logic {
         return;
       }
       LogicOn = enabled;
-      if (enabled) OffByLever = false;
       _runs.Clear();
       UpdateSchedule();
       if (LogicOn) {
@@ -609,13 +623,7 @@ namespace BeaverLogic.Logic {
           stopped |= Apply(pair.Key, pair.Value.State);
         }
       }
-      if (UsesModOutput) AutomationControl.Write(_output, signalOn);
-      if (_leverChangedByHand) {
-        _leverChangedByHand = false;
-        SetEnabled(false);
-        OffByLever = true;
-        return;
-      }
+      if (UsesModOutput && !LeverByHand) AutomationControl.Write(_output, signalOn);
       SetBlocked(blocked);
       _notice.Set(notice);
       SetPowerUse(powerUse);
@@ -683,12 +691,6 @@ namespace BeaverLogic.Logic {
       }
       var current = target.Current;
       if (run.LastSet != null && current != run.LastSet) {
-        if (setting == Settings.Lever) {
-          // A lever is switched by hand on purpose: the whole logic steps aside (Evaluate turns it off).
-          _leverChangedByHand = true;
-          run.LastSet = null;
-          return true;
-        }
         run.Stopped = true;
         run.LastSet = null;
         return true;
@@ -742,7 +744,6 @@ namespace BeaverLogic.Logic {
       }
       saver.Set(ProgramKey, RuleText.Write(Rules));
       saver.Set(EnabledKey, LogicOn);
-      if (OffByLever) saver.Set(OffByLeverKey, true);
       saver.Set(FinishedBatchesKey, _finishedBatches);
       var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
           .Select(p => $"{Uri.EscapeDataString(p.Key)}|{(p.Value.LastSet == null ? "" : "=" + Uri.EscapeDataString(p.Value.LastSet))}|{(p.Value.Stopped ? 1 : 0)}");
@@ -781,7 +782,6 @@ namespace BeaverLogic.Logic {
         UsesModOutput &= LogicOn;
         LogicOn = UsesModOutput;
       }
-      OffByLever = !LogicOn && loader.Has(OffByLeverKey) && loader.Get(OffByLeverKey);
       UpdateSchedule();
       _runs.Clear();
       if (loader.Has(SettingsKey)) {

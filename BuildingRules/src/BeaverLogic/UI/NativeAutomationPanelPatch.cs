@@ -25,7 +25,7 @@ namespace BeaverLogic.UI {
       Assembly.Load("Timberborn.AutomationUI");
       foreach (var name in new[] { "WeatherStation", "Chronometer", "ContaminationSensor", "DepthSensor",
           "FlowSensor", "PopulationCounter", "PowerMeter", "ResourceCounter", "ScienceCounter", "Relay",
-          "Memory", "Timer", "Lever" }) {
+          "Memory", "Timer" }) {  // not the lever: its switch is how the player takes it by hand
         var type = AccessTools.TypeByName("Timberborn.AutomationBuildingsUI." + name + "Fragment");
         foreach (var method in new[] { "UpdateFragment", "ClearFragment" })
           yield return AccessTools.Method(type, method) ?? throw new MissingMethodException(name, method);
