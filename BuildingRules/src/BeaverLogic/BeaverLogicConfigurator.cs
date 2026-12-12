@@ -70,6 +70,7 @@ namespace BeaverLogic {
       builder.AddDecorator<SingleGoodAllower, LogicBuilding>();
       builder.AddDecorator<FireworkLauncher, LogicBuilding>();
       builder.AddDecorator<Dynamite, LogicBuilding>();
+      builder.AddDecorator<IAutomatableNeeder, LogicBuilding>();  // the detonator, which is nothing else
       builder.AddDecorator<UnstableCore, LogicBuilding>();
       builder.AddDecorator<WaterSourceRegulator, LogicBuilding>();
       builder.AddDecorator<WaterSource, LogicBuilding>();

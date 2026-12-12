@@ -283,6 +283,9 @@ namespace BeaverLogic.Logic {
       if (GetComponent<Dynamite>() is { } dynamite && dynamite) {
         Add(new DynamiteTarget(dynamite, _loc));
       }
+      if (DetonatorTarget.Of(this, _loc) is { } detonator) {
+        Add(detonator);
+      }
       if (GetComponent<UnstableCore>() is { } core && core) {
         // The game shows these only in dev mode or the map editor (UnstableCoreFragment, UnstableCoreDebugFragment).
         Add(new CoreDetonateTarget(core, _loc));

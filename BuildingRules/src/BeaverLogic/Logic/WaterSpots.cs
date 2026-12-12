@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
+using Timberborn.AutomationBuildings;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
 using Timberborn.Coordinates;
@@ -28,6 +29,16 @@ namespace BeaverLogic.Logic {
     public bool DeeperIsIntake { get; private set; }
 
     public static WaterSpots For(BaseComponent building, BlockObject blockObject) {
+      // The water sensors: where the game's own sensor reads (set when it initializes, so read each time).
+      if (building.GetComponent<DepthSensor>() is { } depth && depth) {
+        return At(() => depth.SensorCoordinates);
+      }
+      if (SensorOf<FlowSensor>(building) is { } flow) {
+        return At(flow);
+      }
+      if (SensorOf<ContaminationSensor>(building) is { } contamination) {
+        return At(contamination);
+      }
       var input = building.GetComponent<WaterInput>();
       var output = building.GetComponent<WaterOutput>();
       if (input || output) {
@@ -83,6 +94,24 @@ namespace BeaverLogic.Logic {
         };
       }
       return null;
+    }
+
+    private static WaterSpots At(Func<Vector3Int> cell) =>
+        new() { Naming = WaterNaming.Single, Intake = () => new[] { cell() } };
+
+    /// <summary>A flow or contamination sensor's cell: private in the game (its spec is internal).</summary>
+    private static Func<Vector3Int> SensorOf<T>(BaseComponent building) where T : BaseComponent {
+      var sensor = building.GetComponent<T>();
+      if (!sensor) {
+        return null;
+      }
+      var field = typeof(T).GetField("_sensorCoordinates",
+          System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+      if (field == null || field.FieldType != typeof(Vector3Int)) {
+        Debug.LogWarning($"[BeaverLogic] {typeof(T).Name}'s water cell not found: no water conditions on it.");
+        return null;
+      }
+      return () => (Vector3Int) field.GetValue(sensor);
     }
 
     /// <summary>

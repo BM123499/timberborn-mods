@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
+using HarmonyLib;
+using Timberborn.BaseComponentSystem;
 using Timberborn.DistributionSystem;
 using Timberborn.Explosions;
 using Timberborn.FireworkSystem;
@@ -286,6 +288,63 @@ namespace BeaverLogic.Logic {
         _dynamite.Disarm();
       }
     }
+  }
+
+  /// <summary>
+  /// A detonator: wait, or detonate the dynamite under it. It runs the game's own arm / disarm (its light, the goods it
+  /// keeps), which are private: the detonator's class is internal.
+  /// </summary>
+  internal sealed class DetonatorTarget : IStateTarget {
+    private readonly object _detonator;
+    private readonly System.Reflection.FieldInfo _armed;
+    private readonly System.Reflection.MethodInfo _arm;
+    private readonly System.Reflection.MethodInfo _disarm;
+    private readonly StateOption[] _options;
+
+    private DetonatorTarget(object detonator, ILoc loc) {
+      _detonator = detonator;
+      var type = detonator.GetType();
+      _armed = AccessTools.Field(type, "_isArmed");
+      _arm = AccessTools.Method(type, "Arm");
+      _disarm = AccessTools.Method(type, "Disarm");
+      _options = DetonateOptions.Of(loc);
+    }
+
+    /// <summary>Null for anything that isn't a detonator, or if a game update renames its parts.</summary>
+    public static DetonatorTarget Of(BaseComponent building, ILoc loc) {
+      var detonator = building.AllComponents.FirstOrDefault(c => c.GetType().Name == "Detonator");
+      if (detonator == null) {
+        return null;
+      }
+      var target = new DetonatorTarget(detonator, loc);
+      if (target._armed == null || target._arm == null || target._disarm == null) {
+        Debug.LogWarning("[BeaverLogic] The detonator's arming was not found: no detonation action on it.");
+        return null;
+      }
+      return target;
+    }
+
+    public string Setting => Settings.Detonate;
+    public string TitleLocKey => "BeaverLogic.Setting.detonate";
+    public IReadOnlyList<StateOption> Options => _options;
+    public string Current => (bool) _armed.GetValue(_detonator) ? DynamiteTarget.Detonate : DynamiteTarget.Wait;
+
+    public void Set(string id) {
+      if (id != Current) {
+        (id == DynamiteTarget.Detonate ? _arm : _disarm).Invoke(_detonator, null);
+      }
+    }
+  }
+
+  /// <summary>While the rules decide a detonator's detonation, its wire doesn't.</summary>
+  [HarmonyPatch]
+  internal static class DetonatorWirePatch {
+    private static System.Reflection.MethodBase TargetMethod() =>
+        AccessTools.Method(AccessTools.TypeByName("Timberborn.AutomationBuildings.Detonator"), "Evaluate");
+
+    private static bool Prefix(BaseComponent __instance) =>
+        !(__instance.GetComponent<LogicBuilding>() is { } logic && logic.LogicControls
+          && logic.Rules.UsedSettings().Contains(Settings.Detonate));
   }
 
   /// <summary>An unstable core: wait, or detonate now (it can't be disarmed).</summary>
