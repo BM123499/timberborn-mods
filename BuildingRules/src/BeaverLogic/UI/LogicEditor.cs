@@ -763,7 +763,9 @@ namespace BeaverLogic.UI {
       Skin.Padding(button, 0, 0);
       button.style.justifyContent = Justify.Center;
       button.style.alignItems = Align.Center;
-      button.SetIcon(Glyph(kind));
+      var glyph = Glyph(kind);
+      button.SetIcon(glyph);
+      glyph.style.marginRight = 0;  // SetIcon leaves room for a label; there is none
       button.Label.ToggleDisplayStyle(false);
       button.SetEnabled(enabled);
       return button;
@@ -802,12 +804,12 @@ namespace BeaverLogic.UI {
           Bar(1, 6, 12, 2, -45);
           break;
         case "up":
-          Bar(0, 7, 9, 2, -45);
-          Bar(5, 7, 9, 2, 45);
+          Bar(0, 6, 9, 2, -45);
+          Bar(5, 6, 9, 2, 45);
           break;
         case "down":
-          Bar(0, 5, 9, 2, 45);
-          Bar(5, 5, 9, 2, -45);
+          Bar(0, 6, 9, 2, 45);
+          Bar(5, 6, 9, 2, -45);
           break;
         default:
           for (var i = 0; i < 2; i++) {
@@ -1209,7 +1211,7 @@ namespace BeaverLogic.UI {
     /// <summary>A variable's icon: an italic x in a small rimmed box.</summary>
     private static VisualElement VariableIcon(float size) {
       var box = new VisualElement();
-      box.style.width = box.style.height = size;
+      box.style.width = box.style.height = size - 2;
       box.style.flexShrink = 0;
       box.style.justifyContent = Justify.Center;
       box.style.alignItems = Align.Center;

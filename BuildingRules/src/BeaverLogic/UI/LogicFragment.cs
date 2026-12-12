@@ -95,8 +95,8 @@ namespace BeaverLogic.UI {
           _shownTree = null;
         }
       });
-      _chip = Layout.Add(head, Skin.Text("", Skin.Small, Skin.Bold));
-      _chip.style.flexShrink = 1;
+      // No "LOGIC ON / OFF" text: the knob and colour say it, and the tooltip names it.
+      _chip = Skin.Text("", Skin.Small, Skin.Bold);
       var spacer = Layout.Add(head, new VisualElement());
       spacer.style.flexGrow = 1;
       Layout.Add(head, IconButton(true, _text.T("Panel.Edit"), () => {
@@ -274,6 +274,7 @@ namespace BeaverLogic.UI {
 
     private void SetChip(string text, bool? on) {
       _chip.text = text;
+      _switch.tooltip = text + ": " + _text.T("Panel.SwitchHint");
       _switch.style.backgroundColor = on == true ? new Color(0.2f, 0.52f, 0.36f)
           : _building != null && _building.LogicOn ? new Color(0.6f, 0.42f, 0.15f) : new Color(0.27f, 0.25f, 0.23f);
       _knob.style.left = _building != null && _building.LogicOn ? 19 : 1;
