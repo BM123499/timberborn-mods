@@ -65,6 +65,10 @@ namespace BeaverLogic.UI {
       }
       _content = Layout.Column();
       _content.userData = 6f;
+      // The game's frame may centre its children, which sized the box by its rows: stretch to the frame instead.
+      _root.style.alignItems = Align.Stretch;
+      _content.style.alignSelf = Align.Stretch;
+      _content.style.width = Length.Percent(100);
       _root.Add(_content);
 
       var head = Layout.Add(_content, Layout.Row(8));
