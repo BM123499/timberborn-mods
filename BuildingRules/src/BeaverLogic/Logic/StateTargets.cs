@@ -141,6 +141,9 @@ namespace BeaverLogic.Logic {
   }
 
   internal sealed class RecipeTarget : IStateTarget {
+    // The game dropdown's first item. Not empty: an empty state sets nothing.
+    private const string NoRecipe = "@none";
+
     private readonly Manufactory _manufactory;
     private readonly StateOption[] _options;
 
@@ -149,14 +152,22 @@ namespace BeaverLogic.Logic {
       _options = manufactory.ProductionRecipes
           .Select(r => new StateOption(r.Id, loc.T(r.DisplayLocKey)))
           .ToArray();
+      // Buildings with a recipe toggle instead of a dropdown always have one (the game puts it back).
+      if (!manufactory.GetComponent<ManufactoryTogglableRecipes>()) {
+        _options = _options.Prepend(new StateOption(NoRecipe, loc.T("Manufactory.NoRecipeOption"))).ToArray();
+      }
     }
 
     public string Setting => Settings.Recipe;
     public string TitleLocKey => "BeaverLogic.Root.Recipe";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _manufactory.CurrentRecipe?.Id;
+    public string Current => _manufactory.CurrentRecipe?.Id ?? NoRecipe;
 
     public void Set(string id) {
+      if (id == NoRecipe) {
+        _manufactory.SetRecipe(null);
+        return;
+      }
       var recipe = _manufactory.ProductionRecipes.FirstOrDefault(r => r.Id == id);
       if (recipe != null) {
         _manufactory.SetRecipe(recipe);
