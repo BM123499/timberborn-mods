@@ -54,6 +54,8 @@ Start with **P0**. It fixes observed inconsistencies in the profiler's data mode
 
 **P3 follow-up implementation:** main-thread phase elapsed is now split at Recorder boundaries using an exclusive active-scope timeline; late callbacks cannot write to a replacement timeline. Worker batch timing is a separate setting, off by default; phase capture installs six timing hooks without workers, seven with workers. Mode provenance in TXT/CSV distinguishes the controls. Core regression tests cover nested spanning scopes, exclusions, partial edges and retirement. Re-run V3/V4/V5 before treating the negative-residual or observer-cost gates as closed. Methods accounting is unchanged.
 
+**Follow-up runtime observation:** `143906_4c6a29bb` reconciles 7,257 frames with zero negative residuals, all six main phase boundaries active, ten total hooks and 40,551 timed calls with workers off. This supports alignment in the tested run and confirms worker-off configuration. Controlled worker-on/off overhead, focus/partial/reuse paths, worker coverage and quiescence remain open; P3 stays experimental.
+
 ## Audit anchors for P0–P2
 
 The static audit anchors below are from the pre-P0 baseline. Consult the [reconstructed audit](PROFILER_AUDIT.md) and current source before making another change.
