@@ -5,9 +5,9 @@ Tell your buildings what to do. Pause a workshop when its storage is full, chang
 
 [h2]Write a rule in a few clicks[/h2]
 [list]
-[*]Select a building and click [b]Edit rules[/b]. A rule is "when this is true, do that", built from blocks you pick from lists.
+[*]Select a building and click [b]Edit rules[/b] (the pencil). A rule is "when this is true, do that", built from blocks you pick from lists.
 [*]Combine conditions with [b]All of these[/b], [b]Any of these[/b], [b]None of these[/b], at least or at most so many, nested as deep as you like.
-[*]Each block shows its current value, and [b]Result now[/b] shows what the building will do before you press Done.
+[*]Each block shows its current value, and the cards at the top show what the building will do, before you press Done.
 [*]Copy rules as text to reuse them or share them with other players.
 [/list]
 
@@ -52,9 +52,6 @@ A rule can put a warning on its building: an icon, and if you like an entry in t
 [img]https://images.steamusercontent.com/ugc/9737276902074389623/70912F75F59F46D7C71F7985E21775B213F96CF5/[/img]
 [img]https://images.steamusercontent.com/ugc/14898759559280097370/134B76B3B41BD3B942584E7D3218C1C9310F0022/[/img]
 
-[h2]Requirements[/h2]
-Harmony 2.4.1 or later and Mod Settings 1.1.1.0 or later.
-
 [h2]Good to know[/h2]
 [list]
 [*]Buildings check their rules every 3 ticks. You can set 1 to 10 in the Mod Settings screen.
@@ -62,3 +59,6 @@ Harmony 2.4.1 or later and Mod Settings 1.1.1.0 or later.
 [*]The alert list has one entry for each warning text.
 [*]The mod is in English only.
 [/list]
+
+[h2]Support[/h2]
+Building Rules is free and always will be. If you enjoy it and want to say thanks, you can buy me a coffee on [url=https://ko-fi.com/123499]Ko-fi[/url].
