@@ -1,9 +1,9 @@
-# Beaver Logic
+# Building Rules
 
 Requires the Harmony mod (2.4.1 or newer) and the Mod Settings mod.
 
 Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, use the
-**Beaver Logic toggle** to select their controller. On hides native logic controls and uses rules with an optional
+**Building Rules toggle** to select their controller. On hides native logic controls and uses rules with an optional
 **Output: On / Off** action to drive existing wires. Without an output action, the mod outputs Off. Turn the toggle
 off to restore native logic. Native settings and wires are preserved. Timers and
 memory restart from Off when returning to Native.
@@ -13,7 +13,7 @@ color replication disabled before rules can control its color.
 Choose **Custom color…** to enter six RGB hex digits, with or without `#`. The summary names preset colors and
 shows custom colors as `#RRGGBB`, alongside their swatch.
 
-Beaver Logic adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
+Building Rules adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
 inventory and production, seasons, water, power, workers, wired automation, and the
 signal of any lever or sensor in the settlement, with no wire. Actions can pause a building,
 change a recipe or floodgate height, control storage, show a warning, and more.
@@ -29,7 +29,7 @@ warehouse accepts goods. Above 70%, it starts emptying. Between those levels it 
 discards the draft.
 
 Pumps and gatherers have starter rules too. The **Settlement logic** button lists configured buildings, manual
-overrides, and shared values. If you change a controlled setting by hand, Beaver Logic stops controlling that one
+overrides, and shared values. If you change a controlled setting by hand, Building Rules stops controlling that one
 setting until you choose **Resume logic**, edit the rules, or turn the program off and on.
 
 Rules can set local counters and shared numeric values. A floodgate can follow a named shared value, such as water
@@ -50,11 +50,11 @@ are beavers only (no bots); spots to plant leaves out tiles a beaver is already 
 Each active building checks its rules once every few simulation ticks (3 by default; the Mod Settings screen has
 "Ticks between checks", 1 to 10). A counter such as `x = x + 1` advances once
 per check. Completed workshop batches are counted from production events, including batches between checks.
-TimberProfiler can record Beaver Logic evaluation, rule engine, district need reading, building panel, and editor
+TimberProfiler can record Building Rules evaluation, rule engine, district need reading, building panel, and editor
 render timings. The mod runs without TimberProfiler installed.
 
 ## Build and test
 
-`dotnet build src/BeaverLogic` deploys to `Documents\Timberborn\Mods\BeaverLogic`. Use
-`dotnet build src/BeaverLogic -p:Deploy=false` to build without deploying. Run
-`dotnet test tests/BeaverLogic.Tests` for the core rule tests.
+`dotnet build src/BuildingRules` deploys to `Documents\Timberborn\Mods\BuildingRules`. Use
+`dotnet build src/BuildingRules -p:Deploy=false` to build without deploying. Run
+`dotnet test tests/BuildingRules.Tests` for the core rule tests.

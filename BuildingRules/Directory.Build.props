@@ -6,7 +6,7 @@
     <ManagedDir>$(GameDir)\Timberborn_Data\Managed</ManagedDir>
     <WorkshopDir Condition="'$(WorkshopDir)' == ''">$(GameDir)\..\..\workshop\content\1062090</WorkshopDir>
     <ModsDir Condition="'$(ModsDir)' == ''">$(USERPROFILE)\Documents\Timberborn\Mods</ModsDir>
-    <ModName>BeaverLogic</ModName>
+    <ModName>BuildingRules</ModName>
     <!-- Builds record /_/ instead of this folder (no local user path in the shipped DLL and PDB). -->
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
   </PropertyGroup>

@@ -1,9 +1,9 @@
-"""Builds the "LogicLab" test save for Beaver Logic from an existing Timberborn save.
+"""Builds the "LogicLab" test save for Building Rules from an existing Timberborn save.
 
 Usage: python make_logic_lab.py <base.timber> <out.timber> [Folktails|IronTeeth] [--stress N]
        [--stress-only | --aa | --no-rules]
-(--stress-only: Beaver Logic rules on the stress grid alone; --aa: Advanced Automation scripts doing the same work
-on the stress grid and no Beaver Logic rules; --no-rules: the same buildings with no rules at all, the control run.
+(--stress-only: rules on the stress grid alone; --aa: Advanced Automation scripts doing the same work
+on the stress grid and no building rules; --no-rules: the same buildings with no rules at all, the control run.
 Compare the two mods' cost as each run's frame and tick time minus the control's.)
 (base = Saves/BreezeLab/BreezeLab.timber: flat 256x256 Folktails map with a district centre at (101, 130) and
 beavers; out = Saves/LogicLab/LogicLab.timber, or Saves/LogicLab_IronTeeth/LogicLab_IronTeeth.timber.)
@@ -37,7 +37,7 @@ Folktails: everything except the completion-notice site is placed finished, on f
   - The mechanical pump and two showers first built in game (pump fluid / flow / depth, outlet depth, needs).
   - A badwater dome (water source regulator) on a badwater source in a sealed 9 x 9 pit at x 60-68, y 60-68.
   - The canal's water sources change strength by the hour (their logic is shown in dev mode only).
-Example rules are already set on most buildings (Beaver Logic's save text, `logic()` below; listed in the output).
+Example rules are already set on most buildings (the mod's save text, `logic()` below; listed in the output).
 Blueprint facts (from resources.assets): entrances are local (ex, -1) = the tile south of the building at
 orientation 0, so every building sits at y = road + 1.
 Packed array layout: index = level * X*Y + y * X + x.
@@ -61,9 +61,9 @@ if "--stress" in argv:
     i = argv.index("--stress")
     STRESS = int(argv[i + 1])
     del argv[i:i + 2]
-# --stress-only: Beaver Logic rules on the stress grid only (a fair baseline next to --aa).
+# --stress-only: rules on the stress grid only (a fair baseline next to --aa).
 # --aa: the stress grid gets Advanced Automation scripts doing the same work instead, and no building keeps
-# Beaver Logic rules (to compare the two mods' cost with Timber Profiler).
+# rules (to compare the two mods' cost with Timber Profiler).
 # --no-rules: the same buildings with no rules from either mod (the control run: each mod's cost is its run
 # minus this one).
 AA = "--aa" in argv
@@ -153,7 +153,7 @@ def grill(x, recipe, name):
     return building("Grill.Folktails", x, ROAD + 1, 2, 2, [("Log", 25)], c, name=f"{name} (recipe {recipe})")
 
 
-# ---- Beaver Logic rules (the mod's save text: Core/Blocks/Rules.cs RuleText, blocks as in ProgramText.cs) ---------
+# ---- rules (the mod's save text: Core/Blocks/Rules.cs RuleText, blocks as in ProgramText.cs) ---------
 def esc(text):
     return urllib.parse.quote(text, safe="")
 
@@ -252,7 +252,7 @@ KEEP = "keep"
 
 
 def logic(e, description, rules, otherwise):
-    """Sets a building's Beaver Logic, turned on. rules: [(condition, {setting: state}[, inner rules])], checked
+    """Sets a building's rules, turned on. rules: [(condition, {setting: state}[, inner rules])], checked
     from the top; for each setting the first true rule that names it wins (a true rule's inner rules before its own
     actions; a false rule's inner rules don't count), else otherwise[setting]."""
     def actions(d):
@@ -263,9 +263,9 @@ def logic(e, description, rules, otherwise):
             yield f"R{'>' * depth}|{actions(acts)}|{node}"
             yield from walk(inner[0] if inner else [], depth + 1)
     lines = ["v3"] + list(walk(rules, 0)) + [f"O|{actions(otherwise)}"]
-    e["Components"]["BeaverLogic.Program"] = {"Program": "\n".join(lines), "Enabled": True}
+    e["Components"]["BuildingRules.Program"] = {"Program": "\n".join(lines), "Enabled": True}
     if any("lever" in acts for _, acts, *_ in rules):
-        e["Components"]["BeaverLogic.Program"]["ModOutput"] = True
+        e["Components"]["BuildingRules.Program"]["ModOutput"] = True
     labels.append(f"    logic: {description}")
     return e
 
@@ -308,11 +308,11 @@ def finish(dc_logic):
     if STRESS_ONLY:
         for e in entities:
             if e["Id"] not in STRESS_IDS or NO_RULES:
-                e["Components"].pop("BeaverLogic.Program", None)
+                e["Components"].pop("BuildingRules.Program", None)
                 e["Components"].pop("IgorZ.Automation.AutomationSystem.AutomationBehavior", None)
         labels.append("No rules from either mod (control)" if NO_RULES
-                      else "AA scripts on the stress grid; no Beaver Logic rules anywhere" if AA
-                      else "Beaver Logic rules on the stress grid only")
+                      else "AA scripts on the stress grid; no building rules anywhere" if AA
+                      else "rules on the stress grid only")
 
     # ---- Terrain, water, singletons --------------------------------------------------------------------------------
     voxels = ["0"] * (N * Z)
@@ -342,22 +342,22 @@ def finish(dc_logic):
         e["Template"] for e in entities if "." in e["Template"] and not e["Template"].startswith("DistrictCenter")})}
     s["CameraService"]["CameraState"]["Target"] = {"X": 100.0, "Y": float(G), "Z": 118.0}
     s["CameraService"]["CameraState"]["ZoomLevel"] = 6.0
-    s["BeaverLogic.ManualValues"] = {"Values": "canal%20target|0.75"}
+    s["BuildingRules.ManualValues"] = {"Values": "canal%20target|0.75"}
 
     files["world.json"] = json.dumps(world, separators=(",", ":")).encode()
     meta = json.loads(files["save_metadata.json"])
     meta["Timestamp"] = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
     meta["Mods"] = [m for m in meta.get("Mods", []) if m.get("Id") not in ("BeaverCurrents", "BeaverBreeze", "Harmony",
-                                                                           "eMka.ModSettings", "BeaverLogic")]
-    meta["Mods"].append({"Id": "BeaverLogic", "Name": "Beaver Logic", "Version": "0.1.0.0"})
+                                                                           "eMka.ModSettings", "BuildingRules")]
+    meta["Mods"].append({"Id": "BuildingRules", "Name": "Building Rules", "Version": "0.1.0.0"})
     meta["Mods"].append({"Id": "Harmony", "Name": "Harmony", "Version": "2.4.1"})
     if AA:
-        meta["Mods"] = [m for m in meta["Mods"] if m["Id"] != "BeaverLogic"]
+        meta["Mods"] = [m for m in meta["Mods"] if m["Id"] != "BuildingRules"]
         meta["Mods"] += [{"Id": "eMka.ModSettings", "Name": "Mod Settings", "Version": "1.1.1"},
                          {"Id": "Timberborn.IgorZ.CustomTools", "Name": "CustomTools", "Version": "1.4.2"},
                          {"Id": "Timberborn.IgorZ.Automation", "Name": "Advanced Automation", "Version": "4.12.1"}]
     elif NO_RULES:
-        meta["Mods"] = [m for m in meta["Mods"] if m["Id"] != "BeaverLogic"]
+        meta["Mods"] = [m for m in meta["Mods"] if m["Id"] != "BuildingRules"]
     files["save_metadata.json"] = json.dumps(meta, separators=(",", ":")).encode()
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():
@@ -750,7 +750,7 @@ def iron_teeth():
                  {**cost(("TreatedPlank", 8), ("Gear", 10)),
                   "WeatherStation": {"Mode": "Drought", "EarlyActivationEnabled": False, "EarlyActivationHours": 0},
                   "Automator": {"State": "Off"}, "NamedEntity": {"EntityName": "Drought"}}, station_id),
-          "Beaver Logic output on 6:00-18:00; switch to Native to restore drought detection",
+          "Building Rules output on 6:00-18:00; switch to Native to restore drought detection",
           [(hours(6, 18), {"lever": "on"})], {"lever": "off"})
     take(144, north, 1, 1, "relay")
     entity(F("Relay"), 144, north, G,
@@ -854,7 +854,7 @@ def iron_teeth():
         if threshold is not None:
             saved["Threshold"] = threshold
         logic(entity(F(kind), x, CANAL - 1, G, {**cost(("Gear", 4)), kind: saved, "Automator": {"State": "Off"}}),
-              f"Beaver Logic output on while {what} is above {level}",
+              f"Building Rules output on while {what} is above {level}",
               [(compare(what, "", "A", level), {"lever": "on"})], {"lever": "off"})
         labels.append(f"  {kind}: ({x}, {CANAL - 1}-{CANAL})")
 
@@ -1372,7 +1372,7 @@ station = entity("WeatherStation.Folktails", 140, ROAD + 1, G,
        {**cost(("TreatedPlank", 8), ("Gear", 10)),
         "WeatherStation": {"Mode": "Drought", "EarlyActivationEnabled": False, "EarlyActivationHours": 0},
         "Automator": {"State": "Off"}, "NamedEntity": {"EntityName": "Drought"}}, station_id)
-logic(station, "Beaver Logic output on 6:00-18:00; switch to Native to restore drought detection",
+logic(station, "Building Rules output on 6:00-18:00; switch to Native to restore drought detection",
       [(hours(6, 18), {"lever": "on"})], {"lever": "off"})
 take(144, ROAD + 1, 1, 1, "relay")
 entity("Relay.Folktails", 144, ROAD + 1, G,
