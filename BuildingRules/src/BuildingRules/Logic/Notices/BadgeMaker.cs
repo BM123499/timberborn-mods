@@ -10,7 +10,9 @@ namespace BuildingRules.Logic {
   /// <summary>
   /// Draws the warning icons players make (<see cref="NoticeBadge"/>) in the game's status-icon style: a dark outline,
   /// a coloured ring and a light or dark centre (proportions and colours taken from the game's icons), with a good's
-  /// icon or the centre of a game status icon on it. Made once per badge and kept.
+  /// icon or the centre of a game status icon on it. A good's icon is light lines on nothing, hard to read on the
+  /// floating badge: it is cut to what is visible and drawn large, with a dark outline on the light centre. Made once
+  /// per badge and kept.
   /// </summary>
   public class BadgeMaker {
     /// <summary>The status icon's size (the game's are 512; the floating icon is small).</summary>
@@ -34,11 +36,14 @@ namespace BuildingRules.Logic {
 
     /// <summary>The game's status icons: the centre disc's radius, of the icon's half size.</summary>
     private const float StatusDiscRadius = 0.62f;
+    /// <summary>A status icon's centre is drawn this much larger (its symbol has room around it).</summary>
+    private const float StatusZoom = 1.18f;
 
     private readonly StatusSpriteLoader _statusSprites;
     private readonly IGoodService _goods;
     private readonly Dictionary<string, Sprite> _badges = new();
     private readonly Dictionary<Sprite, Texture2D> _readable = new();
+    private readonly Dictionary<Texture2D, RectInt> _visible = new();
 
     public BadgeMaker(StatusSpriteLoader statusSprites, IGoodService goods) {
       _statusSprites = statusSprites;
@@ -83,6 +88,15 @@ namespace BuildingRules.Logic {
       var pixels = new Color32[size * size];
       var half = size / 2f;
       var aa = 1.5f / half;
+      Color[] picture = null;
+      float[] halo = null;
+      if (symbol != null && !statusSymbol) {
+        picture = Picture(symbol, size, inner * (badge.Shape == "diamond" ? 0.92f : 0.9f));
+        // The light picture stands out on the dark centre by itself.
+        if (badge.Centre != "dark") {
+          halo = Spread(picture, size, Mathf.Max(1, Mathf.RoundToInt(size * 0.015f)));
+        }
+      }
       for (var y = 0; y < size; y++) {
         for (var x = 0; x < size; x++) {
           var p = new Vector2((x + 0.5f - half) / half, (y + 0.5f - half) / half);
@@ -95,22 +109,20 @@ namespace BuildingRules.Logic {
           Color c = Color.Lerp(centre, ring, Smooth(d + ringWidth, aa));
           c = Color.Lerp(c, Outline, Smooth(d + outlineWidth, aa));
           if (symbol != null && d < -ringWidth + aa) {
-            Color s;
+            var inside = 1f - Smooth(d + ringWidth, aa);
+            var over = Color.clear;
             if (statusSymbol) {
-              var src = p * (StatusDiscRadius / inner);
-              s = src.magnitude < StatusDiscRadius
-                  ? symbol.GetPixelBilinear(0.5f + src.x / 2f, 0.5f + src.y / 2f)
-                  : Color.clear;
+              var src = p * (StatusDiscRadius / (inner * StatusZoom));
+              if (src.magnitude < StatusDiscRadius) {
+                over = symbol.GetPixelBilinear(0.5f + src.x / 2f, 0.5f + src.y / 2f);
+              }
             } else {
-              // A good's icon fits a square inside the centre, keeping its proportions.
-              var longest = Mathf.Max(symbol.width, symbol.height);
-              var src = new Vector2(p.x * longest / symbol.width, p.y * longest / symbol.height) / (inner * 0.8f);
-              s = Mathf.Abs(src.x) <= 1f && Mathf.Abs(src.y) <= 1f
-                  ? symbol.GetPixelBilinear(0.5f + src.x / 2f, 0.5f + src.y / 2f)
-                  : Color.clear;
+              if (halo != null) {
+                c = Color.Lerp(c, Dark, halo[y * size + x] * inside);
+              }
+              over = picture[y * size + x];
             }
-            var a = s.a * (1f - Smooth(d + ringWidth, aa));
-            c = new Color(c.r * (1f - a) + s.r * a, c.g * (1f - a) + s.g * a, c.b * (1f - a) + s.b * a, 1f);
+            c = Color.Lerp(c, new Color(over.r, over.g, over.b, 1f), over.a * inside);
           }
           c.a = 1f - Smooth(d, aa);
           pixels[y * size + x] = c;
@@ -126,6 +138,73 @@ namespace BuildingRules.Logic {
       var sprite = UnityEngine.Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
       sprite.name = texture.name;
       return sprite;
+    }
+
+    /// <summary>
+    /// A good's icon on a badge-sized square: its visible part, keeping its proportions, reaching
+    /// <paramref name="extent"/> half sizes from the middle.
+    /// </summary>
+    private Color[] Picture(Texture2D symbol, int size, float extent) {
+      var box = Visible(symbol);
+      var longest = Mathf.Max(box.width, box.height);
+      var half = size / 2f;
+      var picture = new Color[size * size];
+      for (var y = 0; y < size; y++) {
+        for (var x = 0; x < size; x++) {
+          // From the middle of the badge, in the icon's pixels.
+          var dx = (x + 0.5f - half) / half / extent * longest / 2f;
+          var dy = (y + 0.5f - half) / half / extent * longest / 2f;
+          if (Mathf.Abs(dx) <= box.width / 2f && Mathf.Abs(dy) <= box.height / 2f) {
+            picture[y * size + x] = symbol.GetPixelBilinear((box.x + box.width / 2f + dx) / symbol.width,
+                (box.y + box.height / 2f + dy) / symbol.height);
+          }
+        }
+      }
+      return picture;
+    }
+
+    /// <summary>The part of an icon that isn't see-through (the game's have wide empty margins).</summary>
+    private RectInt Visible(Texture2D symbol) {
+      if (_visible.TryGetValue(symbol, out var box)) {
+        return box;
+      }
+      var pixels = symbol.GetPixels32();
+      int left = symbol.width, bottom = symbol.height, right = -1, top = -1;
+      for (var i = 0; i < pixels.Length; i++) {
+        if (pixels[i].a > 25) {
+          int x = i % symbol.width, y = i / symbol.width;
+          left = Mathf.Min(left, x);
+          right = Mathf.Max(right, x);
+          bottom = Mathf.Min(bottom, y);
+          top = Mathf.Max(top, y);
+        }
+      }
+      box = right < 0 ? new RectInt(0, 0, symbol.width, symbol.height)
+          : new RectInt(left, bottom, right - left + 1, top - bottom + 1);
+      _visible[symbol] = box;
+      return box;
+    }
+
+    /// <summary>Each pixel's strongest alpha within <paramref name="radius"/> of it: the shape, grown.</summary>
+    private static float[] Spread(Color[] picture, int size, int radius) {
+      var spread = new float[picture.Length];
+      for (var y = 0; y < size; y++) {
+        for (var x = 0; x < size; x++) {
+          var alpha = picture[y * size + x].a;
+          if (alpha <= 0f) {
+            continue;
+          }
+          for (var j = Mathf.Max(-radius, -y); j <= radius && y + j < size; j++) {
+            for (var i = Mathf.Max(-radius, -x); i <= radius && x + i < size; i++) {
+              if (i * i + j * j <= radius * radius + radius) {
+                var at = (y + j) * size + x + i;
+                spread[at] = Mathf.Max(spread[at], alpha);
+              }
+            }
+          }
+        }
+      }
+      return spread;
     }
 
     /// <summary>Per shape, of the icon's half size: outline + ring width, outline width, the centre's inscribed radius.</summary>

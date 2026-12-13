@@ -198,8 +198,12 @@ namespace BuildingRules.UI {
       scroll.Add(grid);
       if (accept != null) {
         var footer = Layout.Add(box, Layout.Row(0));
-        footer.style.justifyContent = Justify.FlexEnd;
-        Layout.Add(footer, _skin.Button(accept, ClosePicker, selected: true));
+        footer.style.justifyContent = Justify.Center;
+        // The long list would squeeze it, and the button would spill over the frame.
+        footer.style.flexShrink = 0;
+        var done = Layout.Add(footer, _skin.Button(accept, ClosePicker, selected: true));
+        done.style.minWidth = 180;
+        done.style.minHeight = 36;
       }
       searchBox.RegisterValueChangedCallback(e => ShowChoices(e.newValue));
       ShowRail();

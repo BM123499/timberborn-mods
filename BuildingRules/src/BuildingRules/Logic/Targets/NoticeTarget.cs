@@ -21,12 +21,6 @@ namespace BuildingRules.Logic {
         "Death", "WellbeingHighscore",
     };
 
-    private static readonly System.Reflection.FieldInfo IconLargeField = typeof(StatusInstance).GetField(
-        "<IconLarge>k__BackingField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-    private static readonly System.Reflection.FieldInfo IconSmallField = typeof(StatusInstance).GetField(
-        "<IconSmall>k__BackingField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-    private static bool _warned;
-
     private readonly ILoc _loc;
     private readonly BadgeMaker _badges;
     private readonly NoticeSounds _sounds;
@@ -134,32 +128,14 @@ namespace BuildingRules.Logic {
       return toggle;
     }
 
-    /// <summary>
-    /// Registers a status showing a made icon. The game loads a status's icon by name from its own assets, so the
-    /// status is made with the default icon and gets ours as soon as the game makes it (its <c>StatusToggled</c>,
-    /// raised while registering), before it is ever shown. The alert list's icon is taken earlier and stays the default.
-    /// </summary>
+    /// <summary>Registers a status showing a made icon, on the building and in the alert list.</summary>
     private void RegisterWithIcon(StatusToggle toggle, Sprite icon) {
-      StatusInstance made = null;
-      void Catch(object sender, StatusInstance instance) => made ??= instance;
-      _subject.StatusToggled += Catch;
+      NoticeIconPatch.Icon = icon;
       try {
         _subject.RegisterStatus(toggle);
       } finally {
-        _subject.StatusToggled -= Catch;
+        NoticeIconPatch.Icon = null;
       }
-      if (made == null || icon == null) {
-        return;
-      }
-      if (IconLargeField == null || IconSmallField == null) {
-        if (!_warned) {
-          _warned = true;
-          Debug.LogWarning("[BuildingRules] The game's status icons changed: made warning icons show the default icon.");
-        }
-        return;
-      }
-      IconLargeField.SetValue(made, icon);
-      IconSmallField.SetValue(made, icon);
     }
   }
 
