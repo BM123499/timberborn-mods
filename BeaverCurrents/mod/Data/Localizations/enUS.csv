@@ -15,6 +15,7 @@ BeaverCurrents.Overlay.Mode.Momentum,momentum,Beaver Currents water overlay mode
 BeaverCurrents.Overlay.Legend.Contamination,Dot: still water that mixes. Ring: still water where nothing moves.,Beaver Currents overlay tooltip legend line
 BeaverCurrents.Overlay.Legend.Momentum,Orange: momentum carries the current on. Blue: it holds it back.,Beaver Currents overlay tooltip legend line
 BeaverCurrents.Readout.Depth,Depth: {0} m,Beaver Currents water readout line (at the mouse while the water overlay is shown)
+BeaverCurrents.Readout.Pressure,Pressure: {0} m,Beaver Currents water readout line (water under pressure in a full tunnel or pipe)
 BeaverCurrents.Readout.Flow,Flow: {0} m³/s,Beaver Currents water readout line (flow as the stream gauge)
 BeaverCurrents.Readout.Speed,Speed: {0} m/s,Beaver Currents water readout line
 BeaverCurrents.Readout.Contamination,Contamination: {0}%,Beaver Currents water readout line

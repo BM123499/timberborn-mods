@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The water readout at the mouse shows the pressure of water in a full tunnel or pipe: how far above the ceiling it
+  would stand.
 - Spray and mist at the foot of waterfalls: ledges, dams and floodgates. More with more water and a higher drop,
   tinted for badwater. New "Effects" settings: "Waterfall spray" (on) and "Spray amount (%)".
 

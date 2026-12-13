@@ -198,6 +198,11 @@ namespace BeaverCurrents.Overlay {
       var contamination = _waterMap.WaterColumns[index3D].Contamination;
       _text.Clear();
       Line(mode == WaterOverlayMode.Depth, "BeaverCurrents.Readout.Depth", Number(depth));
+      // A full column under a ceiling: how much higher its water would stand with nothing over it.
+      var overflow = _waterMap.WaterColumns[index3D].Overflow;
+      if (overflow > 0f) {
+        Line(false, "BeaverCurrents.Readout.Pressure", Number(overflow * FrictionState.PressureFactor));
+      }
       Line(mode == WaterOverlayMode.Flow, "BeaverCurrents.Readout.Flow", Number(flow));
       Line(false, "BeaverCurrents.Readout.Speed", Number(WheelBetz.Speed(flow, depth)));
       Line(mode == WaterOverlayMode.Power, "BeaverCurrents.Readout.Power", Number(WaterPower.Kilowatts(flow, depth)));
