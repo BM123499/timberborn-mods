@@ -118,6 +118,9 @@ namespace BuildingRules.Logic {
           (false, true) => StatusToggle.CreatePriorityStatusWithFloatingIcon(sprite, text),
           _ => StatusToggle.CreateNormalStatusWithFloatingIcon(sprite, text),
         };
+        if (notice.Kind == NoticeState.Alert) {
+          AlertRowIconPatch.Alerts.Add(alert);
+        }
         if (badge is { } made) {
           RegisterWithIcon(toggle, _badges.Sprite(made));
         } else {
