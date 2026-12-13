@@ -32,6 +32,15 @@
     <Error Text="0Harmony.dll not found. Subscribe to the Harmony mod on Steam Workshop." />
   </Target>
 
+  <!-- Mod Settings (eMka.ModSettings, Workshop 3283831040), game-version folder 1.1. -->
+  <PropertyGroup>
+    <ModSettingsDir Condition="'$(ModSettingsDir)' == ''">$(WorkshopDir)\3283831040\version-1.1\Scripts</ModSettingsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(ModSettingsDir)\ModSettings.Common.dll" Private="false" />
+    <Reference Include="$(ModSettingsDir)\ModSettings.Core.dll" Private="false" />
+  </ItemGroup>
+
   <!-- Pure code (Core/) has no Unity deps and is shared with the test project. -->
 
   <Target Name="DeployMod" AfterTargets="Build" Condition="'$(Deploy)' != 'false'">

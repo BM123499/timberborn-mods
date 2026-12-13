@@ -8,14 +8,15 @@ namespace BeaverLogic.Logic {
   /// </summary>
   public class LogicService : ITickableSingleton {
 
-    /// <summary>Each program runs once every this many game ticks.</summary>
-    public const int TicksPerRound = 10;
-
-    private readonly List<LogicBuilding>[] _slots = CreateSlots();
+    private readonly LogicSettings _settings;
+    /// <summary>One group of buildings per tick of a round (the "ticks between checks" setting).</summary>
+    private List<LogicBuilding>[] _slots = CreateSlots(LogicSettings.DefaultCheckInterval);
     private readonly Dictionary<LogicBuilding, int> _assigned = new();
     private readonly List<LogicBuilding> _due = new();
     private readonly HashSet<LogicBuilding> _finished = new();
     private int _tick;
+
+    public LogicService(LogicSettings settings) => _settings = settings;
 
     /// <summary>Every placed building with logic, built or under construction.</summary>
     public IEnumerable<LogicBuilding> Finished => _finished;
@@ -24,8 +25,8 @@ namespace BeaverLogic.Logic {
 
     public void UnregisterFinished(LogicBuilding building) => _finished.Remove(building);
 
-    private static List<LogicBuilding>[] CreateSlots() {
-      var slots = new List<LogicBuilding>[TicksPerRound];
+    private static List<LogicBuilding>[] CreateSlots(int rounds) {
+      var slots = new List<LogicBuilding>[rounds];
       for (var i = 0; i < slots.Length; i++) {
         slots[i] = new List<LogicBuilding>();
       }
@@ -53,9 +54,24 @@ namespace BeaverLogic.Logic {
       }
     }
 
+    /// <summary>Spreads the buildings over the new number of groups.</summary>
+    private void Regroup(int rounds) {
+      var buildings = new List<LogicBuilding>(_assigned.Keys);
+      _slots = CreateSlots(rounds);
+      _assigned.Clear();
+      _tick = 0;
+      foreach (var building in buildings) {
+        Register(building);
+      }
+    }
+
     public void Tick() {
+      var rounds = System.Math.Max(1, _settings.CheckInterval.Value);
+      if (rounds != _slots.Length) {
+        Regroup(rounds);
+      }
       var slot = _tick;
-      _tick = (_tick + 1) % TicksPerRound;
+      _tick = (_tick + 1) % _slots.Length;
       if (_slots[slot].Count == 0) {
         return;
       }

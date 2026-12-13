@@ -4,5 +4,8 @@
   "Id": "BeaverLogic",
   "MinimumGameVersion": "1.0.0.0",
   "Description": "Give each building its own logic: blocks of conditions (stock, inputs, seasons, hours, wired signals) joined with ALL / ANY / NONE decide when it works, which height a floodgate takes or which recipe a workshop makes. No sensors to place.",
-  "RequiredMods": [{ "Id": "Harmony", "MinimumVersion": "2.4.1" }]
+  "RequiredMods": [
+    { "Id": "Harmony", "MinimumVersion": "2.4.1" },
+    { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }
+  ]
 }

@@ -1,4 +1,8 @@
 ID,Text,Comment
+BeaverLogic.Settings.CheckInterval,Ticks between checks,Mod setting
+BeaverLogic.Settings.CheckIntervalHint,"How often each building's rules are checked, in game ticks (1 tick is about 2 game minutes).
+Lower reacts sooner and costs more.
+A counting rule (level + 1) counts once per check.",Mod setting tooltip
 BeaverLogic.Controller.Native,Native,
 BeaverLogic.Controller.Mod,Beaver Logic,
 BeaverLogic.Controller.NativeHint,Native automation controls this output. Turn on Beaver Logic to use its rules.,

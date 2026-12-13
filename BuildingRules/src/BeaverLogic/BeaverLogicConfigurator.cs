@@ -23,6 +23,15 @@ using Timberborn.Workshops;
 using Timberborn.WorkSystem;
 
 namespace BeaverLogic {
+  /// <summary>The settings screen in the main menu.</summary>
+  [Context("MainMenu")]
+  public class BeaverLogicMainMenuConfigurator : Configurator {
+
+    protected override void Configure() {
+      Bind<LogicSettings>().AsSingleton();
+    }
+  }
+
   [Context("Game")]
   public class BeaverLogicConfigurator : Configurator {
 
@@ -32,6 +41,7 @@ namespace BeaverLogic {
       Bind<BadgeMaker>().AsSingleton();
       Bind<NoticeSounds>().AsSingleton();
       Bind<ReadingServices>().AsSingleton();
+      Bind<LogicSettings>().AsSingleton();
       Bind<LogicService>().AsSingleton();
       Bind<GlobalVariables>().AsSingleton();
       Bind<LogicBuilding>().AsTransient();

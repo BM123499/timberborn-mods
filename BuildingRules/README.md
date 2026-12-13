@@ -1,6 +1,6 @@
 # Beaver Logic
 
-Requires the Harmony mod (2.4.1 or newer).
+Requires the Harmony mod (2.4.1 or newer) and the Mod Settings mod.
 
 Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, use the
 **Beaver Logic toggle** to select their controller. On hides native logic controls and uses rules with an optional
@@ -47,7 +47,8 @@ more), what any building holds (a breeding pod's nutrients, an engine's fuel, wh
 residents and free beds, the tiles a forester or farmhouse can plant, and the day and cycle number. The job and worker counts
 are beavers only (no bots); spots to plant leaves out tiles a beaver is already heading to.
 
-Each active building checks its rules once every ten simulation ticks. A counter such as `x = x + 1` advances once
+Each active building checks its rules once every few simulation ticks (3 by default; the Mod Settings screen has
+"Ticks between checks", 1 to 10). A counter such as `x = x + 1` advances once
 per check. Completed workshop batches are counted from production events, including batches between checks.
 TimberProfiler can record Beaver Logic evaluation, rule engine, district need reading, building panel, and editor
 render timings. The mod runs without TimberProfiler installed.
