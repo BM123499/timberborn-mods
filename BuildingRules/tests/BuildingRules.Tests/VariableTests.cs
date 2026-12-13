@@ -91,11 +91,11 @@ namespace BuildingRules.Tests {
 
     [Fact]
     public void ConditionTextKeepsCombine() {
-      var program = BlockProgram.WorksWhen(new Group(GroupKind.All, Global("logs wanted", Combine.Average),
-          Global("total", Combine.Total), Local("n")));
-      var text = ProgramText.Write(program);
-      Assert.Equal(text, ProgramText.Write(ProgramText.Read(text)));
-      var read = ProgramText.Read(text).AllNodes().OfType<MeasureCondition>().ToList();
+      var block = new Group(GroupKind.All, Global("logs wanted", Combine.Average),
+          Global("total", Combine.Total), Local("n"));
+      var text = ProgramText.Write(block);
+      Assert.Equal(text, ProgramText.Write(ProgramText.ReadNodeOrEmpty(text)));
+      var read = Node.Walk(ProgramText.ReadNodeOrEmpty(text)).OfType<MeasureCondition>().ToList();
       Assert.Equal(Combine.Average, read[0].Combine);
       Assert.Equal(Combine.Total, read[1].Combine);
       Assert.Equal(Measure.Variable, read[2].Measure);

@@ -142,21 +142,6 @@ namespace BuildingRules.Tests {
       Assert.Equal(4, read.Otherwise.Count);
     }
 
-    [Fact]
-    public void FirstSavesBecomeRules() {
-      var works = RuleText.Read("v1|W|A(I[])", _ => Settings.Works);
-      var rule = Assert.Single(works.Rules);
-      Assert.Equal(Settings.Work, rule.Find(Settings.Works).State);
-      Assert.Equal(Settings.Pause, works.Default(Settings.Works).State);
-
-      var recipe = RuleText.Read("v1|S|b|a=S[2]|c=", _ => Settings.Recipe);
-      Assert.Equal(new[] { "a", "c" }, recipe.Rules.Select(r => r.Find(Settings.Recipe).State));
-      Assert.Equal("b", recipe.Default(Settings.Recipe).State);
-      // Same meaning: drought → a, else b.
-      Assert.Equal("a", RuleEvaluator.Evaluate(recipe, new FakeReadings { Season = Season.Drought }).Results[Settings.Recipe].State);
-      Assert.Equal("b", RuleEvaluator.Evaluate(recipe, new FakeReadings()).Results[Settings.Recipe].State);
-    }
-
     /// <summary>The rules tools/make_logic_lab.py writes into the test map.</summary>
     [Theory]
     [InlineData("v3\nR|works=pause,haulers=on|N(I[])\nR|recipe=GrilledPotato,priority=VeryHigh|M[DistrictStock;GrilledPotato;B;50;;1]\nR|recipe=GrilledChestnut|M[DistrictStock;GrilledChestnut;B;50;;1]\nO|works=work,recipe=GrilledPotato,priority=Normal,haulers=off")]
@@ -265,7 +250,6 @@ namespace BuildingRules.Tests {
       Assert.False(RuleText.TryReadShared("", out _));
       Assert.False(RuleText.TryReadShared("hello", out _));
       Assert.False(RuleText.TryReadShared("# only a comment", out _));
-      Assert.False(RuleText.TryReadShared("v1|W|I[]", out _));  // a lone first-save program
       Assert.False(RuleText.TryReadShared("v3\nR|works=work|A(nope", out _));
     }
 

@@ -125,7 +125,6 @@ namespace BuildingRules.Logic {
     private string _unreadableProgram;
     private string _unreadableSettings;
     private string _unreadableVariables;
-    private string _unreadableLastSet;
     private bool _unreadableEnabled;
 
     public bool IsSignalProducer => _output;
@@ -471,7 +470,6 @@ namespace BuildingRules.Logic {
       _unreadableProgram = null;
       _unreadableSettings = null;
       _unreadableVariables = null;
-      _unreadableLastSet = null;
       LogicOn = enabled;
       if (IsSignalProducer) UsesModOutput = enabled;
       _runs.Clear();

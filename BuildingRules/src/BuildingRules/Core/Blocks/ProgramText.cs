@@ -5,89 +5,30 @@ using System.Text;
 namespace BuildingRules.Core.Blocks {
 
   /// <summary>
-  /// A program as compact text, for the save and for copy-settings. Grammar (strings percent-encoded):
+  /// A block and what is inside it as compact text, for the save and copy-settings (strings percent-encoded):
   /// <code>
-  /// program := "v1|W|" node?                         works when
-  ///          | "v1|S|" otherwise ("|" state "=" node?)*   states
   /// node    := ("A" | "Y" | "N") "(" node ("," node)* ")"   all / any / none (or "()" when empty)
-  ///          | "M[" measure ";" good ";" ("B"|"A") ";" threshold ";" restart? ";" ("1"|"0") (";" scope ";" days (";" combine)?)? "]"
-  ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "X[" 1|0 "]" | "B[" state "]"
+  ///          | ("L" | "U") "(" count ("," node)* ")"         at least / at most that many
+  ///          | "M[" measure ";" good ";" comparison ";" threshold ";" second? ";" ("1"|"0") (";" scope ";" days (";" combine)?)? "]"
+  ///          | "I[]" | "S[" seasons "]" | "H[" from ";" to "]" | "K[" 1|0 "]" | "C[" 1|0 "]" | "B[" state "]"
+  ///          | "X[" 1|0|2 "]" | "G[" id ";" name ";" 1|0 "]"  wire; signal (both escaped)
   ///          | "T[" setting ";" state "]"   (both escaped)
   ///          | "T[" setting ";;" from ";" to "]"   (a number setting between from and to)
   /// scope   := "" (the building's own district) | "all" | "d:" id ":" name   (id and name escaped)
   /// </code>
-  /// The latch of a measure is saved with it, so a load doesn't flip buildings.
+  /// A measure's "second" is its restart value, or a range's upper number; the 1/0 after it is its latch, saved so
+  /// a load doesn't flip buildings.
   /// </summary>
   public static class ProgramText {
 
-    public const string Version = "v1";
-
-    public static string Write(BlockProgram program) {
-      var sb = new StringBuilder(Version);
-      if (program.Mode == ProgramMode.WorksWhen) {
-        sb.Append("|W|");
-        WriteNode(sb, program.Root);
-      } else {
-        sb.Append("|S|").Append(Escape(program.Otherwise));
-        foreach (var row in program.Rows) {
-          sb.Append('|').Append(Escape(row.State)).Append('=');
-          WriteNode(sb, row.Condition);
-        }
-      }
+    public static string Write(Node node) {
+      var sb = new StringBuilder();
+      WriteNode(sb, node);
       return sb.ToString();
     }
 
-    /// <summary>Parses <see cref="Write"/>'s text; throws <see cref="FormatException"/> when it is not one.</summary>
-    public static BlockProgram Read(string text) {
-      if (text == null) {
-        throw new FormatException("No program text");
-      }
-      var parts = text.Split('|');
-      if (parts.Length < 3 || parts[0] != Version) {
-        throw new FormatException($"Not a {Version} program: {text}");
-      }
-      if (parts[1] == "W") {
-        if (parts.Length != 3) {
-          throw new FormatException("A works-when program has one root");
-        }
-        return BlockProgram.WorksWhen(ReadNodeOrEmpty(parts[2]));
-      }
-      if (parts[1] != "S") {
-        throw new FormatException($"Unknown program mode {parts[1]}");
-      }
-      var program = BlockProgram.States(Unescape(parts[2]));
-      for (var i = 3; i < parts.Length; i++) {
-        var eq = parts[i].IndexOf('=');
-        if (eq < 0) {
-          throw new FormatException($"State row without '=': {parts[i]}");
-        }
-        program.Rows.Add(new StateRow(Unescape(parts[i].Substring(0, eq)), ReadNodeOrEmpty(parts[i].Substring(eq + 1))));
-      }
-      return program;
-    }
-
-    public static bool TryRead(string text, out BlockProgram program) {
-      try {
-        program = Read(text);
-        return true;
-      } catch (FormatException) {
-        program = null;
-        return false;
-      }
-    }
-
-    /// <summary>A deep copy (latches included).</summary>
-    public static BlockProgram Copy(BlockProgram program) => Read(Write(program));
-
     /// <summary>A deep copy of one block (latches included).</summary>
-    public static Node CopyNode(Node node) {
-      if (node == null) {
-        return null;
-      }
-      var sb = new StringBuilder();
-      WriteNode(sb, node);
-      return ReadNodeOrEmpty(sb.ToString());
-    }
+    public static Node CopyNode(Node node) => ReadNodeOrEmpty(Write(node));
 
     /// <summary>The comparisons' letters, in <see cref="Direction"/>'s order.</summary>
     private const string DirectionTags = "BALGERNO";
@@ -121,7 +62,7 @@ namespace BuildingRules.Core.Blocks {
                   : m.Restart.HasValue ? Num(m.Restart.Value) : "").Append(';').Append(m.Latched ? '1' : '0');
           var global = m.Measure == Measure.GlobalVariable && m.Combine != Combine.Total;
           if (!m.District.IsOwn || m.Days != 1 || global) {
-            // Only when set: older texts stay as they were.
+            // Written only when set, to keep the text short.
             sb.Append(';').Append(Scope(m.District)).Append(';').Append(m.Days.ToString(CultureInfo.InvariantCulture));
           }
           if (global) {

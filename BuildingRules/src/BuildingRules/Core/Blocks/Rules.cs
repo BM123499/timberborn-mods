@@ -106,7 +106,7 @@ namespace BuildingRules.Core.Blocks {
       Otherwise.Sort((a, b) => Settings.Compare(a.Setting, b.Setting));
     }
 
-    public IEnumerable<Node> AllNodes() => Walk().SelectMany(e => BlockProgram.Walk(e.Rule.Condition));
+    public IEnumerable<Node> AllNodes() => Walk().SelectMany(e => Node.Walk(e.Rule.Condition));
 
     /// <summary>Every rule, a rule before the rules inside it (the index of the lights and results).</summary>
     public List<RuleEntry> Walk() {
@@ -129,22 +129,6 @@ namespace BuildingRules.Core.Blocks {
         Rules.Contains(rule) ? Rules : Walk().Select(e => e.Rule.Children).FirstOrDefault(c => c.Contains(rule));
 
     public bool IsEmpty => Rules.Count == 0;
-
-    /// <summary>Rules equivalent to a first-version program for one setting (the first saves).</summary>
-    public void AddProgram(string setting, BlockProgram program) {
-      if (program.Mode == ProgramMode.WorksWhen) {
-        if (program.Root == null) {
-          return;
-        }
-        Rules.Add(new Rule(program.Root, new RuleAction(setting, Settings.Work)));
-        Otherwise.Add(new RuleAction(setting, Settings.Pause));
-        return;
-      }
-      foreach (var row in program.Rows) {
-        Rules.Add(new Rule(row.Condition, new RuleAction(setting, row.State)));
-      }
-      Otherwise.Add(new RuleAction(setting, program.Otherwise));
-    }
   }
 
   /// <summary>What a setting is now and why.</summary>
@@ -301,20 +285,12 @@ namespace BuildingRules.Core.Blocks {
       return sb.ToString();
     }
 
-    /// <summary>Reads <see cref="Write"/>'s text. A lone "v1|…" program (the first saves) needs its setting.</summary>
-    public static RuleSet Read(string text, Func<BlockProgram, string> firstSaveSetting = null) {
+    /// <summary>Reads <see cref="Write"/>'s text.</summary>
+    public static RuleSet Read(string text) {
       if (text == null) {
         throw new FormatException("No rules text");
       }
       var set = new RuleSet();
-      if (text.StartsWith(ProgramText.Version + "|", StringComparison.Ordinal)) {
-        var program = ProgramText.Read(text);
-        var setting = firstSaveSetting?.Invoke(program);
-        if (setting != null) {
-          set.AddProgram(setting, program);
-        }
-        return set;
-      }
       var lines = text.Split('\n');
       if (lines[0] != Version) {
         throw new FormatException($"Not {Version} rules: {text}");
@@ -353,9 +329,9 @@ namespace BuildingRules.Core.Blocks {
       return set;
     }
 
-    public static bool TryRead(string text, out RuleSet set, Func<BlockProgram, string> firstSaveSetting = null) {
+    public static bool TryRead(string text, out RuleSet set) {
       try {
-        set = Read(text, firstSaveSetting);
+        set = Read(text);
         return true;
       } catch (FormatException) {
         set = null;
@@ -390,9 +366,7 @@ namespace BuildingRules.Core.Blocks {
       var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
           .Select(l => l.Trim())
           .Where(l => l.Length > 0 && l[0] != Comment);
-      var clean = string.Join("\n", lines);
-      // A lone first-save program has no setting to put it in: not shared text.
-      return clean.StartsWith(Version, StringComparison.Ordinal) && TryRead(clean, out set);
+      return TryRead(string.Join("\n", lines), out set);
     }
 
     private static void WriteActions(StringBuilder sb, List<RuleAction> actions) {

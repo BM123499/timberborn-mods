@@ -6,6 +6,21 @@ namespace BuildingRules.Core.Blocks {
 
   /// <summary>A block of a building's program: a logic container (<see cref="Group"/>) or an atomic condition.</summary>
   public abstract class Node {
+    /// <summary>The block and every block inside it, depth first.</summary>
+    public static IEnumerable<Node> Walk(Node node) {
+      if (node == null) {
+        yield break;
+      }
+      yield return node;
+      if (node is Group group) {
+        foreach (var child in group.Children) {
+          foreach (var n in Walk(child)) {
+            yield return n;
+          }
+        }
+      }
+    }
+
   }
 
   public enum GroupKind {
