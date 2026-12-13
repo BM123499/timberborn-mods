@@ -90,7 +90,7 @@ namespace BuildingRules.UI {
       _knob.style.backgroundColor = new Color(0.92f, 0.87f, 0.76f);
       _knob.pickingMode = PickingMode.Ignore;
       _switch.Add(_knob);
-      _switch.tooltip = _text.T("Panel.SwitchHint");
+      _skin.Tip(_switch, _text.T("Panel.SwitchHint"));
       _switch.RegisterCallback<ClickEvent>(_ => {
         if (_building && _building.UnreadableProgram == null && (_building.IsSignalProducer || !_building.Rules.IsEmpty)) {
           _skin.ClickSound();
@@ -302,7 +302,7 @@ namespace BuildingRules.UI {
     /// <summary>A small square icon button drawn from shapes (a pencil, or four tiles), with a tooltip.</summary>
     private GameButton IconButton(bool pencil, string tooltip, System.Action onClick) {
       var button = _skin.Button("", onClick);
-      button.tooltip = tooltip;
+      _skin.Tip(button, tooltip);
       button.style.minWidth = 30;
       button.style.minHeight = 28;
       Skin.Padding(button, 3, 5);
@@ -414,15 +414,15 @@ namespace BuildingRules.UI {
       Ellipsis(text);
       text.style.flexShrink = 0;
       text.style.maxWidth = Length.Percent(72);
-      row.tooltip = name;
-      text.tooltip = value.Length == 0 ? name : value;
+      _skin.Tip(row, name);
+      _skin.Tip(text, value.Length == 0 ? name : value);
       if (why.Length > 0) {
         var by = Layout.Add(row, Skin.Text(why, Skin.Small, Skin.Yellow));
         Ellipsis(by);
         by.style.flexGrow = 1;
         by.style.flexShrink = 1;
         by.style.unityTextAlign = TextAnchor.MiddleRight;
-        by.tooltip = why;
+        _skin.Tip(by, why);
       }
     }
 
@@ -446,7 +446,7 @@ namespace BuildingRules.UI {
       var label = Layout.Add(line, bold ? Skin.Text(text, Skin.Small, Skin.Bold) : Skin.Text(text, Skin.Small));
       Ellipsis(label);
       label.style.flexShrink = 1;
-      label.tooltip = text;
+      _skin.Tip(label, text);
     }
 
     /// <summary>One line that ends in "…" instead of running past the panel.</summary>

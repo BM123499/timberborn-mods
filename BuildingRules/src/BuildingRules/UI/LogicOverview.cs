@@ -97,7 +97,7 @@ namespace BuildingRules.UI {
       bar.style.flexWrap = Wrap.NoWrap;
       _search = Input(250);
       _search.style.flexGrow = 1;
-      _search.tooltip = _text.T("Overview.Search");
+      _skin.Tip(_search, _text.T("Overview.Search"));
       _search.RegisterValueChangedCallback(e => {
         _query = e.newValue ?? "";
         Render();
@@ -109,7 +109,7 @@ namespace BuildingRules.UI {
           _filter = selected;
           Render();
         }));
-        if (FilterKeys[i] == "Overview.Overrides") filter.tooltip = _text.T("Overview.OverridesHint");
+        if (FilterKeys[i] == "Overview.Overrides") _skin.Tip(filter, _text.T("Overview.OverridesHint"));
         _filterButtons.Add(filter);
       }
       var tableHead = Layout.Add(_buildingsTab, TableHeader());

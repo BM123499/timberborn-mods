@@ -170,9 +170,9 @@ namespace BuildingRules.UI {
       _message.style.whiteSpace = WhiteSpace.Normal;
       _message.style.maxWidth = 220;
       var copy = Layout.Add(header, _skin.Button(_text.T("Editor.Copy"), CopyRules));
-      copy.tooltip = _text.T("Editor.CopyHint");
+      _skin.Tip(copy, _text.T("Editor.CopyHint"));
       var paste = Layout.Add(header, _skin.Button(_text.T("Editor.Paste"), PasteRules));
-      paste.tooltip = _text.T("Editor.PasteHint");
+      _skin.Tip(paste, _text.T("Editor.PasteHint"));
       var cancel = Layout.Add(header, _skin.Button(_text.T("Editor.Cancel"), OnUICancelled));
       cancel.style.minWidth = 110;
       cancel.style.minHeight = 32;

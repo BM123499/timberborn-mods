@@ -129,9 +129,9 @@ namespace BuildingRules.UI {
       var mark = Layout.Add(nameRow, decides ? _skin.Checkmark(RuleLight)
           : _skin.Light(!rule.Enabled || Evaluator.IsEmpty(rule.Condition) ? null : value, RuleLight));
       if (decides) {
-        mark.tooltip = _text.T("Rule.Decides");
+        _skin.Tip(mark, _text.T("Rule.Decides"));
       } else if (value && !active && entry.Parent >= 0) {
-        mark.tooltip = _text.T("Rule.OuterFalse", entries[entry.Parent].Number);
+        _skin.Tip(mark, _text.T("Rule.OuterFalse", entries[entry.Parent].Number));
       }
       var defaultName = _text.T("Rule.DefaultName", entry.Number);
       var nameField = Layout.Add(nameRow, InputField(rule.Name.Length > 0 ? rule.Name : defaultName, text => {
@@ -140,7 +140,7 @@ namespace BuildingRules.UI {
       }, RuleNameLimit, 120, false));
       nameField.style.flexGrow = 1;
       nameField.style.flexShrink = 1;
-      nameField.tooltip = _text.T("Rule.NameHint");
+      _skin.Tip(nameField, _text.T("Rule.NameHint"));
       RuleCommands(nameRow, rule, siblings, position);
       var row = Layout.Add(box, Layout.Row(RuleGap));
       row.style.flexWrap = Wrap.NoWrap;
@@ -239,7 +239,7 @@ namespace BuildingRules.UI {
         rule.Enabled = !rule.Enabled;
         Render();
       }).Compact());
-      button.tooltip = _text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable");
+      _skin.Tip(button, _text.T(rule.Enabled ? "Rule.Disable" : "Rule.Enable"));
       button.style.minHeight = 26;
       button.style.minWidth = 38;
       Skin.Padding(button, 2, 6);
@@ -253,7 +253,7 @@ namespace BuildingRules.UI {
         action();
         Render();
       }).Compact());
-      button.tooltip = tooltip;
+      _skin.Tip(button, tooltip);
       button.style.minWidth = button.style.width = 26;
       button.style.minHeight = button.style.height = 26;
       Skin.Padding(button, 0, 0);
@@ -369,7 +369,7 @@ namespace BuildingRules.UI {
       _skin.GreenBox(row);
       Skin.Padding(row, 5, 10);
       var title = Layout.Add(row, Skin.Text(_text.T("Rule.Otherwise"), Skin.Normal, Skin.Bold));
-      title.tooltip = _text.T("Rule.OtherwiseHint");
+      _skin.Tip(title, _text.T("Rule.OtherwiseHint"));
       Layout.Add(row, Skin.Text("→", Skin.Normal, Skin.Bold, Skin.Yellow));
       if (_edit.Otherwise.Count == 0) {
         Layout.Add(row, Skin.Text(_text.T("Rule.NoDefaults"), Skin.Small));

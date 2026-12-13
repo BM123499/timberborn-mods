@@ -303,7 +303,7 @@ namespace BuildingRules.UI {
     private TextField SearchBox() {
       var field = new TextField();
       field.AddToClassList(Skin.Normal);
-      field.tooltip = _text.T("Picker.Search");
+      _skin.Tip(field, _text.T("Picker.Search"));
       // A hint that goes away when something is typed.
       field.textEdition.placeholder = _text.T("Picker.SearchHint");
       _skin.Input(field);

@@ -26,7 +26,7 @@ namespace BuildingRules.UI {
       if (icon != null) {
         icon.style.flexShrink = 0;
         if (action.Setting == Settings.Notice && NoticeBadge.IsBadge(NoticeState.Parse(action.State).Sprite)) {
-          icon.tooltip = _text.T("Picker.MakeIcon");
+          _skin.Tip(icon, _text.T("Picker.MakeIcon"));
           icon.RegisterCallback<ClickEvent>(_ => {
             _skin.ClickSound();
             OpenBadgePicker(action);
@@ -38,8 +38,8 @@ namespace BuildingRules.UI {
       if (_building.Locked(action.Setting)) {
         // Dev mode only: shown, not changed (it can still be removed).
         var state = Layout.Add(line, Skin.Text(_building.StateLabel(action.Setting, action.State), Skin.Normal, Skin.Yellow));
-        state.tooltip = _text.T(action.Setting == Settings.Color && _building.ColorLocked
-            ? "Editor.ColorLocked" : "Editor.DevOnly");
+        _skin.Tip(state, _text.T(action.Setting == Settings.Color && _building.ColorLocked
+            ? "Editor.ColorLocked" : "Editor.DevOnly"));
       } else if (Settings.IsVariable(action.Setting)) {
         VariableAction(line, action);
       } else if (_building.Target(action.Setting) is INumberTarget number) {
@@ -57,12 +57,12 @@ namespace BuildingRules.UI {
       }
       if (overruledBy != null) {
         line.style.opacity = 0.55f;
-        line.tooltip = overruledBy;
+        _skin.Tip(line, overruledBy);
       }
       if (remove != null) {
         Layout.Add(line, Spacer());
         var cross = Layout.Add(line, _skin.Cross(16, remove));
-        cross.tooltip = _text.T("Picker.RemoveAction");
+        _skin.Tip(cross, _text.T("Picker.RemoveAction"));
       }
       EvenAll(line);
       return line;
@@ -212,7 +212,7 @@ namespace BuildingRules.UI {
       }, NoticeTextLimit, 140, false));
       field.style.flexGrow = 1;
       field.style.flexShrink = 1;
-      field.tooltip = _text.T("Picker.NoticeTextMessage");
+      _skin.Tip(field, _text.T("Picker.NoticeTextMessage"));
     }
 
     /// <summary>Runs after the current click is handled (the picker that sent it closed, the editor redrawn).</summary>

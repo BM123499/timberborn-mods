@@ -192,7 +192,7 @@ namespace BuildingRules.UI {
       title.Label.AddToClassList(Skin.Small);
       Skin.Padding(title, 0, 8);
       Even(title);
-      title.tooltip = _text.T("Group.Cycle");
+      _skin.Tip(title, _text.T("Group.Cycle"));
       return title;
     }
 

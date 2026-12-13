@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BuildingRules.Core.Blocks;
 using Timberborn.AssetSystem;
+using Timberborn.TooltipSystem;
 using Timberborn.UISound;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -56,14 +57,25 @@ namespace BuildingRules.UI {
 
     private readonly IAssetLoader _assets;
     private readonly UISoundController _sound;
+    private readonly ITooltipRegistrar _tooltips;
     private readonly Dictionary<string, Texture2D> _images = new();
 
-    public Skin(IAssetLoader assets, UISoundController sound) {
+    public Skin(IAssetLoader assets, UISoundController sound, ITooltipRegistrar tooltips) {
+      _tooltips = tooltips;
       _assets = assets;
       _sound = sound;
     }
 
     public void ClickSound() => _sound.PlayClickSound();
+
+    /// <summary>
+    /// Shows the game's tooltip over an element. Unity's own <c>tooltip</c> is never drawn in game; it holds the text,
+    /// so assigning it later changes what is shown.
+    /// </summary>
+    public void Tip(VisualElement element, string text) {
+      element.tooltip = text;
+      _tooltips.RegisterUpdatable(element, () => element.tooltip);
+    }
 
     /// <summary>Adds the game's shared stylesheets to an element built in code.</summary>
     public void AddStyles(VisualElement root) {
