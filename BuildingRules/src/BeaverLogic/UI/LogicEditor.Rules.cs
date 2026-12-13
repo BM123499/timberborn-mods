@@ -8,6 +8,7 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
+  // The rule cards, "otherwise" and the "now" tiles.
   public partial class LogicEditor {
     private static Label Caption(string text) {
       var caption = Skin.Text(text.ToUpperInvariant(), Skin.Small, Skin.Yellow, Skin.Bold);
@@ -149,7 +150,7 @@ namespace BeaverLogic.UI {
         row.style.opacity = 0.5f;
       }
 
-      // The body: the condition (with the rule's ↑ ↓ ✕ at its top right), and under it the actions on one row.
+      // The body: the condition (with the rule's ↑ ↓ ✕ at its top right), and under it the actions.
       var body = Layout.Add(row, Layout.Column());
       body.userData = 10f;
       body.style.flexGrow = 1;

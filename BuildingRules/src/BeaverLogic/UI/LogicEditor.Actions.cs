@@ -10,6 +10,7 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
+  // The action lines under a rule, with their pickers and icons.
   public partial class LogicEditor {
     /// <summary>
     /// An action as a line, like a condition: [icon] Setting [state ▾] ✕. The state button picks another state

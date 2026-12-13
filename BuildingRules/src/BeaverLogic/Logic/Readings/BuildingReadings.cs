@@ -14,7 +14,6 @@ using Timberborn.GoodsSampling;
 using Timberborn.HazardousWeatherSystem;
 using Timberborn.InventorySystem;
 using Timberborn.MechanicalSystem;
-using Timberborn.NeedSystem;
 using Timberborn.Population;
 using Timberborn.PopulationWorkStatistics;
 using Timberborn.Reproduction;

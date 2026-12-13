@@ -10,6 +10,7 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
+  // The blocks of a condition: groups, condition lines, and their fields.
   public partial class LogicEditor {
     /// <summary>Keeps the chosen sources' saved names (and ids, for rules from another game) as they are now.</summary>
     private void RefreshSignals() {
@@ -732,7 +733,6 @@ namespace BeaverLogic.UI {
       }
     }
 
-    // ---------------------------------------------------------------- adding and removing
 
     /// <summary>A "+" slot: a click opens <paramref name="pick"/> (a picker that puts the choice there).</summary>
     private VisualElement Slot(string text, Action pick) {

@@ -4,7 +4,8 @@ using Timberborn.TickSystem;
 namespace BeaverLogic.Logic {
 
   /// <summary>
-  /// Runs active programs in balanced groups, one group per simulation tick.
+  /// Runs active programs in groups, one group per simulation tick: with 3 "ticks between checks" there are 3 groups,
+  /// so each building is checked every third tick and each tick does a third of the work.
   /// </summary>
   public class LogicService : ITickableSingleton {
 
@@ -33,6 +34,7 @@ namespace BeaverLogic.Logic {
       return slots;
     }
 
+    /// <summary>Into the smallest group (on a tie, the next one to run).</summary>
     public void Register(LogicBuilding building) {
       if (_assigned.ContainsKey(building)) {
         return;

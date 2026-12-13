@@ -73,7 +73,7 @@ namespace BeaverLogic.UI {
       var head = Layout.Add(_content, Layout.Row(8));
       head.style.flexWrap = Wrap.NoWrap;
       _title = Layout.Add(head, Skin.Text(_text.T("Panel.Title"), Skin.Heading, Skin.Bold));
-      // The power button (design D): green while the logic runs, red when it is off; a click flips it, and with it
+      // The power button: green while the logic runs, red when it is off; a click flips it, and with it
       // who controls the building.
       // The on / off switch: its knob's side says it too, for those who can't tell green from red.
       _switch = Layout.Add(head, new VisualElement());

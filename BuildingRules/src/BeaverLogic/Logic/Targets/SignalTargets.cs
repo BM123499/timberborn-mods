@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
 using Timberborn.Automation;
-using Timberborn.AutomationBuildings;
 using Timberborn.Illumination;
 using Timberborn.Localization;
 using UnityEngine;

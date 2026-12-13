@@ -40,17 +40,20 @@ using UnityEngine;
 namespace BeaverLogic.Logic {
 
   /// <summary>
-  /// A building's logic: rules ("When … → actions") and a default per setting (<see cref="RuleSet"/>). "Works" blocks
-  /// the building (a blocker of its own, next to the player's pause and the game's automation, so any of them
-  /// stops it); the other settings (recipe, gate, floodgate height, workers, priority, haulers, emptying) are set to
-  /// the state the rules pick. When the player changes a setting by hand, the logic stops setting it, so we never
-  /// fight the player; the other settings keep running.
+  /// A building's logic: rules ("When … → actions") and a default per setting (<see cref="RuleSet"/>).
+  /// Each check (<see cref="Evaluate"/>): the rules pick a state per setting, the variables are worked out, and the
+  /// states are applied. "Works" is a blocker of its own, next to the player's pause and the game's automation, so
+  /// any of them stops the building; the other settings are set on the building (<see cref="IStateTarget"/>).
+  /// A setting the player changes by hand is left alone from then on (<see cref="SettingRun"/>); the rest keep running.
   /// </summary>
   public partial class LogicBuilding : BaseComponent, IAwakableComponent, IInitializableEntity, IFinishedStateListener,
                                IUnfinishedStateListener, IDeletableEntity, IPersistentEntity, IPostLoadableEntity, IDuplicable<LogicBuilding> {
     public const string GlobalHeightPrefix = "global/";
 
-    /// <summary>What the logic last did to a setting (to notice the player changing it by hand).</summary>
+    /// <summary>
+    /// What the logic last did to a setting. If the building's state isn't <see cref="LastSet"/> at the next check,
+    /// someone else changed it: the setting stops until "Resume", an edit, or the logic is turned on again.
+    /// </summary>
     public sealed class SettingRun {
       /// <summary>The state the logic last set; null = none yet.</summary>
       public string LastSet;
@@ -519,7 +522,10 @@ namespace BeaverLogic.Logic {
       _services.Globals.RemoveAll(this);
     }
 
-    /// <summary>Runs the rules and applies them. Called by <see cref="LogicService"/> about once a second.</summary>
+    /// <summary>
+    /// Runs the rules and applies them. Called by <see cref="LogicService"/> every "ticks between checks", and at
+    /// once after an edit or a load.
+    /// </summary>
     public void Evaluate() {
       ApplyControl();
       if (!Running) {

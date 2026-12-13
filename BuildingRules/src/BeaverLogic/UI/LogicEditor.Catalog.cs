@@ -8,6 +8,7 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
+  // What the "+" slots offer for this building.
   public partial class LogicEditor {
     /// <summary>The conditions this building can use, under captions (a null factory is a caption).</summary>
     private IEnumerable<(string, Func<Node>)> ConditionFactories() {

@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace BeaverLogic.Logic {
 
+  // Saving, loading (with the first saves' format) and copy-settings.
   public partial class LogicBuilding {
     private static readonly ComponentKey Key = new("BeaverLogic.Program");
     private static readonly PropertyKey<string> ProgramKey = new("Program");

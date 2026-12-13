@@ -6,8 +6,8 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
+  // The dropdown and the picker window every choice opens in.
   public partial class LogicEditor {
-    // ---------------------------------------------------------------- picker
 
     private static VisualElement Icon(Sprite sprite) {
       if (sprite == null) {

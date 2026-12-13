@@ -21,6 +21,7 @@ using Timberborn.Workshops;
 
 namespace BeaverLogic.Logic {
 
+  // Which settings a building has, from its components.
   public partial class LogicBuilding {
     /// <summary>The settings this building has, found by its components. Called once, from Awake.</summary>
     private void FindTargets(Manufactory manufactory, StreamGauge gauge) {

@@ -180,7 +180,7 @@ namespace BeaverLogic.UI {
       done.style.minWidth = 110;
       done.style.minHeight = 32;
 
-      // What each setting is now: a strip of tiles under the header (not chips crowding the title row).
+      // What each setting is now: a strip of tiles under the header.
       _now = Layout.Row(8);
       _now.style.flexWrap = Wrap.NoWrap;  // one line: the tiles shrink, the rest are counted
       _now.style.paddingBottom = 10;
@@ -306,7 +306,6 @@ namespace BeaverLogic.UI {
       _panelStack.Pop(this);
     }
 
-    // ---------------------------------------------------------------- rendering
 
     private void Render() {
       using var timing = PerfKit.Measure("Beaver Logic editor render");

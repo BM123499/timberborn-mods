@@ -6,8 +6,8 @@ using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
 
+  // The formula of a variable action.
   public partial class LogicEditor {
-    // ---------------------------------------------------------------- variable values
 
     /// <summary>The value being edited for a variable action (parsed once, then changed in place); null for "keep".</summary>
     private ValueExpr ValueOf(RuleAction action) {
