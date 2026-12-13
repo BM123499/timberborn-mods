@@ -11,13 +11,16 @@ using UnityEngine;
 
 namespace BuildingRules.Logic {
 
-  internal sealed class GateTarget : IStateTarget {
+  internal sealed class GateTarget : IAutomaticTarget {
     public const string Open = "open";
     public const string Closed = "closed";
     private readonly Gate _gate;
     private readonly StateOption[] _options;
 
-    public GateTarget(Gate gate, ILoc loc) {
+    private readonly Func<string> _ruled;
+
+    public GateTarget(Gate gate, ILoc loc, Func<string> ruled) {
+      _ruled = ruled;
       _gate = gate;
       _options = new[] {
           new StateOption(Open, loc.T("BuildingRules.State.Open")),
@@ -28,12 +31,22 @@ namespace BuildingRules.Logic {
     public string Setting => Settings.Gate;
     public string TitleLocKey => "BuildingRules.Root.Gate";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _gate.OpenMode ? Open : _gate.ClosedMode ? Closed : null;
+    public bool Automatic => _gate.AutomatedMode;
+    public string Current => _gate.OpenMode ? Open : _gate.ClosedMode ? Closed : _ruled();
 
+    /// <summary>The caller has recorded the state: the game reads it back through the patch.</summary>
     public void Set(string id) {
-      if (id == Open) {
+      if (Automatic) {
+        _gate.Evaluate();
+      } else {
+        _gate.Automate();
+      }
+    }
+
+    public void Release(string state) {
+      if (state == Open) {
         _gate.Open();
-      } else if (id == Closed) {
+      } else {
         _gate.Close();
       }
     }
@@ -344,13 +357,16 @@ namespace BuildingRules.Logic {
   /// A water source regulator (built on a water or badwater source): open or closed. Its third mode, "Automated"
   /// (open while its wired signal is On), is the game's: a rule takes it out of that mode, as with the gate.
   /// </summary>
-  internal sealed class RegulatorTarget : IStateTarget {
+  internal sealed class RegulatorTarget : IAutomaticTarget {
     public const string Open = "open";
     public const string Closed = "closed";
     private readonly WaterSourceRegulator _regulator;
     private readonly StateOption[] _options;
 
-    public RegulatorTarget(WaterSourceRegulator regulator, ILoc loc) {
+    private readonly Func<string> _ruled;
+
+    public RegulatorTarget(WaterSourceRegulator regulator, ILoc loc, Func<string> ruled) {
+      _ruled = ruled;
       _regulator = regulator;
       _options = new[] {
           new StateOption(Open, loc.T("BuildingRules.State.Open")),
@@ -361,12 +377,21 @@ namespace BuildingRules.Logic {
     public string Setting => Settings.Regulator;
     public string TitleLocKey => "BuildingRules.Setting." + Settings.Regulator;
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _regulator.OpenMode ? Open : _regulator.ClosedMode ? Closed : null;
+    public bool Automatic => _regulator.AutomatedMode;
+    public string Current => _regulator.OpenMode ? Open : _regulator.ClosedMode ? Closed : _ruled();
 
     public void Set(string id) {
-      if (id == Open) {
+      if (Automatic) {
+        _regulator.Evaluate();
+      } else {
+        _regulator.Automate();
+      }
+    }
+
+    public void Release(string state) {
+      if (state == Open) {
         _regulator.Open();
-      } else if (id == Closed) {
+      } else {
         _regulator.Close();
       }
     }

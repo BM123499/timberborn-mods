@@ -31,6 +31,18 @@ namespace BuildingRules.Logic {
   }
 
   /// <summary>
+  /// A two-state setting of a building that also has the game's "Automatic" mode (gate, clutch, water source
+  /// regulator). While the rules set it the building is left on Automatic, and follows the rules in place of its wire
+  /// (Patches/AutomaticModePatches). The player leaving that mode is how they take it over.
+  /// </summary>
+  internal interface IAutomaticTarget : IStateTarget {
+    /// <summary>The building is on the game's "Automatic".</summary>
+    bool Automatic { get; }
+    /// <summary>Back to a plain mode, as the rules last had it: they stop setting it.</summary>
+    void Release(string state);
+  }
+
+  /// <summary>
   /// A setting that is a number (floodgate height, fill depth, outflow limit): an action takes any value in
   /// [0, <see cref="Max"/>], typed or stepped, not only one of <see cref="IStateTarget.Options"/> (presets for the
   /// pickers). Ids are the value in invariant culture; <see cref="Other"/> is a state that isn't a number ("no limit").

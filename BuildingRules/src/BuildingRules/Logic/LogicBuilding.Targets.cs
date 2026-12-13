@@ -35,7 +35,7 @@ namespace BuildingRules.Logic {
         Add(new RecipeTarget(manufactory, _loc));
       }
       if (GetComponent<Gate>() is { } gate && gate) {
-        Add(new GateTarget(gate, _loc));
+        Add(new GateTarget(gate, _loc, () => Ruled(Settings.Gate)));
       }
       if (GetComponent<Floodgate>() is { } floodgate && floodgate) {
         Add(new FloodgateTarget(floodgate, _loc));
@@ -59,7 +59,7 @@ namespace BuildingRules.Logic {
         Add(new EmptyingTarget(storage, GetComponent<StockpilePriority>(), _loc));
       }
       if (GetComponent<Clutch>() is { } clutch && clutch) {
-        Add(new ClutchTarget(clutch, _loc));
+        Add(new ClutchTarget(clutch, _loc, () => Ruled(Settings.Clutch)));
       }
       if (GetComponent<ITransmitter>() != null) {
         _output = GetComponent<Automator>();
@@ -83,7 +83,7 @@ namespace BuildingRules.Logic {
         Add(new PumpDepthTarget(pipe, pipeSpec, _loc));
       }
       if (GetComponent<WaterSourceRegulator>() is { } regulator && regulator) {
-        Add(new RegulatorTarget(regulator, _loc));
+        Add(new RegulatorTarget(regulator, _loc, () => Ruled(Settings.Regulator)));
       }
       // A water source of the map: dev mode only, as in the game's panel (its strength; contamination is left out:
       // the game doesn't save it and badtide rewrites it every tick).

@@ -59,6 +59,8 @@ namespace BuildingRules.Logic {
       public string LastSet;
       /// <summary>The player changed it by hand: not set until an edit or "turn on".</summary>
       public bool Stopped;
+      /// <summary>Set since it was loaded or started (not saved).</summary>
+      public bool Applied;
     }
 
     // Game services.
@@ -302,6 +304,20 @@ namespace BuildingRules.Logic {
 
     public string Observed(string setting) => StateNow(setting);
 
+    /// <summary>The state the rules hold a setting in; null when they don't (off, taken by hand, not set yet).</summary>
+    public string Ruled(string setting) =>
+        LogicControls && _runs.TryGetValue(setting, out var run) && !run.Stopped ? run.LastSet : null;
+
+    /// <summary>Forgets what was set and stopped; an "Automatic" building the rules held is given its mode back.</summary>
+    private void ClearRuns() {
+      foreach (var pair in _runs) {
+        if (!pair.Value.Stopped && pair.Value.LastSet != null && Target(pair.Key) is IAutomaticTarget { Automatic: true } target) {
+          target.Release(pair.Value.LastSet);
+        }
+      }
+      _runs.Clear();
+    }
+
     public bool AnyStopped {
       get {
         foreach (var run in _runs.Values) {
@@ -380,7 +396,7 @@ namespace BuildingRules.Logic {
       if (!IsSignalProducer || UsesModOutput == useMod) return;
       UsesModOutput = useMod;
       LogicOn = useMod;
-      _runs.Clear();
+      ClearRuns();
       UpdateSchedule();
       if (useMod) {
         if (!IsSite) AutomationControl.Write(_output, false);
@@ -472,7 +488,7 @@ namespace BuildingRules.Logic {
       _unreadableVariables = null;
       LogicOn = enabled;
       if (IsSignalProducer) UsesModOutput = enabled;
-      _runs.Clear();
+      ClearRuns();
       UpdateSchedule();
       ApplyControl();
       if (LogicOn) {
@@ -493,7 +509,7 @@ namespace BuildingRules.Logic {
         return;
       }
       LogicOn = enabled;
-      _runs.Clear();
+      ClearRuns();
       UpdateSchedule();
       if (LogicOn) {
         Evaluate();
@@ -665,15 +681,26 @@ namespace BuildingRules.Logic {
         return false;
       }
       var current = target.Current;
-      if (run.LastSet != null && current != run.LastSet) {
+      var automatic = target as IAutomaticTarget;
+      // By hand: the state isn't the one set, or an "Automatic" building was switched to a mode of the player's.
+      if (run.LastSet != null && (current != run.LastSet || run.Applied && automatic is { Automatic: false })) {
         run.Stopped = true;
         run.LastSet = null;
         return true;
       }
-      if (current != state) {
-        target.Set(state);
+      if (automatic != null) {
+        // Recorded first: the building reads the state from here. Set again after a load, when it may still be
+        // following its wire.
+        var changed = current != state || !automatic.Automatic || !run.Applied;
+        run.LastSet = state;
+        run.Applied = true;
+        if (changed) target.Set(state);
+      } else {
+        if (current != state) {
+          target.Set(state);
+        }
+        run.LastSet = target.Current ?? state;
       }
-      run.LastSet = target.Current ?? state;
       // Every round, not only on a change: a gate added to the row or ticked later follows too.
       if (floodgate) {
         FloodgateRow.Follow(floodgate, _services.Blocks);
