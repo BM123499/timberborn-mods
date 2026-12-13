@@ -5,7 +5,7 @@ Tell your buildings what to do. Pause a workshop when its storage is full, chang
 
 [h2]Write a rule in a few clicks[/h2]
 [list]
-[*]Select a building and click [b]Edit rules[/b] (the pencil). A rule is "when this is true, do that", built from blocks you pick from lists.
+[*]Select a building and click [b]Edit rules[/b] (the pencil). A rule is “when this is true, do that”, built from blocks you pick from lists.
 [*]Combine conditions with [b]All of these[/b], [b]Any of these[/b], [b]None of these[/b], at least or at most so many, nested as deep as you like.
 [*]Each block shows its current value, and the cards at the top show what the building will do, before you press Done.
 [*]Copy rules as text to reuse them or share them with other players.
