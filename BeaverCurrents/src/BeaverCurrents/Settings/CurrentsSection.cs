@@ -87,8 +87,11 @@ namespace BeaverCurrents.Settings {
 
     // The keys, without the "BeaverCurrents." prefix: these are written into maps too (MapGameplaySettings).
     private const string RoughnessId = "BedRoughnessThousandths", MomentumId = "WaterMomentum",
+        SpillwaysId = "RealisticSpillways",
         EasedStartPercentId = "EasedStartPercent", EasedStartDayId = "EasedStartFullDayStep";
-    internal static readonly string[] MapSettingIds = { RoughnessId, MomentumId, EasedStartPercentId, EasedStartDayId };
+    internal static readonly string[] MapSettingIds = {
+        RoughnessId, MomentumId, SpillwaysId, EasedStartPercentId, EasedStartDayId,
+    };
 
     /// <summary>
     /// Manning's n of the bed, walls and wetted ceilings in thousandths (25 = 0.025); 0 = off (Core/Friction).
@@ -98,6 +101,9 @@ namespace BeaverCurrents.Settings {
 
     /// <summary>How much of the flow is carried along with the water, in % (0 = off, the game's water).</summary>
     public readonly RangeIntModSetting WaterMomentumPercent;
+
+    /// <summary>Ledges, dams and floodgates pass only what a real crest does (Core/Weir).</summary>
+    public readonly ModSetting<bool> RealisticSpillways;
 
     /// <summary>Water sources start weaker and grow to full strength (Core/EasedStart).</summary>
     public readonly RangeIntModSetting EasedStartPercent;
@@ -143,6 +149,13 @@ namespace BeaverCurrents.Settings {
           + "0 = off (the game's water).\n"
           + "Water falling off a ledge keeps its speed into the water below.\n"
           + "Floodgates, dams and water under bridges keep the game's rules."));
+      RealisticSpillways = Toggle(SpillwaysId, false, Describe(
+          "Realistic spillways",
+          "Water has to pile up to get over a ledge, a levee, a dam or a floodgate, as in real life:\n"
+          + "about 0.7 m above the top for a river of 1 m³/s per tile of width. Lakes rise and fall with\n"
+          + "the river, and a wider spillway holds them lower.\n"
+          + "Lakes in existing games will rise: check your banks before turning it on.\n"
+          + "Off = the game's water."));
       EasedStartPercent = Slider(EasedStartPercentId, 100, 0, 100, Describe(
           "Water at the start (%)",
           "The map's water sources (clean and badwater) start at this share of their strength\n"

@@ -45,10 +45,35 @@ m³/s at any depth, and 8 times that under pressure. In deep water it is larger 
 - After: deep rivers run faster and shallower, so check the wheels' power again.
 
 ### 4. Weir rule for dams and gates
-The game pushes over a gate by the whole level difference, so the water behind a dam sits almost exactly at its
-top. A real free crest passes q = 1.7 H^1.5: about **0.7 m above the top** at 1 m³/s per metre of width.
+The game pushes over an edge by the whole level difference, so a lake sits too low: behind a Dam almost exactly at its
+top up to about 1 m³/s per metre of width, behind a ledge or levee about 0.3 m above per m³/s. A real free crest passes
+q = 1.7 H^1.5: a lake stands about **0.7 m above the top** at 1 m³/s (a channel running to the edge, about 0.47 m).
 - Gain: reservoirs rise with the river, and spillways matter.
 - Risk: it raises reservoirs in existing saves and can flood banks. Make it a setting, off by default.
+
+Prototyped in one row (`node tools/weir_1d.js`, 2026-12-13), with the game's gate rule. Lake above the top, m:
+
+| m³/s per metre | 0.25 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|
+| Textbook | 0.28 | 0.44 | 0.70 | 1.11 | 1.77 |
+| Game, 1 m ledge or levee | 0.08 | 0.15 | 0.31 | 0.61 | 1.23 |
+| Game, Dam (0.65 m) | 0.00 | 0.00 | 0.01 | 0.12 | 0.90 |
+| Rule, 1 m ledge or levee | 0.27 | 0.44 | 0.69 | 1.08 | 1.68 |
+| Rule, Dam | 0.27 | 0.43 | 0.68 | 1.05 | 1.63 |
+
+- No swinging, and the same level after a flood. A floodgate at 1.5 m behaves like the Dam.
+- Needed: the limit damped (else lakes swing by metres), and drowning judged from the head the flow needs (else the
+  level depends on the history). A sill drowned by an equal one loses almost no head, probably less than real.
+- Not tried: 2D, the mod's friction and momentum (friction should set most of a river's depth away from the edge),
+  pressure, wheels. The map edge counts as an edge, so rivers leaving the map stand deeper near the border.
+
+Built 2026-12-13 as "Realistic spillways" (off by default), not yet run in game. The mod's rule matches these levels on
+moving water (`WeirRiverTests`):
+- The thread-safe columns are enough: they are copied between ticks, so they are 0 or 1 substep old, and the prototype
+  stays steady and at the same levels with that. Copies 2-3 substeps old swing by metres, so there is no margin. (The
+  live array can be had from the `OutflowsUpdateTask` constructor if a game update changes the order.)
+- The flow record now runs whenever the setting is on. Faces under bridges, in caves and under pressure are left to
+  the game.
 
 ### 5. Momentum where it's skipped
 Water under pressure, above the base level (bridges, caves) and across a step in the floor carries no momentum

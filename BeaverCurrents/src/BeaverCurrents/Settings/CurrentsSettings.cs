@@ -41,6 +41,9 @@ namespace BeaverCurrents.Settings {
     public int WaterMomentumPercent => _water.WaterMomentumPercent.Value;
     public float WaterMomentum => System.Math.Max(0, System.Math.Min(300, WaterMomentumPercent)) / 100f;
 
+    /// <summary>"Realistic spillways": edges pass only what a real crest does (Core/Weir).</summary>
+    public bool RealisticSpillwaysOn => _water.RealisticSpillways.Value;
+
     /// <summary>"Water at the start": the map's water sources grow from a share to full strength; off at 100%.</summary>
     public bool EasedStartOn => _water.EasedStartPercent.Value < 100;
     /// <summary>The sources' strength on day 1 (0 .. 1 of the map's).</summary>

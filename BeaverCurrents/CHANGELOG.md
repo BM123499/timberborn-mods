@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- New setting "Realistic spillways" (off by default): water has to pile up to get over a ledge, a levee, a dam or a
+  floodgate, as much as it would in real life (about 0.7 m at 1 m³/s per tile of width), so lakes rise and fall with
+  the river and a wider spillway holds them lower. Water under bridges, in caves and under pressure keeps the game's
+  rules. Lakes in existing games rise when you turn it on.
 - The water readout at the mouse shows the pressure of water in a full tunnel or pipe: how far above the ceiling it
   would stand.
 - Spray and mist at the foot of waterfalls: ledges, dams and floodgates. More with more water and a higher drop,

@@ -54,6 +54,9 @@ namespace BeaverCurrents.Water {
     /// <summary>Water momentum (0 = off, 1 = real, scaled by <see cref="WaterMomentum.GravityShare"/>; up to 3).</summary>
     public static volatile float Strength;
 
+    /// <summary>"Realistic spillways" (Core/Weir): edges limit their flow, which needs the flow record too.</summary>
+    public static volatile bool Spillways;
+
     /// <summary>Record the accepted flows even with momentum off (the contamination overlay reads them).</summary>
     public static volatile bool RecordForOverlay;
 
@@ -116,11 +119,13 @@ namespace BeaverCurrents.Water {
       HeightLimits = _flowLimiterService.HeightLimits;
       LimitedDirections = _flowLimiterService.LimitedDirections;
       Strength = _settings.WaterMomentum;
+      Spillways = _settings.RealisticSpillwaysOn;
     }
 
     // The arrays are kept on unload: a water step still running never sees a missing one.
     public void Unload() {
       Strength = 0f;
+      Spillways = false;
       Stride = 0;
     }
 
@@ -215,17 +220,21 @@ namespace BeaverCurrents.Water {
     /// those faces follow the game's own dam rules, momentum leaves them alone. Same loop as the game's
     /// FlowLimitCalculator.GetHeightLimit.
     /// </summary>
-    internal static bool HeightLimited(int target, int waterBase, int waterHeight) {
+    internal static bool HeightLimited(int target, int waterBase, int waterHeight) =>
+        HeightLimit(target, waterBase, waterHeight) >= 0f;
+
+    /// <summary>The first such limit: the top of the gate or dam above the target column's floor (m), else -1.</summary>
+    internal static float HeightLimit(int target, int waterBase, int waterHeight) {
       var limits = HeightLimits;
       var verticalStride = VerticalStride;
       var length = limits.AsSpan.Length;
       for (var z = waterBase; z < waterHeight; z++) {
         var i = target + z * verticalStride;
         if (i >= 0 && i < length && limits[i] >= 0f) {
-          return true;
+          return limits[i];
         }
       }
-      return false;
+      return -1f;
     }
 
     /// <summary>

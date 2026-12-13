@@ -16,8 +16,9 @@ namespace BeaverCurrents.Patches {
   ///    momentum at its foot. Base-level columns on the same floor only; dams, gates and pressure keep the game's rules.
   /// 2. Water wheels hold the water back by their head loss (WheelDragMap, Core/WheelBetz).
   /// 3. Bed, wall and ceiling friction (Core/Friction), solved implicitly so it never reverses the flow.
-  /// Under pressure, 2 and 3 are scaled like the game's own push (Core/PressureShare).
-  /// Steps 2 and 3 change only positive flows (dam corrections, never positive, are left alone).
+  /// 4. With "Realistic spillways", an edge passes at most what a real crest does (Core/Weir): base-level columns open to the sky.
+  /// Under pressure, 2 and 3 are scaled like the game's own push (Core/PressureShare), and 4 does nothing.
+  /// Steps 2 to 4 change only positive flows (dam corrections, never positive, are left alone).
   /// <see cref="AcceptedFlowsPatch"/> records the outflows the game accepts, for momentum's next step.
   /// </summary>
   [HarmonyPatch]
@@ -59,6 +60,42 @@ namespace BeaverCurrents.Patches {
         }
       }
       DragAndFriction(index3D, origin, target, targetIndex3D, ref __result);
+      if (WaterMomentumState.Spillways && __result > 0f && origin == index3D && target == targetIndex3D) {
+        LimitAtEdge(origin, target, ref __result);
+      }
+    }
+
+    // An edge is a step in the floor either way, or a floodgate or dam on the target. The columns are this tick's copy,
+    // 0 or 1 substeps old: the limit is steady with that, not with older ones (tools/weir_1d.js).
+    private static void LimitAtEdge(int origin, int target, ref float result) {
+      var stride = WaterMomentumState.Stride;
+      var direction = stride > 0 ? WaterMomentumState.Direction(target - origin, stride) : -1;
+      if (direction < 0) {
+        return;
+      }
+      var flows = WaterMomentumState.LastFlows.Capture(stride);
+      var own = flows.LastOutflow(origin, direction);
+      if (own < 0f || origin >= flows.ColumnCount || target >= flows.ColumnCount) {
+        return;
+      }
+      ref readonly var a = ref flows.Column(origin);
+      ref readonly var b = ref flows.Column(target);
+      // Covered water (under a bridge, in a cave) and water under pressure keep the game's rules. A dam's or
+      // floodgate's own horizontal obstacle is at its base: the water on it stays open to the sky.
+      var sky = FrictionState.OpenSkyCeiling;
+      if (a.Ceiling < sky || b.Ceiling < sky || a.Overflow > 0f || b.Overflow > 0f) {
+        return;
+      }
+      int floor = Math.Max(a.Floor, b.Floor);
+      var gate = WaterMomentumState.HeightLimit(target, floor, (int) Math.Ceiling(a.Floor + a.WaterDepth));
+      if (gate < 0f && a.Floor == b.Floor) {
+        return;
+      }
+      // The game measures a gate's top from the target's floor.
+      var crest = gate >= 0f ? Math.Max(floor, b.Floor + gate) : floor;
+      var back = flows.LastOutflow(target, WaterMomentumState.Opposite(direction));
+      result = Weir.Limit(result, a.Floor + a.WaterDepth - crest, GameCarried(own, back), a.WaterDepth,
+                          b.Floor + b.WaterDepth - crest, WaterMomentumState.DeltaTime);
     }
 
     // Conventions. WaterMomentum names a face by the cell on its low side (lower x or y) and signs its flows along
@@ -266,7 +303,8 @@ namespace BeaverCurrents.Patches {
     private static void Postfix(int index, int index3D) {
       var flows = Flows;
       if (index == index3D && flows != null
-          && (WaterMomentumState.Strength > 0f || WaterMomentumState.RecordForOverlay)) {
+          && (WaterMomentumState.Strength > 0f || WaterMomentumState.Spillways
+              || WaterMomentumState.RecordForOverlay)) {
         RecordColumn(flows, index);
       }
     }
