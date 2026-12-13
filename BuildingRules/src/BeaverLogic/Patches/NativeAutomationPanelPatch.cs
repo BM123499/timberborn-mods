@@ -9,6 +9,7 @@ using Timberborn.BaseComponentSystem;
 using UnityEngine.UIElements;
 
 namespace BeaverLogic.UI {
+
   /// <summary>Hide native producer settings after the game refreshes them; restore styles on selection changes.</summary>
   [HarmonyPatch]
   internal static class NativeAutomationPanelPatch {
@@ -70,4 +71,5 @@ namespace BeaverLogic.UI {
       state.Hidden = hide;
     }
   }
+
 }

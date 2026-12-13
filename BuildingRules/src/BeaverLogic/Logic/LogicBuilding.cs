@@ -2,49 +2,40 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
+using TimberProfiler.Metrics;
 using Timberborn.Attractions;
 using Timberborn.Automation;
-using Timberborn.EnterableSystem;
-using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.AutomationBuildings;
-using Timberborn.Illumination;
 using Timberborn.BaseComponentSystem;
-using Timberborn.BlockingSystem;
 using Timberborn.BlockSystem;
+using Timberborn.BlockingSystem;
 using Timberborn.Buildings;
 using Timberborn.ConstructionSites;
-using Timberborn.Reproduction;
 using Timberborn.Debugging;
-using Timberborn.DistributionSystem;
-using Timberborn.DwellingSystem;
 using Timberborn.DuplicationSystem;
-using Timberborn.Explosions;
-using Timberborn.FireworkSystem;
-using Timberborn.InventorySystem;
-using Timberborn.Stockpiles;
+using Timberborn.DwellingSystem;
 using Timberborn.Emptying;
+using Timberborn.EnterableSystem;
 using Timberborn.EntityNaming;
 using Timberborn.EntitySystem;
+using Timberborn.FireworkSystem;
 using Timberborn.GameDistricts;
-using Timberborn.Gathering;
+using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.Goods;
-using Timberborn.Hauling;
-using Timberborn.MechanicalSystem;
-using Timberborn.Planting;
-using Timberborn.PowerManagement;
-using Timberborn.StockpilePrioritySystem;
+using Timberborn.Illumination;
+using Timberborn.InventorySystem;
 using Timberborn.Localization;
-using Timberborn.Persistence;
+using Timberborn.MechanicalSystem;
+using Timberborn.Reproduction;
 using Timberborn.StatusSystem;
+using Timberborn.Stockpiles;
 using Timberborn.WaterBuildings;
 using Timberborn.WaterSourceSystem;
 using Timberborn.Wonders;
-using Timberborn.Fields;
-using Timberborn.Workshops;
 using Timberborn.WorkSystem;
+using Timberborn.Workshops;
 using Timberborn.WorldPersistence;
 using UnityEngine;
-using TimberProfiler.Metrics;
 
 namespace BeaverLogic.Logic {
 
@@ -55,24 +46,8 @@ namespace BeaverLogic.Logic {
   /// the state the rules pick. When the player changes a setting by hand, the logic stops setting it, so we never
   /// fight the player; the other settings keep running.
   /// </summary>
-  public class LogicBuilding : BaseComponent, IAwakableComponent, IInitializableEntity, IFinishedStateListener,
+  public partial class LogicBuilding : BaseComponent, IAwakableComponent, IInitializableEntity, IFinishedStateListener,
                                IUnfinishedStateListener, IDeletableEntity, IPersistentEntity, IPostLoadableEntity, IDuplicable<LogicBuilding> {
-
-    private static readonly ComponentKey Key = new("BeaverLogic.Program");
-    private static readonly PropertyKey<string> ProgramKey = new("Program");
-    private static readonly PropertyKey<bool> EnabledKey = new("Enabled");
-    private static readonly PropertyKey<bool> ModOutputKey = new("ModOutput");
-    private Automator _output;
-    public bool IsSignalProducer => _output;
-    public bool UsesModOutput { get; private set; }
-    public bool ColorLocked => GetComponent<CustomizableIlluminator>() is { } light && light && light.IsLocked;
-    private static readonly PropertyKey<string> LastSetKey = new("LastSet");
-    private static readonly PropertyKey<string> SettingsKey = new("Settings");
-    private static readonly PropertyKey<string> VariablesKey = new("Variables");
-    private static readonly PropertyKey<int> FinishedBatchesKey = new("FinishedBatches");
-
-    /// <summary>The "paused" state of the first saves' recipe programs (now a "works" action).</summary>
-    private const string OldPausedState = "paused";
     public const string GlobalHeightPrefix = "global/";
 
     /// <summary>What the logic last did to a setting (to notice the player changing it by hand).</summary>
@@ -83,6 +58,7 @@ namespace BeaverLogic.Logic {
       public bool Stopped;
     }
 
+    // Game services.
     private readonly ILoc _loc;
     private readonly IGoodService _goods;
     private readonly ReadingServices _services;
@@ -91,29 +67,38 @@ namespace BeaverLogic.Logic {
     private readonly DevModeManager _devMode;
     private readonly WaterStrengthService _waterStrengths;
     private readonly IlluminationService _illumination;
-    /// <summary>A map's water source (not a building): its logic is shown and edited only in dev mode.</summary>
-    private bool _devOnlyEntity;
+    private readonly BadgeMaker _badges;
+    private readonly NoticeSounds _sounds;
 
+    // The building's parts, found in Awake (null when it hasn't them).
     private BlockObject _blockObject;
     private BlockableObject _blockableObject;
     private PausableBuilding _pausableBuilding;
-    private bool _hasFinishedPausable;
-    private bool _hasUnfinishedPausable;
     private ConstructionSite _site;
-    /// <summary>Nothing to control once built (a path, a levee): only the warning, so no panel until it has rules.</summary>
-    private bool _bare;
+    private Automator _output;
     private AutoEmptiableBlockerToggle _emptiableToggle;
     private StatusToggle _pausedStatus;
     private NoticeTarget _notice;
     /// <summary>A powered workshop's power use (null elsewhere): ours alone, like the warning.</summary>
     private PowerUse _powerUse;
-    private readonly BadgeMaker _badges;
-    private readonly NoticeSounds _sounds;
-    private bool _blocking;
+    private bool _hasFinishedPausable;
+    private bool _hasUnfinishedPausable;
+    /// <summary>Nothing to control once built (a path, a levee): only the warning, so no panel until it has rules.</summary>
+    private bool _bare;
+    /// <summary>A map's water source (not a building): its logic is shown and edited only in dev mode.</summary>
+    private bool _devOnlyEntity;
+
+    // What it can set.
     private readonly Dictionary<string, IStateTarget> _targets = new();
     private readonly List<string> _available = new();
     private readonly HashSet<string> _devOnly = new();
     private StateOption[] _worksOptions = Array.Empty<StateOption>();
+
+    // The program and what running it keeps.
+    public RuleSet Rules { get; private set; } = new();
+    private PreparedRules _prepared;
+    public bool LogicOn { get; private set; }
+    public bool UsesModOutput { get; private set; }
     private readonly Dictionary<string, SettingRun> _runs = new();
     /// <summary>This building's own variables (one never set reads 0).</summary>
     private readonly Dictionary<string, float> _locals = new();
@@ -123,21 +108,24 @@ namespace BeaverLogic.Logic {
     /// <summary>Two evaluations, filled in turn: <see cref="Last"/> stays whole while the next one is worked out.</summary>
     private readonly RuleEvaluation[] _evaluations = { new(), new() };
     private int _nextEvaluation;
-    private PreparedRules _prepared;
+    /// <summary>The last evaluation: null before the first, or while off.</summary>
+    public RuleEvaluation Last { get; private set; }
     private int _finishedBatches;
+    private bool _blocking;
+    private bool? _wasSynchronized;
+
+    // A saved program this version can't read, kept to be saved again.
     private string _unreadableProgram;
     private string _unreadableSettings;
     private string _unreadableVariables;
     private string _unreadableLastSet;
     private bool _unreadableEnabled;
 
-    public RuleSet Rules { get; private set; } = new();
-    public bool LogicOn { get; private set; }
+    public bool IsSignalProducer => _output;
+    public bool ColorLocked => GetComponent<CustomizableIlluminator>() is { } light && light && light.IsLocked;
+
     public string UnreadableProgram => _unreadableProgram;
     public BuildingReadings Readings { get; private set; }
-
-    /// <summary>The last evaluation: null before the first, or while off.</summary>
-    public RuleEvaluation Last { get; private set; }
 
     public bool IsFinished => _blockObject && _blockObject.IsFinished;
 
@@ -202,133 +190,8 @@ namespace BeaverLogic.Logic {
       _pausedStatus = StatusToggle.CreatePriorityStatusWithFloatingIcon("PausedByAutomation", _loc.T("BeaverLogic.Status.Paused"));
 
       var manufactory = GetComponent<Manufactory>();
-      if (manufactory) {
-        manufactory.RecipeChanged += (_, _) => _finishedBatches = 0;
-        manufactory.ProductionFinished += (_, _) => {
-          if (_finishedBatches < int.MaxValue) _finishedBatches++;
-        };
-      }
-      if (manufactory && manufactory.ProductionRecipes.Length > 1) {
-        Add(new RecipeTarget(manufactory, _loc));
-      }
-      if (GetComponent<Gate>() is { } gate && gate) {
-        Add(new GateTarget(gate, _loc));
-      }
-      if (GetComponent<Floodgate>() is { } floodgate && floodgate) {
-        Add(new FloodgateTarget(floodgate, _loc));
-      }
-      if (GetComponent<Workplace>() is { } workplace && workplace && workplace.MaxWorkers > 1) {
-        Add(new WorkersTarget(workplace, _loc));
-      }
-      // Only where both may work (not where the spec allows a single type, like the bot assembler's).
-      if (GetComponent<WorkplaceWorkerType>() is { } workerType && workerType
-          && GetComponent<WorkplaceSpec>() is { } workplaceSpec && !workplaceSpec.DisallowOtherWorkerTypes) {
-        Add(new WorkerTypeTarget(workerType, _loc));
-      }
-      if (GetComponent<WorkplacePriority>() is { } priority && priority) {
-        Add(new PriorityTarget(priority, _loc));
-      }
-      if (GetComponent<HaulPrioritizable>() is { } haul && haul) {
-        Add(new HaulersTarget(haul, _loc));
-      }
-      // Storage only: a building that empties itself while paused (AutoEmptiable) would fight the control.
-      if (GetComponent<Emptiable>() is { } storage && storage && !GetComponent<AutoEmptiable>()) {
-        Add(new EmptyingTarget(storage, GetComponent<StockpilePriority>(), _loc));
-      }
-      if (GetComponent<Clutch>() is { } clutch && clutch) {
-        Add(new ClutchTarget(clutch, _loc));
-      }
-      if (GetComponent<ITransmitter>() != null) {
-        _output = GetComponent<Automator>();
-        Add(new SignalTarget(_output, _loc));
-      }
-      if (GetComponent<CustomizableIlluminator>() is { } light && light) {
-        Add(new ColorTarget(light, _illumination, _loc));
-      }
-      if (GetComponent<FillValve>() is { } fillValve && fillValve) {
-        Add(new FillValveTarget(fillValve, _loc));
-      }
-      if (GetComponent<ThrottlingValve>() is { } valve && valve) {
-        Add(new ValveTarget(valve, _loc));
-      }
-      // Mechanical pumps: fluid and flow rate; every pump with a pipe (mechanical or worked): its depth limit.
-      if (GetComponent<WaterMover>() is { } mover && mover) {
-        Add(new PumpFluidTarget(mover, _loc));
-        Add(new PumpFlowTarget(mover, _loc));
-      }
-      if (GetComponent<WaterInputPipeCoordinates>() is { } pipe && pipe && GetComponent<WaterInputPipeSpec>() is { } pipeSpec) {
-        Add(new PumpDepthTarget(pipe, pipeSpec, _loc));
-      }
-      if (GetComponent<WaterSourceRegulator>() is { } regulator && regulator) {
-        Add(new RegulatorTarget(regulator, _loc));
-      }
-      // A water source of the map: dev mode only, as in the game's panel (its strength; contamination is left out:
-      // the game doesn't save it and badtide rewrites it every tick).
-      if (GetComponent<WaterSource>() is { } source && source) {
-        Add(new WaterStrengthTarget(source, _waterStrengths, _loc));
-        _devOnly.Add(Settings.WaterStrength);
-        _devOnlyEntity = true;
-      }
-      if (GetComponent<FarmHouse>() is { } farmHouse && farmHouse) {
-        Add(new FarmWorkTarget(farmHouse, _loc));
-      }
-      if (GetComponent<DistrictDefaultWorkerType>() is { } districtWorkerType && districtWorkerType) {
-        Add(new DistrictWorkerTypeTarget(districtWorkerType, _loc));
-      }
-      if (GetComponent<PlantablePrioritizer>() is { } planting && planting
-          && GetComponent<PlanterBuilding>() is { } planter && planter) {
-        Add(new PlantingTarget(planting, planter, _loc));
-      }
-      if (GetComponent<GatherablePrioritizer>() is { } gathering && gathering
-          && GetComponent<GathererFlag>() is { } flag && flag) {
-        Add(new GatheringTarget(gathering, flag, _loc, _goods));
-      }
-      // The district centre: import and export, a setting per good.
-      if (GetComponent<DistrictDistributionSetting>() is { } district && district) {
-        foreach (var good in _goods.Goods) {
-          Add(new ImportTarget(district, good, _loc));
-          Add(new ExportTarget(district, good, _loc));
-        }
-      }
-      if (GetComponent<SingleGoodAllower>() is { } allower && allower && GetComponent<Stockpile>() is { } stockpile && stockpile) {
-        Add(new StoredGoodTarget(allower, stockpile, _loc, _goods));
-      }
-      if (GetComponent<FireworkLauncher>() is { } launcher && launcher) {
-        Add(new FireworkTarget(launcher, _fireworks));
-        Add(new FireworkModeTarget(launcher, _loc));
-        Add(new WholeNumberTarget(Settings.FireworkHeading, FireworkLimits.MinHeading, FireworkLimits.MaxHeading, 5, "°",
-            "BeaverLogic.State.Degrees", () => launcher.Heading, launcher.SetHeading, _loc, -90, 0, 90, 180));
-        Add(new WholeNumberTarget(Settings.FireworkPitch, FireworkLimits.MinPitch, FireworkLimits.MaxPitch, 1, "°",
-            "BeaverLogic.State.Degrees", () => launcher.Pitch, launcher.SetPitch, _loc, -30, -15, 0, 15, 30));
-        Add(new WholeNumberTarget(Settings.FireworkDistance, FireworkLimits.MinFlightDistance, FireworkLimits.MaxFlightDistance, 1,
-            "m", "BeaverLogic.State.Meters", () => launcher.FlightDistance, launcher.SetFlightDistance, _loc, 10, 20, 30, 40));
-      }
-      if (GetComponent<Dynamite>() is { } dynamite && dynamite) {
-        Add(new DynamiteTarget(dynamite, _loc));
-      }
-      if (DetonatorTarget.Of(this, _loc) is { } detonator) {
-        Add(detonator);
-      }
-      if (GetComponent<UnstableCore>() is { } core && core) {
-        // The game shows these only in dev mode or the map editor (UnstableCoreFragment, UnstableCoreDebugFragment).
-        Add(new CoreDetonateTarget(core, _loc));
-        Add(new WholeNumberTarget(Settings.CoreRadius, core.MinExplosionRadius, core.MaxExplosionRadius, 1, "m",
-            "BeaverLogic.State.Meters", () => core.ExplosionRadius, core.SetRadius, _loc,
-            core.MinExplosionRadius, core.MaxExplosionRadius));
-        _devOnly.Add(Settings.Detonate);
-        _devOnly.Add(Settings.CoreRadius);
-      }
-      if (GetComponent<PowerUse>() is { } powerUse && powerUse && powerUse.Applies) {
-        _powerUse = powerUse;
-        Add(new WholeNumberTarget(Settings.PowerUse, 0, PowerUse.Full, 5, "%", "BeaverLogic.State.Percent",
-            () => powerUse.Percent, powerUse.Set, _loc, 25, 50, 75, 100));
-      }
       var gauge = GetComponent<StreamGauge>();
-      if (gauge) {
-        Add(new DepthResetTarget(gauge, _loc));
-      }
-      _notice = new NoticeTarget(_loc, _badges, _sounds);
-      Add(_notice);
+      FindTargets(manufactory, gauge);
       _bare = !_hasFinishedPausable && _targets.Count == 1;
       if (_pausableBuilding && _blockableObject && (_hasFinishedPausable || _hasUnfinishedPausable)) {
         _available.Add(Settings.Works);
@@ -483,8 +346,6 @@ namespace BeaverLogic.Logic {
       UpdateSchedule();
       ApplyControl();
     }
-
-    private bool? _wasSynchronized;
 
     /// <summary>A floodgate whose own rules set its height (a synchronized neighbour leaves it alone).</summary>
     public bool ControlsHeight => LogicControls
@@ -864,121 +725,9 @@ namespace BeaverLogic.Logic {
       }
     }
 
-    public void Save(IEntitySaver entitySaver) {
-      // Every path and levee has one of these: save nothing until there is something to keep.
-      if (_bare && Rules.IsEmpty && _unreadableProgram == null) return;
-      var saver = entitySaver.GetComponent(Key);
-      if (IsSignalProducer) saver.Set(ModOutputKey, UsesModOutput);
-      if (_unreadableProgram != null) {
-        saver.Set(ProgramKey, _unreadableProgram);
-        saver.Set(EnabledKey, _unreadableEnabled);
-        if (_unreadableSettings != null) saver.Set(SettingsKey, _unreadableSettings);
-        if (_unreadableVariables != null) saver.Set(VariablesKey, _unreadableVariables);
-        if (_unreadableLastSet != null) saver.Set(LastSetKey, _unreadableLastSet);
-        return;
-      }
-      saver.Set(ProgramKey, RuleText.Write(Rules));
-      saver.Set(EnabledKey, LogicOn);
-      saver.Set(FinishedBatchesKey, _finishedBatches);
-      var runs = _runs.Where(p => p.Value.LastSet != null || p.Value.Stopped)
-          .Select(p => $"{Uri.EscapeDataString(p.Key)}|{(p.Value.LastSet == null ? "" : "=" + Uri.EscapeDataString(p.Value.LastSet))}|{(p.Value.Stopped ? 1 : 0)}");
-      saver.Set(SettingsKey, string.Join("\n", runs));
-      // Variables: "v|name|value" (this building's) and "g|name|value" (what it gives a global one).
-      var variables = _locals.Select(p => ("v", p.Key, p.Value))
-          .Concat(_services.Globals.NamesOf(this).Select(n => ("g", n, _services.Globals.TryGet(n, this, out var v) ? v : 0f)))
-          .Select(t => $"{t.Item1}|{Uri.EscapeDataString(t.Item2)}|{t.Item3.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}");
-      saver.Set(VariablesKey, string.Join("\n", variables));
-    }
-
-    public void Load(IEntityLoader entityLoader) {
-      if (!entityLoader.TryGetComponent(Key, out var loader)) {
-        return;
-      }
-      UsesModOutput = IsSignalProducer && loader.Has(ModOutputKey) && loader.Get(ModOutputKey);
-      _finishedBatches = loader.Has(FinishedBatchesKey) ? loader.Get(FinishedBatchesKey) : 0;
-      if (loader.Has(ProgramKey)) {
-        var text = loader.Get(ProgramKey);
-        if (!RuleText.TryRead(text, out var rules, FirstSaveSetting)) {
-          _unreadableProgram = text;
-          _unreadableSettings = loader.Has(SettingsKey) ? loader.Get(SettingsKey) : null;
-          _unreadableVariables = loader.Has(VariablesKey) ? loader.Get(VariablesKey) : null;
-          _unreadableLastSet = loader.Has(LastSetKey) ? loader.Get(LastSetKey) : null;
-          _unreadableEnabled = loader.Has(EnabledKey) && loader.Get(EnabledKey);
-          LogicOn = false;
-          UpdateSchedule();
-          Debug.LogWarning($"[BeaverLogic] {DisplayName} has logic this version can't read; its saved program is preserved.");
-          return;
-        }
-        Rules = Supported(rules);
-        Prepare();
-      }
-      LogicOn = loader.Has(EnabledKey) && loader.Get(EnabledKey);
-      if (IsSignalProducer) {
-        UsesModOutput &= LogicOn;
-        LogicOn = UsesModOutput;
-      }
-      UpdateSchedule();
-      _runs.Clear();
-      if (loader.Has(SettingsKey)) {
-        foreach (var line in loader.Get(SettingsKey).Split('\n')) {
-          var parts = line.Split('|');
-          if (parts.Length == 3) {
-            _runs[Uri.UnescapeDataString(parts[0])] = new SettingRun {
-                LastSet = parts[1].Length == 0 ? null : Uri.UnescapeDataString(parts[1].Substring(1)),
-                Stopped = parts[2] == "1",
-            };
-          }
-        }
-      } else if (loader.Has(LastSetKey) && Rules.UsedSettings().FirstOrDefault(s => s != Settings.Works) is { } setting) {
-        var lastSet = loader.Get(LastSetKey);
-        _runs[setting] = new SettingRun { LastSet = lastSet == OldPausedState ? null : lastSet };
-      }
-      _locals.Clear();
-      if (loader.Has(VariablesKey)) {
-        foreach (var line in loader.Get(VariablesKey).Split('\n')) {
-          var parts = line.Split('|');
-          if (parts.Length != 3 || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float,
-                  System.Globalization.CultureInfo.InvariantCulture, out var value)) {
-            continue;
-          }
-          var name = Uri.UnescapeDataString(parts[1]);
-          if (parts[0] == "g") {
-            _services.Globals.Set(name, this, value);
-          } else if (parts[0] == "v") {
-            _locals[name] = value;
-          }
-        }
-      }
-    }
-
-    /// <summary>
-    /// The first saves had one program: "works when…", or the building's one several-state setting, whose
-    /// "paused" rows are dropped ("works" does that now).
-    /// </summary>
-    private string FirstSaveSetting(BlockProgram program) {
-      if (program.Mode == ProgramMode.WorksWhen) {
-        return CanPause ? Settings.Works : null;
-      }
-      program.Rows.RemoveAll(r => r.State == OldPausedState);
-      var setting = _targets.Keys.FirstOrDefault(s => s is Settings.Recipe or Settings.Gate or Settings.Floodgate);
-      if (setting != null && program.Otherwise == OldPausedState) {
-        program.Otherwise = Current(setting);
-      }
-      return setting;
-    }
-
-    public void DuplicateFrom(LogicBuilding source) {
-      UsesModOutput = IsSignalProducer && source.UsesModOutput;
-      // The rules, not the values: its variables start again.
-      _locals.Clear();
-      _finishedBatches = 0;
-      _services.Globals.RemoveAll(this);
-      SetProgram(RuleText.Copy(source.Rules), source.LogicOn);
-      if (IsSignalProducer && !UsesModOutput && !IsSite) AutomationControl.RestoreNative(_output);
-    }
-
     public string DisplayName => GetComponent<NamedEntity>() is { } named ? named.EntityName : "a building";
     public string DistrictName => GetComponent<DistrictBuilding>() is { } building
         && building.GetInstantOrConstructionDistrict() is { } district ? district.DistrictName : "";
   }
+
 }

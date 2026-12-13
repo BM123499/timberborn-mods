@@ -1,108 +1,32 @@
 using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
+using TimberProfiler.Metrics;
 using Timberborn.Attractions;
 using Timberborn.Automation;
-using Timberborn.EnterableSystem;
-using Timberborn.GoodConsumingBuildingSystem;
-using Timberborn.NeedSystem;
-using Timberborn.Wellbeing;
 using Timberborn.BlockSystem;
 using Timberborn.ConstructionSites;
-using Timberborn.Reproduction;
 using Timberborn.DwellingSystem;
-using Timberborn.MechanicalSystem;
-using Timberborn.PopulationWorkStatistics;
-using Timberborn.ScienceSystem;
-using Timberborn.Stockpiles;
-using Timberborn.GameCycleSystem;
+using Timberborn.EnterableSystem;
 using Timberborn.GameDistricts;
-using Timberborn.Goods;
+using Timberborn.GoodConsumingBuildingSystem;
 using Timberborn.GoodsSampling;
-using Timberborn.InventorySystem;
-using Timberborn.Planting;
-using Timberborn.Population;
 using Timberborn.HazardousWeatherSystem;
+using Timberborn.InventorySystem;
+using Timberborn.MechanicalSystem;
+using Timberborn.NeedSystem;
+using Timberborn.Population;
+using Timberborn.PopulationWorkStatistics;
+using Timberborn.Reproduction;
 using Timberborn.ResourceCountingSystem;
-using Timberborn.TimeSystem;
-using Timberborn.WaterSystem;
+using Timberborn.Stockpiles;
 using Timberborn.WaterBuildings;
-using Timberborn.WeatherSystem;
-using Timberborn.WorkSystem;
 using Timberborn.Wonders;
+using Timberborn.WorkSystem;
 using Timberborn.Workshops;
 using UnityEngine;
-using TimberProfiler.Metrics;
 
 namespace BeaverLogic.Logic {
-
-  /// <summary>The game services every building's readings use (one instance, shared).</summary>
-  public class ReadingServices {
-    public readonly ResourceCountingService ResourceCounting;
-    public readonly IGoodService Goods;
-    public readonly WeatherService Weather;
-    public readonly HazardousWeatherService HazardousWeather;
-    public readonly GameCycleService GameCycle;
-    public readonly IDayNightCycle DayNight;
-    public readonly WorkingHoursManager WorkingHours;
-    public readonly IThreadSafeWaterMap WaterMap;
-    public readonly ScienceService Science;
-    public readonly DistrictCenterRegistry Districts;
-    public readonly DistrictFinder DistrictFinder;
-    public readonly SignalFinder Signals;
-    public readonly WellbeingService Wellbeing;
-    /// <summary>The whole settlement's daily samples (the game's statistics window).</summary>
-    public readonly GlobalGoodSamplingRegistry GlobalSamples;
-    public readonly IBlockService Blocks;
-    public readonly GlobalVariables Globals;
-    public readonly PlantingService Planting;
-    private readonly PopulationService _population;
-    private readonly PopulationDataCollector _collector;
-    private readonly Dictionary<DistrictCenter, (int Frame, PopulationData Data)> _districtPopulations = new();
-
-    /// <summary>The counts the game's population counter shows, of one district, collected once per frame.</summary>
-    public PopulationData PopulationOf(DistrictCenter district) {
-      if (!_districtPopulations.TryGetValue(district, out var cached)) {
-        cached = (-1, new PopulationData());
-      }
-      if (cached.Frame != Time.frameCount) {
-        _collector.CollectData(district, cached.Data);
-        _districtPopulations[district] = (Time.frameCount, cached.Data);
-      }
-      return cached.Data;
-    }
-
-    /// <summary>The same counts for the whole settlement (the game keeps them).</summary>
-    public PopulationData GlobalPopulation => _population.GlobalPopulationData;
-
-    public ReadingServices(ResourceCountingService resourceCounting, IGoodService goods, WeatherService weather,
-                           HazardousWeatherService hazardousWeather, GameCycleService gameCycle,
-                           IDayNightCycle dayNight, WorkingHoursManager workingHours, IThreadSafeWaterMap waterMap,
-                           ScienceService science, DistrictCenterRegistry districts,
-                           GlobalGoodSamplingRegistry globalSamples, DistrictFinder districtFinder,
-                           WellbeingService wellbeing, IBlockService blocks, GlobalVariables globals, PlantingService planting,
-                           PopulationService population, PopulationDataCollector collector, SignalFinder signals) {
-      Signals = signals;
-      Planting = planting;
-      _population = population;
-      _collector = collector;
-      Globals = globals;
-      Blocks = blocks;
-      Wellbeing = wellbeing;
-      Districts = districts;
-      DistrictFinder = districtFinder;
-      GlobalSamples = globalSamples;
-      ResourceCounting = resourceCounting;
-      Goods = goods;
-      Weather = weather;
-      HazardousWeather = hazardousWeather;
-      GameCycle = gameCycle;
-      DayNight = dayNight;
-      WorkingHours = workingHours;
-      WaterMap = waterMap;
-      Science = science;
-    }
-  }
 
   /// <summary>What a building's program reads: its district, its own stock, the water at it, the season.</summary>
   public sealed class BuildingReadings : IReadings {
@@ -736,4 +660,5 @@ namespace BeaverLogic.Logic {
       }
     }
   }
+
 }
