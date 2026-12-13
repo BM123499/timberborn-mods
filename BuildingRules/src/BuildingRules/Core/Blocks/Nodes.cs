@@ -377,13 +377,19 @@ namespace BuildingRules.Core.Blocks {
       _ => !InRange(v),
     };
 
+    /// <summary>
+    /// Whether the restart value does anything: it has to be under the threshold for "below" and over it for
+    /// "above". On the other side the block would flip on every check, so it counts as none.
+    /// </summary>
+    public bool Latches => Restart is { } r && Ordered(Direction) && (Downward(Direction) ? r < Threshold : r > Threshold);
+
     public override bool Evaluate(IReadings readings, out float? reading) {
       reading = ReadValue(readings);
       if (reading == null) {
         return false;
       }
       var v = reading.Value;
-      if (Restart == null || !Ordered(Direction)) {
+      if (!Latches) {
         return Passes(v);
       }
       var restart = Restart.Value;

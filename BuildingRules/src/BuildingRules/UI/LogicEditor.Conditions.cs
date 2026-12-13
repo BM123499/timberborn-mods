@@ -239,7 +239,7 @@ namespace BuildingRules.UI {
           Layout.Add(tile, Choice(_text.MeasureName(m.Measure, _building.Readings.WaterNaming), null, () => MeasureChoices(m)));
           ReadingChips(tile, m);
           Layout.Add(tile, Choice(_text.T("Field." + m.Direction), null, () => DirectionChoices(m), columns: 2));
-          Layout.Add(tile, Stepper(m.Measure, () => m.Threshold, v => m.Threshold = v));
+          Layout.Add(tile, Stepper(m.Measure, () => m.Threshold, v => SetThreshold(m, v)));
           if (MeasureCondition.Ranged(m.Direction)) {
             Layout.Add(tile, Skin.Text(_text.T("Field.And"), Skin.Normal, Skin.Bold));
             Layout.Add(tile, Stepper(m.Measure, () => m.Upper, v => m.Upper = v));
@@ -247,7 +247,7 @@ namespace BuildingRules.UI {
             // No side to restart from.
           } else if (m.Restart.HasValue) {
             Layout.Add(tile, Skin.Text(_text.T("Field.Again"), Skin.Normal, Skin.Bold));
-            Layout.Add(tile, Stepper(m.Measure, () => m.Restart.Value, v => m.Restart = v));
+            Layout.Add(tile, Stepper(m.Measure, () => m.Restart.Value, v => SetRestart(m, v)));
             Layout.Add(tile, _skin.Cross(14, () => {
               m.Restart = null;
               Render();
@@ -461,6 +461,19 @@ namespace BuildingRules.UI {
         }
       }
     }
+
+    /// <summary>A threshold moved past the restart value takes it along, to the usual distance.</summary>
+    private static void SetThreshold(MeasureCondition m, float value) {
+      var latched = m.Latches;
+      m.Threshold = value;
+      if (latched && !m.Latches) {
+        m.Restart = DefaultRestart(m);
+      }
+    }
+
+    /// <summary>The restart value stops at the threshold: past it, it would do nothing.</summary>
+    private static void SetRestart(MeasureCondition m, float value) =>
+        m.Restart = MeasureCondition.Downward(m.Direction) ? Mathf.Min(value, m.Threshold) : Mathf.Max(value, m.Threshold);
 
     private static float DefaultRestart(MeasureCondition m) {
       var step = Step(m.Measure) * 5f;

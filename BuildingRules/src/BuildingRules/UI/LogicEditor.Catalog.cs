@@ -67,7 +67,7 @@ namespace BuildingRules.UI {
       }
       if (readings.HasStockpile) {
         yield return (_text.MeasureName(Measure.StockpileFill),
-            () => new MeasureCondition(Measure.StockpileFill, "", Direction.Above, 70, 30));
+            () => new MeasureCondition(Measure.StockpileFill, "", Direction.Above, 30, 70));
         yield return (_text.MeasureName(Measure.StockpileStock),
             () => new MeasureCondition(Measure.StockpileStock, "", Direction.Above, 100));
       }
@@ -145,7 +145,7 @@ namespace BuildingRules.UI {
       yield return (_text.MeasureName(Measure.DistrictHomeless), () => new MeasureCondition(Measure.DistrictHomeless, "", Direction.Above, 0));
       if (readings.HasPower) {
         yield return (_text.T("Picker.Power"), null);
-        yield return (_text.MeasureName(Measure.BatteryCharge), () => new MeasureCondition(Measure.BatteryCharge, "", Direction.Below, 20, 60));
+        yield return (_text.MeasureName(Measure.BatteryCharge), () => new MeasureCondition(Measure.BatteryCharge, "", Direction.Below, 60, 20));
         yield return (_text.MeasureName(Measure.PowerSupply), () => new MeasureCondition(Measure.PowerSupply, "", Direction.Below, 100));
         yield return (_text.MeasureName(Measure.PowerDemand), () => new MeasureCondition(Measure.PowerDemand, "", Direction.Above, 100));
         yield return (_text.MeasureName(Measure.PowerMet), () => new MeasureCondition(Measure.PowerMet, "", Direction.Below, 100));

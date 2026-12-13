@@ -52,6 +52,22 @@ namespace BuildingRules.Tests {
       Assert.Equal(expected, condition.Evaluate(readings, out _));
     }
 
+    [Theory]
+    [InlineData(Direction.Below, 20, 40, 30, true)]
+    [InlineData(Direction.Above, 70, 30, 50, false)]
+    [InlineData(Direction.AtMost, 5, 5, 5, true)]
+    [InlineData(Direction.Below, 5, 5, 5, false)]
+    public void RestartOnTheWrongSideNeverFlips(Direction direction, float threshold, float restart, float value, bool _) {
+      var condition = new MeasureCondition(Measure.DistrictStock, "Plank", direction, threshold, restart);
+      var readings = new FakeReadings();
+      readings.Values[(Measure.DistrictStock, "Plank")] = value;
+      var first = condition.Evaluate(readings, out var reading);
+      Assert.False(condition.Latches);
+      for (var i = 0; i < 3; i++) {
+        Assert.Equal(first, condition.Evaluate(readings, out reading));
+      }
+    }
+
     [Fact]
     public void TrueAndFalseRoundTrip() {
       var block = new Group(GroupKind.Any, new ConstantCondition(true), new ConstantCondition(false));

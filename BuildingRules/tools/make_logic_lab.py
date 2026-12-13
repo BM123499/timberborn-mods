@@ -194,6 +194,8 @@ TRUE, FALSE = "C[1]", "C[0]"
 def measure(what, good, below, threshold, restart=None, scope=None, days=1):
     """District stock etc.: below/above a threshold; with restart, it switches back only past restart. scope: None
     (the building's own district) or "all"; days: daily measures averaged over that many days."""
+    # The other way round the game's condition never latches.
+    assert restart is None or (restart < threshold if below else restart > threshold), (what, threshold, restart)
     tail = f";{scope or ''};{days}" if scope or days != 1 else ""
     return (f"M[{what};{esc(good)};{'B' if below else 'A'};{num(threshold)};{'' if restart is None else num(restart)};1"
             f"{tail}]")
@@ -373,7 +375,7 @@ def folktails_district_centre(e):
              "district logs > 300 (again under 200), else no export; new workplaces get bots while the district "
              "has any bot, else beavers",
           [(season(DROUGHT | BADTIDE), {"import/Water": "forced", "import/Log": "off"}),
-           (measure("DistrictStock", "Log", False, 300, 200), {"export/Log": "50"}),
+           (measure("DistrictStock", "Log", False, 200, 300), {"export/Log": "50"}),
            (measure("DistrictBots", "", False, 0), {"districtworkertype": "Bot"})],
           {"import/Water": "auto", "import/Log": "auto", "export/Log": "none", "districtworkertype": "Beaver"})
 
@@ -398,7 +400,7 @@ def stress_rules(i):
     own_a, own_b, own_c = var("level"), var("hard times"), var("day part")
     low = 20 + i % 40
     return ([
-        (measure("DistrictStock", "Log", True, low, low + 20), {own_a: value(1)}),
+        (measure("DistrictStock", "Log", True, low + 20, low), {own_a: value(1)}),
         (ANY(season(DROUGHT | BADTIDE), measure("DistrictStock", "Plank", True, 10 + i % 30, scope="all")),
          {own_b: value(1)}),
         (ALL(hours(i % 12, 12 + i % 12), NONE(wire(True))),
@@ -650,11 +652,11 @@ def iron_teeth():
     logic(stock(F("MediumWarehouse"), 78, 3, 2, [("Log", 15)], "Corn", 120),
           "obtain in drought or badtide; supply while district corn is below 40 (again over 60); else accept",
           [(season(DROUGHT | BADTIDE), {"emptying": "obtain"}),
-           (measure("DistrictStock", "Corn", True, 40, 60), {"emptying": "supply"})],
+           (measure("DistrictStock", "Corn", True, 60, 40), {"emptying": "supply"})],
           {"emptying": "keep"})
     logic(stock(F("MediumWarehouse"), 82, 3, 2, [("Log", 15)], "Plank", 100),
           "emptied while over 70 % full (keeps again under 30 %); warning while \"logs wanted\" is different from 0",
-          [(measure("StockpileFill", "", False, 70, 30), {"emptying": "empty"}),
+          [(measure("StockpileFill", "", False, 30, 70), {"emptying": "empty"}),
            (compare("GlobalVariable", "logs wanted", "N", 0),
             {"notice": notice("icon", "", "Lumberjacks want logs")})],
           {"emptying": "keep", "notice": "none"})
@@ -1009,13 +1011,13 @@ stock("MediumWarehouse.Folktails", 78, 3, 2, [("Log", 15)], "Log", 150)
 logic(stock("MediumWarehouse.Folktails", 82, 3, 2, [("Log", 15)], "Potato", 120),
       "storage mode: obtain in drought or badtide; supply while district potatoes < 40 (again over 60); else accept",
       [(season(DROUGHT | BADTIDE), {"emptying": "obtain"}),
-       (measure("DistrictStock", "Potato", True, 40, 60), {"emptying": "supply"})],
+       (measure("DistrictStock", "Potato", True, 60, 40), {"emptying": "supply"})],
       {"emptying": "keep"})
 logic(stock("MediumWarehouse.Folktails", 86, 3, 2, [("Log", 15)], "Plank", 100),
       "emptied while this warehouse is over 70% full (keeps goods again under 30%); obtains planks "
       "while the district used more planks than it made, on average over the last 3 days; warning while the total "
       "of the global \"logs wanted\" (set by the lumberjack) is over 10",
-      [(measure("StockpileFill", "", False, 70, 30), {"emptying": "empty"}),
+      [(measure("StockpileFill", "", False, 30, 70), {"emptying": "empty"}),
        (measure("DistrictNet", "Plank", True, 0, days=3), {"emptying": "obtain"}),
        (measure("GlobalVariable", "logs wanted", False, 10), {"notice": notice("icon", "", "Lumberjacks want logs")})],
       {"emptying": "keep", "notice": "none"})
@@ -1060,7 +1062,7 @@ labels.append("UI stress test: small warehouse of planks at (146, %d) with 14 ru
 logic(stock("SmallWarehouse.Folktails", 146, 1, 1, [("Log", 3)], "Plank", 40),
       "UI stress test: 14 rules (4 with nested rules), all-of / any-of / none-of groups, shared and own variables, "
       "long warning texts, a keep variable; for screenshots of a very long rule list at the smallest UI scale",
-      [(ALL(season(DROUGHT), measure("DistrictStock", "Plank", True, 50, 80)),
+      [(ALL(season(DROUGHT), measure("DistrictStock", "Plank", True, 80, 50)),
         {"notice": notice("icon", "NoStorage", "Drought and the planks are running low: stop building anything that is not essential", sound=CHIME)},
         [(measure("DistrictStock", "Log", True, 100, scope="all"), {var("plank alarm"): value(2)}),
          (ANY(wire(True), working(False)), {var("plank alarm"): value(1)},
@@ -1291,7 +1293,7 @@ logic(building("EfficientFarmHouse.Folktails", 138, ROAD2 + 1, 2, 3, [("Log", 25
       "(again under 15) -> 3 workers; 1.2) more than 40 ready -> warning with a chime (once); "
       "2) district carrots < 50 -> plant carrots first; otherwise planting first, 1 worker, no priority, no warning",
       [(measure("ReadyToCollect", "", False, 10), {"farmwork": "harvesting"},
-        [(measure("ReadyToCollect", "", False, 30, 15), {"workers": "3"}),
+        [(measure("ReadyToCollect", "", False, 15, 30), {"workers": "3"}),
          (measure("ReadyToCollect", "", False, 40), {"notice": notice("icon", "", "Crops waiting to be harvested",
                                                                          sound=CHIME)})]),
        (measure("DistrictStock", "Carrot", True, 50), {"planting": "Carrot"})],
@@ -1344,9 +1346,9 @@ logic(building("LumberMill.Folktails", 125, PY, 2, 3, [("Log", 40), ("Gear", 5)]
       "counter \"short rounds\" = short rounds + 1 (else keep); otherwise work at full power",
       [(ANY(measure("BatteryCharge", "", True, 10), NONE(INPUTS)), {"works": "pause"}),
        (measure("ProductionProgress", "", False, 80), {"poweruse": "100"}),
-       (measure("BatteryCharge", "", True, 30, 60), {"poweruse": "50"}),
+       (measure("BatteryCharge", "", True, 60, 30), {"poweruse": "50"}),
        (measure("PowerMet", "", True, 100), {"notice": notice("icon", "NoPower", "Not enough power", on_top=True)}),
-       (measure("Productivity", "", True, 50, 70), {"notice": notice("icon", "", "Workers idle")}),
+       (measure("Productivity", "", True, 70, 50), {"notice": notice("icon", "", "Workers idle")}),
        (measure("PowerMet", "", True, 100), {var("short rounds"): value(measure("Variable", "short rounds", False, 0), "+", 1)}),
        (TRUE, {var("power surplus"): value(measure("PowerSurplus", "", False, 0)),
                var("battery energy"): value(measure("BatteryStored", "", False, 0)),
