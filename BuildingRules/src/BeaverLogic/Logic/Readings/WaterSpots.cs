@@ -147,8 +147,8 @@ namespace BeaverLogic.Logic {
         return null;
       }
       // A field reference reads it without boxing.
-      var cell = AccessTools.FieldRefAccess<T, Vector3Int>(field);
-      return () => cell(sensor);
+      var cell = Reference<T>(field);
+      return cell == null ? null : () => cell(sensor);
     }
 
     /// <summary>
@@ -163,7 +163,17 @@ namespace BeaverLogic.Logic {
         Debug.LogWarning("[BeaverLogic] WaterOutput's water cell not found: no outlet water conditions on pumps and discharges.");
         return null;
       }
-      return AccessTools.FieldRefAccess<WaterOutput, Vector3Int>(field);
+      return Reference<WaterOutput>(field);
+    }
+
+    /// <summary>Null, with a warning, rather than an exception: a failure here would break every building.</summary>
+    private static AccessTools.FieldRef<T, Vector3Int> Reference<T>(System.Reflection.FieldInfo field) where T : class {
+      try {
+        return AccessTools.FieldRefAccess<T, Vector3Int>(field);
+      } catch (Exception e) {
+        Debug.LogWarning($"[BeaverLogic] {typeof(T).Name}'s water cell can't be read: {e.Message}");
+        return null;
+      }
     }
 
     /// <summary>The way water passes the building (the game's <c>Orientation.ToFlowDirection</c>).</summary>
