@@ -546,3 +546,7 @@ BuildingRules.Field.SignalOn,is On,
 BuildingRules.Field.SignalOff,is Off,
 BuildingRules.Field.ChooseSignal,choose a building,
 BuildingRules.Picker.Signal,Choose a signal,"Picker title: the list of levers, sensors and other signal sources"
+BuildingRules.CopyTool.Title,Copy rules to area,Panel button and tool title
+BuildingRules.CopyTool.Description,"Drag over buildings, or click one: those of the same type get these rules. Right click or Esc to stop.",Tool description
+BuildingRules.CopyTool.Replace,"Buildings with other rules that will be replaced: {0}. This cannot be undone.",Confirmation
+BuildingRules.CopyTool.Copied,Buildings that got the rules: {0},Notification

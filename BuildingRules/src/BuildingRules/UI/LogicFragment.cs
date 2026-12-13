@@ -26,6 +26,8 @@ namespace BuildingRules.UI {
     private readonly BlockText _text;
     private readonly LogicEditor _editor;
     private readonly LogicOverview _overview;
+    private readonly CopyRulesTool _copyTool;
+    private GameButton _copyToArea;
 
     private VisualElement _root;
     private VisualElement _gameAutomation;
@@ -48,12 +50,13 @@ namespace BuildingRules.UI {
     private bool _showRules;
 
     public LogicFragment(VisualElementLoader visualElementLoader, Skin skin, BlockText text, LogicEditor editor,
-                         LogicOverview overview) {
+                         LogicOverview overview, CopyRulesTool copyTool) {
       _visualElementLoader = visualElementLoader;
       _skin = skin;
       _text = text;
       _editor = editor;
       _overview = overview;
+      _copyTool = copyTool;
     }
 
     public VisualElement InitializeFragment() {
@@ -107,6 +110,7 @@ namespace BuildingRules.UI {
           _editor.Open(_building);
         }
       }));
+      _copyToArea = Layout.Add(head, AreaButton(_text.T("CopyTool.Title"), () => _copyTool.Start(_building)));
       Layout.Add(head, IconButton(false, _text.T("Overview.Open"), _overview.Open));
 
       // The message and its "Resume logic" buttons: an amber box of their own while a hand has taken a setting over.
@@ -208,6 +212,7 @@ namespace BuildingRules.UI {
       BoxNotice(_building.LogicOn && !rules.IsEmpty && _building.UnreadableProgram == null && _building.AnyStopped
           && !(_building.IsSignalProducer && !_building.UsesModOutput));
       _copyOriginal.ToggleDisplayStyle(_building.UnreadableProgram != null);
+      _copyToArea.ToggleDisplayStyle(CopyRulesTool.CanCopy(_building));
       _edit.ToggleDisplayStyle(rules.IsEmpty && _building.UnreadableProgram == null);
       if (_building.IsSignalProducer && !_building.UsesModOutput) {
         SetChip(_text.T("Controller.Native"), null);
@@ -300,6 +305,33 @@ namespace BuildingRules.UI {
     }
 
     /// <summary>A small square icon button drawn from shapes (a pencil, or four tiles), with a tooltip.</summary>
+    /// <summary>A dragged area: an outline with a building in its corner.</summary>
+    private GameButton AreaButton(string tooltip, System.Action onClick) {
+      var button = _skin.Button("", onClick);
+      _skin.Tip(button, tooltip);
+      button.style.minWidth = 30;
+      button.style.minHeight = 28;
+      Skin.Padding(button, 3, 5);
+      var icon = new VisualElement();
+      icon.style.width = icon.style.height = 16;
+      icon.pickingMode = PickingMode.Ignore;
+      var color = new Color(0.96f, 0.78f, 0.31f);
+      var outline = new VisualElement();
+      outline.style.width = outline.style.height = 14;
+      Skin.Rimmed(outline, color, 2, 1);
+      icon.Add(outline);
+      var tile = new VisualElement();
+      tile.style.position = Position.Absolute;
+      tile.style.left = tile.style.top = 8;
+      tile.style.width = tile.style.height = 8;
+      tile.style.backgroundColor = color;
+      icon.Add(tile);
+      button.SetIcon(icon);
+      icon.style.marginRight = 0;
+      button.Label.ToggleDisplayStyle(false);
+      return button;
+    }
+
     private GameButton IconButton(bool pencil, string tooltip, System.Action onClick) {
       var button = _skin.Button("", onClick);
       _skin.Tip(button, tooltip);

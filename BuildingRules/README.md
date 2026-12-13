@@ -27,6 +27,10 @@ Select a building and click **Edit rules**. Use the **+** slots to add a conditi
 when it is true, check **Result now**, then choose **Done**; **Cancel** discards the changes. Conditions have icons, in
 their rows and in the lists, mostly the game's own, such as the good a condition counts.
 
+To give other buildings the same rules, click **Copy rules to area** on the building's panel and drag over them, or
+click one. Only buildings of the same type take them, and their other settings stay. It asks before replacing
+different rules.
+
 ## Settlement rules
 
 The **Settlement rules** window (press **N**, a key you can change in the game's key bindings, or use the button on
