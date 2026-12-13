@@ -375,7 +375,11 @@ namespace BuildingRules.UI {
             Render();
           }).Compact());
         } else {
-          Layout.Add(manualCell, Skin.Text("–", Skin.Small));
+          Layout.Add(manualCell, _skin.Button(_text.T("Overview.Add"), () => {
+            _manualName.SetValueWithoutNotify(name);
+            _manualValue.SetValueWithoutNotify("");
+            _manualValue.Focus();
+          }).Compact());
         }
       }
       if (_globals.Names.Count() == 0) {
