@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 
 namespace TimberProfiler.UI {
   /// <summary>
-  /// The panel's look. The Game theme borrows the game's (after Beaver Logic's skin): its stylesheets and text
+  /// The panel's look. The Game theme borrows the game's (after Building Rules' skin): its stylesheets and text
   /// classes, and its images drawn as nine-slice backgrounds (boxes, buttons, input fields); the game's button class
   /// is internal, so buttons are its images on plain elements. Classic and Light are flat colours on the same layout.
   /// Every colour of the panel is here; <see cref="Use"/> picks the theme before the panel is built.
