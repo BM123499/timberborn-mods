@@ -21,20 +21,30 @@ change a recipe or floodgate height, control storage, show a warning, and more.
 A floodgate height set by rules follows **Synchronize with adjacent floodgates**: the connected ticked gates move
 with it, except those whose own rules set their height.
 
-## Start with a preset
+## Add your first rule
 
-Select an empty warehouse and choose **Empty this storage above 70% and stop below 30%**. The preset opens in the
-editor as ordinary blocks. Adjust the two thresholds, inspect **Result now**, then choose **Done**. Below 30%, the
-warehouse accepts goods. Above 70%, it starts emptying. Between those levels it keeps its current mode. **Cancel**
-discards the draft.
+Select a building and click **Edit rules**. Use the **+** slots to add a condition and what the building should do
+when it is true, check **Result now**, then choose **Done**; **Cancel** discards the changes. Conditions have icons, in
+their rows and in the lists, mostly the game's own, such as the good a condition counts.
 
-Pumps and gatherers have starter rules too. The **Settlement logic** button lists configured buildings, manual
-overrides, and shared values. If you change a controlled setting by hand, Building Rules stops controlling that one
-setting until you choose **Resume logic**, edit the rules, or turn the program off and on.
+## Settlement rules
+
+The **Settlement rules** window (press **N**, a key you can change in the game's key bindings, or use the button on
+a building's panel) lists the buildings that
+have rules, grouped by building type. Search by building or district, filter by district or status, and click a
+building to go to it. It also shows manual overrides and shared values. If you change a controlled setting by hand,
+Building Rules stops controlling that one setting until you choose **Resume rules**, edit the rules, or turn them off
+and on.
+
+## Warnings
+
+A rule can put a warning on its building: an icon only, or an icon and an entry in the game's alert list. Pick one of
+the game's icons or make your own from a shape, a ring, a centre and a symbol (which can be a good's icon), and give
+it your own text and sound. The alert list has one entry for each text.
 
 Rules can set local counters and shared numeric values. A floodgate can follow a named shared value, such as water
 depth published by a water wheel or stream gauge. If the source disappears, the building panel reports that the
-value is unavailable. The settlement overview can also create a manual shared value that is saved with the
+value is unavailable. The Settlement rules window can also create a manual shared value that is saved with the
 settlement.
 
 Construction sites have logic too: while a building is being built its rules can pause it and raise warnings, using
