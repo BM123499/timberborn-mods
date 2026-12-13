@@ -7,11 +7,21 @@ namespace BeaverLogic.Tests {
     private static MeasureCondition DistrictPlanksBelow(float threshold, float? restart = null) =>
         new(Measure.DistrictStock, "Plank", Direction.Below, threshold, restart);
 
+    /// <summary>One rule "when <paramref name="condition"/>, work", else pause.</summary>
+    private static RuleSet When(Node condition) {
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(condition, new RuleAction(Settings.Works, Settings.Work)));
+      set.Otherwise.Add(new RuleAction(Settings.Works, Settings.Pause));
+      return set;
+    }
+
+    private static bool Matches(RuleSet set, IReadings readings) => RuleEvaluator.Evaluate(set, readings).RuleValues[0];
+
     [Fact]
-    public void EmptyProgramWorks() {
-      var result = Evaluator.Evaluate(BlockProgram.WorksWhen(null), new FakeReadings());
-      Assert.True(result.Works);
-      Assert.Null(result.Reason);
+    public void EmptyConditionNeverMatches() {
+      var result = RuleEvaluator.Evaluate(When(null), new FakeReadings());
+      Assert.False(result.RuleValues[0]);
+      Assert.Equal(Settings.Pause, result.Results[Settings.Works].State);
     }
 
     [Theory]
@@ -19,20 +29,18 @@ namespace BeaverLogic.Tests {
     [InlineData(GroupKind.Any)]
     [InlineData(GroupKind.None)]
     public void EmptyGroupsAreSkipped(GroupKind kind) {
-      // Alone: nothing filled in, like no program (it works) and no light.
+      // Alone: nothing filled in, so it never matches and has no light.
       var empty = new Group(kind, new Group(GroupKind.Any));
-      var alone = Evaluator.Evaluate(BlockProgram.WorksWhen(empty), new FakeReadings());
-      Assert.True(alone.Works);
+      var alone = RuleEvaluator.Evaluate(When(empty), new FakeReadings());
+      Assert.False(alone.RuleValues[0]);
       Assert.False(alone.Values.ContainsKey(empty));
       // Inside a container: left out of the count.
       var planks = DistrictPlanksBelow(300);
       var readings = new FakeReadings().Set(Measure.DistrictStock, "Plank", 100);
       foreach (var outer in new[] { GroupKind.All, GroupKind.Any }) {
-        var program = BlockProgram.WorksWhen(new Group(outer, planks, new Group(kind)));
-        Assert.True(Evaluator.Evaluate(program, readings).Works);
+        Assert.True(Matches(When(new Group(outer, planks, new Group(kind))), readings));
       }
-      var none = BlockProgram.WorksWhen(new Group(GroupKind.None, planks, new Group(kind)));
-      Assert.False(Evaluator.Evaluate(none, readings).Works);
+      Assert.False(Matches(When(new Group(GroupKind.None, planks, new Group(kind))), readings));
     }
 
     [Fact]
@@ -42,37 +50,35 @@ namespace BeaverLogic.Tests {
       var wire = new WireCondition(true);
       var lowLogs = new MeasureCondition(Measure.DistrictStock, "Log", Direction.Below, 100);
       var any = new Group(GroupKind.Any, planks, new Group(GroupKind.All, wire, new Group(GroupKind.None, lowLogs)));
-      var program = BlockProgram.WorksWhen(new Group(GroupKind.All,
+      var program = When(new Group(GroupKind.All,
           new InputsCondition(),
           new Group(GroupKind.None, new SeasonCondition(Season.Badtide), new SeasonCondition(Season.Drought)),
           any));
       var readings = new FakeReadings().Set(Measure.DistrictStock, "Plank", 412).Set(Measure.DistrictStock, "Log", 840);
 
-      var off = Evaluator.Evaluate(program, readings);
-      Assert.False(off.Works);
-      Assert.Same(any, off.Reason);
+      var off = RuleEvaluator.Evaluate(program, readings);
+      Assert.False(off.RuleValues[0]);
+      Assert.False(off.Values[any]);
       Assert.Equal(412f, off.Readings[planks]);
 
       readings.Wire = WireState.On;
-      Assert.True(Evaluator.Evaluate(program, readings).Works);
+      Assert.True(Matches(program, readings));
 
       readings.Set(Measure.DistrictStock, "Log", 50);
-      var lowOnLogs = Evaluator.Evaluate(program, readings);
-      Assert.False(lowOnLogs.Works);
-      Assert.Same(any, lowOnLogs.Reason);
+      var lowOnLogs = RuleEvaluator.Evaluate(program, readings);
+      Assert.False(lowOnLogs.RuleValues[0]);
+      Assert.False(lowOnLogs.Values[any]);
 
       readings.Season = Season.Badtide;
-      var badtide = Evaluator.Evaluate(program, readings);
-      Assert.False(badtide.Works);
-      Assert.IsType<SeasonCondition>(badtide.Reason);
+      Assert.False(Matches(program, readings));
     }
 
     [Fact]
     public void LatchStopsAtThresholdAndRestartsUnderRestart() {
       var planks = DistrictPlanksBelow(300, 200);
-      var program = BlockProgram.WorksWhen(planks);
+      var program = When(planks);
       var readings = new FakeReadings();
-      bool At(float v) => Evaluator.Evaluate(program, readings.Set(Measure.DistrictStock, "Plank", v)).Works;
+      bool At(float v) => Matches(program, readings.Set(Measure.DistrictStock, "Plank", v));
 
       Assert.True(At(100));
       Assert.True(At(299));
@@ -86,9 +92,9 @@ namespace BeaverLogic.Tests {
 
     [Fact]
     public void AboveLatch() {
-      var program = BlockProgram.WorksWhen(new MeasureCondition(Measure.WaterDepth, "", Direction.Above, 1, 1.5f));
+      var program = When(new MeasureCondition(Measure.WaterDepth, "", Direction.Above, 1, 1.5f));
       var readings = new FakeReadings();
-      bool At(float v) => Evaluator.Evaluate(program, readings.Set(Measure.WaterDepth, "", v)).Works;
+      bool At(float v) => Matches(program, readings.Set(Measure.WaterDepth, "", v));
 
       Assert.True(At(2));
       Assert.True(At(1.1f));
@@ -101,68 +107,72 @@ namespace BeaverLogic.Tests {
     public void UnreadableMeasureIsFalseAndKeepsItsLatch() {
       var planks = DistrictPlanksBelow(300, 200);
       planks.Latched = false;
-      var result = Evaluator.Evaluate(BlockProgram.WorksWhen(planks), new FakeReadings());
-      Assert.False(result.Works);
+      var result = RuleEvaluator.Evaluate(When(planks), new FakeReadings());
+      Assert.False(result.RuleValues[0]);
       Assert.Null(result.Readings[planks]);
       Assert.False(planks.Latched);
     }
 
     [Fact]
     public void HoursWrapPastMidnight() {
-      var night = BlockProgram.WorksWhen(new HoursCondition(20, 6));
-      Assert.True(Evaluator.Evaluate(night, new FakeReadings { HoursToday = 23 }).Works);
-      Assert.True(Evaluator.Evaluate(night, new FakeReadings { HoursToday = 3 }).Works);
-      Assert.False(Evaluator.Evaluate(night, new FakeReadings { HoursToday = 12 }).Works);
+      var night = When(new HoursCondition(20, 6));
+      Assert.True(Matches(night, new FakeReadings { HoursToday = 23 }));
+      Assert.True(Matches(night, new FakeReadings { HoursToday = 3 }));
+      Assert.False(Matches(night, new FakeReadings { HoursToday = 12 }));
     }
 
     [Fact]
     public void WorkingHours() {
-      var working = BlockProgram.WorksWhen(new WorkingHoursCondition(true));
-      Assert.True(Evaluator.Evaluate(working, new FakeReadings { HoursToday = 10, WorkEndHours = 16 }).Works);
-      Assert.False(Evaluator.Evaluate(working, new FakeReadings { HoursToday = 17, WorkEndHours = 16 }).Works);
+      var working = When(new WorkingHoursCondition(true));
+      Assert.True(Matches(working, new FakeReadings { HoursToday = 10, WorkEndHours = 16 }));
+      Assert.False(Matches(working, new FakeReadings { HoursToday = 17, WorkEndHours = 16 }));
     }
 
     [Fact]
     public void WireNotConnectedMatchesOnlyDisconnected() {
-      var none = BlockProgram.WorksWhen(new WireCondition(false, notWired: true));
-      Assert.True(Evaluator.Evaluate(none, new FakeReadings { Wire = WireState.Disconnected }).Works);
-      Assert.False(Evaluator.Evaluate(none, new FakeReadings { Wire = WireState.Off }).Works);
-      Assert.False(Evaluator.Evaluate(none, new FakeReadings { Wire = WireState.On }).Works);
+      var none = When(new WireCondition(false, notWired: true));
+      Assert.True(Matches(none, new FakeReadings { Wire = WireState.Disconnected }));
+      Assert.False(Matches(none, new FakeReadings { Wire = WireState.Off }));
+      Assert.False(Matches(none, new FakeReadings { Wire = WireState.On }));
     }
 
     [Fact]
     public void WireOffIsNotDisconnected() {
-      var off = BlockProgram.WorksWhen(new WireCondition(false));
-      Assert.False(Evaluator.Evaluate(off, new FakeReadings { Wire = WireState.Disconnected }).Works);
-      Assert.True(Evaluator.Evaluate(off, new FakeReadings { Wire = WireState.Off }).Works);
+      var off = When(new WireCondition(false));
+      Assert.False(Matches(off, new FakeReadings { Wire = WireState.Disconnected }));
+      Assert.True(Matches(off, new FakeReadings { Wire = WireState.Off }));
     }
 
     [Fact]
     public void InputsUnknownIsFalse() {
-      var inputs = BlockProgram.WorksWhen(new InputsCondition());
-      Assert.False(Evaluator.Evaluate(inputs, new FakeReadings { InputsAvailable = null }).Works);
+      var inputs = When(new InputsCondition());
+      Assert.False(Matches(inputs, new FakeReadings { InputsAvailable = null }));
     }
 
     [Fact]
-    public void StatesFirstMatchWinsElseOtherwise() {
+    public void FirstMatchingRuleWinsElseDefault() {
       var drought = new SeasonCondition(Season.Drought);
-      var program = BlockProgram.States("0.5",
-          new StateRow("0", new Group(GroupKind.Any, drought, new MeasureCondition(Measure.WaterDepth, "", Direction.Below, 0.5f))),
-          new StateRow("1.5", new SeasonCondition(Season.Temperate | Season.Drought)),
-          new StateRow("2.5", null));
+      var set = new RuleSet();
+      set.Rules.Add(new Rule(new Group(GroupKind.Any, drought, new MeasureCondition(Measure.WaterDepth, "", Direction.Below, 0.5f)),
+          new RuleAction(Settings.Floodgate, "0")));
+      set.Rules.Add(new Rule(new SeasonCondition(Season.Temperate | Season.Drought), new RuleAction(Settings.Floodgate, "1.5")));
+      set.Rules.Add(new Rule(null, new RuleAction(Settings.Floodgate, "2.5")));
+      set.Otherwise.Add(new RuleAction(Settings.Floodgate, "0.5"));
+      SettingResult At(Season season) => RuleEvaluator.Evaluate(set,
+          new FakeReadings { Season = season }.Set(Measure.WaterDepth, "", 1)).Results[Settings.Floodgate];
 
-      var dry = Evaluator.Evaluate(program, new FakeReadings { Season = Season.Drought }.Set(Measure.WaterDepth, "", 1));
+      var dry = At(Season.Drought);
       Assert.Equal("0", dry.State);
-      Assert.Equal(0, dry.Row);
+      Assert.Equal(0, dry.Rule);
       Assert.Same(drought, dry.Reason);
 
-      var temperate = Evaluator.Evaluate(program, new FakeReadings { Season = Season.Temperate }.Set(Measure.WaterDepth, "", 1));
+      var temperate = At(Season.Temperate);
       Assert.Equal("1.5", temperate.State);
-      Assert.Equal(1, temperate.Row);
+      Assert.Equal(1, temperate.Rule);
 
-      var badtide = Evaluator.Evaluate(program, new FakeReadings { Season = Season.Badtide }.Set(Measure.WaterDepth, "", 1));
+      var badtide = At(Season.Badtide);
       Assert.Equal("0.5", badtide.State);
-      Assert.Equal(-1, badtide.Row);
+      Assert.Equal(-1, badtide.Rule);
     }
   }
 }

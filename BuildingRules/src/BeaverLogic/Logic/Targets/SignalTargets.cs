@@ -25,28 +25,6 @@ namespace BeaverLogic.Logic {
     public void Set(string state) => AutomationControl.Write(_automator, state == "on");
   }
 
-  /// <summary>A lever on or off: drives the game's wires.</summary>
-  internal sealed class LeverTarget : IStateTarget {
-    public const string On = "on";
-    public const string Off = "off";
-    private readonly Lever _lever;
-    private readonly StateOption[] _options;
-
-    public LeverTarget(Lever lever, ILoc loc) {
-      _lever = lever;
-      _options = new[] {
-          new StateOption(On, loc.T("BeaverLogic.State.LeverOn")),
-          new StateOption(Off, loc.T("BeaverLogic.State.LeverOff")),
-      };
-    }
-
-    public string Setting => Settings.Lever;
-    public string TitleLocKey => "BeaverLogic.Setting.lever";
-    public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _lever.IsOn ? On : Off;
-    public void Set(string id) => _lever.SwitchState(id == On);
-  }
-
   /// <summary>
   /// The colour of a building's light (levers, indicators, lanterns…): the game's preset colours, or its default.
   /// Ids are the colour in hex ("d97d20"), so a colour typed by hand reads back as itself.

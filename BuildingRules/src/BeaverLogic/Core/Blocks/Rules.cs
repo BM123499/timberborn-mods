@@ -184,10 +184,6 @@ namespace BeaverLogic.Core.Blocks {
     internal void Reset() {
       Values.Clear();
       Readings.Clear();
-      Works = true;
-      State = "";
-      Row = -1;
-      Reason = null;
       RuleValues.Clear();
       Active.Clear();
       Results.Clear();
