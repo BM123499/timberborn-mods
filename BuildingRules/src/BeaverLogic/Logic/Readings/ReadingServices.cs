@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Timberborn.BlockSystem;
 using Timberborn.GameCycleSystem;
 using Timberborn.GameDistricts;
+using Timberborn.NeedSystem;
 using Timberborn.Goods;
 using Timberborn.GoodsSampling;
 using Timberborn.HazardousWeatherSystem;
@@ -42,6 +43,8 @@ namespace BeaverLogic.Logic {
     private readonly PopulationDataCollector _collector;
     private readonly Dictionary<DistrictCenter, (int Frame, PopulationData Data)> _districtPopulations = new();
 
+    private readonly Dictionary<(DistrictCenter, string), (int Frame, int Met, int Total)> _needs = new();
+
     /// <summary>The counts the game's population counter shows, of one district, collected once per frame.</summary>
     public PopulationData PopulationOf(DistrictCenter district) {
       if (!_districtPopulations.TryGetValue(district, out var cached)) {
@@ -52,6 +55,31 @@ namespace BeaverLogic.Logic {
         _districtPopulations[district] = (Time.frameCount, cached.Data);
       }
       return cached.Data;
+    }
+
+    /// <summary>
+    /// Of a district's beavers with <paramref name="need"/>, how many have it met (for a need that only ever hurts:
+    /// how many it hurts now). Counted once per frame: it goes beaver by beaver.
+    /// </summary>
+    public (int Met, int Total) NeedCount(DistrictCenter district, string need) {
+      var key = (district, need);
+      if (_needs.TryGetValue(key, out var cached) && cached.Frame == Time.frameCount) {
+        return (cached.Met, cached.Total);
+      }
+      int met = 0, total = 0;
+      foreach (var beaver in district.DistrictPopulation.Beavers) {
+        var needs = beaver.GetComponent<NeedManager>();
+        if (!needs || !needs.HasNeed(need)) {
+          continue;
+        }
+        total++;
+        var favorable = needs.NeedIsFavorable(need);
+        if (needs.GetNeedSpec(need).IsNeverPositive ? !favorable : favorable) {
+          met++;
+        }
+      }
+      _needs[key] = (Time.frameCount, met, total);
+      return (met, total);
     }
 
     /// <summary>The same counts for the whole settlement (the game keeps them).</summary>

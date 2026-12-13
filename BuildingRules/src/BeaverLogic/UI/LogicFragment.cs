@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
@@ -245,7 +246,7 @@ namespace BeaverLogic.UI {
       } else {
         SetChip(_text.T("Chip.Running"), _building.AnyStopped ? null : true);
         _reason.text = _building.AnyStopped
-            ? _text.T(rules.UsedSettings().Count(s => _building.Run(s)?.Stopped == true) > 1
+            ? _text.T(_building.UsedSettings.Count(s => _building.Run(s)?.Stopped == true) > 1
                 ? "Panel.StoppedByPlayerMany" : "Panel.StoppedByPlayer")
             : _building.Last == null ? _text.T("Panel.Waiting")
             : _building.IsSite ? _text.T("Panel.Construction") : "";
@@ -263,7 +264,9 @@ namespace BeaverLogic.UI {
     }
 
     private void RenderOverrides(RuleSet rules) {
-      var stopped = rules.UsedSettings().Where(s => _building.Run(s)?.Stopped == true).ToArray();
+      var stopped = _building.AnyStopped
+          ? _building.UsedSettings.Where(s => _building.Run(s)?.Stopped == true).ToArray()
+          : Array.Empty<string>();
       var key = string.Join("|", stopped.Select(s => s + "=" + _building.Observed(s) + ">"
           + (_building.Last != null && _building.Last.Results.TryGetValue(s, out var result) ? result.State : "")));
       if (key == _shownOverrides) return;
@@ -341,7 +344,7 @@ namespace BeaverLogic.UI {
     private void RenderTree(RuleSet rules, RuleEvaluation last) {
       using var timing = PerfKit.Measure("Beaver Logic building panel");
       var settings = new List<(string Setting, string Name, string Value, string Why, bool Stopped, string State)>();
-      foreach (var setting in rules.UsedSettings()) {
+      foreach (var setting in _building.UsedSettings) {
         var name = _text.SettingName(setting);
         if (_building.Run(setting)?.Stopped == true) {
           settings.Add((setting, name, _text.T("Panel.ByHand"), "", true, null));

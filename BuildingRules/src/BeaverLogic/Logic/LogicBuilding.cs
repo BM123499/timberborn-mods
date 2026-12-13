@@ -79,6 +79,8 @@ namespace BeaverLogic.Logic {
     private AutoEmptiableBlockerToggle _emptiableToggle;
     private StatusToggle _pausedStatus;
     private NoticeTarget _notice;
+    private Floodgate _floodgate;
+    private PausableBuildingTerminal _terminal;
     /// <summary>A powered workshop's power use (null elsewhere): ours alone, like the warning.</summary>
     private PowerUse _powerUse;
     private bool _hasFinishedPausable;
@@ -97,6 +99,8 @@ namespace BeaverLogic.Logic {
     // The program and what running it keeps.
     public RuleSet Rules { get; private set; } = new();
     private PreparedRules _prepared;
+    /// <summary>Some rule sets the floodgate's height.</summary>
+    private bool _setsHeight;
     public bool LogicOn { get; private set; }
     public bool UsesModOutput { get; private set; }
     private readonly Dictionary<string, SettingRun> _runs = new();
@@ -185,6 +189,8 @@ namespace BeaverLogic.Logic {
       GetComponents(unfinishedPausables);
       _hasUnfinishedPausable = unfinishedPausables.Count > 0;
       _site = GetComponent<ConstructionSite>();
+      _floodgate = GetComponent<Floodgate>();
+      _terminal = GetComponent<PausableBuildingTerminal>();
       var emptiable = GetComponent<AutoEmptiableBlocker>();
       _emptiableToggle = emptiable ? emptiable.CreateToggle() : null;
       _pausedStatus = StatusToggle.CreatePriorityStatusWithFloatingIcon("PausedByAutomation", _loc.T("BeaverLogic.Status.Paused"));
@@ -294,7 +300,17 @@ namespace BeaverLogic.Logic {
 
     public string Observed(string setting) => StateNow(setting);
 
-    public bool AnyStopped => _runs.Values.Any(r => r.Stopped);
+    public bool AnyStopped {
+      get {
+        foreach (var run in _runs.Values) {
+          if (run.Stopped) return true;
+        }
+        return false;
+      }
+    }
+
+    /// <summary>The settings the rules set, in <see cref="Settings.Order"/> (worked out once per change).</summary>
+    public IReadOnlyList<string> UsedSettings => _prepared.Settings;
 
     /// <summary>The player has this lever's output: the logic leaves it alone until resumed.</summary>
     public bool LeverByHand => _runs.TryGetValue(Settings.Lever, out var run) && run.Stopped;
@@ -304,7 +320,7 @@ namespace BeaverLogic.Logic {
     /// the rules don't set the output, or before their first round after a load.
     /// </summary>
     public bool TakeLeverByHand() {
-      if (!UsesModOutput || Last == null || !Rules.UsedSettings().Contains(Settings.Lever)) {
+      if (!UsesModOutput || Last == null || !_prepared.Settings.Contains(Settings.Lever)) {
         return false;
       }
       if (!_runs.TryGetValue(Settings.Lever, out var run)) {
@@ -348,8 +364,7 @@ namespace BeaverLogic.Logic {
     }
 
     /// <summary>A floodgate whose own rules set its height (a synchronized neighbour leaves it alone).</summary>
-    public bool ControlsHeight => LogicControls
-        && Rules.Walk().SelectMany(e => e.Rule.Actions).Concat(Rules.Otherwise).Any(a => a.Setting == Settings.Floodgate);
+    public bool ControlsHeight => _setsHeight && LogicControls;
 
     /// <summary>True while this building's rules, not the game's wire, decide whether it works.</summary>
     public bool LogicControls => Running && IsFinished;
@@ -380,7 +395,7 @@ namespace BeaverLogic.Logic {
     /// as a condition); otherwise the game's own wire pause works as usual.
     /// </summary>
     private void ApplyControl() {
-      var terminal = GetComponent<PausableBuildingTerminal>();
+      var terminal = _terminal;
       if (terminal == null || !IsFinished) {
         return;
       }
@@ -601,6 +616,7 @@ namespace BeaverLogic.Logic {
     /// <summary>Takes in <see cref="Rules"/> after they changed.</summary>
     private void Prepare() {
       _prepared = new PreparedRules(Rules);
+      _setsHeight = _prepared.Settings.Contains(Settings.Floodgate) || Rules.Default(Settings.Floodgate) != null;
       _parsedValues.Clear();
       _tidyVariables = true;
     }
@@ -633,7 +649,7 @@ namespace BeaverLogic.Logic {
       if (!_runs.TryGetValue(setting, out var run)) {
         _runs[setting] = run = new SettingRun();
       }
-      var floodgate = setting == Settings.Floodgate ? GetComponent<Floodgate>() : null;
+      var floodgate = setting == Settings.Floodgate ? _floodgate : null;
       if (floodgate) {
         // Ticking "Synchronize" gives this gate its neighbour's height: that's not a height set by hand.
         if (_wasSynchronized == false && floodgate.IsSynchronized) {

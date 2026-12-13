@@ -19,6 +19,7 @@ namespace BeaverLogic.Logic {
     private readonly System.Reflection.MethodInfo _canPlantAt;
     private readonly object _range;
     private readonly System.Reflection.MethodInfo _coordinates;
+    private System.Reflection.FieldInfo _set;
     private int _count;
     private int _readFrame = -1;
 
@@ -59,7 +60,8 @@ namespace BeaverLogic.Logic {
       _count = 0;
       // ReadOnlyHashSet<T> isn't an IEnumerable: read the set inside it.
       var readOnly = _coordinates.Invoke(_range, null);
-      if (AccessTools.Field(readOnly.GetType(), "_set")?.GetValue(readOnly) is not IEnumerable<Vector3Int> tiles) {
+      _set ??= AccessTools.Field(readOnly.GetType(), "_set");
+      if (_set?.GetValue(readOnly) is not IEnumerable<Vector3Int> tiles) {
         return _count;
       }
       var arguments = new object[2];

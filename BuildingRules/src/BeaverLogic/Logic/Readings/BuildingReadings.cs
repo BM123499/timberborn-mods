@@ -111,21 +111,25 @@ namespace BeaverLogic.Logic {
     public PlantingCounter Planting => _planting;
 
     /// <summary>
-    /// The building's inventories that take goods in (<paramref name="input"/>) or give them out, without the
-    /// construction site's. Read when asked: the game attaches them after this is made.
+    /// Whether an inventory takes goods in (<paramref name="input"/>) or gives them out; not the construction site's.
+    /// Asked each time: the game attaches inventories after this is made.
     /// </summary>
-    private IEnumerable<Inventory> Held(bool input) => _inventories == null
-        ? Enumerable.Empty<Inventory>()
-        : _inventories.AllInventories.Where(i => (!_site || i != _site.Inventory) && (input ? i.IsInput : i.IsOutput));
+    private bool Holds(Inventory inventory, bool input) =>
+        (!_site || inventory != _site.Inventory) && (input ? inventory.IsInput : inventory.IsOutput);
 
     public List<string> HeldGoods(bool input) {
       var goods = new SortedSet<string>(System.StringComparer.Ordinal);
-      foreach (var inventory in Held(input)) {
-        // The game's read-only sets aren't IEnumerable: go through the allowed goods.
-        foreach (var allowed in inventory.AllowedGoods) {
-          var id = allowed.StorableGood.GoodId;
-          if ((input ? inventory.InputGoods.Contains(id) : inventory.OutputGoods.Contains(id)) && _s.Goods.HasGood(id)) {
-            goods.Add(id);
+      if (_inventories != null) {
+        foreach (var inventory in _inventories.AllInventories) {
+          if (!Holds(inventory, input)) {
+            continue;
+          }
+          // The game's read-only sets aren't IEnumerable: go through the allowed goods.
+          foreach (var allowed in inventory.AllowedGoods) {
+            var id = allowed.StorableGood.GoodId;
+            if ((input ? inventory.InputGoods.Contains(id) : inventory.OutputGoods.Contains(id)) && _s.Goods.HasGood(id)) {
+              goods.Add(id);
+            }
           }
         }
       }
@@ -133,9 +137,15 @@ namespace BeaverLogic.Logic {
     }
 
     private float? HeldStock(string good, bool input) {
+      if (_inventories == null) {
+        return null;
+      }
       var found = false;
       var total = 0;
-      foreach (var inventory in Held(input)) {
+      foreach (var inventory in _inventories.AllInventories) {
+        if (!Holds(inventory, input)) {
+          continue;
+        }
         if (string.IsNullOrEmpty(good)) {
           found = true;
           total += inventory.TotalAmountInStock;
@@ -416,30 +426,18 @@ namespace BeaverLogic.Logic {
       int met = 0, total = 0;
       if (scope.IsAll) {
         foreach (var district in _s.Districts.FinishedDistrictCenters) {
-          CountNeed(district, need, ref met, ref total);
+          var count = _s.NeedCount(district, need);
+          met += count.Met;
+          total += count.Total;
         }
       } else {
         var district = DistrictOf(scope);
         if (!district) {
           return null;
         }
-        CountNeed(district, need, ref met, ref total);
+        (met, total) = _s.NeedCount(district, need);
       }
       return total == 0 ? 0f : met * 100f / total;
-    }
-
-    private static void CountNeed(DistrictCenter district, string need, ref int met, ref int total) {
-      foreach (var beaver in district.DistrictPopulation.Beavers) {
-        var needs = beaver.GetComponent<NeedManager>();
-        if (!needs || !needs.HasNeed(need)) {
-          continue;
-        }
-        total++;
-        var favorable = needs.NeedIsFavorable(need);
-        if (needs.GetNeedSpec(need).IsNeverPositive ? !favorable : favorable) {
-          met++;
-        }
-      }
     }
 
     /// <summary>The district's population (or all districts'), counted like the game's population panel.</summary>
@@ -583,7 +581,7 @@ namespace BeaverLogic.Logic {
     }
 
     /// <summary>Of <paramref name="cells"/>, the one with the deepest water (null cell, depth 0: all dry).</summary>
-    private (Vector3Int? Cell, float Depth) Deepest(System.Collections.Generic.IEnumerable<Vector3Int> cells) {
+    private (Vector3Int? Cell, float Depth) Deepest(List<Vector3Int> cells) {
       Vector3Int? best = null;
       var bestDepth = 0f;
       foreach (var c in cells) {

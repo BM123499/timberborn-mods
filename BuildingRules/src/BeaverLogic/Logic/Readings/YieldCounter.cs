@@ -22,6 +22,7 @@ namespace BeaverLogic.Logic {
     private readonly YieldRemovingBuilding _building;
     private readonly Dictionary<string, int> _ready = new();
     private int _readFrame = -1;
+    private int _total;
 
     private YieldCounter(IBlockService blocks, BuildingTerrainRange range, IYielderRetriever retriever,
                          YieldRemovingBuilding building) {
@@ -47,7 +48,7 @@ namespace BeaverLogic.Logic {
     public int Ready(string good) {
       Count();
       if (string.IsNullOrEmpty(good)) {
-        return _ready.Values.Sum();
+        return _total;
       }
       return _ready.TryGetValue(good, out var n) ? n : 0;
     }
@@ -58,6 +59,7 @@ namespace BeaverLogic.Logic {
       }
       _readFrame = Time.frameCount;
       _ready.Clear();
+      _total = 0;
       foreach (var tile in _range.GetRange()) {
         var bottom = _blocks.GetBottomObjectAt(tile);
         if (!bottom) {
@@ -73,6 +75,7 @@ namespace BeaverLogic.Logic {
           continue;
         }
         var yield = yielder.Yield;
+        _total += yield.Amount;
         _ready[yield.GoodId] = (_ready.TryGetValue(yield.GoodId, out var n) ? n : 0) + yield.Amount;
       }
     }

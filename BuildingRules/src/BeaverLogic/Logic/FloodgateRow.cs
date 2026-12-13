@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Timberborn.BlockSystem;
 using Timberborn.Coordinates;
 using Timberborn.WaterBuildings;
@@ -13,39 +12,68 @@ namespace BeaverLogic.Logic {
   /// gates each other one follows the nearer (so none is moved back and forth).
   /// </summary>
   internal static class FloodgateRow {
+    // Reused by every call (it runs each check): emptied when done, so no gate is kept after a game is left.
+    private static readonly List<Floodgate> Row = new();
+    private static readonly HashSet<Floodgate> Found = new();
+    private static readonly List<Floodgate> Spread = new();
+    private static readonly Dictionary<Floodgate, Floodgate> Leader = new();
+    private static readonly List<Floodgate> Near = new();
+    private static readonly System.Comparison<Floodgate> ByCell = (a, b) => {
+      var (p, q) = (Cell(a), Cell(b));
+      return p.x != q.x ? p.x.CompareTo(q.x) : p.y != q.y ? p.y.CompareTo(q.y) : p.z.CompareTo(q.z);
+    };
+
     public static void Follow(Floodgate source, IBlockService blocks) {
       if (!source.IsSynchronized) {
         return;
       }
-      var row = new List<Floodgate> { source };
-      var found = new HashSet<Floodgate> { source };
-      for (var i = 0; i < row.Count; i++) {
-        foreach (var next in Beside(row[i], blocks)) {
-          if (found.Add(next)) {
-            row.Add(next);
+      try {
+        Row.Add(source);
+        Found.Add(source);
+        for (var i = 0; i < Row.Count; i++) {
+          Beside(Row[i], blocks);
+          foreach (var next in Near) {
+            if (Found.Add(next)) {
+              Row.Add(next);
+            }
           }
         }
+        if (Row.Count > 1) {
+          Level(source, blocks);
+        }
+      } finally {
+        Row.Clear();
+        Found.Clear();
+        Spread.Clear();
+        Leader.Clear();
+        Near.Clear();
       }
-      if (row.Count == 1) {
-        return;
-      }
+    }
+
+    private static void Level(Floodgate source, IBlockService blocks) {
       // Spread out from every ruled gate at once; in a fixed order, so all of them agree on who follows whom.
-      var ruled = row.Where(HasOwnHeight).Append(source).Distinct()
-          .OrderBy(g => Cell(g).x).ThenBy(g => Cell(g).y).ThenBy(g => Cell(g).z).ToList();
-      var leader = ruled.ToDictionary(g => g, g => g);
-      var queue = new Queue<Floodgate>(ruled);
-      while (queue.Count > 0) {
-        var gate = queue.Dequeue();
-        foreach (var next in Beside(gate, blocks)) {
-          if (found.Contains(next) && !leader.ContainsKey(next)) {
-            leader[next] = leader[gate];
-            queue.Enqueue(next);
+      foreach (var gate in Row) {
+        if (gate == source || HasOwnHeight(gate)) {
+          Spread.Add(gate);
+        }
+      }
+      Spread.Sort(ByCell);
+      foreach (var gate in Spread) {
+        Leader[gate] = gate;
+      }
+      for (var i = 0; i < Spread.Count; i++) {
+        var gate = Spread[i];
+        Beside(gate, blocks);
+        foreach (var next in Near) {
+          if (Found.Contains(next) && !Leader.ContainsKey(next)) {
+            Leader[next] = Leader[gate];
+            Spread.Add(next);
           }
         }
       }
-      foreach (var pair in leader) {
-        if (pair.Value == source && pair.Key != source && !HasOwnHeight(pair.Key)) {
-          pair.Key.SetHeight(source.PositionedHeight - Cell(pair.Key).z);
+      foreach (var gate in Spread) {
+        if (Leader[gate] == source && gate != source && !HasOwnHeight(gate)) {
+          gate.SetHeight(source.PositionedHeight - Cell(gate).z);
         }
       }
     }
@@ -55,14 +83,15 @@ namespace BeaverLogic.Logic {
 
     private static Vector3Int Cell(Floodgate gate) => gate.GetComponent<BlockObject>().Coordinates;
 
-    /// <summary>The synchronized gates next to one, found as the game finds them.</summary>
-    private static IEnumerable<Floodgate> Beside(Floodgate gate, IBlockService blocks) {
+    /// <summary>Fills <see cref="Near"/> with the synchronized gates next to one, found as the game finds them.</summary>
+    private static void Beside(Floodgate gate, IBlockService blocks) {
+      Near.Clear();
       var cell = Cell(gate);
       foreach (var delta in Deltas.Neighbors4Vector3Int) {
         for (var up = 0; up < gate.MaxHeight; up++) {
           var next = blocks.GetBottomObjectComponentAt<Floodgate>(cell + delta + new Vector3Int(0, 0, up));
           if (next && next.IsSynchronized) {
-            yield return next;
+            Near.Add(next);
           }
         }
       }

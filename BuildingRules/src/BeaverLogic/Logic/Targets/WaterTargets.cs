@@ -59,7 +59,8 @@ namespace BeaverLogic.Logic {
     public string Setting => Settings.Floodgate;
     public string TitleLocKey => "BeaverLogic.Root.Floodgate";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => IdOf(_floodgate.Height);
+    private LastId<float> _last;
+    public string Current => _floodgate.Height is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (ValueOf(id) is { } height) {
@@ -119,7 +120,9 @@ namespace BeaverLogic.Logic {
       }
     }
 
-    public string Current => _valve.TargetHeightEnabled ? IdOf(_valve.TargetDepth) : NoLimit;
+    private LastId<float> _last;
+    public string Current => !(_valve.TargetHeightEnabled) ? NoLimit
+        : _valve.TargetDepth is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (id == NoLimit) {
@@ -173,7 +176,9 @@ namespace BeaverLogic.Logic {
       }
     }
 
-    public string Current => _valve.OutflowLimitEnabled ? IdOf(_valve.OutflowLimit) : NoLimit;
+    private LastId<float> _last;
+    public string Current => !(_valve.OutflowLimitEnabled) ? NoLimit
+        : _valve.OutflowLimit is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (id == NoLimit) {
@@ -265,7 +270,8 @@ namespace BeaverLogic.Logic {
         _options ??= Enumerable.Range(0, 5).Select(i => IdOf(Max * i / 4f)).Distinct()
             .Select(id => new StateOption(id, Label(id))).ToArray();
 
-    public string Current => IdOf(_mover.FlowRate);
+    private LastId<float> _last;
+    public string Current => _mover.FlowRate is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (ValueOf(id) is { } rate) {
@@ -309,7 +315,9 @@ namespace BeaverLogic.Logic {
             .Concat(Enumerable.Range(0, _spec.MaxDepth + 1).Select(d => IdOf(d)).Select(id => new StateOption(id, Label(id))))
             .ToArray();
 
-    public string Current => _pipe.UseDepthLimit ? IdOf(_pipe.DepthLimit) : NoLimit;
+    private LastId<int> _last;
+    public string Current => !(_pipe.UseDepthLimit) ? NoLimit
+        : _pipe.DepthLimit is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (id == NoLimit) {
@@ -401,7 +409,8 @@ namespace BeaverLogic.Logic {
       }
     }
 
-    public string Current => IdOf(_source.SpecifiedStrength);
+    private LastId<float> _last;
+    public string Current => _source.SpecifiedStrength is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (ValueOf(id) is { } strength) {

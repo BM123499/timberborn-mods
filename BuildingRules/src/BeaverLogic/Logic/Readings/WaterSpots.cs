@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BeaverLogic.Core.Blocks;
+using HarmonyLib;
 using Timberborn.AutomationBuildings;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
@@ -17,14 +18,15 @@ namespace BeaverLogic.Logic {
   /// Where a building reads the water: an intake spot (the measures <see cref="Measure.WaterDepth"/> …) and an outlet
   /// spot (<see cref="Measure.OutletDepth"/> …), either missing. Null for buildings that don't touch water (a bakery).
   /// Water sources and their regulators read the source's tiles.
-  /// Cells are read each time: pipes and placement can change.
+  /// A spot gives its cells in a list it reuses, so reading allocates nothing. Pipes and sources are asked each
+  /// time; the tiles of a placed building are worked out once.
   /// </summary>
   public sealed class WaterSpots {
     public WaterNaming Naming { get; private set; }
     /// <summary>The intake (or upstream side, or only spot); null when there is none.</summary>
-    public Func<IEnumerable<Vector3Int>> Intake { get; private set; }
+    public Func<List<Vector3Int>> Intake { get; private set; }
     /// <summary>The outlet (or downstream side); null when there is none.</summary>
-    public Func<IEnumerable<Vector3Int>> Outlet { get; private set; }
+    public Func<List<Vector3Int>> Outlet { get; private set; }
     /// <summary>Floodgates: the deeper of the two sides is upstream, read each time (water can come from either).</summary>
     public bool DeeperIsIntake { get; private set; }
 
@@ -45,89 +47,123 @@ namespace BeaverLogic.Logic {
         // Pumps (intake), mechanical pumps (intake and outlet), showers (intake), the discharge (outlet).
         return new WaterSpots {
             Naming = input ? WaterNaming.IntakeOutlet : WaterNaming.Single,
-            Intake = input ? () => new[] { input.Coordinates } : null,
-            Outlet = output && OutputCell != null ? () => new[] { (Vector3Int) OutputCell.GetValue(output) } : null,
+            Intake = input ? One(() => input.Coordinates) : null,
+            Outlet = output && OutputCell != null ? One(() => OutputCell(output)) : null,
         };
       }
       if (building.GetComponent<WaterPoweredGenerator>() is { } wheel && wheel) {
         // Its wheel blocks are in an internal spec: read its footprint at its base instead.
-        return new WaterSpots { Naming = WaterNaming.Single, Intake = () => Footprint(blockObject) };
+        return new WaterSpots { Naming = WaterNaming.Single, Intake = Placed(blockObject, () => Footprint(blockObject)) };
       }
       if (building.GetComponent<Floodgate>() is { } floodgate && floodgate) {
         // Water passes across the gate along its orientation (the game's valves let it through the same way).
         return new WaterSpots {
             Naming = WaterNaming.UpstreamDownstream,
-            Intake = () => Shifted(blockObject, -Forward(blockObject)),
-            Outlet = () => Shifted(blockObject, Forward(blockObject)),
+            Intake = Placed(blockObject, () => Shifted(blockObject, -Forward(blockObject))),
+            Outlet = Placed(blockObject, () => Shifted(blockObject, Forward(blockObject))),
             DeeperIsIntake = true,
         };
       }
       if (building.GetComponent<FillValve>() is { } fill && fill) {
         return new WaterSpots {
             Naming = WaterNaming.IntakeOutlet,
-            Intake = () => new[] { blockObject.Coordinates },
-            Outlet = () => new[] { fill.OutputCoordinates },
+            Intake = One(() => blockObject.Coordinates),
+            Outlet = One(() => fill.OutputCoordinates),
         };
       }
       if (building.GetComponent<ThrottlingValve>() is { } valve && valve) {
         // The valve's own tile is its intake; it lets water out forward only (the game's direction limiter).
         return new WaterSpots {
             Naming = WaterNaming.IntakeOutlet,
-            Intake = () => new[] { blockObject.Coordinates },
-            Outlet = () => new[] { blockObject.Coordinates + Forward(blockObject) },
+            Intake = One(() => blockObject.Coordinates),
+            Outlet = One(() => blockObject.Coordinates + Forward(blockObject)),
         };
       }
       if (building.GetComponent<WaterSourceRegulator>() is { } regulator && regulator) {
         // The source under it, else its own tiles (the source is found when the regulator initializes).
         var under = building.GetComponent<UnderlyingWaterSource>();
+        var own = Placed(blockObject, () => Footprint(blockObject));
+        var tiles = new List<Vector3Int>();
         return new WaterSpots {
             Naming = WaterNaming.Single,
             Intake = () => under && under.WaterSource is { } s && s && !s.Coordinates.IsDefault
-                ? (IEnumerable<Vector3Int>) s.Coordinates : Footprint(blockObject),
+                ? Copy(s.Coordinates, tiles) : own(),
         };
       }
       if (building.GetComponent<WaterSource>() is { } source && source) {
         // A map's water source: the tiles it adds water to.
+        var own = Placed(blockObject, () => Footprint(blockObject));
+        var tiles = new List<Vector3Int>();
         return new WaterSpots {
             Naming = WaterNaming.Single,
-            Intake = () => source.Coordinates.IsDefault ? Footprint(blockObject) : source.Coordinates,
+            Intake = () => source.Coordinates.IsDefault ? own() : Copy(source.Coordinates, tiles),
         };
       }
       return null;
     }
 
-    private static WaterSpots At(Func<Vector3Int> cell) =>
-        new() { Naming = WaterNaming.Single, Intake = () => new[] { cell() } };
+    private static WaterSpots At(Func<Vector3Int> cell) => new() { Naming = WaterNaming.Single, Intake = One(cell) };
 
-    /// <summary>A flow or contamination sensor's cell: private in the game (its spec is internal).</summary>
+    /// <summary>A spot of one cell, asked each time.</summary>
+    private static Func<List<Vector3Int>> One(Func<Vector3Int> cell) {
+      var list = new List<Vector3Int> { default };
+      return () => {
+        list[0] = cell();
+        return list;
+      };
+    }
+
+    /// <summary>Tiles that follow from where the building stands: worked out once it is placed.</summary>
+    private static Func<List<Vector3Int>> Placed(BlockObject blockObject, Func<IEnumerable<Vector3Int>> tiles) {
+      var list = new List<Vector3Int>();
+      var done = false;
+      return () => {
+        if (!done && blockObject.Positioned) {
+          list.AddRange(tiles());
+          done = true;
+        }
+        return list;
+      };
+    }
+
+    private static List<Vector3Int> Copy(IEnumerable<Vector3Int> from, List<Vector3Int> into) {
+      into.Clear();
+      into.AddRange(from);
+      return into;
+    }
+
+    /// <summary>
+    /// A flow or contamination sensor's cell: private in the game (its spec is internal). If a game update renames
+    /// it, those sensors lose their water conditions (a warning in the log).
+    /// </summary>
     private static Func<Vector3Int> SensorOf<T>(BaseComponent building) where T : BaseComponent {
       var sensor = building.GetComponent<T>();
       if (!sensor) {
         return null;
       }
-      var field = typeof(T).GetField("_sensorCoordinates",
-          System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+      var field = AccessTools.Field(typeof(T), "_sensorCoordinates");
       if (field == null || field.FieldType != typeof(Vector3Int)) {
         Debug.LogWarning($"[BeaverLogic] {typeof(T).Name}'s water cell not found: no water conditions on it.");
         return null;
       }
-      return () => (Vector3Int) field.GetValue(sensor);
+      // A field reference reads it without boxing.
+      var cell = AccessTools.FieldRefAccess<T, Vector3Int>(field);
+      return () => cell(sensor);
     }
 
     /// <summary>
     /// Where a <see cref="WaterOutput"/> adds its water: private in the game (its spec is internal), set when the
     /// building initializes. Null (no outlet conditions) if a game update renames it.
     /// </summary>
-    private static readonly System.Reflection.FieldInfo OutputCell = FindOutputCell();
+    private static readonly AccessTools.FieldRef<WaterOutput, Vector3Int> OutputCell = FindOutputCell();
 
-    private static System.Reflection.FieldInfo FindOutputCell() {
-      var field = typeof(WaterOutput).GetField("_waterCoordinatesTransformed",
-          System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+    private static AccessTools.FieldRef<WaterOutput, Vector3Int> FindOutputCell() {
+      var field = AccessTools.Field(typeof(WaterOutput), "_waterCoordinatesTransformed");
       if (field == null || field.FieldType != typeof(Vector3Int)) {
         Debug.LogWarning("[BeaverLogic] WaterOutput's water cell not found: no outlet water conditions on pumps and discharges.");
         return null;
       }
-      return field;
+      return AccessTools.FieldRefAccess<WaterOutput, Vector3Int>(field);
     }
 
     /// <summary>The way water passes the building (the game's <c>Orientation.ToFlowDirection</c>).</summary>

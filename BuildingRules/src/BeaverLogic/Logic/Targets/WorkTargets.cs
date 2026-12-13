@@ -72,7 +72,8 @@ namespace BeaverLogic.Logic {
     public string Setting => Settings.Workers;
     public string TitleLocKey => "BeaverLogic.Root.Workers";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _workplace.DesiredWorkers.ToString(CultureInfo.InvariantCulture);
+    private LastId<int> _last;
+    public string Current => _workplace.DesiredWorkers is var v && _last.Has(v, out var id) ? id : _last.Keep(v, v.ToString(CultureInfo.InvariantCulture));
 
     public void Set(string id) {
       if (!int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var wanted)) {
@@ -136,7 +137,8 @@ namespace BeaverLogic.Logic {
     public string Setting => Settings.Priority;
     public string TitleLocKey => "BeaverLogic.Root.Priority";
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => _priority.Priority.ToString();
+    private LastId<int> _last;
+    public string Current => (int) _priority.Priority is var v && _last.Has(v, out var id) ? id : _last.Keep(v, ((Priority) v).ToString());
 
     public void Set(string id) {
       if (System.Enum.TryParse<Priority>(id, out var priority)) {

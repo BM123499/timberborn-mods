@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using BeaverLogic.Core.Blocks;
 using Timberborn.EntitySystem;
@@ -24,9 +25,11 @@ namespace BeaverLogic.Logic {
       if (!scope.IsNamed) {
         return null;
       }
+      // Compared as ids, not as text: making every district's id text on each read would cost.
+      var known = Guid.TryParseExact(scope.Id, "D", out var id);
       DistrictCenter byName = null;
       foreach (var district in _registry.FinishedDistrictCenters) {
-        if (scope.Id.Length > 0 && IdOf(district) == scope.Id) {
+        if (known && district.GetComponent<EntityComponent>().EntityId == id) {
           return district;
         }
         if (byName == null && district.DistrictName == scope.Name) {

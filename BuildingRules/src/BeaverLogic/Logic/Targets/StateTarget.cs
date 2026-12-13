@@ -60,6 +60,24 @@ namespace BeaverLogic.Logic {
         float.TryParse(id, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
   }
 
+  /// <summary>
+  /// The id of a value, made again only when the value changed: a setting's current state is asked on every check.
+  /// </summary>
+  internal struct LastId<T> where T : struct, IEquatable<T> {
+    private T _value;
+    private string _id;
+
+    public bool Has(T value, out string id) {
+      id = _id;
+      return id != null && _value.Equals(value);
+    }
+
+    public string Keep(T value, string id) {
+      _value = value;
+      return _id = id;
+    }
+  }
+
   /// <summary>A whole-number setting (a firework's heading, pitch or distance, an unstable core's radius).</summary>
   internal sealed class WholeNumberTarget : IStateTarget, INumberTarget {
     private readonly Func<int> _get;
@@ -85,7 +103,8 @@ namespace BeaverLogic.Logic {
     public string Setting { get; }
     public string TitleLocKey => "BeaverLogic.Setting." + Setting;
     public IReadOnlyList<StateOption> Options => _options;
-    public string Current => IdOf(_get());
+    private LastId<int> _last;
+    public string Current => _get() is var v && _last.Has(v, out var id) ? id : _last.Keep(v, IdOf(v));
 
     public void Set(string id) {
       if (ValueOf(id) is { } value) {

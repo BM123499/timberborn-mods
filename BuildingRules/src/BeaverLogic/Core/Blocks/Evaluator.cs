@@ -30,12 +30,13 @@ namespace BeaverLogic.Core.Blocks {
         var trues = 0;
         var filled = 0;
         foreach (var child in group.Children) {
-          if (IsEmpty(child)) {
-            Eval(child, readings, result);
+          var holds = Eval(child, readings, result);
+          // An empty container gets no value: left out of the count.
+          if (child is Group && !result.Values.ContainsKey(child)) {
             continue;
           }
           filled++;
-          if (Eval(child, readings, result)) {
+          if (holds) {
             trues++;
           }
         }
