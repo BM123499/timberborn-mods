@@ -1,0 +1,15 @@
+{
+  "KeyBindingSpec": {
+    "Id": "OpenSettlementRules",
+    "GroupId": "UI",
+    "LocKey": "KeyBinding.OpenSettlementRules",
+    "Order": 60,
+    "AllowOtherModifiers": false,
+    "DevModeOnly": false
+  },
+  "PrimaryInputBindingSpec": {
+    "Path": "/Keyboard/n",
+    "InputModifiers": "None",
+    "Unchangeable": false
+  }
+}

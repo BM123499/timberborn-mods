@@ -104,25 +104,7 @@ namespace BuildingRules.UI {
         list.Add(item);
       }
 
-      // Placed once both are laid out: under the anchor, at least as wide, kept inside the window.
-      void Place(GeometryChangedEvent _) {
-        var bounds = anchor.worldBound;
-        var at = layer.WorldToLocal(bounds.position);
-        var size = list.layout.size;
-        var room = layer.layout.size;
-        if (float.IsNaN(size.x) || float.IsNaN(room.x)) {
-          return;
-        }
-        var top = at.y + bounds.height + 2;
-        if (top + size.y > room.y && at.y - size.y - 2 >= 0) {
-          top = at.y - size.y - 2;
-        }
-        list.style.left = Mathf.Clamp(at.x, 0, Mathf.Max(0, room.x - size.x));
-        list.style.top = Mathf.Max(0, top);
-        list.style.minWidth = bounds.width;
-        list.style.visibility = Visibility.Visible;
-      }
-      list.RegisterCallback<GeometryChangedEvent>(Place);
+      Skin.PlaceUnder(layer, list, anchor);
       _root.Add(layer);
     }
 

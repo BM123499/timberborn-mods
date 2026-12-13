@@ -98,6 +98,30 @@ namespace BuildingRules.UI {
       return image;
     }
 
+    /// <summary>
+    /// Shows a dropdown's <paramref name="list"/> (hidden until then) once laid out: under <paramref name="anchor"/>
+    /// (above it when there is no room below), at least as wide, kept inside <paramref name="layer"/>.
+    /// </summary>
+    public static void PlaceUnder(VisualElement layer, VisualElement list, VisualElement anchor) {
+      list.RegisterCallback<GeometryChangedEvent>(_ => {
+        var bounds = anchor.worldBound;
+        var at = layer.WorldToLocal(bounds.position);
+        var size = list.layout.size;
+        var room = layer.layout.size;
+        if (float.IsNaN(size.x) || float.IsNaN(room.x)) {
+          return;
+        }
+        var top = at.y + bounds.height + 2;
+        if (top + size.y > room.y && at.y - size.y - 2 >= 0) {
+          top = at.y - size.y - 2;
+        }
+        list.style.left = Mathf.Clamp(at.x, 0, Mathf.Max(0, room.x - size.x));
+        list.style.top = Mathf.Max(0, top);
+        list.style.minWidth = bounds.width;
+        list.style.visibility = Visibility.Visible;
+      });
+    }
+
     /// <summary>A nine-slice background from one of the game's images (scale 0.5: they are drawn at 2x).</summary>
     public void Nine(VisualElement e, string path, int slice, float scale = 0.5f) =>
         Nine(e, path, slice, slice, slice, slice, scale);

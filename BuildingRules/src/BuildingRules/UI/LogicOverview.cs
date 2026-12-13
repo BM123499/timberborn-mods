@@ -5,26 +5,41 @@ using BuildingRules.Core;
 using BuildingRules.Core.Blocks;
 using BuildingRules.Logic;
 using Timberborn.CoreUI;
+using Timberborn.EntitySystem;
+using Timberborn.InputSystem;
+using Timberborn.SelectionSystem;
 using Timberborn.SingletonSystem;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace BuildingRules.UI {
 
-  /// <summary>Configured buildings and editable shared values.</summary>
-  internal sealed class LogicOverview : IPanelController, ILoadableSingleton {
+  /// <summary>Configured buildings and editable shared values. It reopens as it was left.
+  /// Its key (N unless rebound) opens and closes it.</summary>
+  internal sealed class LogicOverview : IPanelController, ILoadableSingleton, IInputProcessor {
+    private const string OpenKey = "OpenSettlementRules";  // its binding: Data/KeyBindings
     private readonly PanelStack _panels;
     private readonly LogicService _logic;
     private readonly GlobalVariables _globals;
     private readonly LogicEditor _editor;
     private readonly Skin _skin;
     private readonly BlockText _text;
+    private readonly EntitySelectionService _selection;
+    private readonly InputService _input;
+    private readonly InputBlocker _inputBlocker;
+    private bool _typing;
     private VisualElement _root;
     private VisualElement _rows;
     private VisualElement _shared;
+    private GameButton _districtButton;
+    private readonly List<(string District, string Label)> _districtOptions = new();
+    private VisualElement _dropdown;
+    private ScrollView _scroll;
+    private ScrollView _sharedScroll;
     private VisualElement _buildingsTab;
     private VisualElement _sharedTab;
-    private readonly List<GameButton> _filterButtons = new();
+    private GameButton _filterButton;
+    private readonly int[] _filterCounts = new int[FilterKeys.Length];
     private readonly List<GameButton> _tabButtons = new();
     private TextField _search;
     private TextField _manualName;
@@ -34,6 +49,9 @@ namespace BuildingRules.UI {
     private string _query = "";
     private int _filter;
     private int _tab;
+    private string _district;  // null: all of them; "": buildings in none
+    private Vector2 _scrolled;
+    private Vector2 _sharedScrolled;
 
     private static readonly string[] FilterKeys = { "Overview.All", "Overview.Active", "Overview.Disabled", "Overview.Overrides" };
     private const float DistrictWidth = 110f;
@@ -43,15 +61,21 @@ namespace BuildingRules.UI {
     private const float SharedNameWidth = 150f;
     private const float SharedValueWidth = 70f;
     private const float SharedManualWidth = 200f;
+    private const float BuildingIcon = 28f;
+    private static readonly Color Hint = new(0.62f, 0.6f, 0.52f);
 
     public LogicOverview(PanelStack panels, LogicService logic, GlobalVariables globals, LogicEditor editor,
-                         Skin skin, BlockText text) {
+                         Skin skin, BlockText text, EntitySelectionService selection,
+                         InputService input, InputBlocker inputBlocker) {
       _panels = panels;
       _logic = logic;
       _globals = globals;
       _editor = editor;
       _skin = skin;
       _text = text;
+      _selection = selection;
+      _input = input;
+      _inputBlocker = inputBlocker;
     }
 
     public void Load() {
@@ -78,6 +102,9 @@ namespace BuildingRules.UI {
       var header = Layout.Add(frame, Layout.Row(12));
       header.style.flexWrap = Wrap.NoWrap;
       header.style.marginTop = 26;
+      // The long lists below would squeeze it, and its buttons would spill onto what follows.
+      header.style.flexShrink = 0;
+      header.style.marginBottom = 4;
       var tabNames = new[] { "Overview.Buildings", "Overview.Shared" };
       for (var i = 0; i < tabNames.Length; i++) {
         var index = i;
@@ -92,29 +119,29 @@ namespace BuildingRules.UI {
       _buildingsTab.userData = 8f;
       _buildingsTab.style.flexGrow = 1;
       _buildingsTab.style.minHeight = 0;
-      Layout.Add(_buildingsTab, Skin.Text(_text.T("Overview.Search"), Skin.Small, Skin.Yellow));
       var bar = Layout.Add(_buildingsTab, Layout.Row(8));
       bar.style.flexWrap = Wrap.NoWrap;
-      _search = Input(250);
+      bar.style.flexShrink = 0;
+      _search = Input(200);
       _search.style.flexGrow = 1;
-      _skin.Tip(_search, _text.T("Overview.Search"));
+      _search.style.flexShrink = 1;
+      _search.textEdition.placeholder = _text.T("Overview.Search");
       _search.RegisterValueChangedCallback(e => {
         _query = e.newValue ?? "";
         Render();
       });
-      Layout.Add(bar, _search);
-      for (var i = 0; i < FilterKeys.Length; i++) {
-        var selected = i;
-        var filter = Layout.Add(bar, _skin.Button(_text.T(FilterKeys[i]), () => {
-          _filter = selected;
-          Render();
-        }));
-        if (FilterKeys[i] == "Overview.Overrides") _skin.Tip(filter, _text.T("Overview.OverridesHint"));
-        _filterButtons.Add(filter);
+      // The hint is drawn in the input's own colour: muted while there is nothing typed.
+      var typed = _search.Q(className: TextField.inputUssClassName);
+      if (typed != null) {
+        typed.style.color = Hint;
+        _search.RegisterValueChangedCallback(e => typed.style.color = string.IsNullOrEmpty(e.newValue) ? Hint : Color.white);
       }
+      Layout.Add(bar, _search);
+      _districtButton = Layout.Add(bar, _skin.Button("", OpenDistricts));
+      _filterButton = Layout.Add(bar, _skin.Button("", OpenFilters));
       var tableHead = Layout.Add(_buildingsTab, TableHeader());
       tableHead.style.marginRight = 10;  // the list's scroller: keep the titles over their columns
-      var scroll = new ScrollView(ScrollViewMode.Vertical);
+      var scroll = _scroll = new ScrollView(ScrollViewMode.Vertical);
       scroll.AddToClassList("game-scroll-view");
       scroll.style.flexGrow = 1;
       scroll.style.minHeight = 100;
@@ -139,7 +166,7 @@ namespace BuildingRules.UI {
       _manualMessage = Layout.Add(_sharedTab, Skin.Text("", Skin.Small, Skin.Yellow));
       var sharedHead = Layout.Add(_sharedTab, SharedHeader());
       sharedHead.style.marginRight = 10;
-      var sharedScroll = new ScrollView(ScrollViewMode.Vertical);
+      var sharedScroll = _sharedScroll = new ScrollView(ScrollViewMode.Vertical);
       sharedScroll.AddToClassList("game-scroll-view");
       sharedScroll.style.flexGrow = 1;
       sharedScroll.style.minHeight = 100;
@@ -149,6 +176,7 @@ namespace BuildingRules.UI {
       _shared = Layout.Add(sharedScroll, Layout.Column());
       _shared.userData = 0f;
       _root.schedule.Execute(RefreshValues).Every(1000);
+      _input.AddInputProcessor(this);
     }
 
     /// <summary>The table's column titles: the same widths as a row's cells.</summary>
@@ -244,6 +272,14 @@ namespace BuildingRules.UI {
       field.style.minWidth = minWidth;
       _skin.Input(field);
       Skin.Padding(field, 2, 6);
+      // Typed letters are text, not the game's (or this window's) shortcuts.
+      field.RegisterCallback<FocusInEvent>(_ => {
+        if (!_typing) {
+          _typing = true;
+          _inputBlocker.Block();
+        }
+      });
+      field.RegisterCallback<FocusOutEvent>(_ => StopTyping());
       var input = field.Q(className: TextField.inputUssClassName);
       if (input != null) {
         input.style.backgroundColor = Color.clear;
@@ -255,13 +291,16 @@ namespace BuildingRules.UI {
     }
 
     public void Open() {
-      _filter = 0;
-      _tab = 0;
-      _query = "";
-      _search.SetValueWithoutNotify("");
       _manualMessage.text = "";
       Render();
       _panels.PushOverlay(this);
+      // The window takes every key from what is under it: added again above it, to close on the same key.
+      _input.AddInputProcessor(this);
+      // The rows were just rebuilt: the scrollers take their places once those are laid out.
+      _root.schedule.Execute(() => {
+        _scroll.scrollOffset = _scrolled;
+        _sharedScroll.scrollOffset = _sharedScrolled;
+      }).StartingIn(50);
     }
 
     private void SetManual() {
@@ -281,56 +320,41 @@ namespace BuildingRules.UI {
     private bool Passes(LogicBuilding building, int filter) =>
         !(filter == 1 && !building.Running || filter == 2 && building.Running || filter == 3 && !building.AnyStopped);
 
+    /// <summary>A listed building, its labels read once per redraw.</summary>
+    private sealed class Entry {
+      public LogicBuilding Building;
+      public string Name;
+      public string District;
+      public string Type;
+      public Sprite Icon;
+    }
+
+    private static Entry EntryOf(LogicBuilding building) {
+      var labeled = building.GetComponent<LabeledEntity>();
+      return new Entry {
+        Building = building,
+        Name = building.DisplayName,
+        District = building.DistrictName,
+        // The kind of building ("Floodgate"), not its own name, which the player can change.
+        Type = labeled != null ? labeled.DisplayName : building.DisplayName,
+        Icon = labeled != null ? labeled.Image : null,
+      };
+    }
+
     private void Render() {
       _buildingsTab.ToggleDisplayStyle(_tab == 0);
       _sharedTab.ToggleDisplayStyle(_tab == 1);
       for (var i = 0; i < _tabButtons.Count; i++) {
         _tabButtons[i].Selected = i == _tab;
       }
-      var buildings = _logic.Finished.Where(b => b && !b.Rules.IsEmpty)
-          .OrderBy(b => b.DistrictName).ThenBy(b => b.DisplayName).ToList();
+      var all = _logic.Finished.Where(b => b && !b.Rules.IsEmpty).Select(EntryOf).ToList();
+      var buildings = RenderDistricts(all);
       // The filters show how many buildings each one holds.
-      for (var i = 0; i < _filterButtons.Count; i++) {
-        _filterButtons[i].Text = _text.T(FilterKeys[i]) + " " + buildings.Count(b => Passes(b, i));
-        _filterButtons[i].Selected = i == _filter;
+      for (var i = 0; i < FilterKeys.Length; i++) {
+        _filterCounts[i] = buildings.Count(e => Passes(e.Building, i));
       }
-      _rows.Clear();
-      foreach (var building in buildings) {
-        if (!Passes(building, _filter)) continue;
-        var district = building.DistrictName;
-        if (_query.Length > 0
-            && (building.DisplayName + " " + district).IndexOf(_query, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
-        // Two buildings with one name are told apart by where they stand.
-        var name = building.DisplayName;
-        if (buildings.Count(b => b.DisplayName == name && b.DistrictName == district) > 1) {
-          name += " (" + Where(building) + ")";
-        }
-        var row = Layout.Add(_rows, Layout.Row(8));
-        row.style.flexWrap = Wrap.NoWrap;
-        Skin.Padding(row, 4, 8);
-        row.style.borderBottomWidth = 1;
-        row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
-        Cell(row, name, 0);
-        Cell(row, district.Length == 0 ? "–" : district, DistrictWidth, Skin.Small);
-        var status = building.IsSignalProducer && !building.UsesModOutput ? _text.T("Controller.Native")
-            : building.AnyStopped ? _text.T("Overview.Overridden")
-            : _text.T(building.LogicOn ? "Chip.Running" : "Chip.Disabled");
-        var statusCell = Layout.Add(row, Pill(status, building.AnyStopped ? PillKind.Changed
-            : building.IsSignalProducer && !building.UsesModOutput ? PillKind.Off
-            : building.LogicOn ? PillKind.On : PillKind.Off));
-        statusCell.style.width = StatusWidth;
-        statusCell.style.flexShrink = 0;
-        Cell(row, RightNow(building), NowWidth, Skin.Small);
-        var edit = Layout.Add(row, _skin.Button(_text.T("Panel.Edit"), () => {
-          Close();
-          _editor.Open(building);
-        }).Compact());
-        edit.style.width = ActionWidth;
-        edit.style.flexShrink = 0;
-      }
-      if (_rows.childCount == 0) {
-        Layout.Add(_rows, Skin.Text(_text.T("Overview.NoMatch"), Skin.Small));
-      }
+      _filterButton.Text = FilterLabel(_filter) + " ▾";
+      RenderRows(buildings);
       _shared.Clear();
       _sharedLabels.Clear();
       foreach (var name in _globals.Names) {
@@ -354,6 +378,9 @@ namespace BuildingRules.UI {
               Close();
               _editor.Open(building);
             }).Compact();
+            if (building.GetComponent<LabeledEntity>() is { } labeled) {
+              writer.SetIcon(labeled.Image, 20);
+            }
             // Same margins on every button, so a wrapped line starts under the first one.
             writer.style.marginRight = 6;
             writer.style.marginTop = writer.style.marginBottom = 2;
@@ -388,6 +415,155 @@ namespace BuildingRules.UI {
       RefreshValues();
     }
 
+    /// <summary>
+    /// "All districts", then each district with buildings here (and "No district"); returns the chosen one's buildings.
+    /// </summary>
+    private List<Entry> RenderDistricts(List<Entry> all) {
+      var names = all.Select(e => e.District).Distinct().OrderBy(n => n.Length == 0).ThenBy(n => n).ToList();
+      if (_district != null && !names.Contains(_district)) {
+        _district = null;
+      }
+      _districtOptions.Clear();
+      _districtOptions.Add((null, _text.T("Overview.AllDistricts") + " (" + all.Count + ")"));
+      foreach (var name in names) {
+        var label = name.Length == 0 ? _text.T("Overview.NoDistrict") : name;
+        _districtOptions.Add((name, label + " (" + all.Count(e => e.District == name) + ")"));
+      }
+      _districtButton.Text = _districtOptions.First(o => o.District == _district).Label + " ▾";
+      return _district == null ? all : all.Where(e => e.District == _district).ToList();
+    }
+
+    private string FilterLabel(int filter) => _text.T(FilterKeys[filter]) + " (" + _filterCounts[filter] + ")";
+
+    private void OpenDistricts() => OpenDropdown(_districtButton, list => {
+      foreach (var (district, label) in _districtOptions) {
+        Item(list, label, district == _district, () => _district = district);
+      }
+    });
+
+    private void OpenFilters() => OpenDropdown(_filterButton, list => {
+      for (var i = 0; i < FilterKeys.Length; i++) {
+        var filter = i;
+        var item = Item(list, FilterLabel(i), i == _filter, () => _filter = filter);
+        if (FilterKeys[i] == "Overview.Overrides") {
+          _skin.Tip(item, _text.T("Overview.OverridesHint"));
+        }
+      }
+    });
+
+    /// <summary>A list of choices under its button; a click outside or Escape closes it.</summary>
+    private void OpenDropdown(VisualElement anchor, Action<VisualElement> fill) {
+      CloseDropdown();
+      var layer = _dropdown = new VisualElement();
+      layer.style.position = Position.Absolute;
+      layer.style.left = layer.style.right = layer.style.top = layer.style.bottom = 0;
+      layer.RegisterCallback<PointerDownEvent>(e => {
+        if (e.target == layer) {
+          CloseDropdown();
+        }
+      });
+      var list = Layout.Add(layer, new VisualElement());
+      list.style.position = Position.Absolute;
+      list.style.visibility = Visibility.Hidden;
+      _skin.BrownBox(list);
+      Skin.Rimmed(list, Skin.Rim, 1, 4);
+      Skin.Padding(list, 3, 3);
+      fill(list);
+      Skin.PlaceUnder(layer, list, anchor);
+      _root.Add(layer);
+    }
+
+    private GameButton Item(VisualElement list, string label, bool selected, Action pick) {
+      var item = _skin.Button(label, () => {
+        pick();
+        CloseDropdown();
+        Render();
+      }).Compact();
+      item.style.marginBottom = 2;
+      item.Selected = selected;
+      list.Add(item);
+      return item;
+    }
+
+    private void CloseDropdown() {
+      _dropdown?.RemoveFromHierarchy();
+      _dropdown = null;
+    }
+
+    /// <summary>The buildings under their kinds, "Floodgate (2)", as the game's own lists are.</summary>
+    private void RenderRows(List<Entry> buildings) {
+      _rows.Clear();
+      // Two buildings with one name are told apart by where they stand.
+      var named = buildings.GroupBy(e => (e.Name, e.District)).ToDictionary(g => g.Key, g => g.Count());
+      var shown = buildings.Where(e => Passes(e.Building, _filter)
+          && (_query.Length == 0
+              || (e.Name + " " + e.Type + " " + e.District).IndexOf(_query, StringComparison.CurrentCultureIgnoreCase) >= 0));
+      foreach (var kind in shown.GroupBy(e => e.Type).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)) {
+        var title = Layout.Add(_rows, Skin.Text(kind.Key + " (" + kind.Count() + ")", Skin.Small, Skin.Yellow, Skin.Bold));
+        Skin.Padding(title, 0, 8);
+        title.style.marginTop = 10;
+        foreach (var entry in kind.OrderBy(e => e.District).ThenBy(e => e.Name)) {
+          var name = named[(entry.Name, entry.District)] > 1 ? entry.Name + " (" + Where(entry.Building) + ")" : entry.Name;
+          Row(entry, name);
+        }
+      }
+      if (_rows.childCount == 0) {
+        Layout.Add(_rows, Skin.Text(_text.T("Overview.NoMatch"), Skin.Small));
+      }
+    }
+
+    private void Row(Entry entry, string name) {
+      var building = entry.Building;
+      var row = Layout.Add(_rows, Layout.Row(8));
+      row.style.flexWrap = Wrap.NoWrap;
+      row.style.alignItems = Align.Center;
+      Skin.Padding(row, 3, 8);
+      row.style.borderBottomWidth = 1;
+      row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
+      Layout.Add(row, GoTo(entry, name));
+      Cell(row, entry.District.Length == 0 ? "–" : entry.District, DistrictWidth, Skin.Small);
+      // "Rules on" is nearly every row: only what differs gets a tag.
+      var native = building.IsSignalProducer && !building.UsesModOutput;
+      var statusCell = building.AnyStopped ? Pill(_text.T("Overview.Overridden"), PillKind.Changed)
+          : native ? Pill(_text.T("Controller.Native"), PillKind.Off)
+          : !building.LogicOn ? Pill(_text.T("Chip.Disabled"), PillKind.Off)
+          : new VisualElement();
+      Layout.Add(row, statusCell);
+      statusCell.style.width = StatusWidth;
+      statusCell.style.flexShrink = 0;
+      Cell(row, RightNow(building), NowWidth, Skin.Small);
+      var edit = Layout.Add(row, _skin.Button(_text.T("Panel.Edit"), () => {
+        Close();
+        _editor.Open(building);
+      }).Compact());
+      edit.style.width = ActionWidth;
+      edit.style.flexShrink = 0;
+    }
+
+    /// <summary>The building's picture and name; a click closes the window and takes the camera to it.</summary>
+    private VisualElement GoTo(Entry entry, string name) {
+      var link = Layout.Row(8);
+      link.style.flexWrap = Wrap.NoWrap;
+      link.style.alignItems = Align.Center;
+      link.style.flexGrow = 1;
+      link.style.flexShrink = 1;
+      link.style.minWidth = 0;
+      var icon = new Image { sprite = entry.Icon };
+      icon.style.width = icon.style.height = BuildingIcon;
+      icon.style.flexShrink = 0;
+      Layout.Add(link, icon);
+      Cell(link, name, 0);
+      _skin.Tip(link, _text.T("Overview.GoTo"));
+      link.RegisterCallback<PointerEnterEvent>(_ => link.style.backgroundColor = new Color(1f, 1f, 1f, 0.08f));
+      link.RegisterCallback<PointerLeaveEvent>(_ => link.style.backgroundColor = Color.clear);
+      link.RegisterCallback<ClickEvent>(_ => {
+        _skin.ClickSound();
+        Close();
+        _selection.SelectAndFocusOn(entry.Building);
+      });
+      return link;
+    }
+
     /// <summary>Map coordinates of a building, for telling same-named ones apart.</summary>
     private static string Where(LogicBuilding building) {
       var block = building.GetComponent<Timberborn.BlockSystem.BlockObject>();
@@ -411,12 +587,44 @@ namespace BuildingRules.UI {
       }
     }
 
-    private void Close() => _panels.Pop(this);
+    private void Close() {
+      _scrolled = _scroll.scrollOffset;
+      _sharedScrolled = _sharedScroll.scrollOffset;
+      StopTyping();
+      CloseDropdown();
+      _input.RemoveInputProcessor(this);  // the one added by Open
+      _panels.Pop(this);
+    }
+
+    private void StopTyping() {
+      if (_typing) {
+        _typing = false;
+        _inputBlocker.Unblock();
+      }
+    }
+
+    public bool ProcessInput() {
+      if (!_input.IsKeyDown(OpenKey) || _editor.IsOpen) {
+        return false;
+      }
+      if (_panels.IsPanelOnTop(this)) {
+        Close();
+      } else {
+        Open();
+      }
+      return true;
+    }
     public VisualElement GetPanel() => _root;
     public bool OnUIConfirmed() {
       Close();
       return true;
     }
-    public void OnUICancelled() => Close();
+    public void OnUICancelled() {
+      if (_dropdown != null) {
+        CloseDropdown();
+      } else {
+        Close();
+      }
+    }
   }
 }
