@@ -131,9 +131,11 @@ namespace BuildingRules.UI {
     /// <summary>The game's number field background, with a text cursor that shows on it (the default is dark).</summary>
     public void Input(TextField field) {
       Nine(field, Backgrounds + "bg-input", 8);
-      // Deprecated for a style sheet property, which code can't set and the mod ships no style sheet.
+      // The field copies the style sheet's dark cursor colour over its own every time its styles are applied, so
+      // ours goes on after that. The property is deprecated for that style sheet one, which code can't set.
 #pragma warning disable CS0618
       field.textSelection.cursorColor = Color.white;
+      field.RegisterCallback<CustomStyleResolvedEvent>(_ => field.textSelection.cursorColor = Color.white);
 #pragma warning restore CS0618
     }
 
