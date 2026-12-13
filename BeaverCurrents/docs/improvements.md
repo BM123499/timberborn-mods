@@ -1,0 +1,96 @@
+# Beaver Currents: what we can improve
+
+Written 2026-12-13. How the game's water works, and where these gaps come from: [game-water.md](game-water.md).
+
+Size is a rough guess: **small** = one patch or one screen change, **medium** = a new mechanism with its own tests,
+**large** = changes how every map behaves. The effects are worked out from the code, not measured in game, unless
+the text says so.
+
+## Order
+
+| # | What | Kind | Size | Changes existing saves? |
+|---|---|---|---|---|
+| 1 | Check the pressure case in game | check | small | no |
+| 2 | Wheel power preview when placing | interface | small to medium | no |
+| 3 | Give back the game's hidden drag | physics | small | yes |
+| 4 | Weir rule for dams and gates | physics | medium | yes (setting, off by default) |
+| 5 | Momentum where it's skipped | physics | medium | yes |
+| 6 | Dam turbine | building | large | no |
+| 7 | Deflector | building | medium | no |
+| 8 | Real gravity and a higher speed limit | physics | large | yes, everything |
+
+1 and 2 come first because they don't change the water. 3 should follow 1, so there is a measurement to compare
+against.
+
+## Now
+
+### 1. Check the pressure case
+The friction fix for water under pressure shipped in 1.4.0 (2026-12-11) and hasn't been measured in game. Load
+CurrentsLab, read gauges A (152, 80) and B (185, 80) after the water settles. Expected
+A − B at default roughness: **~0.48 m**. ~1.3 m means the old build is still loaded. Any other value means the
+reading of the game is wrong somewhere: find out before building on it.
+
+### 2. Wheel power preview
+While placing a wheel, show what it would get at the hovered spot. The speed, depth and power rule exist already
+(`Core/WheelBetz.cs`); the work is mostly interface. It can't show the backwater the wheel will cause, so say
+"at the current now".
+
+## Physics
+
+### 3. Give back the game's hidden drag
+The game keeps 99.9% of each face's flow per substep. In steady flow that costs 0.0015 m of level per tile per
+m³/s at any depth, and 8 times that under pressure. In deep water it is larger than the mod's friction.
+- Gain: the Roughness setting becomes the only friction. Case T's gap would fall from ~0.48 m to ~0.12 m.
+- Risk: the drag also calms sloshing. Prototype in `tools/game_water_1d.js` first, then the lab.
+- After: deep rivers run faster and shallower, so check the wheels' power again.
+
+### 4. Weir rule for dams and gates
+The game pushes over a gate by the whole level difference, so the water behind a dam sits almost exactly at its
+top. A real free crest passes q = 1.7 H^1.5: about **0.7 m above the top** at 1 m³/s per metre of width.
+- Gain: reservoirs rise with the river, and spillways matter.
+- Risk: it raises reservoirs in existing saves and can flood banks. Make it a setting, off by default.
+
+### 5. Momentum where it's skipped
+Water under pressure, above the base level (bridges, caves) and across a step in the floor carries no momentum
+(`Patches/OutflowPatch.cs`).
+
+### 8. Real gravity and a higher speed limit
+Two limits come from the game's time step (dt = 0.3 s, two substeps per tick):
+- **Gravity** pushes as if g × h = 2.25 m²/s² at any depth: a fifth of real at 1 m.
+- **Speed** stops at about **3.3 m/s** (one tile per substep), because a column can't send out more than it holds.
+  Real water after a 2 m fall moves at ~6 m/s. Full pressurised tunnels can go faster.
+
+Both need more substeps. Four would give ~6.7 m/s at roughly double the water's cost. Several game rules act once
+per substep (the 0.999, the gate rules, the spill threshold's effect), so they need checking again. Do both
+together or neither.
+
+The divide-by-8 under pressure stays: without it, pressure waves are unstable.
+
+## Buildings
+
+### 6. Dam turbine
+Power from head, P = ρ g Q H η, built into the dam's base: intake at the lake bottom, powerhouse at the foot.
+Design agreed, not built. Open: a pump + turbine loop, the flooded-preview check, the model.
+
+### 7. Deflector
+A loss that grows with speed²: holds back fast water, barely slow water. Both directions, no settings.
+
+### Other ideas, not agreed
+- **Overshot wheel:** powered by a drop, where today's wheels only use speed.
+- **Hydraulic ram:** lifts a little flowing water higher, with no power.
+- **Circulation pump:** keeps still water moving.
+- **Settling basin:** cleans badwater in slow water.
+
+## Smaller things
+
+| What | Note |
+|---|---|
+| On-screen colour key for the overlay | today only text in the button's tooltip |
+| Flow sensor reading speed or wheel power | extends the game's sensor |
+| Badwater under pressure counts 8×, so it mixes too slowly | easy, but the mod leaves contamination alone today |
+| Badwater spreads across a current in 15-20 tiles | shelved; options in `CLAUDE.md` |
+| `CLAUDE.md` lists "load from the power network" as not done | "Follow demand" does it: delete the line |
+
+## Leave alone
+- **Spill threshold** (water doesn't spread onto dry ground below 10 cm): changing it affects irrigation and farming.
+- **Water deleted above the map's top, or off the map edge:** rare.
