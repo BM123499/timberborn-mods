@@ -205,13 +205,14 @@ namespace BuildingRules.UI {
     }
 
     private VisualElement RenderCondition(Condition condition) {
-      // [light] [handle] [fields, wrapping onto more lines] [✕]: only the fields wrap; nothing shrinks or overlaps.
+      // [light] [icon] [fields, wrapping onto more lines] [✕]: only the fields wrap; nothing shrinks or overlaps.
       var tile = Layout.Row(6);
       tile.style.flexWrap = Wrap.NoWrap;
       tile.style.alignSelf = Align.Stretch;
       Skin.Padding(tile, 5, 10);
 
       tile.Add(_skin.Light(_evaluation.Values.TryGetValue(condition, out var value) ? value : null, 12));
+      tile.Add(IconSlot(ConditionIcon(condition, 18), 18));
 
       var fields = Layout.Add(tile, Layout.Row(5));
       fields.style.flexShrink = 1;
@@ -361,7 +362,7 @@ namespace BuildingRules.UI {
       }
       foreach (var (label, made) in mine) {
         var n = made;
-        yield return (label, null, () => SwitchMeasure(m, n));
+        yield return (label, ConditionIcon(n, 24, listed: true), () => SwitchMeasure(m, n));
       }
     }
 
@@ -651,11 +652,8 @@ namespace BuildingRules.UI {
     }
 
     private VisualElement GoodChip(MeasureCondition m) {
-      var chip = _skin.Button(_text.GoodName(m.Good, m.Measure), () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
-      if (!string.IsNullOrEmpty(m.Good) && _goods.HasGood(m.Good)) {
-        chip.SetIcon(_goodDescriber.GetIcon(m.Good), 18);
-      }
-      return chip;
+      // The good's icon is the row's own, in front.
+      return _skin.Button(_text.GoodName(m.Good, m.Measure), () => OpenPicker(_text.T("Picker.Good"), GoodChoices(m)));
     }
 
     /// <summary>

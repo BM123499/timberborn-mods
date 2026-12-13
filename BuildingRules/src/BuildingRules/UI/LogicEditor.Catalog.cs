@@ -279,7 +279,8 @@ namespace BuildingRules.UI {
     private IEnumerable<(string, VisualElement, Action)> ConditionChoices(Action<Node> put) {
       foreach (var (name, factory) in ConditionFactories()) {
         var f = factory;
-        yield return (name, null, f == null ? null : () => put(f()));
+        var icon = f?.Invoke() is Condition shown ? ConditionIcon(shown, 24, listed: true) : null;
+        yield return (name, icon, f == null ? null : () => put(f()));
       }
     }
 
