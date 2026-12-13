@@ -1,9 +1,9 @@
 {
   "Name": "Building Rules",
-  "Version": "0.1.0",
+  "Version": "1.0.0",
   "Id": "BuildingRules",
   "MinimumGameVersion": "1.0.0.0",
-  "Description": "Give each building its own logic: blocks of conditions (stock, inputs, seasons, hours, wired signals) joined with ALL / ANY / NONE decide when it works, which height a floodgate takes or which recipe a workshop makes. No sensors to place.",
+  "Description": "Give your buildings rules: when to work or pause, which recipe to make, how high a floodgate stands, when to warn you. Rules read stock, water, power, seasons, beavers and more. No sensors or wires needed.",
   "RequiredMods": [
     { "Id": "Harmony", "MinimumVersion": "2.4.1" },
     { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }

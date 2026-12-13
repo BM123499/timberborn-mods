@@ -1,0 +1,52 @@
+[h1]Building Rules[/h1]
+Tell your buildings what to do. Pause a workshop when its storage is full, change its recipe when a good runs low, lower a floodgate before a drought, or get a warning when something needs you. The rules live inside each building, so there are no sensors to place and no wires to run.
+
+[h2]Write a rule in a few clicks[/h2]
+[list]
+[*]Select a building and click [b]Edit rules[/b]. A rule is "when this is true, do that", built from blocks you pick from lists.
+[*]Combine conditions with [b]All of these[/b], [b]Any of these[/b], [b]None of these[/b], at least or at most so many, nested as deep as you like.
+[*]Each block shows its current value, and [b]Result now[/b] shows what the building will do before you press Done.
+[*]Copy rules as text to reuse them or share them with other players.
+[/list]
+
+[h2]What rules can check[/h2]
+[list]
+[*]District stock, storage space, and daily production and use of any good.
+[*]This building: its inventory, recipe, workers, productivity, missing inputs, full output, no power.
+[*]Water depth, flow and contamination at pumps, wheels, floodgates and valves.
+[*]Seasons, days until a drought or badtide, hours and working hours.
+[*]Power made and needed, batteries, science points.
+[*]Beavers and bots, jobs, beds, wellbeing and needs, per district.
+[*]The signal of any lever or sensor in your settlement, with no wire.
+[/list]
+
+[h2]What rules can change[/h2]
+[list]
+[*]Work or pause, workshop recipe, workers, priority and haulers.
+[*]Floodgate height, gates, valves, pumps, clutches and water source regulators.
+[*]Storage mode and stored good, planting and gathering priority.
+[*]District imports and exports.
+[*]Light colors, signals on your existing wires, fireworks and dynamite.
+[/list]
+
+[h2]Warnings[/h2]
+A rule can put a warning on its building: an icon, and if you like an entry in the alert list and a sound. Use the game's icons or make your own, and write your own text.
+
+[h2]Manage the whole settlement[/h2]
+[list]
+[*][b]Copy rules to area[/b]: drag over buildings of the same type to give them the same rules.
+[*][b]Settlement rules[/b] (press [b]N[/b]): every building with rules, with search, filters and a jump to each one.
+[*]Variables let rules count and let buildings share values.
+[*]Change a setting by hand and the rules leave that setting alone until you choose [b]Resume rules[/b].
+[/list]
+
+[h2]Requirements[/h2]
+Harmony 2.4.1 or later and Mod Settings 1.1.1.0 or later.
+
+[h2]Good to know[/h2]
+[list]
+[*]Buildings check their rules every 3 ticks. You can set 1 to 10 in the Mod Settings screen.
+[*]Copying rules to other buildings can't be undone; it asks before replacing different rules.
+[*]The alert list has one entry for each warning text.
+[*]The mod is in English only.
+[/list]

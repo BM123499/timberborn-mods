@@ -2,17 +2,6 @@
 
 Requires the Harmony mod (2.4.1 or newer) and the Mod Settings mod.
 
-Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, use the
-**Building Rules toggle** to select their controller. On hides native logic controls and uses rules with an optional
-**Output: On / Off** action to drive existing wires. Without an output action, the mod outputs Off. Turn the toggle
-off to restore native logic. Native settings and wires are preserved. Timers and
-memory restart from Off when returning to Native.
-
-Buildings with customizable lights also offer color actions. An indicator copying its input's color must have
-color replication disabled before rules can control its color.
-Choose **Custom color…** to enter six RGB hex digits, with or without `#`. The summary names preset colors and
-shows custom colors as `#RRGGBB`, alongside their swatch.
-
 Building Rules adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
 inventory and production, seasons, water, power, workers, wired automation, and the
 signal of any lever or sensor in the settlement, with no wire. Actions can pause a building,
@@ -66,6 +55,19 @@ Each active building checks its rules once every few simulation ticks (3 by defa
 per check. Completed workshop batches are counted from production events, including batches between checks.
 TimberProfiler can record Building Rules evaluation, rule engine, district need reading, building panel, and editor
 render timings. The mod runs without TimberProfiler installed.
+
+## Signals and lights
+
+Signal producers, including weather stations, sensors, counters, relays, timers, memory, and levers, use the
+**Building Rules toggle** to select their controller. On hides native logic controls and uses rules with an optional
+**Output: On / Off** action to drive existing wires. Without an output action, the mod outputs Off. Turn the toggle
+off to restore native logic. Native settings and wires are preserved. Timers and
+memory restart from Off when returning to Native.
+
+Buildings with customizable lights also offer color actions. An indicator copying its input's color must have
+color replication disabled before rules can control its color.
+Choose **Custom color…** to enter six RGB hex digits, with or without `#`. The summary names preset colors and
+shows custom colors as `#RRGGBB`, alongside their swatch.
 
 ## Build and test
 
