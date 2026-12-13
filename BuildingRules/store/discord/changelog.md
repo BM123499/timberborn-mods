@@ -6,3 +6,5 @@
 - Copy rules to an area, and manage them all in the Settlement rules window
 
 Needs Harmony and Mod Settings. Feedback is welcome!
+
+[Steam Workshop](<https://steamcommunity.com/sharedfiles/filedetails/?id=3855370962>) · [mod.io](<https://mod.io/g/timberborn/m/building-rules>)
