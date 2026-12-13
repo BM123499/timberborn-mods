@@ -1,5 +1,5 @@
 [h1]Building Rules[/h1]
-Tell your buildings what to do. Pause a workshop when its storage is full, change its recipe when a good runs low, lower a floodgate before a drought, or get a warning when something needs you. The rules live inside each building, so there are no sensors to place and no wires to run.
+Tell your buildings what to do. Pause a workshop when its storage is full, change its recipe when a good runs low, raise a floodgate before a drought, or get a warning when something needs you. The rules live inside each building, so there are no sensors to place and no wires to run.
 
 [h2]Write a rule in a few clicks[/h2]
 [list]
