@@ -483,11 +483,10 @@ def stress():
             take(x, y + 1, 1, 1, "stress lantern")
             e = entity(F("Lantern"), x, y + 1, G, cost(("Log", 2), ("Plank", 4)))
             if AA:
-                # AA can't colour a lantern: the colour's choice goes to a signal (2 day, 1 logs low, 0 else).
-                low_logs = f"(le {aa_stock('Log')} {aa_num(30 + i % 50)})"
+                # AA can't colour a lantern, and a lantern has no district for it to read (no doorway): the hours
+                # alone choose, into a signal (2 day, 0 else).
                 aa_rules(e, [(aa_hours(6, 18), aa_set(f"L{i}Color", aa_num(2))),
-                             (f"(and (not {aa_hours(6, 18)}) {low_logs})", aa_set(f"L{i}Color", aa_num(1))),
-                             (f"(and (not {aa_hours(6, 18)}) (not {low_logs}))", aa_set(f"L{i}Color", aa_num(0)))])
+                             (f"(not {aa_hours(6, 18)})", aa_set(f"L{i}Color", aa_num(0)))])
             else:
                 logic(e, "", [(hours(6, 18), {"color": "00ff00"}),
                               (compare("DistrictStock", "Log", "L", 30 + i % 50), {"color": "ffaa00"})],
