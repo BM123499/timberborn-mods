@@ -116,8 +116,14 @@ namespace BeaverLogic.UI {
     /// <summary>A tan rim, see-through (an empty slot).</summary>
     public void Frame(VisualElement e) => Nine(e, Backgrounds + "bg-square-frame", 10);
 
-    /// <summary>The game's number field background.</summary>
-    public void Input(VisualElement e) => Nine(e, Backgrounds + "bg-input", 8);
+    /// <summary>The game's number field background, with a text cursor that shows on it (the default is dark).</summary>
+    public void Input(TextField field) {
+      Nine(field, Backgrounds + "bg-input", 8);
+      // Deprecated for a style sheet property, which code can't set and the mod ships no style sheet.
+#pragma warning disable CS0618
+      field.textSelection.cursorColor = Color.white;
+#pragma warning restore CS0618
+    }
 
     /// <summary>The game's dialog frame (the picker).</summary>
     public void Dialog(VisualElement e) => Nine(e, "UI/Images/Core/border_nontransparent", 60);
