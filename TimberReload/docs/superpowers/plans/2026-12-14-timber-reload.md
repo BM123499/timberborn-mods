@@ -8,7 +8,7 @@
 assemblies, move Harmony patches from old to new, then load the save. `Core/` holds everything testable
 outside the game.
 
-**Tech Stack:** C#, netstandard2.1 mod, Harmony 2.4.1, xunit on net9.0 with NuGet `Lib.Harmony` 2.4.1.
+**Tech Stack:** C#, netstandard2.1 mod, Harmony 2.4.1, xunit on net10.0 with NuGet `Lib.Harmony` 2.4.1 (net9.0 only if that Harmony fails on 10).
 
 **Spec:** `docs/superpowers/specs/2026-12-14-timber-reload-design.md`
 
@@ -46,6 +46,9 @@ outside the game.
 - `int PatchRemover.RemoveAll(Assembly owner)`: over `Harmony.GetAllPatchedMethods()`, unpatches every prefix,
   postfix, transpiler and finalizer whose `PatchMethod.DeclaringType.Assembly == owner`; returns the count.
 
+These tests run on .NET, which always gives a distinct assembly for loaded bytes, so they check the stamping code
+only. Whether the game's Mono accepts the second copy is answered by Task 2 alone.
+
 - [ ] **Step 1: Write the failing tests**
   - `Stamp_GivesASecondDistinctAssembly`: load `Sample` bytes and `Stamp(bytes, 61001)`; `Assert.NotSame`;
     second one's `GetName().Version.Revision == 61001`.
@@ -76,18 +79,22 @@ outside the game.
 
 - [ ] **Step 1:** `StartMod` applies `FilterScan` to `Bindito.Core.Internal.ContainerDefinition.FindConfigurators`
   and `Timberborn.BlueprintSystem.SpecTypeCache.Create` (find them with `AccessTools.Method`).
-- [ ] **Step 2:** Ctrl+Shift+L in a game: `Prepare(BeaverCurrents)`, subscribe `SceneManager.sceneUnloaded` to run
-  `Commit` once, then `GameSceneLoader.StartSaveGameInstantly(GameLoader.LoadedSave)`. Committing at unload means
-  no tick of the old scene runs new patches.
-- [ ] **Step 3:** Log `ReferenceEquals(old, new)`, both assembly versions, patches removed, and the order of
-  unload versus commit.
+- [ ] **Step 2:** A Harmony prefix on `ContainerDefinition.InstallAll(string)` runs `Commit` once for any pending
+  reload: after the old scene stopped ticking, right before the scan. Ctrl+Shift+L in a game:
+  `Prepare(BeaverCurrents)`, mark it pending, `GameSceneLoader.StartSaveGameInstantly(GameLoader.LoadedSave)`.
+- [ ] **Step 3:** Log `ReferenceEquals(old, new)`, both assembly versions, patches removed, and (diagnostic only)
+  whether `SceneManager.sceneUnloaded` fired before the commit.
 - [ ] **Step 4:** `dotnet build src/TimberReload`. Expected: `Deployed TimberReload`.
 - [ ] **Step 5: Manual check (user).** Load a save. Change one log message in Beaver Currents, build it, press
   Ctrl+Shift+L. Expected: the save reloads, `Player.log` shows the new message and no duplicate binding errors.
   Then change it again and repeat.
 - [ ] **Step 6:** Commit `Add in-game reload spike`.
 
-**Stop here.** Continue only after the user reports a clean reload, twice in a row. If it fails, revise the design.
+**Stop here.** Continue only after the user reports a clean reload, twice in a row.
+
+If the log shows Mono returned the old assembly despite the stamp, rename the new copy's assembly with
+`Mono.Cecil` (NuGet, shipped in TimberReload's own `Scripts/`) before loading it, and repeat the gate. For any
+other failure, revise the design.
 
 ### Task 3: Deciding what a change needs
 
@@ -96,6 +103,8 @@ outside the game.
 **Interfaces (Produces):**
 - `IReadOnlyDictionary<string,string> ModSnapshot.Take(string modDir)`: relative path with `/` to SHA-256;
   `.pdb` left out; a file that cannot be opened makes the result `null`.
+  Each poll compares size and modified time; only files where either differs are hashed again, so polling does
+  not stall the game.
 - `enum ReloadLevel { None, Load, Restart }`
 - `Verdict ChangeClassifier.Classify(baseline, current)`: `Level`, `IReadOnlyList<string> Reasons`,
   `bool DllChanged`
@@ -126,8 +135,8 @@ outside the game.
   `DllChanged` first; if any `Prepare` throws, commit none and show the message with "restart the game".
 - [ ] **Step 3:** `Save + Load`: `GameSaver.SaveInstantlySkippingNameValidation(new SaveReference("TimberReload",
   settlement), callback)`, loading from the callback. `LoadedSave == null` disables `Load` with the reason.
-- [ ] **Step 4:** Before the load, `Unload(false)` every loaded `AssetBundle` whose `name` equals a file name in a
-  mod being applied.
+- [ ] **Step 4:** Before the load, `Unload(false)` every loaded `AssetBundle` whose `name` equals a file name of a
+  mod being applied, outside its `AssetBundles/` folder (those belong to the game's loader).
 - [ ] **Step 5:** Build. Expected: success.
 - [ ] **Step 6: Manual check (user):** a rebuilt mod shows "load needed"; an added blueprint file shows
   "restart needed"; two mods rebuilt together apply with one load; in the main menu the button reads Apply.

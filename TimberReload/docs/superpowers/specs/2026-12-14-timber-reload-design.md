@@ -59,4 +59,5 @@ Live method swapping, restart buttons, enabling or disabling mods, Workshop mods
   mods for the usual cases found none.
 - Timber Profiler identifies mods by the files loaded at startup, so it does not collect metrics from a
   reloaded copy. Restart before profiling.
+- Setup code registered for the game's startup stage is never run again. None of the four mods has any.
 - Unproven until the first in-game test: that the game's runtime accepts a second copy of a DLL.
