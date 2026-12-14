@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using TimberReload.Core;
+using Xunit;
+
+public class ClassifierTests
+{
+    private static Dictionary<string, string> Snapshot(params (string path, string hash)[] files) =>
+        files.ToDictionary(f => f.path, f => f.hash);
+
+    private static readonly Dictionary<string, string> Baseline = Snapshot(
+        ("manifest.json", "m1"), ("Scripts/Mod.dll", "d1"), ("Data/Blueprints/A.blueprint.json", "a1"),
+        ("Data/Localizations/enUS.csv", "l1"), ("AssetBundles/x_win", "b1"));
+
+    private static Dictionary<string, string> Changed(string path, string hash)
+    {
+        var copy = new Dictionary<string, string>(Baseline) { [path] = hash };
+        if (hash == null)
+        {
+            copy.Remove(path);
+        }
+
+        return copy;
+    }
+
+    [Fact]
+    public void NothingChanged_NeedsNothing()
+    {
+        var verdict = ChangeClassifier.Classify(Baseline, new Dictionary<string, string>(Baseline));
+
+        Assert.Equal(ReloadLevel.None, verdict.Level);
+        Assert.Empty(verdict.Reasons);
+    }
+
+    [Theory]
+    [InlineData("Scripts/Mod.dll", "d2", ReloadLevel.Load, true)]
+    [InlineData("Data/Blueprints/A.blueprint.json", "a2", ReloadLevel.Load, false)]
+    [InlineData("Data/Blueprints/New.blueprint.json", "n", ReloadLevel.Restart, false)]
+    [InlineData("Data/Blueprints/A.blueprint.json", null, ReloadLevel.Restart, false)]
+    [InlineData("Scripts/Other.dll", "o", ReloadLevel.Restart, false)]
+    [InlineData("manifest.json", "m2", ReloadLevel.Restart, false)]
+    [InlineData("Data/Localizations/enUS.csv", "l2", ReloadLevel.Restart, false)]
+    [InlineData("AssetBundles/x_win", "b2", ReloadLevel.Restart, false)]
+    public void EachChange_NeedsItsAction(string path, string hash, ReloadLevel level, bool dll)
+    {
+        var verdict = ChangeClassifier.Classify(Baseline, Changed(path, hash));
+
+        Assert.Equal(level, verdict.Level);
+        Assert.Equal(dll, verdict.DllChanged);
+        Assert.Contains(Path.GetFileName(path), Assert.Single(verdict.Reasons));
+    }
+
+    [Fact]
+    public void HighestLevelWins()
+    {
+        var current = Changed("Scripts/Mod.dll", "d2");
+        current["Data/Blueprints/New.blueprint.json"] = "n";
+
+        var verdict = ChangeClassifier.Classify(Baseline, current);
+
+        Assert.Equal(ReloadLevel.Restart, verdict.Level);
+        Assert.True(verdict.DllChanged);
+        Assert.Equal(2, verdict.Reasons.Count);
+    }
+
+    [Fact]
+    public void Settle_NeedsTwoEqualObservations()
+    {
+        var detector = new SettleDetector();
+        var a = Snapshot(("f", "1"));
+        var b = Snapshot(("f", "2"));
+
+        Assert.False(detector.Observe(a));
+        Assert.False(detector.Observe(b));
+        Assert.True(detector.Observe(Snapshot(("f", "2"))));
+        Assert.False(detector.Observe(null));
+        Assert.False(detector.Observe(b));
+    }
+
+    private static string TempMod()
+    {
+        var dir = Directory.CreateTempSubdirectory("timberreload").FullName;
+        Directory.CreateDirectory(Path.Combine(dir, "Scripts"));
+        File.WriteAllText(Path.Combine(dir, "manifest.json"), "{}");
+        File.WriteAllText(Path.Combine(dir, "Scripts", "Mod.dll"), "one");
+        File.WriteAllText(Path.Combine(dir, "Scripts", "Mod.pdb"), "symbols");
+        return dir;
+    }
+
+    [Fact]
+    public void Take_ListsFilesWithoutSymbolsAndSeesNewContent()
+    {
+        var dir = TempMod();
+        var before = ModSnapshot.Take(dir);
+        File.WriteAllText(Path.Combine(dir, "Scripts", "Mod.dll"), "other content");
+        var after = ModSnapshot.Take(dir);
+        Directory.Delete(dir, true);
+
+        Assert.Equal(new[] { "Scripts/Mod.dll", "manifest.json" }, before.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.NotEqual(before["Scripts/Mod.dll"], after["Scripts/Mod.dll"]);
+        Assert.Equal(before["manifest.json"], after["manifest.json"]);
+    }
+
+    [Fact]
+    public void Take_ReturnsNullWhileAFileIsLocked()
+    {
+        var dir = TempMod();
+        using (new FileStream(Path.Combine(dir, "Scripts", "Mod.dll"), FileMode.Open, FileAccess.Write, FileShare.None))
+        {
+            Assert.Null(ModSnapshot.Take(dir));
+        }
+
+        Directory.Delete(dir, true);
+    }
+}
