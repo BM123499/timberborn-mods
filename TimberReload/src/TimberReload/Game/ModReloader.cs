@@ -21,7 +21,7 @@ namespace TimberReload.Game
     internal static class ModReloader
     {
         private static ushort _revision = 61000;
-        private static PreparedReload _pending;
+        private static List<PreparedReload> _pending;
 
         /// <summary>False when the game's scans couldn't be filtered: a reload would then load everything twice.</summary>
         public static bool Ready { get; set; }
@@ -51,25 +51,37 @@ namespace TimberReload.Game
             return reload;
         }
 
-        public static void SetPending(PreparedReload reload) => _pending = reload;
+        /// <summary>Queues reloads for the next scene, keeping earlier ones of other mods.</summary>
+        public static void SetPending(List<PreparedReload> reloads)
+        {
+            var others = _pending?.Where(p => reloads.All(r => r.Mod.Manifest.Id != p.Mod.Manifest.Id));
+            _pending = (others ?? Enumerable.Empty<PreparedReload>()).Concat(reloads).ToList();
+        }
+
+        /// <summary>Takes back reloads that are not going to happen; their copies stay hidden.</summary>
+        public static void Drop(List<PreparedReload> reloads) => _pending = _pending?.Except(reloads).ToList();
 
         /// <summary>Prefix of the game's configurator install: the old scene has stopped, the scan is next.</summary>
         public static void CommitPending()
         {
-            var reload = _pending;
-            if (reload == null)
+            var reloads = _pending;
+            if (reloads == null)
             {
                 return;
             }
 
             _pending = null;
-            try
+            foreach (var reload in reloads)
             {
-                Commit(reload);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"{Log.Prefix} {reload.Mod.Manifest.Id}: the reload failed partway, restart the game.\n{e}");
+                try
+                {
+                    Commit(reload);
+                }
+                catch (Exception e)
+                {
+                    ModWatcher.Message = $"{reload.Mod.Manifest.Name} failed to reload partway, restart the game.";
+                    Debug.LogWarning($"{Log.Prefix} {reload.Mod.Manifest.Id}: the reload failed partway, restart the game.\n{e}");
+                }
             }
         }
 

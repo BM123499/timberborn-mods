@@ -20,6 +20,7 @@ namespace TimberReload
                 harmony.Patch(Find("Bindito.Core.Internal.ContainerDefinition:InstallAll"),
                     prefix: new HarmonyMethod(typeof(ModReloader), nameof(ModReloader.CommitPending)));
                 ModReloader.Ready = true;
+                ModWatcher.Create(modEnvironment.ModPath);
                 Debug.Log($"{Log.Prefix} loaded from {modEnvironment.ModPath}");
             }
             catch (Exception e)

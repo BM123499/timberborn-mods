@@ -7,7 +7,10 @@ using Timberborn.SingletonSystem;
 
 namespace TimberReload.Game
 {
-    /// <summary>The game services of the current scene; the game-only ones are null in the main menu.</summary>
+    /// <summary>
+    /// The game services of the current scene: null between scenes and in the map editor; the game-only ones are null
+    /// in the main menu.
+    /// </summary>
     internal sealed class GameHandles
     {
         public static GameHandles Current;
@@ -19,13 +22,41 @@ namespace TimberReload.Game
         public SettlementReferenceService Settlement;
     }
 
-    internal sealed class MenuBinding : ILoadableSingleton
+    internal sealed class MenuBinding : ILoadableSingleton, IUnloadableSingleton
     {
-        private readonly ModRepository _mods;
+        private readonly GameHandles _handles;
 
-        public MenuBinding(ModRepository mods) => _mods = mods;
+        public MenuBinding(ModRepository mods) => _handles = new GameHandles { Mods = mods };
 
-        public void Load() => GameHandles.Current = new GameHandles { Mods = _mods };
+        public void Load() => GameHandles.Current = _handles;
+
+        public void Unload()
+        {
+            if (GameHandles.Current == _handles)
+            {
+                GameHandles.Current = null;
+            }
+        }
+    }
+
+    internal sealed class GameBinding : ILoadableSingleton, IUnloadableSingleton
+    {
+        private readonly GameHandles _handles;
+
+        public GameBinding(ModRepository mods, GameLoader loader, GameSaver saver, GameSceneLoader sceneLoader,
+            SettlementReferenceService settlement) =>
+            _handles = new GameHandles
+                { Mods = mods, Loader = loader, Saver = saver, SceneLoader = sceneLoader, Settlement = settlement };
+
+        public void Load() => GameHandles.Current = _handles;
+
+        public void Unload()
+        {
+            if (GameHandles.Current == _handles)
+            {
+                GameHandles.Current = null;
+            }
+        }
     }
 
     [Context("MainMenu")]
@@ -37,6 +68,6 @@ namespace TimberReload.Game
     [Context("Game")]
     internal sealed class TimberReloadGameConfigurator : Configurator
     {
-        protected override void Configure() => Bind<SpikeHotkey>().AsSingleton();
+        protected override void Configure() => Bind<GameBinding>().AsSingleton();
     }
 }
