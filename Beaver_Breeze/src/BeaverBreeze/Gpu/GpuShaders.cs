@@ -93,7 +93,8 @@ namespace BeaverBreeze.Gpu {
           if (!File.Exists(path)) {
             _bundleStatus = "shader bundle missing: " + path;
           } else {
-            _bundle = AssetBundle.LoadFromFile(path);
+            // Read into memory, so the file stays unlocked: a build can replace it while the game runs.
+            _bundle = AssetBundle.LoadFromMemory(File.ReadAllBytes(path));
             if (_bundle == null) {
               _bundleStatus = "could not open the shader bundle (built with another Unity version?): " + path;
             }

@@ -56,7 +56,7 @@
     <ItemGroup>
       <ShaderBundle Include="$(MSBuildProjectDirectory)\..\..\mod\Shaders\*" />
     </ItemGroup>
-    <Copy SourceFiles="@(ShaderBundle)" DestinationFolder="$(ModOut)\Shaders" />
+    <Copy SourceFiles="@(ShaderBundle)" DestinationFolder="$(ModOut)\Shaders" SkipUnchangedFiles="true" />
     <!-- Game data (blueprints, localizations), at the same relative paths as the game's. -->
     <ItemGroup>
       <ModData Include="$(MSBuildProjectDirectory)\..\..\mod\Data\**\*" />
