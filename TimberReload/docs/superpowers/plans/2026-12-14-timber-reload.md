@@ -85,9 +85,10 @@ only. Whether the game's Mono accepts the second copy is answered by Task 2 alon
 - [ ] **Step 3:** Log `ReferenceEquals(old, new)`, both assembly versions, patches removed, and (diagnostic only)
   whether `SceneManager.sceneUnloaded` fired before the commit.
 - [ ] **Step 4:** `dotnet build src/TimberReload`. Expected: `Deployed TimberReload`.
-- [ ] **Step 5: Manual check (user).** Load a save. Change one log message in Beaver Currents, build it, press
-  Ctrl+Shift+L. Expected: the save reloads, `Player.log` shows the new message and no duplicate binding errors.
-  Then change it again and repeat.
+- [ ] **Step 5: Manual check (user).** Add a marker log to `FrictionState.Load()` in Beaver Currents and build it
+  before starting the game. Load a save; then, with the game open, change the marker, build, press Ctrl+Shift+L;
+  twice. Expected after each reload: exactly one marker line, the newest, after the `committed` line, and
+  `1 live copies`. Two marker lines mean the old copy was not hidden.
 - [ ] **Step 6:** Commit `Add in-game reload spike`.
 
 **Stop here.** Continue only after the user reports a clean reload, twice in a row.

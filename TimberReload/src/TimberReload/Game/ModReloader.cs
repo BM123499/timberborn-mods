@@ -96,6 +96,12 @@ namespace TimberReload.Game
 
             Debug.Log($"{Log.Prefix} {reload.Mod.Manifest.Id}: committed, {removed} old patches removed, "
                 + $"{started} starters run.");
+            foreach (var name in reload.New.Select(a => a.GetName().Name))
+            {
+                // What the game's scans will see: more than one means the old copy still runs beside the new one.
+                var live = Retired.LiveAssemblies(AppDomain.CurrentDomain).Count(a => a.GetName().Name == name);
+                Debug.Log($"{Log.Prefix} {name}: {live} live copies (expected 1).");
+            }
         }
 
         private static bool IsModStarter(Type type) =>
