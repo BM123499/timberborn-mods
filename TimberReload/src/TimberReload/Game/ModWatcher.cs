@@ -163,6 +163,10 @@ namespace TimberReload.Game
                 return;
             }
 
+            Message = null;
+            // Also what was put off with "Later": it is rebuilt code like the rest.
+            changes = Selection.ToApply(_watched.Select(watched => watched.Change)
+                .Where(c => c != null && ModIn(handles, c.Mod.Folder) != null), c => c.Verdict.Level);
             var prepared = new List<PreparedReload>();
             try
             {
@@ -170,7 +174,8 @@ namespace TimberReload.Game
                 var reloaded = changes.Where(c => c.Verdict.DllChanged || ChangedBundles(c).Any()).ToList();
                 foreach (var change in reloaded)
                 {
-                    prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder)));
+                    prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change.Mod.Folder,
+                        change.Snapshot));
                 }
 
                 ModReloader.SetPending(prepared);
@@ -193,6 +198,12 @@ namespace TimberReload.Game
                     Take(changes);
                     handles.SceneLoader.StartSaveGameInstantly(handles.Loader.LoadedSave);
                 }
+            }
+            catch (BuildInProgressException e)
+            {
+                ModReloader.Drop(prepared);
+                Message = "A build is still writing. Try again in a moment.";
+                Debug.Log($"{Log.Prefix} not applied yet: {e.Message}");
             }
             catch (Exception e)
             {

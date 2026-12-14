@@ -5,6 +5,14 @@ using System.Security.Cryptography;
 
 namespace TimberReload.Core
 {
+    /// <summary>A file changed, or was locked, after the poll that found it.</summary>
+    public sealed class BuildInProgressException : Exception
+    {
+        public BuildInProgressException(string file) : base(file + " is being rebuilt.")
+        {
+        }
+    }
+
     /// <summary>What a mod folder holds: every file but the symbols, by content.</summary>
     public static class ModSnapshot
     {
@@ -36,6 +44,34 @@ namespace TimberReload.Core
             {
                 return null;
             }
+        }
+
+        /// <summary>The bytes of a file, only if they are the ones <paramref name="snapshot"/> saw.</summary>
+        public static byte[] ReadChecked(string modDir, string path, IReadOnlyDictionary<string, string> snapshot)
+        {
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(Path.Combine(modDir, path));
+            }
+            catch (IOException)
+            {
+                throw new BuildInProgressException(path);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new BuildInProgressException(path);
+            }
+
+            using (var sha = SHA256.Create())
+            {
+                if (!snapshot.TryGetValue(path, out var seen) || seen != Convert.ToBase64String(sha.ComputeHash(bytes)))
+                {
+                    throw new BuildInProgressException(path);
+                }
+            }
+
+            return bytes;
         }
 
         // Read again only when size or time changed: this runs every second, on the game's main thread.

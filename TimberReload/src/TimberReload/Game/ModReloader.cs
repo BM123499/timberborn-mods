@@ -26,14 +26,17 @@ namespace TimberReload.Game
         /// <summary>False when the game's scans couldn't be filtered: a reload would then load everything twice.</summary>
         public static bool Ready { get; set; }
 
-        public static PreparedReload Prepare(Mod mod)
+        /// <summary>Loads the DLLs the poll saw; <paramref name="snapshot"/> is of <paramref name="folder"/>.</summary>
+        public static PreparedReload Prepare(Mod mod, string folder, IReadOnlyDictionary<string, string> snapshot)
         {
             var reload = new PreparedReload { Mod = mod };
-            foreach (var file in mod.ModDirectory.Directory.GetFiles("*.dll", SearchOption.AllDirectories))
+            var active = mod.ModDirectory.Directory.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            foreach (var path in snapshot.Keys.Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                         && Path.GetFullPath(Path.Combine(folder, p)).StartsWith(active, StringComparison.OrdinalIgnoreCase)))
             {
-                var name = Path.GetFileNameWithoutExtension(file.Name);
+                var name = Path.GetFileNameWithoutExtension(path);
                 var old = Retired.LiveAssemblies(AppDomain.CurrentDomain).Where(a => a.GetName().Name == name).ToList();
-                var copy = Assembly.Load(VersionStamp.Stamp(File.ReadAllBytes(file.FullName), ++_revision));
+                var copy = Assembly.Load(VersionStamp.Stamp(ModSnapshot.ReadChecked(folder, path, snapshot), ++_revision));
                 Debug.Log($"{Log.Prefix} {name}: loaded {copy.GetName().Version}, replacing "
                     + $"{string.Join(", ", old.Select(a => a.GetName().Version))}; same assembly as a loaded one: "
                     + old.Any(a => ReferenceEquals(a, copy)));
