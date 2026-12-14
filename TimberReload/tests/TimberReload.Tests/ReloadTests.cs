@@ -68,6 +68,18 @@ public class ReloadTests
         }
     }
 
+    [Fact]
+    public void Restore_ShowsACopyAgain()
+    {
+        var copy = LoadSample(61008);
+        Retired.Add(copy);
+        Assert.DoesNotContain(copy, Retired.LiveAssemblies(AppDomain.CurrentDomain));
+
+        Retired.Restore(copy);
+
+        Assert.Contains(copy, Retired.LiveAssemblies(AppDomain.CurrentDomain));
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int NoScan() => 1;
 

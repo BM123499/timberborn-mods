@@ -14,6 +14,9 @@ namespace TimberReload.Core
 
         public static void Add(Assembly copy) => Copies.Add(copy);
 
+        /// <summary>Shows a copy again: one that was hidden until its reload was committed.</summary>
+        public static void Restore(Assembly copy) => Copies.Remove(copy);
+
         public static bool Contains(Assembly copy) => Copies.Contains(copy);
 
         public static Assembly[] LiveAssemblies(AppDomain domain) =>
