@@ -1,0 +1,10 @@
+{
+  "Name": "Timber Reload",
+  "Version": "0.1.0",
+  "Id": "TimberReload",
+  "MinimumGameVersion": "1.0.0.0",
+  "Description": "Developer tool: applies rebuilt local mods by loading a save, without restarting the game.",
+  "RequiredMods": [
+    { "Id": "Harmony", "MinimumVersion": "2.4.1" }
+  ]
+}

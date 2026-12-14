@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>TimberReload</AssemblyName>
+    <Version>0.1.0</Version>
+    <RootNamespace>TimberReload</RootNamespace>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <!-- Game assemblies: compile-time only, never copied. -->
+  <ItemGroup>
+    <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.AssetBundleModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Unity.InputSystem.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Bindito.Core.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\System.Collections.Immutable.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- Harmony: from the Workshop "Harmony" mod (subscribe on Steam). -->
+  <ItemGroup>
+    <HarmonyDll Include="$(WorkshopDir)\**\0Harmony.dll" />
+    <Reference Include="@(HarmonyDll)" Private="false" />
+  </ItemGroup>
+  <Target Name="RequireHarmony" BeforeTargets="CoreCompile" Condition="'@(HarmonyDll)' == ''">
+    <Error Text="0Harmony.dll not found under $(WorkshopDir). Subscribe to the Harmony mod on Steam Workshop." />
+  </Target>
+
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(Deploy)' != 'false'">
+    <PropertyGroup>
+      <ModOut>$(ModsDir)\$(ModName)</ModOut>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\mod\manifest.json" DestinationFolder="$(ModOut)" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModOut)\Scripts" />
+    <Message Importance="high" Text="Deployed $(ModName) -> $(ModOut)" />
+  </Target>
+</Project>
