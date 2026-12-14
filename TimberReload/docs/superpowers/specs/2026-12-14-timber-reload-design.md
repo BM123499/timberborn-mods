@@ -38,7 +38,8 @@ A panel appears a few seconds after a build:
 | `manifest.json`, `Localizations/` or `AssetBundles/` changed | Restart |
 | `.pdb` changed | Nothing |
 
-With several changes, the highest action wins. Ticking or unticking a mod needs a restart.
+With several changes, the highest action wins. A changed bundle that a mod loads itself also loads a new copy of
+the mod, because the running copy keeps the bundle it opened. Ticking or unticking a mod needs a restart.
 
 ## Goals
 - A rebuilt Beaver Currents, Beaver Breeze or Building Rules applies with one click.
