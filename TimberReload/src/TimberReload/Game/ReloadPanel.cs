@@ -1,82 +1,155 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using TimberReload.Core;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace TimberReload.Game
 {
-    /// <summary>The panel at the top of the screen: what changed, and what to do about it.</summary>
-    internal static class ReloadPanel
+    /// <summary>
+    /// The game's own dialog box, moved to the right edge. It is part of the game's UI, so a click on it reaches
+    /// neither the map nor the game's buttons. One per scene.
+    /// </summary>
+    internal sealed class ReloadPanel
     {
-        private const float Width = 520f;
+        private readonly VisualElement _view;
+        private readonly Label _title;
+        private readonly VisualElement _content;
+        private readonly Button _load;
+        private readonly Button _saveAndLoad;
+        private readonly Button _later;
+        private string _shown;
 
-        /// <summary>True when the pointer was on the panel the last time it was painted.</summary>
-        public static bool PointerOver;
+        public Action Load;
+        public Action SaveAndLoad;
+        public Action Later;
+        public Action Expand;
 
-        public static void Draw(List<Change> changes, string message, GameHandles handles, Action load,
-            Action saveAndLoad, Action later)
+        private bool _collapsed;
+
+        public ReloadPanel(VisualElement host)
         {
-            // Sized for a 1080p screen and scaled with it.
-            var scale = Mathf.Max(1f, Screen.height / 1080f);
-            var before = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            GUILayout.BeginArea(new Rect((Screen.width / scale - Width) / 2f, 90f, Width, 500f));
-            GUILayout.BeginVertical(GUI.skin.window);
-            GUILayout.Label("Timber Reload");
-            if (message != null)
+            Host = host;
+            _view = PanelHost.Loader.LoadVisualElement("Core/DialogBox");
+            var box = _view.Q<VisualElement>("Box");
+            _title = _view.Q<Label>("Message");
+            _content = _view.Q<VisualElement>("Content");
+            _load = _view.Q<Button>("ConfirmButton");
+            _saveAndLoad = _view.Q<Button>("InfoButton");
+            _later = _view.Q<Button>("CancelButton");
+
+            _view.style.position = Position.Absolute;
+            _view.style.top = 90;
+            _view.style.right = 8;
+            _view.style.left = StyleKeyword.Auto;
+            _view.style.bottom = StyleKeyword.Auto;
+            _view.style.width = StyleKeyword.Auto;
+            _view.style.height = StyleKeyword.Auto;
+            box.style.maxWidth = 460;
+            box.style.minWidth = 0;
+            // Only the box takes the pointer: what surrounds it in the dialog's view must not cover the screen.
+            for (var element = box.parent; element != null; element = element.parent)
             {
-                GUILayout.Label(message);
+                element.pickingMode = PickingMode.Ignore;
             }
 
-            var restart = changes.Any(c => c.Verdict.Level == ReloadLevel.Restart);
-            if (changes.Count > 0)
+            Wire(_load, () => Load());
+            Wire(_saveAndLoad, () => SaveAndLoad());
+            Wire(_later, () => (_collapsed ? Expand : Later)());
+            host.Add(_view);
+            _view.style.display = DisplayStyle.None;
+        }
+
+        public VisualElement Host { get; }
+
+        public void Show(PanelView view)
+        {
+            var text = Describe(view);
+            if (text == _shown)
             {
-                GUILayout.Label($"{string.Join(", ", changes.Select(c => c.Name))} changed: "
-                    + (restart ? "restart needed" : "load needed"));
-                foreach (var line in PanelRules.ReasonLines(changes.Select(c => (c.Name, c.Verdict.Reasons)), 8))
+                return;
+            }
+
+            _shown = text;
+            _collapsed = view.Collapsed;
+            Display(_view, view.Visible);
+            Display(_title, !view.Collapsed);
+            Display(_content, !view.Collapsed);
+            Display(_load, !view.Collapsed && view.LoadText != null);
+            Display(_saveAndLoad, !view.Collapsed && view.SaveAndLoad);
+
+            _title.text = view.Message == null ? "Timber Reload" : "Timber Reload\n" + view.Message;
+            _load.text = view.LoadText ?? "";
+            _load.SetEnabled(view.LoadEnabled);
+            _saveAndLoad.text = "Save + Load";
+            _later.text = view.Collapsed ? view.TabText : view.LaterText;
+
+            _content.Clear();
+            foreach (var mod in view.Mods)
+            {
+                var mark = mod.Level == ReloadLevel.Restart
+                    ? "<color=#f0a040>● restart</color>"
+                    : "<color=#8fd36a>● load</color>";
+                Line($"{mod.Name}   {mark}", 0, 8);
+                foreach (var reason in mod.Reasons)
                 {
-                    GUILayout.Label(line);
+                    Line(reason, 16, 0);
                 }
             }
 
-            var inGame = handles.Loader != null;
-            var neverSaved = inGame && handles.Loader.LoadedSave == null;
-            GUILayout.BeginHorizontal();
-            if (changes.Count > 0 && !restart && ModReloader.Ready)
+            if (view.Note != null)
             {
-                GUI.enabled = !neverSaved;
-                if (GUILayout.Button(inGame ? "Load" : "Apply"))
-                {
-                    load();
-                }
+                Line(view.Note, 0, 8);
+            }
+        }
 
-                GUI.enabled = true;
-                if (inGame && GUILayout.Button("Save + Load"))
-                {
-                    saveAndLoad();
-                }
+        private void Line(string text, int indent, int gap)
+        {
+            var label = new Label(text);
+            foreach (var style in _title.GetClasses())
+            {
+                label.AddToClassList(style);
             }
 
-            if (GUILayout.Button(changes.Count > 0 ? "Later" : "OK"))
-            {
-                later();
-            }
+            label.style.marginLeft = indent;
+            label.style.marginTop = gap;
+            label.style.unityTextAlign = TextAnchor.MiddleLeft;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            _content.Add(label);
+        }
 
-            GUILayout.EndHorizontal();
-            if (neverSaved && changes.Count > 0 && !restart)
-            {
-                GUILayout.Label("Load is off: this game wasn't opened from a save. Use Save + Load.");
-            }
+        private static void Wire(Button button, Action clicked)
+        {
+            button.focusable = false;
+            button.RegisterCallback<ClickEvent>(_ => clicked());
+        }
 
-            GUILayout.EndVertical();
-            if (Event.current.type == EventType.Repaint)
-            {
-                PointerOver = GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition);
-            }
+        private static void Display(VisualElement element, bool visible) =>
+            element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
 
-            GUILayout.EndArea();
-            GUI.matrix = before;
+        private static string Describe(PanelView view) =>
+            string.Join("|", view.Visible, view.Collapsed, view.TabText, view.Message, view.Note, view.LoadText,
+                view.LoadEnabled, view.SaveAndLoad, view.LaterText,
+                string.Join(";", view.Mods.Select(m => $"{m.Name},{m.Level},{string.Join(",", m.Reasons)}")));
+
+        /// <summary>The dialog's elements and where they ended up, for when the panel looks wrong.</summary>
+        public string Layout()
+        {
+            var text = new StringBuilder();
+            Append(_view, 0, text);
+            return text.ToString();
+        }
+
+        private static void Append(VisualElement element, int depth, StringBuilder text)
+        {
+            text.Append(' ', depth * 2).Append(element.GetType().Name).Append(" '").Append(element.name)
+                .Append("' [").Append(string.Join(" ", element.GetClasses())).Append("] ")
+                .Append(element.worldBound).Append('\n');
+            foreach (var child in element.Children())
+            {
+                Append(child, depth + 1, text);
+            }
         }
     }
 }

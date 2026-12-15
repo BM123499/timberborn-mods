@@ -4,12 +4,10 @@ using System.IO;
 using System.Linq;
 using Timberborn.GameSaveRepositorySystem;
 using Timberborn.GameSaveRuntimeSystem;
-using Timberborn.InputSystem;
 using Timberborn.Modding;
 using Timberborn.PlatformUtilities;
 using TimberReload.Core;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace TimberReload.Game
 {
@@ -20,6 +18,7 @@ namespace TimberReload.Game
         public string Name;
         public Verdict Verdict;
         public IReadOnlyDictionary<string, string> Snapshot;
+        public string Signature;
     }
 
     internal sealed class Watched
@@ -38,8 +37,10 @@ namespace TimberReload.Game
 
         private readonly List<Watched> _watched = new List<Watched>();
         private float _next;
-        private readonly Hold<InputBlocker> _block = new Hold<InputBlocker>(b => b.Block(), b => b.Unblock());
         private Action _action;
+        private ReloadPanel _panel;
+        private float _nextShow;
+        private bool _layoutLogged;
 
         // News about what was just done; it belongs to the scene it happened in.
         private string _notice;
@@ -73,37 +74,33 @@ namespace TimberReload.Game
             }
         }
 
-        // The panel is drawn outside the game's UI, so the game doesn't know a click on it isn't a click on the map.
-        private void BlockGameInput()
-        {
-            var mouse = Mouse.current;
-            var held = mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed);
-            var blocks = _action == null && PanelRules.Blocks(ReloadPanel.PointerOver, held, _block.Held != null);
-            _block.Set(blocks ? GameHandles.Current?.Blocker : null);
-        }
-
         private void Update()
         {
-            BlockGameInput();
-
-            // Saving and loading run here, not inside OnGUI.
+            // Saving and loading run here, not inside a UI callback: the load destroys the panel.
             if (_action != null)
             {
                 var action = _action;
                 _action = null;
                 action();
+                _nextShow = 0;
                 return;
             }
 
-            if (Time.unscaledTime < _next)
+            if (Time.unscaledTime >= _next)
             {
-                return;
+                _next = Time.unscaledTime + 1f;
+                foreach (var watched in _watched)
+                {
+                    Poll(watched);
+                }
+
+                _nextShow = 0;
             }
 
-            _next = Time.unscaledTime + 1f;
-            foreach (var watched in _watched)
+            if (Time.unscaledTime >= _nextShow)
             {
-                Poll(watched);
+                _nextShow = Time.unscaledTime + 0.25f;
+                Show();
             }
         }
 
@@ -125,30 +122,81 @@ namespace TimberReload.Game
             var verdict = ChangeClassifier.Classify(watched.Baseline, snapshot);
             watched.Change = verdict.Level == ReloadLevel.None
                 ? null
-                : new Change { Mod = watched, Verdict = verdict, Snapshot = snapshot };
+                : new Change
+                    { Mod = watched, Verdict = verdict, Snapshot = snapshot, Signature = Signature(snapshot) };
         }
 
-        private void OnGUI()
+        private void Show()
         {
+            var root = PanelHost.Root;
             var handles = GameHandles.Current;
-            if (handles == null || _action != null)
+            // A scene that was left keeps its root object, but no longer on a screen.
+            if (root?.panel == null || handles == null)
             {
-                ReloadPanel.PointerOver = false;
                 return;
             }
 
             var changes = Changes(handles);
             var message = Message ?? (_noticeScene == handles ? _notice : null);
-            if (changes.Count == 0 && message == null)
+            var inGame = handles.Loader != null;
+            var view = PanelView.Build(
+                changes.Select(c => new ModChange(c.Name, c.Verdict.Level, c.Verdict.Reasons,
+                    c.Mod.Dismissed == c.Signature)).ToList(),
+                inGame, inGame && handles.Loader.LoadedSave == null, ModReloader.Ready, message);
+            if (_panel?.Host != root)
             {
-                ReloadPanel.PointerOver = false;
-                return;
+                if (!view.Visible)
+                {
+                    return;
+                }
+
+                _panel = new ReloadPanel(root)
+                {
+                    Load = () => Ask(false),
+                    SaveAndLoad = () => Ask(true),
+                    Later = PutOff,
+                    Expand = BringBack
+                };
+                _layoutLogged = false;
+            }
+            else if (!_layoutLogged)
+            {
+                _layoutLogged = true;
+                Debug.Log($"{Log.Prefix} panel layout:\n{_panel.Layout()}");
             }
 
-            ReloadPanel.Draw(changes, message, handles,
-                load: () => _action = () => Apply(changes, false),
-                saveAndLoad: () => _action = () => Apply(changes, true),
-                later: () => Dismiss(changes));
+            _panel.Show(view);
+        }
+
+        private void Ask(bool save)
+        {
+            var handles = GameHandles.Current;
+            if (handles != null)
+            {
+                _action = () => Apply(Changes(handles), save);
+            }
+        }
+
+        private void PutOff()
+        {
+            Message = null;
+            _notice = null;
+            foreach (var watched in _watched.Where(watched => watched.Change != null))
+            {
+                watched.Dismissed = watched.Change.Signature;
+            }
+
+            _nextShow = 0;
+        }
+
+        private void BringBack()
+        {
+            foreach (var watched in _watched)
+            {
+                watched.Dismissed = null;
+            }
+
+            _nextShow = 0;
         }
 
         private List<Change> Changes(GameHandles handles)
@@ -158,7 +206,7 @@ namespace TimberReload.Game
             {
                 var change = watched.Change;
                 var mod = change == null ? null : ModIn(handles, watched.Folder);
-                if (mod != null && watched.Dismissed != Signature(change.Snapshot))
+                if (mod != null)
                 {
                     change.Name = mod.Manifest.Name;
                     changes.Add(change);
@@ -166,16 +214,6 @@ namespace TimberReload.Game
             }
 
             return changes;
-        }
-
-        private void Dismiss(List<Change> changes)
-        {
-            Message = null;
-            _notice = null;
-            foreach (var change in changes)
-            {
-                change.Mod.Dismissed = Signature(change.Snapshot);
-            }
         }
 
         private void Apply(List<Change> changes, bool save)

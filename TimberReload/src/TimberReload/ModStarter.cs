@@ -19,6 +19,8 @@ namespace TimberReload
                 Retired.FilterScan(harmony, Find("Timberborn.BlueprintSystem.SpecTypeCache:Create"));
                 harmony.Patch(Find("Bindito.Core.Internal.ContainerDefinition:InstallAll"),
                     prefix: new HarmonyMethod(typeof(ModReloader), nameof(ModReloader.CommitPending)));
+                harmony.Patch(Find("Timberborn.CoreUI.PanelStack:Initialize"),
+                    postfix: new HarmonyMethod(typeof(PanelHost), nameof(PanelHost.Capture)));
                 ModReloader.Ready = true;
                 ModWatcher.Create(modEnvironment.ModPath);
                 Debug.Log($"{Log.Prefix} loaded from {modEnvironment.ModPath}");
