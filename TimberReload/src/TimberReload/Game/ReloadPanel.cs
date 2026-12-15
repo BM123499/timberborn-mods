@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 namespace TimberReload.Game
 {
     /// <summary>
-    /// The game's own dialog box at the right edge, with its header ribbon as the title and a card per mod. It is part
+    /// The game's own dialog box at the top centre, with its header ribbon as the title and a card per mod. It is part
     /// of the game's UI, so a click on it reaches neither the map nor the game's buttons. One per scene.
     /// </summary>
     internal sealed class ReloadPanel
@@ -23,6 +23,7 @@ namespace TimberReload.Game
         private readonly IAssetLoader _assets;
         private readonly VisualElement _view;
         private readonly VisualElement _tab;
+        private readonly VisualElement _tabRow = new VisualElement { pickingMode = PickingMode.Ignore };
         private readonly Label _tabText;
         private readonly Label _style;
         private readonly VisualElement _lines = new VisualElement();
@@ -100,13 +101,14 @@ namespace TimberReload.Game
             // After "Later", only the ribbon is left.
             _tab = Ribbon("", 16, 44, 30);
             _tabText = _tab.Q<Label>();
-            Place(_tab);
+            Place(_tabRow);
+            _tabRow.Add(_tab);
             _tab.RegisterCallback<ClickEvent>(_ => Expand());
 
             host.Add(_view);
-            host.Add(_tab);
+            host.Add(_tabRow);
             _view.style.display = DisplayStyle.None;
-            _tab.style.display = DisplayStyle.None;
+            _tabRow.style.display = DisplayStyle.None;
         }
 
         public VisualElement Host { get; }
@@ -121,7 +123,7 @@ namespace TimberReload.Game
 
             _shown = text;
             Display(_view, view.Visible && !view.Collapsed);
-            Display(_tab, view.Visible && view.Collapsed);
+            Display(_tabRow, view.Visible && view.Collapsed);
             _tabText.text = view.TabText;
 
             Display(_load, view.LoadText != null);
@@ -263,14 +265,18 @@ namespace TimberReload.Game
             element.style.unitySliceScale = 0.5f;
         }
 
+        // A strip across the top of the screen that centres its one child; the strip itself takes no clicks.
         private static void Place(VisualElement element)
         {
             element.style.position = Position.Absolute;
-            element.style.top = 90;
-            element.style.right = 8;
-            element.style.left = StyleKeyword.Auto;
+            element.style.top = 24;
+            element.style.right = 0;
+            element.style.left = 0;
+            element.style.flexDirection = FlexDirection.Row;
+            element.style.justifyContent = Justify.Center;
             element.style.bottom = StyleKeyword.Auto;
             element.style.width = StyleKeyword.Auto;
+            element.style.alignItems = Align.FlexStart;
             element.style.height = StyleKeyword.Auto;
         }
 
