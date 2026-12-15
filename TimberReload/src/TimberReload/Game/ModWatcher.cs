@@ -369,7 +369,8 @@ namespace TimberReload.Game
                         change.Verdict = new Verdict(ReloadLevel.Restart, change.Verdict.Reasons
                             .Prepend("A previous reload failed partway.").ToList(), change.Verdict.DllChanged, false);
                     }
-                    else if (change.Verdict.RescanAssets && PanelHost.LooseAssets == null)
+                    else if (change.Verdict.RescanAssets && (PanelHost.LooseAssets == null
+                             || (change.Verdict.ReloadLocales && !PanelHost.LooseAssets.IndexesLocales)))
                     {
                         change.Verdict = new Verdict(ReloadLevel.Restart, change.Verdict.Reasons
                             .Prepend("The game's loose asset index is unavailable.").ToList(), change.Verdict.DllChanged, false);
@@ -417,6 +418,11 @@ namespace TimberReload.Game
                         if (change.Verdict.RescanAssets)
                         {
                             reload.AssetIndex = PanelHost.LooseAssets;
+                        }
+
+                        if (change.Verdict.ReloadLocales)
+                        {
+                            reload.Localization = handles.Localization;
                         }
 
                         prepared.Add(reload);

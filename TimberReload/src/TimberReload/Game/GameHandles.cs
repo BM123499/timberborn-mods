@@ -2,6 +2,7 @@ using Bindito.Core;
 using Timberborn.CoreUI;
 using Timberborn.GameSaveRuntimeSystem;
 using Timberborn.GameSceneLoading;
+using Timberborn.Localization;
 using Timberborn.Modding;
 using Timberborn.SingletonSystem;
 
@@ -17,6 +18,7 @@ namespace TimberReload.Game
 
         public ModRepository Mods;
         public DialogBoxShower Dialogs;
+        public ILocalizationService Localization;
         public GameLoader Loader;
         public GameSceneLoader SceneLoader;
     }
@@ -25,8 +27,8 @@ namespace TimberReload.Game
     {
         private readonly GameHandles _handles;
 
-        public MenuBinding(ModRepository mods, DialogBoxShower dialogs) =>
-            _handles = new GameHandles { Mods = mods, Dialogs = dialogs };
+        public MenuBinding(ModRepository mods, DialogBoxShower dialogs, ILocalizationService localization) =>
+            _handles = new GameHandles { Mods = mods, Dialogs = dialogs, Localization = localization };
 
         public void Load() => GameHandles.Current = _handles;
 
@@ -43,9 +45,10 @@ namespace TimberReload.Game
     {
         private readonly GameHandles _handles;
 
-        public GameBinding(ModRepository mods, GameLoader loader, GameSceneLoader sceneLoader, DialogBoxShower dialogs) =>
+        public GameBinding(ModRepository mods, GameLoader loader, GameSceneLoader sceneLoader, DialogBoxShower dialogs,
+            ILocalizationService localization) =>
             _handles = new GameHandles
-                { Mods = mods, Loader = loader, SceneLoader = sceneLoader, Dialogs = dialogs };
+                { Mods = mods, Loader = loader, SceneLoader = sceneLoader, Dialogs = dialogs, Localization = localization };
 
         public void Load() => GameHandles.Current = _handles;
 

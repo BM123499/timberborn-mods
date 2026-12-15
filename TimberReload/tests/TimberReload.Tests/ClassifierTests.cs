@@ -43,10 +43,13 @@ public class ClassifierTests
     [InlineData("Scripts/Mod.dll", null, ReloadLevel.Restart, false)]
     [InlineData("manifest.json", "m2", ReloadLevel.Restart, false)]
     [InlineData("manifest.json", null, ReloadLevel.Restart, false)]
-    [InlineData("Data/Localizations/enUS.csv", "l2", ReloadLevel.Restart, false)]
-    [InlineData("Data/Localizations/ptBR.csv", "l2", ReloadLevel.Restart, false)]
+    [InlineData("Data/Localizations/enUS.csv", "l2", ReloadLevel.Load, false)]
+    [InlineData("Data/Localizations/ptBR.csv", "l2", ReloadLevel.Load, false)]
+    [InlineData("Data/Localizations/enUS.csv", null, ReloadLevel.Load, false)]
+    [InlineData("Data/Localizations/Notes.txt", "l2", ReloadLevel.Restart, false)]
     [InlineData("AssetBundles/x_win", "b2", ReloadLevel.Restart, false)]
     [InlineData("AssetBundles/icon.png", "b2", ReloadLevel.Restart, false)]
+    [InlineData("AssetBundles/Localizations/enUS.csv", "l2", ReloadLevel.Restart, false)]
     [InlineData("Data/Model.obj", "m2", ReloadLevel.Restart, false)]
     public void EachChange_NeedsItsAction(string path, string hash, ReloadLevel level, bool dll)
     {
@@ -69,6 +72,7 @@ public class ClassifierTests
         Assert.Equal(ReloadLevel.Restart, verdict.Level);
         Assert.True(verdict.DllChanged);
         Assert.False(verdict.RescanAssets);
+        Assert.False(verdict.ReloadLocales);
         Assert.Equal(3, verdict.Reasons.Count);
     }
 
@@ -97,6 +101,35 @@ public class ClassifierTests
 
         Assert.Equal(ReloadLevel.Load, verdict.Level);
         Assert.False(verdict.RescanAssets);
+        Assert.False(verdict.ReloadLocales);
+    }
+
+    [Theory]
+    [InlineData("Data/Localizations/enUS.csv", "l2", false)]
+    [InlineData("Data/Localizations/enUS.csv", null, true)]
+    [InlineData("Data/Localizations/ptBR.csv", "new", true)]
+    public void LocaleCsvChanges_ReloadTheLanguageAndRescanOnlyWhenPathsChange(string path, string hash, bool rescan)
+    {
+        var verdict = ChangeClassifier.Classify(Baseline, Changed(path, hash));
+
+        Assert.Equal(ReloadLevel.Load, verdict.Level);
+        Assert.True(verdict.ReloadLocales);
+        Assert.Equal(rescan, verdict.RescanAssets);
+        Assert.False(verdict.CodeOnly);
+    }
+
+    [Fact]
+    public void ALocaleAndRebuiltDll_BothApplyOnLoad()
+    {
+        var current = Changed("Scripts/Mod.dll", "d2");
+        current["Data/Localizations/enUS.csv"] = "l2";
+
+        var verdict = ChangeClassifier.Classify(Baseline, current);
+
+        Assert.Equal(ReloadLevel.Load, verdict.Level);
+        Assert.True(verdict.DllChanged);
+        Assert.True(verdict.ReloadLocales);
+        Assert.False(verdict.CodeOnly);
     }
 
     [Fact]

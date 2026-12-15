@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Timberborn.Localization;
 using Timberborn.ModManagerScene;
 using Timberborn.Modding;
 using TimberReload.Core;
@@ -19,6 +20,7 @@ namespace TimberReload.Game
         public List<Assembly> New = new List<Assembly>();
         public List<string> DllPaths = new List<string>();
         public LooseAssetIndex AssetIndex;
+        public ILocalizationService Localization;
     }
 
     internal static class ModReloader
@@ -138,6 +140,24 @@ namespace TimberReload.Game
                     ModWatcher.Message = "Loose asset rescan failed. The changes are still pending. Details are in Player.log.";
                     Debug.LogWarning($"{Log.Prefix} loose asset rescan failed.\n{e}");
                     reloads = reloads.Where(reload => reload.AssetIndex == null).ToList();
+                }
+            }
+
+            var localization = reloads.FirstOrDefault(reload => reload.Localization != null)?.Localization;
+            if (localization != null)
+            {
+                try
+                {
+                    var language = localization.CurrentLanguage;
+                    // Reload the dictionary before the next scene builds UI and runs mod starters.
+                    localization.Load(language);
+                    Debug.Log($"{Log.Prefix} reloaded localization for {language}.");
+                }
+                catch (Exception e)
+                {
+                    ModWatcher.Message = "Localization reload failed. The changes are still pending. Details are in Player.log.";
+                    Debug.LogWarning($"{Log.Prefix} localization reload failed.\n{e}");
+                    reloads = reloads.Where(reload => reload.Localization == null).ToList();
                 }
             }
 

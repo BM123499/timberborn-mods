@@ -16,8 +16,13 @@ namespace TimberReload.Game
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private readonly List<(IAssetProvider provider, ILoadableSingleton scanner, IDictionary paths)> _providers;
 
-        private LooseAssetIndex(List<(IAssetProvider, ILoadableSingleton, IDictionary)> providers) =>
+        private LooseAssetIndex(List<(IAssetProvider, ILoadableSingleton, IDictionary)> providers, bool indexesLocales)
+        {
             _providers = providers;
+            IndexesLocales = indexesLocales;
+        }
+
+        public bool IndexesLocales { get; }
 
         public static LooseAssetIndex TryCreate(IAssetLoader loader)
         {
@@ -29,6 +34,7 @@ namespace TimberReload.Game
 
             var loose = new List<(IAssetProvider, ILoadableSingleton, IDictionary)>();
             var requiredTypes = new HashSet<Type> { typeof(BlueprintAsset), typeof(Sprite), typeof(Texture2D), typeof(BinaryData) };
+            var indexesLocales = false;
             foreach (var provider in providers)
             {
                 var type = provider.GetType();
@@ -44,10 +50,12 @@ namespace TimberReload.Game
                 }
 
                 loose.Add((provider, scanner, paths));
-                requiredTypes.Remove(type.GetGenericArguments()[0]);
+                var assetType = type.GetGenericArguments()[0];
+                requiredTypes.Remove(assetType);
+                indexesLocales |= assetType == typeof(TextAsset);
             }
 
-            return requiredTypes.Count == 0 ? new LooseAssetIndex(loose) : null;
+            return requiredTypes.Count == 0 ? new LooseAssetIndex(loose, indexesLocales) : null;
         }
 
         public void Refresh()

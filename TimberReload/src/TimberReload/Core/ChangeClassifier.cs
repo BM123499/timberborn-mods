@@ -14,19 +14,21 @@ namespace TimberReload.Core
     public sealed class Verdict
     {
         public Verdict(ReloadLevel level, IReadOnlyList<string> reasons, bool dllChanged, bool codeOnly,
-            bool rescanAssets = false)
+            bool rescanAssets = false, bool reloadLocales = false)
         {
             CodeOnly = codeOnly;
             Level = level;
             Reasons = reasons;
             DllChanged = dllChanged;
             RescanAssets = rescanAssets;
+            ReloadLocales = reloadLocales;
         }
 
         public ReloadLevel Level { get; }
         public IReadOnlyList<string> Reasons { get; }
         public bool DllChanged { get; }
         public bool RescanAssets { get; }
+        public bool ReloadLocales { get; }
 
         /// <summary>Nothing but DLLs differ: a hot reload can carry all of it.</summary>
         public bool CodeOnly { get; }
@@ -42,6 +44,7 @@ namespace TimberReload.Core
             var dllChanged = false;
             var otherChanged = false;
             var rescanAssets = false;
+            var reloadLocales = false;
             var reasons = new List<string>();
             foreach (var path in baseline.Keys.Union(current.Keys).OrderBy(p => p, StringComparer.Ordinal))
             {
@@ -55,13 +58,18 @@ namespace TimberReload.Core
                 var parts = path.Split('/');
                 var name = parts[parts.Length - 1];
                 var dll = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+                var folders = parts.Take(parts.Length - 1);
+                var localization = folders.Any(folder => folder.Equals("Localizations", StringComparison.OrdinalIgnoreCase));
+                var localeCsv = localization && name.EndsWith(".csv", StringComparison.Ordinal);
                 var startup = name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)
-                    || parts.Take(parts.Length - 1).Any(IsReadAtStartup);
+                    || folders.Any(folder => folder.Equals("AssetBundles", StringComparison.OrdinalIgnoreCase))
+                    || (localization && !localeCsv);
                 otherChanged |= !dll;
+                reloadLocales |= localeCsv && !startup;
                 ReloadLevel needed;
                 if (!was || !there)
                 {
-                    var looseAsset = !startup && IsLooseAsset(name);
+                    var looseAsset = !startup && (localeCsv || IsLooseAsset(name));
                     needed = looseAsset ? ReloadLevel.Load : ReloadLevel.Restart;
                     rescanAssets |= looseAsset;
                     reasons.Add($"{name} {(there ? "added" : "removed")}");
@@ -85,7 +93,7 @@ namespace TimberReload.Core
             }
 
             return new Verdict(level, reasons, dllChanged, level == ReloadLevel.Load && !otherChanged,
-                level == ReloadLevel.Load && rescanAssets);
+                level == ReloadLevel.Load && rescanAssets, level == ReloadLevel.Load && reloadLocales);
         }
 
         private static bool IsLooseAsset(string name)
@@ -101,9 +109,5 @@ namespace TimberReload.Core
                 || name.EndsWith(".jpg", StringComparison.Ordinal)
                 || name.EndsWith(".timbermesh", StringComparison.Ordinal);
         }
-
-        private static bool IsReadAtStartup(string folder) =>
-            folder.Equals("Localizations", StringComparison.OrdinalIgnoreCase)
-            || folder.Equals("AssetBundles", StringComparison.OrdinalIgnoreCase);
     }
 }
