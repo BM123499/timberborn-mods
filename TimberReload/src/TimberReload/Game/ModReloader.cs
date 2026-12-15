@@ -71,8 +71,6 @@ namespace TimberReload.Game
         /// <summary>Puts the new code into the running assemblies, now; returns how many methods changed.</summary>
         public static int HotReload(PreparedReload reload) => HotSwap.Apply(HotSwapPairs(reload));
 
-        public static int CheckHotReload(PreparedReload reload) => HotSwap.Check(HotSwapPairs(reload));
-
         private static List<(Assembly running, Assembly next)> HotSwapPairs(PreparedReload reload)
         {
             if (reload.New.Count == 0)
@@ -137,7 +135,7 @@ namespace TimberReload.Game
                 }
                 catch (Exception e)
                 {
-                    ModWatcher.Message = "Loose asset rescan failed. The changes are still pending. Details are in Player.log.";
+                    ModWatcher.Message = "Loose asset rescan failed. The changes weren't applied. Try Load again. Details are in Player.log.";
                     Debug.LogWarning($"{Log.Prefix} loose asset rescan failed.\n{e}");
                     reloads = reloads.Where(reload => reload.AssetIndex == null).ToList();
                 }
@@ -155,7 +153,7 @@ namespace TimberReload.Game
                 }
                 catch (Exception e)
                 {
-                    ModWatcher.Message = "Localization reload failed. The changes are still pending. Details are in Player.log.";
+                    ModWatcher.Message = "Localization reload failed. The changes weren't applied. Try Load again. Details are in Player.log.";
                     Debug.LogWarning($"{Log.Prefix} localization reload failed.\n{e}");
                     reloads = reloads.Where(reload => reload.Localization == null).ToList();
                 }

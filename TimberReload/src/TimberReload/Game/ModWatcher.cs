@@ -20,7 +20,7 @@ namespace TimberReload.Game
         public PreparedReload HotCandidate;
         public string HotBlocker;
         public GameHandles HotCheckedScene;
-        public bool CanHotReload => Verdict.Level == ReloadLevel.Load && HotCandidate != null && HotBlocker == null;
+        public bool CanHotReload => Verdict.Level == ReloadLevel.Load && Verdict.CodeOnly && HotBlocker == null;
     }
 
     internal sealed class Watched
@@ -153,14 +153,6 @@ namespace TimberReload.Game
             var changes = Changes(handles);
             var message = Message ?? (_noticeScene == handles ? _notice : null);
             var inGame = handles.Loader != null;
-            if (inGame && ModReloader.Ready)
-            {
-                foreach (var change in changes.Where(c => c.Verdict.Level == ReloadLevel.Load))
-                {
-                    CheckHotReload(handles, change);
-                }
-            }
-
             var view = PanelView.Build(
                 changes.Select(c => new ModChange(c.Name, c.Verdict.Level,
                     c.Verdict.Level == ReloadLevel.Load && inGame && c.HotBlocker != null
@@ -225,47 +217,6 @@ namespace TimberReload.Game
                 });
         }
 
-        private static void CheckHotReload(GameHandles handles, Change change)
-        {
-            if (change.HotCheckedScene == handles)
-            {
-                return;
-            }
-
-            change.HotBlocker = null;
-            if (!change.Verdict.CodeOnly)
-            {
-                change.HotBlocker = "more than code changed";
-                change.HotCheckedScene = handles;
-                return;
-            }
-
-            try
-            {
-                change.HotCandidate ??= ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change, reloadAssemblies: true);
-                if (ModReloader.CheckHotReload(change.HotCandidate) == 0)
-                {
-                    change.HotBlocker = "no changed method bodies";
-                }
-            }
-            catch (BuildInProgressException)
-            {
-                // The next settled snapshot will be checked again.
-                return;
-            }
-            catch (HotSwapRefusedException e)
-            {
-                change.HotBlocker = e.Message;
-            }
-            catch (Exception e)
-            {
-                change.HotBlocker = "could not check this build (see Player.log)";
-                Debug.LogWarning($"{Log.Prefix} {change.Name}: hot reload check failed.\n{e}");
-            }
-
-            change.HotCheckedScene = handles;
-        }
-
         private static void VerifyPrepared(Change change)
         {
             var latest = ModSnapshot.Take(change.Mod.Folder);
@@ -295,6 +246,8 @@ namespace TimberReload.Game
             {
                 try
                 {
+                    change.HotCandidate ??= ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change,
+                        reloadAssemblies: true);
                     VerifyPrepared(change);
                     var methods = ModReloader.HotReload(change.HotCandidate);
                     MarkApplied(change);
@@ -308,6 +261,7 @@ namespace TimberReload.Game
                 catch (HotSwapRefusedException e)
                 {
                     change.HotBlocker = e.Message;
+                    change.HotCheckedScene = handles;
                     news.Add($"{change.Name} needs a Load: {e.Message}.");
                     Debug.Log($"{Log.Prefix} {change.Name} not hot reloaded: {e.Message}");
                 }
@@ -364,6 +318,13 @@ namespace TimberReload.Game
                 if (mod != null && !ModReloader.IsPending(change))
                 {
                     change.Name = mod.Manifest.Name;
+                    // Availability can recover between scene changes without a new build.
+                    change.Verdict = ChangeClassifier.Classify(watched.Baseline, change.Snapshot);
+                    if (change.HotCheckedScene != handles)
+                    {
+                        change.HotBlocker = null;
+                    }
+
                     if (watched.NeedsRestart && change.Verdict.Level != ReloadLevel.Restart)
                     {
                         change.Verdict = new Verdict(ReloadLevel.Restart, change.Verdict.Reasons
@@ -463,7 +424,17 @@ namespace TimberReload.Game
         internal static void MarkApplied(Change change)
         {
             change.Mod.Baseline = change.Snapshot;
-            change.Mod.Change = null;
+            var latest = change.Mod.Change;
+            if (latest?.Signature == change.Signature)
+            {
+                change.Mod.Change = null;
+            }
+            else if (latest != null)
+            {
+                latest.Verdict = ChangeClassifier.Classify(change.Mod.Baseline, latest.Snapshot);
+                latest.HotBlocker = null;
+                latest.HotCheckedScene = null;
+            }
         }
 
         internal static void UnloadBundles(Change change)

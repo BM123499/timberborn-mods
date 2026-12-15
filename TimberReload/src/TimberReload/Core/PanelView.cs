@@ -26,7 +26,7 @@ namespace TimberReload.Core
         /// <summary>Its reasons are shown: the player opened it.</summary>
         public bool Open { get; }
 
-        /// <summary>The rebuilt DLLs passed the compatibility check against the running mod.</summary>
+        /// <summary>A DLL-only rebuild can be attempted. Compatibility is checked when clicked.</summary>
         public bool CanHotReload { get; }
     }
 
