@@ -20,6 +20,7 @@ namespace TimberReload.Game
         private const string Header = "UI/Images/Core/header";
         private static readonly Color DarkWood = new Color(0.42f, 0.36f, 0.3f);
         private static readonly Color GreenWood = new Color(0.22f, 0.62f, 0.5f);
+        private static readonly Color BlueWood = new Color(0.3f, 0.48f, 0.68f);
 
         private readonly IAssetLoader _assets;
         private readonly VisualElement _view;
@@ -99,6 +100,7 @@ namespace TimberReload.Game
             buttons.Add(_hotReload);
             buttons.Add(_load);
             Size(later);
+            _hotReload.style.unityBackgroundImageTintColor = BlueWood;
             Size(_hotReload);
             Size(_load);
             later.style.marginLeft = 0;
@@ -171,6 +173,7 @@ namespace TimberReload.Game
         }
 
         private static readonly Color Green = new Color(0.56f, 0.83f, 0.42f);
+        private static readonly Color Blue = new Color(0.45f, 0.72f, 0.98f);
         private static readonly Color Amber = new Color(0.94f, 0.63f, 0.25f);
         private static readonly Color Red = new Color(0.88f, 0.48f, 0.42f);
         private static readonly Color Muted = new Color(0.77f, 0.72f, 0.63f);
@@ -191,7 +194,7 @@ namespace TimberReload.Game
             stripe.style.width = 4;
             stripe.style.flexShrink = 0;
             stripe.style.marginRight = 10;
-            stripe.style.backgroundColor = mod.Level == ReloadLevel.Restart ? Amber : Green;
+            stripe.style.backgroundColor = mod.Level == ReloadLevel.Restart ? Amber : mod.CanHotReload ? Blue : Green;
             card.Add(stripe);
 
             var body = new VisualElement();
@@ -211,7 +214,7 @@ namespace TimberReload.Game
                 + (changed > 0 ? $"<color=#f5c77e>~{changed}</color> " : "")
                 + (removed > 0 ? $"<color=#ff9c8a>−{removed}</color> " : "");
             var status = mod.Level == ReloadLevel.Restart ? "<color=#f0a040>● restart</color>"
-                : mod.CanHotReload ? "<color=#8fd36a>● hot reload</color>" : "<color=#8fd36a>● load</color>";
+                : mod.CanHotReload ? "<color=#73b8fa>● hot reload</color>" : "<color=#8fd36a>● load</color>";
             header.Add(Text(counts + " " + status));
             body.Add(header);
 
