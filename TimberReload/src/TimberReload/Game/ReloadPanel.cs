@@ -73,7 +73,8 @@ namespace TimberReload.Game
             head.style.top = -13;
             head.style.flexDirection = FlexDirection.Row;
             head.style.justifyContent = Justify.Center;
-            head.Add(Ribbon("Timber Reload", 20, 60, 60));
+            var title = Ribbon("Timber Reload", 20, 60, 60);
+            head.Add(title);
             frame.Add(head);
 
             // Later on the left, what loads on the right.
@@ -107,6 +108,7 @@ namespace TimberReload.Game
 
             host.Add(_view);
             host.Add(_tabRow);
+            new PanelDrag(title, host, _view, _tabRow);
             _view.style.display = DisplayStyle.None;
             _tabRow.style.display = DisplayStyle.None;
         }
