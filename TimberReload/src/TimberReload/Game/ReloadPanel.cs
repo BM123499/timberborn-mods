@@ -170,6 +170,11 @@ namespace TimberReload.Game
             }
         }
 
+        private static readonly Color Green = new Color(0.56f, 0.83f, 0.42f);
+        private static readonly Color Amber = new Color(0.94f, 0.63f, 0.25f);
+        private static readonly Color Red = new Color(0.88f, 0.48f, 0.42f);
+        private static readonly Color Muted = new Color(0.77f, 0.72f, 0.63f);
+
         private VisualElement ModCard(ModChange mod)
         {
             var card = new VisualElement();
@@ -179,6 +184,20 @@ namespace TimberReload.Game
             card.style.paddingBottom = 6;
             card.style.paddingLeft = 12;
             card.style.paddingRight = 12;
+            card.style.flexDirection = FlexDirection.Row;
+
+            // A stripe in the status colour, so the list reads at a glance.
+            var stripe = new VisualElement();
+            stripe.style.width = 4;
+            stripe.style.flexShrink = 0;
+            stripe.style.marginRight = 10;
+            stripe.style.backgroundColor = mod.Level == ReloadLevel.Restart ? Amber : Green;
+            card.Add(stripe);
+
+            var body = new VisualElement();
+            body.style.flexGrow = 1;
+            body.style.flexShrink = 1;
+            card.Add(body);
 
             var header = new VisualElement();
             header.style.flexDirection = FlexDirection.Row;
@@ -187,22 +206,46 @@ namespace TimberReload.Game
             var name = Text($"{(mod.Open ? "−" : "+")}  {mod.Name}");
             name.style.unityFontStyleAndWeight = FontStyle.Bold;
             header.Add(name);
+            var (added, changed, removed) = ReasonLine.Count(mod.Reasons);
+            var counts = (added > 0 ? $"<color=#b8eea0>+{added}</color> " : "")
+                + (changed > 0 ? $"<color=#f5c77e>~{changed}</color> " : "")
+                + (removed > 0 ? $"<color=#ff9c8a>−{removed}</color> " : "");
             var status = mod.Level == ReloadLevel.Restart ? "<color=#f0a040>● restart</color>"
                 : mod.CanHotReload ? "<color=#8fd36a>● hot reload</color>" : "<color=#8fd36a>● load</color>";
-            header.Add(Text(status));
-            card.Add(header);
+            header.Add(Text(counts + " " + status));
+            body.Add(header);
 
             if (mod.Open)
             {
                 foreach (var reason in mod.Reasons)
                 {
-                    var line = Text(reason);
-                    line.style.marginLeft = 18;
-                    card.Add(line);
+                    body.Add(ReasonRow(ReasonLine.Parse(reason)));
                 }
             }
 
             return card;
+        }
+
+        // "+ file" / "~ file" / "− file", the mark in the colour of what happened; a note has no mark.
+        private VisualElement ReasonRow(ReasonLine line)
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.marginLeft = 4;
+            var mark = Text(line.Kind == ReasonKind.Added ? "+" : line.Kind == ReasonKind.Removed ? "−"
+                : line.Kind == ReasonKind.Changed ? "~" : "");
+            mark.style.width = 16;
+            mark.style.flexShrink = 0;
+            mark.style.unityTextAlign = TextAnchor.MiddleCenter;
+            mark.style.unityFontStyleAndWeight = FontStyle.Bold;
+            mark.style.color = line.Kind == ReasonKind.Added ? Green
+                : line.Kind == ReasonKind.Removed ? Red : Amber;
+            row.Add(mark);
+            var text = Text(line.Text);
+            text.style.flexShrink = 1;
+            text.style.color = line.Kind == ReasonKind.Note ? Amber : Muted;
+            row.Add(text);
+            return row;
         }
 
         private Label Text(string text)
@@ -253,7 +296,7 @@ namespace TimberReload.Game
             var button = new VisualElement();
             Nine(button, Wood, 14, 14);
             button.style.unityBackgroundImageTintColor = DarkWood;
-            button.style.minHeight = 33;
+            button.style.minHeight = 30;
             button.style.paddingLeft = 14;
             button.style.paddingRight = 14;
             button.style.justifyContent = Justify.Center;
@@ -271,8 +314,8 @@ namespace TimberReload.Game
         {
             button.style.width = 108;
             button.style.minWidth = 108;
-            button.style.height = 34;
-            button.style.minHeight = 34;
+            button.style.height = 30;
+            button.style.minHeight = 30;
             button.style.paddingLeft = 4;
             button.style.paddingRight = 4;
             button.style.paddingTop = 0;
