@@ -369,6 +369,11 @@ namespace TimberReload.Game
                         change.Verdict = new Verdict(ReloadLevel.Restart, change.Verdict.Reasons
                             .Prepend("A previous reload failed partway.").ToList(), change.Verdict.DllChanged, false);
                     }
+                    else if (change.Verdict.RescanAssets && PanelHost.LooseAssets == null)
+                    {
+                        change.Verdict = new Verdict(ReloadLevel.Restart, change.Verdict.Reasons
+                            .Prepend("The game's loose asset index is unavailable.").ToList(), change.Verdict.DllChanged, false);
+                    }
 
                     changes.Add(change);
                 }
@@ -407,8 +412,14 @@ namespace TimberReload.Game
                     }
                     else
                     {
-                        prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change,
-                            change.Verdict.DllChanged || ChangedBundles(change).Any()));
+                        var reload = ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change,
+                            change.Verdict.DllChanged || ChangedBundles(change).Any());
+                        if (change.Verdict.RescanAssets)
+                        {
+                            reload.AssetIndex = PanelHost.LooseAssets;
+                        }
+
+                        prepared.Add(reload);
                     }
                 }
 

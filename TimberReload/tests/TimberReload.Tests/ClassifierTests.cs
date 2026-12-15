@@ -37,12 +37,17 @@ public class ClassifierTests
     [Theory]
     [InlineData("Scripts/Mod.dll", "d2", ReloadLevel.Load, true)]
     [InlineData("Data/Blueprints/A.blueprint.json", "a2", ReloadLevel.Load, false)]
-    [InlineData("Data/Blueprints/New.blueprint.json", "n", ReloadLevel.Restart, false)]
-    [InlineData("Data/Blueprints/A.blueprint.json", null, ReloadLevel.Restart, false)]
+    [InlineData("Data/Blueprints/New.blueprint.json", "n", ReloadLevel.Load, false)]
+    [InlineData("Data/Blueprints/A.blueprint.json", null, ReloadLevel.Load, false)]
     [InlineData("Scripts/Other.dll", "o", ReloadLevel.Restart, false)]
+    [InlineData("Scripts/Mod.dll", null, ReloadLevel.Restart, false)]
     [InlineData("manifest.json", "m2", ReloadLevel.Restart, false)]
+    [InlineData("manifest.json", null, ReloadLevel.Restart, false)]
     [InlineData("Data/Localizations/enUS.csv", "l2", ReloadLevel.Restart, false)]
+    [InlineData("Data/Localizations/ptBR.csv", "l2", ReloadLevel.Restart, false)]
     [InlineData("AssetBundles/x_win", "b2", ReloadLevel.Restart, false)]
+    [InlineData("AssetBundles/icon.png", "b2", ReloadLevel.Restart, false)]
+    [InlineData("Data/Model.obj", "m2", ReloadLevel.Restart, false)]
     public void EachChange_NeedsItsAction(string path, string hash, ReloadLevel level, bool dll)
     {
         var verdict = ChangeClassifier.Classify(Baseline, Changed(path, hash));
@@ -57,12 +62,41 @@ public class ClassifierTests
     {
         var current = Changed("Scripts/Mod.dll", "d2");
         current["Data/Blueprints/New.blueprint.json"] = "n";
+        current["manifest.json"] = "m2";
 
         var verdict = ChangeClassifier.Classify(Baseline, current);
 
         Assert.Equal(ReloadLevel.Restart, verdict.Level);
         Assert.True(verdict.DllChanged);
+        Assert.False(verdict.RescanAssets);
+        Assert.Equal(3, verdict.Reasons.Count);
+    }
+
+    [Theory]
+    [InlineData("Data/Blueprints/New.blueprint.json")]
+    [InlineData("Data/Icons/Icon.png")]
+    [InlineData("Data/Icons/Icon.jpg")]
+    [InlineData("Data/Models/Building.timbermesh")]
+    [InlineData("Data/Icons/Icon.png.meta.json")]
+    public void ALooseAssetRename_RequiresAnIndexRefreshAndLoad(string oldPath)
+    {
+        var newPath = oldPath.Replace("Data/", "NewData/");
+        var verdict = ChangeClassifier.Classify(Snapshot((oldPath, "asset")), Snapshot((newPath, "asset")));
+
+        Assert.Equal(ReloadLevel.Load, verdict.Level);
+        Assert.True(verdict.RescanAssets);
+        Assert.False(verdict.CodeOnly);
+        Assert.False(verdict.DllChanged);
         Assert.Equal(2, verdict.Reasons.Count);
+    }
+
+    [Fact]
+    public void UpdatingAnExistingAsset_DoesNotRequireAnIndexRefresh()
+    {
+        var verdict = ChangeClassifier.Classify(Baseline, Changed("Data/Blueprints/A.blueprint.json", "a2"));
+
+        Assert.Equal(ReloadLevel.Load, verdict.Level);
+        Assert.False(verdict.RescanAssets);
     }
 
     [Fact]

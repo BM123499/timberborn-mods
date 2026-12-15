@@ -18,6 +18,7 @@ namespace TimberReload.Game
         public List<Assembly> Old = new List<Assembly>();
         public List<Assembly> New = new List<Assembly>();
         public List<string> DllPaths = new List<string>();
+        public LooseAssetIndex AssetIndex;
     }
 
     internal static class ModReloader
@@ -124,6 +125,22 @@ namespace TimberReload.Game
             }
 
             _pending = null;
+            var assetIndex = reloads.FirstOrDefault(reload => reload.AssetIndex != null)?.AssetIndex;
+            if (assetIndex != null)
+            {
+                try
+                {
+                    assetIndex.Refresh();
+                    Debug.Log($"{Log.Prefix} rescanned loose assets for enabled mods.");
+                }
+                catch (Exception e)
+                {
+                    ModWatcher.Message = "Loose asset rescan failed. The changes are still pending. Details are in Player.log.";
+                    Debug.LogWarning($"{Log.Prefix} loose asset rescan failed.\n{e}");
+                    reloads = reloads.Where(reload => reload.AssetIndex == null).ToList();
+                }
+            }
+
             foreach (var reload in reloads)
             {
                 try
