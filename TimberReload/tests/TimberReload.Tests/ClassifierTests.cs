@@ -47,8 +47,13 @@ public class ClassifierTests
     [InlineData("Data/Localizations/ptBR.csv", "l2", ReloadLevel.Load, false)]
     [InlineData("Data/Localizations/enUS.csv", null, ReloadLevel.Load, false)]
     [InlineData("Data/Localizations/Notes.txt", "l2", ReloadLevel.Restart, false)]
-    [InlineData("AssetBundles/x_win", "b2", ReloadLevel.Restart, false)]
-    [InlineData("AssetBundles/icon.png", "b2", ReloadLevel.Restart, false)]
+    [InlineData("AssetBundles/x_win", "b2", ReloadLevel.Load, false)]
+    [InlineData("AssetBundles/x_win", null, ReloadLevel.Load, false)]
+    [InlineData("AssetBundles/new_win", "b2", ReloadLevel.Load, false)]
+    [InlineData("version-1.0/AssetBundles/new_win.bundle", "b2", ReloadLevel.Load, false)]
+    [InlineData("AssetBundles/Mod.dll", "b2", ReloadLevel.Restart, false)]
+    [InlineData("AssetBundles/manifest.json", "b2", ReloadLevel.Restart, false)]
+    [InlineData("Data/AssetBundles/new_win", "b2", ReloadLevel.Restart, false)]
     [InlineData("AssetBundles/Localizations/enUS.csv", "l2", ReloadLevel.Restart, false)]
     [InlineData("Data/Model.obj", "m2", ReloadLevel.Restart, false)]
     public void EachChange_NeedsItsAction(string path, string hash, ReloadLevel level, bool dll)
@@ -130,6 +135,22 @@ public class ClassifierTests
         Assert.True(verdict.DllChanged);
         Assert.True(verdict.ReloadLocales);
         Assert.False(verdict.CodeOnly);
+    }
+
+    [Fact]
+    public void ABundleAndItsUnityManifest_UseTheGamesSceneReload()
+    {
+        var current = Changed("AssetBundles/x_win", "b2");
+        current["AssetBundles/x_win.manifest"] = "manifest";
+        var verdict = ChangeClassifier.Classify(Baseline, current);
+
+        Assert.Equal(ReloadLevel.Load, verdict.Level);
+        Assert.False(verdict.RescanAssets);
+        Assert.False(verdict.CodeOnly);
+        Assert.False(verdict.DllChanged);
+        Assert.Contains("x_win", Assert.Single(verdict.Reasons));
+        Assert.Equal(ReloadLevel.None, ChangeClassifier.Classify(Baseline,
+            Changed("AssetBundles/x_win.manifest", "manifest")).Level);
     }
 
     [Fact]

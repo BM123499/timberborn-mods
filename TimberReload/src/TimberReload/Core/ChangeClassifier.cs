@@ -57,20 +57,28 @@ namespace TimberReload.Core
 
                 var parts = path.Split('/');
                 var name = parts[parts.Length - 1];
+                var managedBundlePath = IsManagedBundlePath(parts);
+                if (managedBundlePath && name.EndsWith(".manifest", StringComparison.Ordinal))
+                {
+                    // Timberborn's bundle loader skips the Unity build's manifest sidecars.
+                    continue;
+                }
+
                 var dll = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+                var manifest = name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase);
+                var bundle = managedBundlePath && !dll && !manifest;
                 var folders = parts.Take(parts.Length - 1);
                 var localization = folders.Any(folder => folder.Equals("Localizations", StringComparison.OrdinalIgnoreCase));
                 var localeCsv = localization && name.EndsWith(".csv", StringComparison.Ordinal);
-                var startup = name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)
-                    || folders.Any(folder => folder.Equals("AssetBundles", StringComparison.OrdinalIgnoreCase))
+                var startup = manifest || (!bundle && folders.Any(IsAssetBundleDirectory))
                     || (localization && !localeCsv);
                 otherChanged |= !dll;
                 reloadLocales |= localeCsv && !startup;
                 ReloadLevel needed;
                 if (!was || !there)
                 {
-                    var looseAsset = !startup && (localeCsv || IsLooseAsset(name));
-                    needed = looseAsset ? ReloadLevel.Load : ReloadLevel.Restart;
+                    var looseAsset = !startup && !bundle && (localeCsv || IsLooseAsset(name));
+                    needed = bundle || looseAsset ? ReloadLevel.Load : ReloadLevel.Restart;
                     rescanAssets |= looseAsset;
                     reasons.Add($"{name} {(there ? "added" : "removed")}");
                 }
@@ -95,6 +103,15 @@ namespace TimberReload.Core
             return new Verdict(level, reasons, dllChanged, level == ReloadLevel.Load && !otherChanged,
                 level == ReloadLevel.Load && rescanAssets, level == ReloadLevel.Load && reloadLocales);
         }
+
+        // The game scans AssetBundles directly under the active mod directory, without recursing.
+        private static bool IsManagedBundlePath(string[] parts) =>
+            (parts.Length == 2 && IsAssetBundleDirectory(parts[0]))
+            || (parts.Length == 3 && parts[0].StartsWith("version-", StringComparison.OrdinalIgnoreCase)
+                && IsAssetBundleDirectory(parts[1]));
+
+        private static bool IsAssetBundleDirectory(string name) =>
+            name.Equals("AssetBundles", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsLooseAsset(string name)
         {
