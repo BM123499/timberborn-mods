@@ -15,7 +15,9 @@ namespace TimberReload.Game
     {
         private readonly VisualElement _view;
         private readonly Label _title;
+        private readonly VisualElement _box;
         private readonly VisualElement _content;
+        private readonly VisualElement _lines = new VisualElement();
         private readonly Button _load;
         private readonly Button _saveAndLoad;
         private readonly Button _later;
@@ -32,7 +34,7 @@ namespace TimberReload.Game
         {
             Host = host;
             _view = PanelHost.Loader.LoadVisualElement("Core/DialogBox");
-            var box = _view.Q<VisualElement>("Box");
+            _box = _view.Q<VisualElement>("Box");
             _title = _view.Q<Label>("Message");
             _content = _view.Q<VisualElement>("Content");
             _load = _view.Q<Button>("ConfirmButton");
@@ -46,12 +48,27 @@ namespace TimberReload.Game
             _view.style.bottom = StyleKeyword.Auto;
             _view.style.width = StyleKeyword.Auto;
             _view.style.height = StyleKeyword.Auto;
-            box.style.maxWidth = 460;
-            box.style.minWidth = 0;
+            _box.style.maxWidth = 460;
+            _box.style.minWidth = 0;
             // Only the box takes the pointer: what surrounds it in the dialog's view must not cover the screen.
-            for (var element = box.parent; element != null; element = element.parent)
+            for (var element = _box.parent; element != null; element = element.parent)
             {
                 element.pickingMode = PickingMode.Ignore;
+            }
+
+            // The title is inside Content too: the mod list gets its own element, so clearing it keeps the title.
+            _content.Add(_lines);
+            // One row, the main action first. The game's buttons are too wide for three, so they share the width.
+            foreach (var button in new[] { _load, _saveAndLoad, _later })
+            {
+                button.BringToFront();
+                button.style.width = StyleKeyword.Auto;
+                button.style.minWidth = 0;
+                button.style.flexBasis = 0;
+                button.style.flexGrow = 1;
+                button.style.flexShrink = 1;
+                button.style.marginLeft = 4;
+                button.style.marginRight = 4;
             }
 
             Wire(_load, () => Load());
@@ -74,6 +91,7 @@ namespace TimberReload.Game
             _shown = text;
             _collapsed = view.Collapsed;
             Display(_view, view.Visible);
+            _box.style.width = view.Collapsed ? 280 : 460;
             Display(_title, !view.Collapsed);
             Display(_content, !view.Collapsed);
             Display(_load, !view.Collapsed && view.LoadText != null);
@@ -85,7 +103,7 @@ namespace TimberReload.Game
             _saveAndLoad.text = "Save + Load";
             _later.text = view.Collapsed ? view.TabText : view.LaterText;
 
-            _content.Clear();
+            _lines.Clear();
             foreach (var mod in view.Mods)
             {
                 var mark = mod.Level == ReloadLevel.Restart
@@ -116,7 +134,7 @@ namespace TimberReload.Game
             label.style.marginTop = gap;
             label.style.unityTextAlign = TextAnchor.MiddleLeft;
             label.style.whiteSpace = WhiteSpace.Normal;
-            _content.Add(label);
+            _lines.Add(label);
         }
 
         private static void Wire(Button button, Action clicked)
