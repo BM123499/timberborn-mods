@@ -1,6 +1,7 @@
 using Bindito.Core;
 using Timberborn.GameSaveRuntimeSystem;
 using Timberborn.GameSceneLoading;
+using Timberborn.InputSystem;
 using Timberborn.Modding;
 using Timberborn.SettlementNameSystem;
 using Timberborn.SingletonSystem;
@@ -16,6 +17,7 @@ namespace TimberReload.Game
         public static GameHandles Current;
 
         public ModRepository Mods;
+        public InputBlocker Blocker;
         public GameLoader Loader;
         public GameSaver Saver;
         public GameSceneLoader SceneLoader;
@@ -26,7 +28,8 @@ namespace TimberReload.Game
     {
         private readonly GameHandles _handles;
 
-        public MenuBinding(ModRepository mods) => _handles = new GameHandles { Mods = mods };
+        public MenuBinding(ModRepository mods, InputBlocker blocker) =>
+            _handles = new GameHandles { Mods = mods, Blocker = blocker };
 
         public void Load() => GameHandles.Current = _handles;
 
@@ -44,9 +47,10 @@ namespace TimberReload.Game
         private readonly GameHandles _handles;
 
         public GameBinding(ModRepository mods, GameLoader loader, GameSaver saver, GameSceneLoader sceneLoader,
-            SettlementReferenceService settlement) =>
+            SettlementReferenceService settlement, InputBlocker blocker) =>
             _handles = new GameHandles
-                { Mods = mods, Loader = loader, Saver = saver, SceneLoader = sceneLoader, Settlement = settlement };
+                { Mods = mods, Loader = loader, Saver = saver, SceneLoader = sceneLoader, Settlement = settlement,
+                    Blocker = blocker };
 
         public void Load() => GameHandles.Current = _handles;
 

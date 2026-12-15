@@ -11,8 +11,11 @@ namespace TimberReload.Game
     {
         private const float Width = 520f;
 
-        public static void Draw(List<Change> changes, GameHandles handles, Action load, Action saveAndLoad,
-            Action later)
+        /// <summary>True when the pointer was on the panel the last time it was painted.</summary>
+        public static bool PointerOver;
+
+        public static void Draw(List<Change> changes, string message, GameHandles handles, Action load,
+            Action saveAndLoad, Action later)
         {
             // Sized for a 1080p screen and scaled with it.
             var scale = Mathf.Max(1f, Screen.height / 1080f);
@@ -21,9 +24,9 @@ namespace TimberReload.Game
             GUILayout.BeginArea(new Rect((Screen.width / scale - Width) / 2f, 90f, Width, 500f));
             GUILayout.BeginVertical(GUI.skin.window);
             GUILayout.Label("Timber Reload");
-            if (ModWatcher.Message != null)
+            if (message != null)
             {
-                GUILayout.Label(ModWatcher.Message);
+                GUILayout.Label(message);
             }
 
             var restart = changes.Any(c => c.Verdict.Level == ReloadLevel.Restart);
@@ -31,9 +34,9 @@ namespace TimberReload.Game
             {
                 GUILayout.Label($"{string.Join(", ", changes.Select(c => c.Name))} changed: "
                     + (restart ? "restart needed" : "load needed"));
-                foreach (var reason in changes.SelectMany(c => c.Verdict.Reasons).Take(8))
+                foreach (var line in PanelRules.ReasonLines(changes.Select(c => (c.Name, c.Verdict.Reasons)), 8))
                 {
-                    GUILayout.Label(reason);
+                    GUILayout.Label(line);
                 }
             }
 
@@ -63,10 +66,15 @@ namespace TimberReload.Game
             GUILayout.EndHorizontal();
             if (neverSaved && changes.Count > 0 && !restart)
             {
-                GUILayout.Label("Load is off: this game was never saved.");
+                GUILayout.Label("Load is off: this game wasn't opened from a save. Use Save + Load.");
             }
 
             GUILayout.EndVertical();
+            if (Event.current.type == EventType.Repaint)
+            {
+                PointerOver = GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition);
+            }
+
             GUILayout.EndArea();
             GUI.matrix = before;
         }

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Timberborn.GameSaveRepositorySystem;
+using Timberborn.GameSaveRuntimeSystem;
+using Timberborn.InputSystem;
 using Timberborn.Modding;
 using Timberborn.PlatformUtilities;
 using TimberReload.Core;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace TimberReload.Game
 {
@@ -35,7 +38,12 @@ namespace TimberReload.Game
 
         private readonly List<Watched> _watched = new List<Watched>();
         private float _next;
+        private readonly Hold<InputBlocker> _block = new Hold<InputBlocker>(b => b.Block(), b => b.Unblock());
         private Action _action;
+
+        // News about what was just done; it belongs to the scene it happened in.
+        private string _notice;
+        private GameHandles _noticeScene;
 
         /// <summary>What went wrong last; shown until dismissed.</summary>
         public static string Message;
@@ -65,8 +73,19 @@ namespace TimberReload.Game
             }
         }
 
+        // The panel is drawn outside the game's UI, so the game doesn't know a click on it isn't a click on the map.
+        private void BlockGameInput()
+        {
+            var mouse = Mouse.current;
+            var held = mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed);
+            var blocks = _action == null && PanelRules.Blocks(ReloadPanel.PointerOver, held, _block.Held != null);
+            _block.Set(blocks ? GameHandles.Current?.Blocker : null);
+        }
+
         private void Update()
         {
+            BlockGameInput();
+
             // Saving and loading run here, not inside OnGUI.
             if (_action != null)
             {
@@ -114,16 +133,19 @@ namespace TimberReload.Game
             var handles = GameHandles.Current;
             if (handles == null || _action != null)
             {
+                ReloadPanel.PointerOver = false;
                 return;
             }
 
             var changes = Changes(handles);
-            if (changes.Count == 0 && Message == null)
+            var message = Message ?? (_noticeScene == handles ? _notice : null);
+            if (changes.Count == 0 && message == null)
             {
+                ReloadPanel.PointerOver = false;
                 return;
             }
 
-            ReloadPanel.Draw(changes, handles,
+            ReloadPanel.Draw(changes, message, handles,
                 load: () => _action = () => Apply(changes, false),
                 saveAndLoad: () => _action = () => Apply(changes, true),
                 later: () => Dismiss(changes));
@@ -146,9 +168,10 @@ namespace TimberReload.Game
             return changes;
         }
 
-        private static void Dismiss(List<Change> changes)
+        private void Dismiss(List<Change> changes)
         {
             Message = null;
+            _notice = null;
             foreach (var change in changes)
             {
                 change.Mod.Dismissed = Signature(change.Snapshot);
@@ -164,6 +187,8 @@ namespace TimberReload.Game
             }
 
             Message = null;
+            _notice = null;
+            var saved = false;
             // Also what was put off with "Later": it is rebuilt code like the rest.
             changes = Selection.ToApply(_watched.Select(watched => watched.Change)
                 .Where(c => c != null && ModIn(handles, c.Mod.Folder) != null), c => c.Verdict.Level);
@@ -183,12 +208,15 @@ namespace TimberReload.Game
                 {
                     // Main menu: the next save opened uses the new code.
                     Take(changes);
+                    _notice = "Applied: the next save you open uses it.";
+                    _noticeScene = handles;
                 }
                 else if (save)
                 {
                     var reference = new SaveReference(SaveName, handles.Settlement.SettlementReference);
                     handles.Saver.SaveInstantlySkippingNameValidation(reference, () =>
                     {
+                        saved = true;
                         Take(changes);
                         handles.SceneLoader.StartSaveGameInstantly(reference);
                     });
@@ -204,6 +232,12 @@ namespace TimberReload.Game
                 ModReloader.Drop(prepared);
                 Message = "A build is still writing. Try again in a moment.";
                 Debug.Log($"{Log.Prefix} not applied yet: {e.Message}");
+            }
+            catch (GameSaverException e) when (!saved)
+            {
+                ModReloader.Drop(prepared);
+                Message = "Couldn't save, so nothing was applied. You can try again.";
+                Debug.LogWarning($"{Log.Prefix} not applied, the save failed.\n{e}");
             }
             catch (Exception e)
             {
