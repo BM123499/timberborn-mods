@@ -20,13 +20,12 @@ public class PanelViewTests
     }
 
     [Fact]
-    public void InGame_OffersLoadAndSaveAndLoad()
+    public void InGame_OffersLoad()
     {
         var view = View(new[] { Load("A") });
 
         Assert.Equal("Load 1 mod", view.LoadText);
         Assert.True(view.LoadEnabled);
-        Assert.True(view.SaveAndLoad);
         Assert.Equal("Later", view.LaterText);
         Assert.Null(view.Note);
     }
@@ -46,7 +45,6 @@ public class PanelViewTests
         var view = View(new[] { Restart("A"), Restart("B") });
 
         Assert.Null(view.LoadText);
-        Assert.False(view.SaveAndLoad);
         Assert.Equal("A, B need a restart.", view.Note);
     }
 
@@ -56,17 +54,15 @@ public class PanelViewTests
         var view = View(new[] { Load("A") }, inGame: false);
 
         Assert.Equal("Apply 1 mod", view.LoadText);
-        Assert.False(view.SaveAndLoad);
     }
 
     [Fact]
-    public void GameNotOpenedFromASave_OnlySaveAndLoad()
+    public void GameNotOpenedFromASave_LoadIsOff()
     {
         var view = View(new[] { Load("A") }, neverSaved: true);
 
         Assert.False(view.LoadEnabled);
-        Assert.True(view.SaveAndLoad);
-        Assert.Contains("Use Save + Load", view.Note);
+        Assert.Equal("Load is off: this game wasn't opened from a save.", view.Note);
     }
 
     [Fact]

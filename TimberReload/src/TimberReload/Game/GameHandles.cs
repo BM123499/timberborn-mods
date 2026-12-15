@@ -3,7 +3,6 @@ using Timberborn.CoreUI;
 using Timberborn.GameSaveRuntimeSystem;
 using Timberborn.GameSceneLoading;
 using Timberborn.Modding;
-using Timberborn.SettlementNameSystem;
 using Timberborn.SingletonSystem;
 
 namespace TimberReload.Game
@@ -19,9 +18,7 @@ namespace TimberReload.Game
         public ModRepository Mods;
         public DialogBoxShower Dialogs;
         public GameLoader Loader;
-        public GameSaver Saver;
         public GameSceneLoader SceneLoader;
-        public SettlementReferenceService Settlement;
     }
 
     internal sealed class MenuBinding : ILoadableSingleton, IUnloadableSingleton
@@ -46,13 +43,9 @@ namespace TimberReload.Game
     {
         private readonly GameHandles _handles;
 
-        public GameBinding(ModRepository mods, GameLoader loader, GameSaver saver, GameSceneLoader sceneLoader,
-            SettlementReferenceService settlement, DialogBoxShower dialogs) =>
+        public GameBinding(ModRepository mods, GameLoader loader, GameSceneLoader sceneLoader, DialogBoxShower dialogs) =>
             _handles = new GameHandles
-                {
-                    Mods = mods, Loader = loader, Saver = saver, SceneLoader = sceneLoader, Settlement = settlement,
-                    Dialogs = dialogs
-                };
+                { Mods = mods, Loader = loader, SceneLoader = sceneLoader, Dialogs = dialogs };
 
         public void Load() => GameHandles.Current = _handles;
 

@@ -30,14 +30,12 @@ namespace TimberReload.Game
         private readonly VisualElement _lines = new VisualElement();
         private readonly VisualElement _load;
         private readonly Label _loadText;
-        private readonly VisualElement _saveAndLoad;
         private readonly VisualElement _hotReload;
         private readonly Label _laterText;
         private readonly PanelDrag _drag;
         private string _shown;
 
         public Action Load;
-        public Action SaveAndLoad;
         public Action HotReload;
         public Action Later;
         public Action Expand;
@@ -55,7 +53,7 @@ namespace TimberReload.Game
             var buttons = confirm.parent;
 
             Place(_view);
-            box.style.width = 550;
+            box.style.width = 460;
             box.style.minWidth = 0;
             // Only the box takes the pointer: what surrounds it in the dialog's view must not cover the screen.
             for (var element = frame; element != null; element = element.parent)
@@ -93,17 +91,14 @@ namespace TimberReload.Game
             var later = WoodButton("Later", () => Later(), out _laterText);
             var gap = new VisualElement();
             gap.style.flexGrow = 1;
-            _saveAndLoad = WoodButton("Save + Load", () => SaveAndLoad(), out _);
             _hotReload = WoodButton("Hot reload", () => HotReload(), out _);
             _load = WoodButton("", () => Load(), out _loadText);
             _load.style.unityBackgroundImageTintColor = GreenWood;
             buttons.Add(later);
             buttons.Add(gap);
-            buttons.Add(_saveAndLoad);
             buttons.Add(_hotReload);
             buttons.Add(_load);
             Size(later);
-            Size(_saveAndLoad);
             Size(_hotReload);
             Size(_load);
             later.style.marginLeft = 0;
@@ -152,7 +147,6 @@ namespace TimberReload.Game
             _tabText.text = view.TabText;
 
             Display(_load, view.LoadText != null);
-            Display(_saveAndLoad, view.SaveAndLoad);
             Display(_hotReload, view.HotReload);
             _loadText.text = view.LoadText ?? "";
             _load.SetEnabled(view.LoadEnabled);
@@ -272,7 +266,7 @@ namespace TimberReload.Game
             return button;
         }
 
-        // One size for all four, whatever their text and the game's own button style say.
+        // One size for all of them, whatever their text and the game's own button style say.
         private static void Size(VisualElement button)
         {
             button.style.width = 108;
@@ -330,7 +324,7 @@ namespace TimberReload.Game
 
         private static string Describe(PanelView view) =>
             string.Join("|", view.Visible, view.Collapsed, view.TabText, view.Message, view.Note, view.LoadText,
-                view.LoadEnabled, view.SaveAndLoad, view.HotReload, view.LaterText,
+                view.LoadEnabled, view.HotReload, view.LaterText,
                 string.Join(";", view.Mods.Select(m =>
                     $"{m.Name},{m.Level},{m.Open},{string.Join(",", m.Reasons)}")));
 

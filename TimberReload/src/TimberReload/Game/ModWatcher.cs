@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Timberborn.GameSaveRepositorySystem;
-using Timberborn.GameSaveRuntimeSystem;
 using Timberborn.Modding;
 using Timberborn.PlatformUtilities;
 using TimberReload.Core;
@@ -33,8 +31,6 @@ namespace TimberReload.Game
     /// <summary>Polls the local mod folders every second and applies what the panel asks for.</summary>
     internal sealed class ModWatcher : MonoBehaviour
     {
-        private const string SaveName = "TimberReload";
-
         private readonly List<Watched> _watched = new List<Watched>();
         private float _next;
         private Action _action;
@@ -81,7 +77,7 @@ namespace TimberReload.Game
 
         private void Update()
         {
-            // Saving and loading run here, not inside a UI callback: the load destroys the panel.
+            // Loading runs here, not inside a UI callback: the load destroys the panel.
             if (_action != null)
             {
                 var action = _action;
@@ -157,8 +153,7 @@ namespace TimberReload.Game
 
                 _panel = new ReloadPanel(root)
                 {
-                    Load = () => Ask(Risk.Load, () => Apply(false)),
-                    SaveAndLoad = () => Ask(Risk.SaveAndLoad, () => Apply(true)),
+                    Load = () => Ask(Risk.Load, Apply),
                     HotReload = () => Ask(Risk.HotReload, HotReload),
                     Later = PutOff,
                     Expand = BringBack,
@@ -304,7 +299,7 @@ namespace TimberReload.Game
             return changes;
         }
 
-        private void Apply(bool save)
+        private void Apply()
         {
             var handles = GameHandles.Current;
             if (handles == null)
@@ -314,7 +309,6 @@ namespace TimberReload.Game
 
             Message = null;
             _notice = null;
-            var saved = false;
             // Also what was put off with "Later": it is rebuilt code like the rest.
             var changes = Selection.ToApply(_watched.Select(watched => watched.Change)
                 .Where(c => c != null && ModIn(handles, c.Mod.Folder) != null), c => c.Verdict.Level);
@@ -337,16 +331,6 @@ namespace TimberReload.Game
                     _notice = "Applied: the next save you open uses it.";
                     _noticeScene = handles;
                 }
-                else if (save)
-                {
-                    var reference = new SaveReference(SaveName, handles.Settlement.SettlementReference);
-                    handles.Saver.SaveInstantlySkippingNameValidation(reference, () =>
-                    {
-                        saved = true;
-                        Take(changes);
-                        handles.SceneLoader.StartSaveGameInstantly(reference);
-                    });
-                }
                 else
                 {
                     Take(changes);
@@ -358,12 +342,6 @@ namespace TimberReload.Game
                 ModReloader.Drop(prepared);
                 Message = "A build is still writing. Try again in a moment.";
                 Debug.Log($"{Log.Prefix} not applied yet: {e.Message}");
-            }
-            catch (GameSaverException e) when (!saved)
-            {
-                ModReloader.Drop(prepared);
-                Message = "Couldn't save, so nothing was applied. You can try again.";
-                Debug.LogWarning($"{Log.Prefix} not applied, the save failed.\n{e}");
             }
             catch (Exception e)
             {

@@ -49,8 +49,6 @@ namespace TimberReload.Core
         public string LoadText { get; private set; }
 
         public bool LoadEnabled { get; private set; }
-        public bool SaveAndLoad { get; private set; }
-
         /// <summary>Code can be swapped into the running game, without loading a save.</summary>
         public bool HotReload { get; private set; }
         public string LaterText { get; private set; }
@@ -68,7 +66,7 @@ namespace TimberReload.Core
 
             if (neverSaved && loadable > 0)
             {
-                notes.Add("Load is off: this game wasn't opened from a save. Use Save + Load.");
+                notes.Add("Load is off: this game wasn't opened from a save.");
             }
 
             return new PanelView
@@ -83,7 +81,6 @@ namespace TimberReload.Core
                     ? null
                     : $"{(inGame ? "Load" : "Apply")} {loadable} {(loadable == 1 ? "mod" : "mods")}",
                 LoadEnabled = !neverSaved,
-                SaveAndLoad = loadable > 0 && inGame,
                 HotReload = inGame && ready && mods.Any(m => m.Level == ReloadLevel.Load && m.CodeOnly),
                 LaterText = mods.Count > 0 ? "Later" : "OK"
             };

@@ -8,7 +8,6 @@ namespace TimberReload.Game
     internal enum Risk
     {
         Load,
-        SaveAndLoad,
         HotReload
     }
 
@@ -25,12 +24,10 @@ namespace TimberReload.Game
         public static void Show(DialogBoxShower dialogs, Risk risk, bool inGame, Action confirm, Action cancel)
         {
             var hot = risk == Risk.HotReload;
-            var button = hot ? "Hot reload"
-                : risk == Risk.SaveAndLoad ? "Save + Load"
-                : inGame ? "Load" : "Apply";
+            var button = hot ? "Hot reload" : inGame ? "Load" : "Apply";
             var never = false;
             var box = dialogs.Create()
-                .SetMessage(hot ? HotReload() : Load(risk, inGame))
+                .SetMessage(hot ? HotReload() : Load(inGame))
                 .SetConfirmButton(() =>
                 {
                     // Only a warning the player went on from: a cancelled one comes back.
@@ -48,11 +45,11 @@ namespace TimberReload.Game
             AddTick(box.GetPanel(), "Never show this again", ticked => never = ticked);
         }
 
-        private static string Load(Risk risk, bool inGame)
+        private static string Load(bool inGame)
         {
-            var first = !inGame ? "The next save you open runs the new code."
-                : risk == Risk.SaveAndLoad ? "The game is saved as \"TimberReload\", replacing the last one, then loaded."
-                : "The last save is loaded again: progress since then is lost.";
+            var first = inGame
+                ? "The save you opened is loaded again: progress not saved into it is lost."
+                : "The next save you open runs the new code.";
             return "This swaps mod code while the game runs. It is meant for testing.\n\n"
                 + $"• {first}\n"
                 + "• A mod can leave old state, patches or UI behind, and cause errors a restart wouldn't.\n"
