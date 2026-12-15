@@ -39,6 +39,8 @@ namespace TimberReload.Game
         private float _next;
         private Action _action;
         private ReloadPanel _panel;
+        // Mods whose reasons the player opened; they all start closed.
+        private readonly HashSet<string> _open = new HashSet<string>();
         private float _nextShow;
         private bool _layoutLogged;
 
@@ -141,7 +143,7 @@ namespace TimberReload.Game
             var inGame = handles.Loader != null;
             var view = PanelView.Build(
                 changes.Select(c => new ModChange(c.Name, c.Verdict.Level, c.Verdict.Reasons,
-                    c.Mod.Dismissed == c.Signature)).ToList(),
+                    c.Mod.Dismissed == c.Signature, _open.Contains(c.Name))).ToList(),
                 inGame, inGame && handles.Loader.LoadedSave == null, ModReloader.Ready, message);
             if (_panel?.Host != root)
             {
@@ -155,7 +157,8 @@ namespace TimberReload.Game
                     Load = () => Ask(false),
                     SaveAndLoad = () => Ask(true),
                     Later = PutOff,
-                    Expand = BringBack
+                    Expand = BringBack,
+                    Toggle = Toggle
                 };
                 _layoutLogged = false;
             }
@@ -194,6 +197,16 @@ namespace TimberReload.Game
             foreach (var watched in _watched)
             {
                 watched.Dismissed = null;
+            }
+
+            _nextShow = 0;
+        }
+
+        private void Toggle(string mod)
+        {
+            if (!_open.Remove(mod))
+            {
+                _open.Add(mod);
             }
 
             _nextShow = 0;

@@ -108,10 +108,20 @@ public class PanelViewTests
     [Fact]
     public void LongReasonLists_AreCut()
     {
-        var reasons = Enumerable.Range(1, 6).Select(i => $"file{i} changed").ToArray();
+        var reasons = Enumerable.Range(1, 12).Select(i => $"file{i} changed").ToArray();
         var view = View(new[] { new ModChange("A", ReloadLevel.Load, reasons, false) });
 
-        Assert.Equal(new[] { "file1 changed", "file2 changed", "file3 changed", "file4 changed", "and 2 more" },
-            view.Mods[0].Reasons);
+        Assert.Equal(reasons.Take(10).Append("and 2 more"), view.Mods[0].Reasons);
+    }
+
+    [Fact]
+    public void AnOpenedMod_StaysOpenWhenItsReasonsAreCut()
+    {
+        var reasons = Enumerable.Range(1, 12).Select(i => $"file{i} changed").ToArray();
+
+        var view = View(new[] { new ModChange("A", ReloadLevel.Load, reasons, false, open: true), Load("B") });
+
+        Assert.True(view.Mods[0].Open);
+        Assert.False(view.Mods[1].Open);
     }
 }

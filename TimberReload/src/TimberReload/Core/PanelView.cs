@@ -5,12 +5,14 @@ namespace TimberReload.Core
 {
     public sealed class ModChange
     {
-        public ModChange(string name, ReloadLevel level, IReadOnlyList<string> reasons, bool putOff)
+        public ModChange(string name, ReloadLevel level, IReadOnlyList<string> reasons, bool putOff,
+            bool open = false)
         {
             Name = name;
             Level = level;
             Reasons = reasons;
             PutOff = putOff;
+            Open = open;
         }
 
         public string Name { get; }
@@ -19,12 +21,15 @@ namespace TimberReload.Core
 
         /// <summary>The player chose "Later" for exactly this build.</summary>
         public bool PutOff { get; }
+
+        /// <summary>Its reasons are shown: the player opened it.</summary>
+        public bool Open { get; }
     }
 
     /// <summary>What the panel shows.</summary>
     public sealed class PanelView
     {
-        private const int ReasonLimit = 4;
+        private const int ReasonLimit = 10;
 
         public bool Visible { get; private set; }
 
@@ -81,6 +86,6 @@ namespace TimberReload.Core
                 ? mod
                 : new ModChange(mod.Name, mod.Level,
                     mod.Reasons.Take(ReasonLimit).Append($"and {mod.Reasons.Count - ReasonLimit} more").ToList(),
-                    mod.PutOff);
+                    mod.PutOff, mod.Open);
     }
 }

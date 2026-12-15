@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using Timberborn.AssetSystem;
 using TimberReload.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -8,74 +9,104 @@ using UnityEngine.UIElements;
 namespace TimberReload.Game
 {
     /// <summary>
-    /// The game's own dialog box, moved to the right edge. It is part of the game's UI, so a click on it reaches
-    /// neither the map nor the game's buttons. One per scene.
+    /// The game's own dialog box at the right edge, with its header ribbon as the title and a card per mod. It is part
+    /// of the game's UI, so a click on it reaches neither the map nor the game's buttons. One per scene.
     /// </summary>
     internal sealed class ReloadPanel
     {
+        // The game's images, and the darkening Building Rules uses so white text reads on its tan wood.
+        private const string Card = "UI/Images/Backgrounds/bg-square-3";
+        private const string Wood = "UI/Images/Buttons/button-game";
+        private const string Header = "UI/Images/Core/header";
+        private static readonly Color DarkWood = new Color(0.42f, 0.36f, 0.3f);
+
+        private readonly IAssetLoader _assets;
         private readonly VisualElement _view;
-        private readonly Label _title;
-        private readonly VisualElement _box;
-        private readonly VisualElement _content;
+        private readonly VisualElement _tab;
+        private readonly Label _tabText;
+        private readonly Label _style;
         private readonly VisualElement _lines = new VisualElement();
         private readonly Button _load;
-        private readonly Button _saveAndLoad;
-        private readonly Button _later;
+        private readonly VisualElement _saveAndLoad;
+        private readonly Label _laterText;
         private string _shown;
 
         public Action Load;
         public Action SaveAndLoad;
         public Action Later;
         public Action Expand;
-
-        private bool _collapsed;
+        public Action<string> Toggle;
 
         public ReloadPanel(VisualElement host)
         {
             Host = host;
+            _assets = PanelHost.Assets;
             _view = PanelHost.Loader.LoadVisualElement("Core/DialogBox");
-            _box = _view.Q<VisualElement>("Box");
-            _title = _view.Q<Label>("Message");
-            _content = _view.Q<VisualElement>("Content");
+            var box = _view.Q<VisualElement>("Box");
+            var frame = box.parent;
+            var content = _view.Q<VisualElement>("Content");
             _load = _view.Q<Button>("ConfirmButton");
-            _saveAndLoad = _view.Q<Button>("InfoButton");
-            _later = _view.Q<Button>("CancelButton");
+            var buttons = _load.parent;
 
-            _view.style.position = Position.Absolute;
-            _view.style.top = 90;
-            _view.style.right = 8;
-            _view.style.left = StyleKeyword.Auto;
-            _view.style.bottom = StyleKeyword.Auto;
-            _view.style.width = StyleKeyword.Auto;
-            _view.style.height = StyleKeyword.Auto;
-            _box.style.maxWidth = 460;
-            _box.style.minWidth = 0;
+            Place(_view);
+            box.style.width = 460;
+            box.style.minWidth = 0;
             // Only the box takes the pointer: what surrounds it in the dialog's view must not cover the screen.
-            for (var element = _box.parent; element != null; element = element.parent)
+            for (var element = frame; element != null; element = element.parent)
             {
                 element.pickingMode = PickingMode.Ignore;
             }
 
-            // The title is inside Content too: the mod list gets its own element, so clearing it keeps the title.
-            _content.Add(_lines);
-            // One row, the main action first. The game's buttons are too wide for three, so they share the width.
-            foreach (var button in new[] { _load, _saveAndLoad, _later })
-            {
-                button.BringToFront();
-                button.style.width = StyleKeyword.Auto;
-                button.style.minWidth = 0;
-                button.style.flexBasis = 0;
-                button.style.flexGrow = 1;
-                button.style.flexShrink = 1;
-                button.style.marginLeft = 4;
-                button.style.marginRight = 4;
-            }
+            box.pickingMode = PickingMode.Position;
 
-            Wire(_load, () => Load());
-            Wire(_saveAndLoad, () => SaveAndLoad());
-            Wire(_later, () => (_collapsed ? Expand : Later)());
+            // The dialog's message label is only kept for its text style.
+            _style = _view.Q<Label>("Message");
+            _style.style.display = DisplayStyle.None;
+            content.Add(_lines);
+
+            // The title, on the top edge of the box as in Building Rules.
+            var head = new VisualElement { pickingMode = PickingMode.Ignore };
+            head.style.position = Position.Absolute;
+            head.style.left = 0;
+            head.style.right = 0;
+            head.style.top = -13;
+            head.style.flexDirection = FlexDirection.Row;
+            head.style.justifyContent = Justify.Center;
+            head.Add(Ribbon("Timber Reload", 20, 60, 60));
+            frame.Add(head);
+
+            // Later on the left, what loads on the right.
+            _view.Q<Button>("InfoButton").style.display = DisplayStyle.None;
+            _view.Q<Button>("CancelButton").style.display = DisplayStyle.None;
+            buttons.style.flexDirection = FlexDirection.Row;
+            buttons.style.alignSelf = Align.Stretch;
+            buttons.style.alignItems = Align.Center;
+            var later = WoodButton("Later", () => Later(), out _laterText);
+            var gap = new VisualElement();
+            gap.style.flexGrow = 1;
+            _saveAndLoad = WoodButton("Save + Load", () => SaveAndLoad(), out _);
+            buttons.Add(later);
+            buttons.Add(gap);
+            buttons.Add(_saveAndLoad);
+            _load.BringToFront();
+            _load.style.width = StyleKeyword.Auto;
+            _load.style.minWidth = 0;
+            _load.style.paddingLeft = 18;
+            _load.style.paddingRight = 18;
+            _load.style.marginLeft = 8;
+            _load.focusable = false;
+            _load.RegisterCallback<ClickEvent>(_ => Load());
+
+            // After "Later", only the ribbon is left.
+            _tab = Ribbon("", 16, 44, 30);
+            _tabText = _tab.Q<Label>();
+            Place(_tab);
+            _tab.RegisterCallback<ClickEvent>(_ => Expand());
+
             host.Add(_view);
+            host.Add(_tab);
             _view.style.display = DisplayStyle.None;
+            _tab.style.display = DisplayStyle.None;
         }
 
         public VisualElement Host { get; }
@@ -89,58 +120,158 @@ namespace TimberReload.Game
             }
 
             _shown = text;
-            _collapsed = view.Collapsed;
-            Display(_view, view.Visible);
-            _box.style.width = view.Collapsed ? 280 : 460;
-            Display(_title, !view.Collapsed);
-            Display(_content, !view.Collapsed);
-            Display(_load, !view.Collapsed && view.LoadText != null);
-            Display(_saveAndLoad, !view.Collapsed && view.SaveAndLoad);
+            Display(_view, view.Visible && !view.Collapsed);
+            Display(_tab, view.Visible && view.Collapsed);
+            _tabText.text = view.TabText;
 
-            _title.text = view.Message == null ? "Timber Reload" : "Timber Reload\n" + view.Message;
+            Display(_load, view.LoadText != null);
+            Display(_saveAndLoad, view.SaveAndLoad);
             _load.text = view.LoadText ?? "";
             _load.SetEnabled(view.LoadEnabled);
-            _saveAndLoad.text = "Save + Load";
-            _later.text = view.Collapsed ? view.TabText : view.LaterText;
+            _laterText.text = view.LaterText;
 
             _lines.Clear();
+            if (view.Message != null)
+            {
+                _lines.Add(Centred(view.Message));
+            }
+
             foreach (var mod in view.Mods)
             {
-                var mark = mod.Level == ReloadLevel.Restart
-                    ? "<color=#f0a040>● restart</color>"
-                    : "<color=#8fd36a>● load</color>";
-                Line($"{mod.Name}   {mark}", 0, 8);
-                foreach (var reason in mod.Reasons)
-                {
-                    Line(reason, 16, 0);
-                }
+                _lines.Add(ModCard(mod));
             }
 
             if (view.Note != null)
             {
-                Line(view.Note, 0, 8);
+                _lines.Add(Centred(view.Note));
             }
         }
 
-        private void Line(string text, int indent, int gap)
+        private VisualElement ModCard(ModChange mod)
+        {
+            var card = new VisualElement();
+            Nine(card, Card, 10);
+            card.style.marginBottom = 6;
+            card.style.paddingTop = 6;
+            card.style.paddingBottom = 6;
+            card.style.paddingLeft = 12;
+            card.style.paddingRight = 12;
+
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.justifyContent = Justify.SpaceBetween;
+            header.RegisterCallback<ClickEvent>(_ => Toggle(mod.Name));
+            var name = Text($"{(mod.Open ? "−" : "+")}  {mod.Name}");
+            name.style.unityFontStyleAndWeight = FontStyle.Bold;
+            header.Add(name);
+            header.Add(Text(mod.Level == ReloadLevel.Restart
+                ? "<color=#f0a040>● restart</color>"
+                : "<color=#8fd36a>● load</color>"));
+            card.Add(header);
+
+            if (mod.Open)
+            {
+                foreach (var reason in mod.Reasons)
+                {
+                    var line = Text(reason);
+                    line.style.marginLeft = 18;
+                    card.Add(line);
+                }
+            }
+
+            return card;
+        }
+
+        private Label Text(string text)
         {
             var label = new Label(text);
-            foreach (var style in _title.GetClasses())
+            foreach (var style in _style.GetClasses())
             {
                 label.AddToClassList(style);
             }
 
-            label.style.marginLeft = indent;
-            label.style.marginTop = gap;
             label.style.unityTextAlign = TextAnchor.MiddleLeft;
             label.style.whiteSpace = WhiteSpace.Normal;
-            _lines.Add(label);
+            label.style.marginTop = 0;
+            label.style.marginBottom = 0;
+            return label;
         }
 
-        private static void Wire(Button button, Action clicked)
+        private Label Centred(string text)
         {
-            button.focusable = false;
+            var label = Text(text);
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            label.style.marginTop = 4;
+            label.style.marginBottom = 4;
+            return label;
+        }
+
+        private VisualElement Ribbon(string text, int size, int height, int padding)
+        {
+            var ribbon = new VisualElement();
+            Nine(ribbon, Header, 60, 30);
+            ribbon.style.unityBackgroundImageTintColor = DarkWood;
+            ribbon.style.minHeight = height;
+            ribbon.style.paddingLeft = padding;
+            ribbon.style.paddingRight = padding;
+            ribbon.style.justifyContent = Justify.Center;
+            var label = Text(text);
+            label.style.fontSize = size;
+            label.style.color = Color.white;
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
+            ribbon.Add(label);
+            return ribbon;
+        }
+
+        // The game's tan button, darkened, made of its image: the game's own button class is internal.
+        private VisualElement WoodButton(string text, Action clicked, out Label label)
+        {
+            var button = new VisualElement();
+            Nine(button, Wood, 14, 14);
+            button.style.unityBackgroundImageTintColor = DarkWood;
+            button.style.minHeight = 33;
+            button.style.paddingLeft = 14;
+            button.style.paddingRight = 14;
+            button.style.justifyContent = Justify.Center;
+            label = Text(text);
+            label.style.color = Color.white;
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
+            button.Add(label);
             button.RegisterCallback<ClickEvent>(_ => clicked());
+            return button;
+        }
+
+        private void Nine(VisualElement element, string path, int slice) => Nine(element, path, slice, slice);
+
+        // Without the image the element stays plain; the panel still works.
+        private void Nine(VisualElement element, string path, int sides, int ends)
+        {
+            var image = _assets.LoadSafe<Texture2D>(path);
+            if (image == null)
+            {
+                Debug.LogWarning($"{Log.Prefix} UI image not found: {path}");
+                return;
+            }
+
+            element.style.backgroundImage = new StyleBackground(image);
+            element.style.unitySliceLeft = sides;
+            element.style.unitySliceRight = sides;
+            element.style.unitySliceTop = ends;
+            element.style.unitySliceBottom = ends;
+            element.style.unitySliceScale = 0.5f;
+        }
+
+        private static void Place(VisualElement element)
+        {
+            element.style.position = Position.Absolute;
+            element.style.top = 90;
+            element.style.right = 8;
+            element.style.left = StyleKeyword.Auto;
+            element.style.bottom = StyleKeyword.Auto;
+            element.style.width = StyleKeyword.Auto;
+            element.style.height = StyleKeyword.Auto;
         }
 
         private static void Display(VisualElement element, bool visible) =>
@@ -149,9 +280,10 @@ namespace TimberReload.Game
         private static string Describe(PanelView view) =>
             string.Join("|", view.Visible, view.Collapsed, view.TabText, view.Message, view.Note, view.LoadText,
                 view.LoadEnabled, view.SaveAndLoad, view.LaterText,
-                string.Join(";", view.Mods.Select(m => $"{m.Name},{m.Level},{string.Join(",", m.Reasons)}")));
+                string.Join(";", view.Mods.Select(m =>
+                    $"{m.Name},{m.Level},{m.Open},{string.Join(",", m.Reasons)}")));
 
-        /// <summary>The dialog's elements and where they ended up, for when the panel looks wrong.</summary>
+        /// <summary>The panel's elements and where they ended up, for when it looks wrong.</summary>
         public string Layout()
         {
             var text = new StringBuilder();
