@@ -1,4 +1,5 @@
 using Bindito.Core;
+using Timberborn.CoreUI;
 using Timberborn.GameSaveRuntimeSystem;
 using Timberborn.GameSceneLoading;
 using Timberborn.Modding;
@@ -16,6 +17,7 @@ namespace TimberReload.Game
         public static GameHandles Current;
 
         public ModRepository Mods;
+        public DialogBoxShower Dialogs;
         public GameLoader Loader;
         public GameSaver Saver;
         public GameSceneLoader SceneLoader;
@@ -26,7 +28,8 @@ namespace TimberReload.Game
     {
         private readonly GameHandles _handles;
 
-        public MenuBinding(ModRepository mods) => _handles = new GameHandles { Mods = mods };
+        public MenuBinding(ModRepository mods, DialogBoxShower dialogs) =>
+            _handles = new GameHandles { Mods = mods, Dialogs = dialogs };
 
         public void Load() => GameHandles.Current = _handles;
 
@@ -44,9 +47,12 @@ namespace TimberReload.Game
         private readonly GameHandles _handles;
 
         public GameBinding(ModRepository mods, GameLoader loader, GameSaver saver, GameSceneLoader sceneLoader,
-            SettlementReferenceService settlement) =>
+            SettlementReferenceService settlement, DialogBoxShower dialogs) =>
             _handles = new GameHandles
-                { Mods = mods, Loader = loader, Saver = saver, SceneLoader = sceneLoader, Settlement = settlement };
+                {
+                    Mods = mods, Loader = loader, Saver = saver, SceneLoader = sceneLoader, Settlement = settlement,
+                    Dialogs = dialogs
+                };
 
         public void Load() => GameHandles.Current = _handles;
 

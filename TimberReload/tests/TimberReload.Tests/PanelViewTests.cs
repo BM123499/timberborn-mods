@@ -124,4 +124,22 @@ public class PanelViewTests
         Assert.True(view.Mods[0].Open);
         Assert.False(view.Mods[1].Open);
     }
+
+    private static ModChange Code(string name) =>
+        new ModChange(name, ReloadLevel.Load, new[] { name + ".dll rebuilt" }, false, codeOnly: true);
+
+    [Fact]
+    public void RebuiltCode_OffersHotReload_AlsoInAGameNeverSaved()
+    {
+        Assert.True(View(new[] { Load("A"), Code("B") }).HotReload);
+        Assert.True(View(new[] { Code("A") }, neverSaved: true).HotReload);
+    }
+
+    [Fact]
+    public void NoHotReload_WithoutCodeToSwapInARunningGame()
+    {
+        Assert.False(View(new[] { Load("A"), Restart("B") }).HotReload);
+        Assert.False(View(new[] { Code("A") }, inGame: false).HotReload);
+        Assert.False(View(new[] { Code("A") }, ready: false).HotReload);
+    }
 }

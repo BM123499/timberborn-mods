@@ -114,4 +114,21 @@ public class ClassifierTests
 
         Directory.Delete(dir, true);
     }
+
+    [Theory]
+    [InlineData("Scripts/Mod.dll", true)]
+    [InlineData("Data/Blueprints/A.blueprint.json", false)]
+    public void OnlyRebuiltDlls_CanBeHotReloaded(string changed, bool expected)
+    {
+        Assert.Equal(expected, ChangeClassifier.Classify(Baseline, Changed(changed, "new")).CodeOnly);
+    }
+
+    [Fact]
+    public void ADllAndData_CannotBeHotReloaded()
+    {
+        var current = Changed("Scripts/Mod.dll", "d2");
+        current["Data/Blueprints/A.blueprint.json"] = "a2";
+
+        Assert.False(ChangeClassifier.Classify(Baseline, current).CodeOnly);
+    }
 }

@@ -13,8 +13,9 @@ namespace TimberReload.Core
 
     public sealed class Verdict
     {
-        public Verdict(ReloadLevel level, IReadOnlyList<string> reasons, bool dllChanged)
+        public Verdict(ReloadLevel level, IReadOnlyList<string> reasons, bool dllChanged, bool codeOnly)
         {
+            CodeOnly = codeOnly;
             Level = level;
             Reasons = reasons;
             DllChanged = dllChanged;
@@ -23,6 +24,9 @@ namespace TimberReload.Core
         public ReloadLevel Level { get; }
         public IReadOnlyList<string> Reasons { get; }
         public bool DllChanged { get; }
+
+        /// <summary>Nothing but DLLs differ: a hot reload can carry all of it.</summary>
+        public bool CodeOnly { get; }
     }
 
     /// <summary>The smallest action that applies the differences between two snapshots of a mod.</summary>
@@ -33,6 +37,7 @@ namespace TimberReload.Core
         {
             var level = ReloadLevel.None;
             var dllChanged = false;
+            var otherChanged = false;
             var reasons = new List<string>();
             foreach (var path in baseline.Keys.Union(current.Keys).OrderBy(p => p, StringComparer.Ordinal))
             {
@@ -46,6 +51,7 @@ namespace TimberReload.Core
                 var parts = path.Split('/');
                 var name = parts[parts.Length - 1];
                 var dll = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+                otherChanged |= !dll;
                 ReloadLevel needed;
                 if (!was || !there)
                 {
@@ -72,7 +78,7 @@ namespace TimberReload.Core
                 }
             }
 
-            return new Verdict(level, reasons, dllChanged);
+            return new Verdict(level, reasons, dllChanged, level == ReloadLevel.Load && !otherChanged);
         }
 
         private static bool IsReadAtStartup(string folder) =>

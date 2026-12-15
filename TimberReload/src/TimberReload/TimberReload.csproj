@@ -22,6 +22,17 @@
     <Reference Include="$(ManagedDir)\Timberborn.*.dll" Private="false" />
   </ItemGroup>
 
+  <!-- The game's own base library in place of netstandard's facade: Harmony names ILGenerator and Label in it. -->
+  <PropertyGroup>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(ManagedDir)\mscorlib.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\netstandard.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\System.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\System.Core.dll" Private="false" />
+  </ItemGroup>
+
   <!-- Harmony: from the Workshop "Harmony" mod (subscribe on Steam). -->
   <ItemGroup>
     <HarmonyDll Include="$(WorkshopDir)\**\0Harmony.dll" />

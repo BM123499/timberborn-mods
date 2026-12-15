@@ -54,6 +54,11 @@ namespace TimberReload.Game
             return reload;
         }
 
+        /// <summary>Puts the new code into the running assemblies, now; returns how many methods changed.</summary>
+        public static int HotReload(PreparedReload reload) =>
+            HotSwap.Apply(reload.New.Select(copy =>
+                (reload.Old.Single(old => old.GetName().Name == copy.GetName().Name), copy)).ToList());
+
         /// <summary>Queues reloads for the next scene, keeping earlier ones of other mods.</summary>
         public static void SetPending(List<PreparedReload> reloads)
         {

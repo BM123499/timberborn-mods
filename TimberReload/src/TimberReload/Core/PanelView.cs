@@ -6,8 +6,9 @@ namespace TimberReload.Core
     public sealed class ModChange
     {
         public ModChange(string name, ReloadLevel level, IReadOnlyList<string> reasons, bool putOff,
-            bool open = false)
+            bool open = false, bool codeOnly = false)
         {
+            CodeOnly = codeOnly;
             Name = name;
             Level = level;
             Reasons = reasons;
@@ -24,6 +25,9 @@ namespace TimberReload.Core
 
         /// <summary>Its reasons are shown: the player opened it.</summary>
         public bool Open { get; }
+
+        /// <summary>Only its DLLs changed.</summary>
+        public bool CodeOnly { get; }
     }
 
     /// <summary>What the panel shows.</summary>
@@ -46,6 +50,9 @@ namespace TimberReload.Core
 
         public bool LoadEnabled { get; private set; }
         public bool SaveAndLoad { get; private set; }
+
+        /// <summary>Code can be swapped into the running game, without loading a save.</summary>
+        public bool HotReload { get; private set; }
         public string LaterText { get; private set; }
 
         public static PanelView Build(IReadOnlyList<ModChange> mods, bool inGame, bool neverSaved, bool ready,
@@ -77,6 +84,7 @@ namespace TimberReload.Core
                     : $"{(inGame ? "Load" : "Apply")} {loadable} {(loadable == 1 ? "mod" : "mods")}",
                 LoadEnabled = !neverSaved,
                 SaveAndLoad = loadable > 0 && inGame,
+                HotReload = inGame && ready && mods.Any(m => m.Level == ReloadLevel.Load && m.CodeOnly),
                 LaterText = mods.Count > 0 ? "Later" : "OK"
             };
         }
@@ -86,6 +94,6 @@ namespace TimberReload.Core
                 ? mod
                 : new ModChange(mod.Name, mod.Level,
                     mod.Reasons.Take(ReasonLimit).Append($"and {mod.Reasons.Count - ReasonLimit} more").ToList(),
-                    mod.PutOff, mod.Open);
+                    mod.PutOff, mod.Open, mod.CodeOnly);
     }
 }

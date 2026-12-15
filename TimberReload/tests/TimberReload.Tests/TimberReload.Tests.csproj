@@ -13,6 +13,8 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageReference Include="Lib.Harmony" Version="2.4.1" />
+    <!-- Compiles two builds of a small mod for the hot reload tests. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Copied, not referenced: the tests load it from bytes, as the game loads mods. -->

@@ -48,6 +48,9 @@ namespace TimberReload.Game
         private string _notice;
         private GameHandles _noticeScene;
 
+        // The scene whose risk message is up: the panel stays out of its way.
+        private GameHandles _asking;
+
         /// <summary>What went wrong last; shown until dismissed.</summary>
         public static string Message;
 
@@ -143,7 +146,7 @@ namespace TimberReload.Game
             var inGame = handles.Loader != null;
             var view = PanelView.Build(
                 changes.Select(c => new ModChange(c.Name, c.Verdict.Level, c.Verdict.Reasons,
-                    c.Mod.Dismissed == c.Signature, _open.Contains(c.Name))).ToList(),
+                    c.Mod.Dismissed == c.Signature, _open.Contains(c.Name), c.Verdict.CodeOnly)).ToList(),
                 inGame, inGame && handles.Loader.LoadedSave == null, ModReloader.Ready, message);
             if (_panel?.Host != root)
             {
@@ -154,8 +157,9 @@ namespace TimberReload.Game
 
                 _panel = new ReloadPanel(root)
                 {
-                    Load = () => Ask(false),
-                    SaveAndLoad = () => Ask(true),
+                    Load = () => Ask(Risk.Load, () => Apply(false)),
+                    SaveAndLoad = () => Ask(Risk.SaveAndLoad, () => Apply(true)),
+                    HotReload = () => Ask(Risk.HotReload, HotReload),
                     Later = PutOff,
                     Expand = BringBack,
                     Toggle = Toggle
@@ -169,15 +173,80 @@ namespace TimberReload.Game
             }
 
             _panel.Show(view);
+            _panel.Hidden = _asking == handles;
         }
 
-        private void Ask(bool save)
+        // Every time: each reload can leave the game in a bad state.
+        private void Ask(Risk risk, Action action)
         {
             var handles = GameHandles.Current;
-            if (handles != null)
+            if (handles == null || _asking == handles)
             {
-                _action = () => Apply(Changes(handles), save);
+                return;
             }
+
+            _asking = handles;
+            _nextShow = 0;
+            RiskDialog.Show(handles.Dialogs, risk, handles.Loader != null,
+                () =>
+                {
+                    _asking = null;
+                    _action = action;
+                },
+                () =>
+                {
+                    _asking = null;
+                    _nextShow = 0;
+                });
+        }
+
+        // Each mod by itself: one that can't be swapped doesn't hold the others back.
+        private void HotReload()
+        {
+            var handles = GameHandles.Current;
+            if (handles == null)
+            {
+                return;
+            }
+
+            Message = null;
+            var news = new List<string>();
+            foreach (var change in Changes(handles).Where(c => c.Verdict.Level == ReloadLevel.Load))
+            {
+                if (!change.Verdict.CodeOnly)
+                {
+                    news.Add($"{change.Name} needs a Load: more than code changed.");
+                    continue;
+                }
+
+                try
+                {
+                    var prepared = ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change.Mod.Folder,
+                        change.Snapshot);
+                    var methods = ModReloader.HotReload(prepared);
+                    change.Mod.Baseline = change.Snapshot;
+                    change.Mod.Change = null;
+                    news.Add($"{change.Name}: {methods} {(methods == 1 ? "method" : "methods")} replaced.");
+                    Debug.Log($"{Log.Prefix} {change.Name}: hot reloaded, {methods} methods replaced.");
+                }
+                catch (BuildInProgressException)
+                {
+                    news.Add($"{change.Name}: a build is still writing. Try again in a moment.");
+                }
+                catch (HotSwapRefusedException e)
+                {
+                    news.Add($"{change.Name} needs a Load: {e.Message}.");
+                    Debug.Log($"{Log.Prefix} {change.Name} not hot reloaded: {e.Message}");
+                }
+                catch (Exception e)
+                {
+                    news.Add($"{change.Name}: not applied, details are in Player.log.");
+                    Debug.LogWarning($"{Log.Prefix} {change.Name} not hot reloaded.\n{e}");
+                }
+            }
+
+            _notice = news.Count > 0 ? string.Join("\n", news) : null;
+            _noticeScene = handles;
         }
 
         private void PutOff()
@@ -229,7 +298,7 @@ namespace TimberReload.Game
             return changes;
         }
 
-        private void Apply(List<Change> changes, bool save)
+        private void Apply(bool save)
         {
             var handles = GameHandles.Current;
             if (handles == null)
@@ -241,7 +310,7 @@ namespace TimberReload.Game
             _notice = null;
             var saved = false;
             // Also what was put off with "Later": it is rebuilt code like the rest.
-            changes = Selection.ToApply(_watched.Select(watched => watched.Change)
+            var changes = Selection.ToApply(_watched.Select(watched => watched.Change)
                 .Where(c => c != null && ModIn(handles, c.Mod.Folder) != null), c => c.Verdict.Level);
             var prepared = new List<PreparedReload>();
             try

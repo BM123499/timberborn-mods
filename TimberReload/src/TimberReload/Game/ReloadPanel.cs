@@ -29,12 +29,14 @@ namespace TimberReload.Game
         private readonly VisualElement _lines = new VisualElement();
         private readonly Button _load;
         private readonly VisualElement _saveAndLoad;
+        private readonly VisualElement _hotReload;
         private readonly Label _laterText;
         private readonly PanelDrag _drag;
         private string _shown;
 
         public Action Load;
         public Action SaveAndLoad;
+        public Action HotReload;
         public Action Later;
         public Action Expand;
         public Action<string> Toggle;
@@ -51,7 +53,7 @@ namespace TimberReload.Game
             var buttons = _load.parent;
 
             Place(_view);
-            box.style.width = 460;
+            box.style.width = 550;
             box.style.minWidth = 0;
             // Only the box takes the pointer: what surrounds it in the dialog's view must not cover the screen.
             for (var element = frame; element != null; element = element.parent)
@@ -88,15 +90,17 @@ namespace TimberReload.Game
             var gap = new VisualElement();
             gap.style.flexGrow = 1;
             _saveAndLoad = WoodButton("Save + Load", () => SaveAndLoad(), out _);
+            _hotReload = WoodButton("Hot reload", () => HotReload(), out _);
             buttons.Add(later);
             buttons.Add(gap);
             buttons.Add(_saveAndLoad);
+            buttons.Add(_hotReload);
             _load.BringToFront();
-            _load.style.width = StyleKeyword.Auto;
-            _load.style.minWidth = 0;
-            _load.style.paddingLeft = 18;
-            _load.style.paddingRight = 18;
-            _load.style.marginLeft = 8;
+            Size(later);
+            Size(_saveAndLoad);
+            Size(_hotReload);
+            Size(_load);
+            later.style.marginLeft = 0;
             _load.focusable = false;
             _load.RegisterCallback<ClickEvent>(_ => Load());
 
@@ -118,6 +122,17 @@ namespace TimberReload.Game
 
         public VisualElement Host { get; }
 
+        /// <summary>Out of the way of a dialog, without forgetting what it shows.</summary>
+        public bool Hidden
+        {
+            set
+            {
+                var visibility = value ? Visibility.Hidden : Visibility.Visible;
+                _view.style.visibility = visibility;
+                _tabRow.style.visibility = visibility;
+            }
+        }
+
         public void Show(PanelView view)
         {
             _drag.Refresh();
@@ -134,6 +149,7 @@ namespace TimberReload.Game
 
             Display(_load, view.LoadText != null);
             Display(_saveAndLoad, view.SaveAndLoad);
+            Display(_hotReload, view.HotReload);
             _load.text = view.LoadText ?? "";
             _load.SetEnabled(view.LoadEnabled);
             _laterText.text = view.LaterText;
@@ -251,6 +267,24 @@ namespace TimberReload.Game
             return button;
         }
 
+        // One size for all four, whatever their text and the game's own button style say.
+        private static void Size(VisualElement button)
+        {
+            button.style.width = 108;
+            button.style.minWidth = 108;
+            button.style.height = 34;
+            button.style.minHeight = 34;
+            button.style.paddingLeft = 4;
+            button.style.paddingRight = 4;
+            button.style.paddingTop = 0;
+            button.style.paddingBottom = 0;
+            button.style.marginTop = 0;
+            button.style.marginBottom = 0;
+            button.style.marginLeft = 6;
+            button.style.marginRight = 0;
+            button.style.flexShrink = 0;
+        }
+
         private void Nine(VisualElement element, string path, int slice) => Nine(element, path, slice, slice);
 
         // Without the image the element stays plain; the panel still works.
@@ -291,7 +325,7 @@ namespace TimberReload.Game
 
         private static string Describe(PanelView view) =>
             string.Join("|", view.Visible, view.Collapsed, view.TabText, view.Message, view.Note, view.LoadText,
-                view.LoadEnabled, view.SaveAndLoad, view.LaterText,
+                view.LoadEnabled, view.SaveAndLoad, view.HotReload, view.LaterText,
                 string.Join(";", view.Mods.Select(m =>
                     $"{m.Name},{m.Level},{m.Open},{string.Join(",", m.Reasons)}")));
 
