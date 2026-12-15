@@ -20,3 +20,16 @@ public class DragTests
         Assert.Equal(-20, DragRules.Clamp(50, 20, 300, 200));
     }
 }
+
+public class DragOrClickTests
+{
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(2, -2, false)]
+    [InlineData(5, 0, true)]
+    [InlineData(0, -9, true)]
+    public void ASmallWobble_IsStillAClick(float x, float y, bool drag)
+    {
+        Assert.Equal(drag, DragRules.IsDrag(x, y));
+    }
+}

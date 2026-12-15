@@ -30,6 +30,7 @@ namespace TimberReload.Game
         private readonly Button _load;
         private readonly VisualElement _saveAndLoad;
         private readonly Label _laterText;
+        private readonly PanelDrag _drag;
         private string _shown;
 
         public Action Load;
@@ -104,11 +105,13 @@ namespace TimberReload.Game
             _tabText = _tab.Q<Label>();
             Place(_tabRow);
             _tabRow.Add(_tab);
-            _tab.RegisterCallback<ClickEvent>(_ => Expand());
 
             host.Add(_view);
             host.Add(_tabRow);
-            new PanelDrag(title, host, _view, _tabRow);
+            // Both move together, and each stays wholly on the screen. A click on the ribbon alone opens the panel.
+            _drag = new PanelDrag(host);
+            _drag.Add(_view, title, null, frame, title);
+            _drag.Add(_tabRow, _tab, () => Expand(), _tab);
             _view.style.display = DisplayStyle.None;
             _tabRow.style.display = DisplayStyle.None;
         }
@@ -117,6 +120,7 @@ namespace TimberReload.Game
 
         public void Show(PanelView view)
         {
+            _drag.Refresh();
             var text = Describe(view);
             if (text == _shown)
             {
