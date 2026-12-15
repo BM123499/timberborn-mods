@@ -20,7 +20,7 @@ namespace TimberReload.Game
         private const string Header = "UI/Images/Core/header";
         private static readonly Color DarkWood = new Color(0.42f, 0.36f, 0.3f);
         private static readonly Color GreenWood = new Color(0.22f, 0.62f, 0.5f);
-        private static readonly Color BlueWood = new Color(0.3f, 0.48f, 0.68f);
+        private static readonly Color BlueWood = new Color(0.15f, 0.5f, 1f);
 
         private readonly IAssetLoader _assets;
         private readonly VisualElement _view;
