@@ -43,16 +43,7 @@ namespace TimberReload.Core
         /// </summary>
         public static int Apply(IReadOnlyList<(Assembly running, Assembly next)> pairs)
         {
-            var swaps = pairs.SelectMany(pair => Plan(pair.running, pair.next)).ToList();
-            foreach (var (target, _) in swaps)
-            {
-                var conflict = HarmonyLib.Harmony.GetPatchInfo(target)?.Transpilers.FirstOrDefault(p => p.owner != Harmony.Id);
-                if (conflict != null)
-                {
-                    throw new HotSwapRefusedException($"{Describe(target)} already has a Harmony transpiler from {conflict.owner}");
-                }
-            }
-
+            var swaps = Plan(pairs);
             var before = swaps.Select(s => Bodies.TryGetValue(s.target, out var body) ? body : s.target).ToList();
             var done = 0;
             try
@@ -79,6 +70,24 @@ namespace TimberReload.Core
             }
 
             return swaps.Count;
+        }
+
+        /// <summary>Checks a build against the running code without replacing any methods.</summary>
+        public static int Check(IReadOnlyList<(Assembly running, Assembly next)> pairs) => Plan(pairs).Count;
+
+        private static List<(MethodBase target, MethodBase body)> Plan(IReadOnlyList<(Assembly running, Assembly next)> pairs)
+        {
+            var swaps = pairs.SelectMany(pair => Plan(pair.running, pair.next)).ToList();
+            foreach (var (target, _) in swaps)
+            {
+                var conflict = HarmonyLib.Harmony.GetPatchInfo(target)?.Transpilers.FirstOrDefault(p => p.owner != Harmony.Id);
+                if (conflict != null)
+                {
+                    throw new HotSwapRefusedException($"{Describe(target)} already has a Harmony transpiler from {conflict.owner}");
+                }
+            }
+
+            return swaps;
         }
 
         private static List<(MethodBase target, MethodBase body)> Plan(Assembly running, Assembly next)

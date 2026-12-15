@@ -17,6 +17,7 @@ namespace TimberReload.Game
         public Change Change;
         public List<Assembly> Old = new List<Assembly>();
         public List<Assembly> New = new List<Assembly>();
+        public List<string> DllPaths = new List<string>();
     }
 
     internal static class ModReloader
@@ -39,12 +40,14 @@ namespace TimberReload.Game
             var folder = change.Mod.Folder;
             var snapshot = change.Snapshot;
             var active = mod.ModDirectory.Directory.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            foreach (var path in snapshot.Keys.Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                         && Path.GetFullPath(Path.Combine(folder, p)).StartsWith(active, StringComparison.OrdinalIgnoreCase)))
+            reload.DllPaths.AddRange(snapshot.Keys.Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                && Path.GetFullPath(Path.Combine(folder, p)).StartsWith(active, StringComparison.OrdinalIgnoreCase)));
+            var builds = reload.DllPaths.Select(path => (path, bytes: ModSnapshot.ReadChecked(folder, path, snapshot))).ToList();
+            foreach (var (path, bytes) in builds)
             {
                 var name = Path.GetFileNameWithoutExtension(path);
                 var old = Retired.LiveAssemblies(AppDomain.CurrentDomain).Where(a => a.GetName().Name == name).ToList();
-                var copy = Assembly.Load(VersionStamp.Stamp(ModSnapshot.ReadChecked(folder, path, snapshot), ++_revision));
+                var copy = Assembly.Load(VersionStamp.Stamp(bytes, ++_revision));
                 Debug.Log($"{Log.Prefix} {name}: loaded {copy.GetName().Version}, replacing "
                     + $"{string.Join(", ", old.Select(a => a.GetName().Version))}; same assembly as a loaded one: "
                     + old.Any(a => ReferenceEquals(a, copy)));
@@ -63,9 +66,33 @@ namespace TimberReload.Game
         }
 
         /// <summary>Puts the new code into the running assemblies, now; returns how many methods changed.</summary>
-        public static int HotReload(PreparedReload reload) =>
-            HotSwap.Apply(reload.New.Select(copy =>
-                (reload.Old.Single(old => old.GetName().Name == copy.GetName().Name), copy)).ToList());
+        public static int HotReload(PreparedReload reload) => HotSwap.Apply(HotSwapPairs(reload));
+
+        public static int CheckHotReload(PreparedReload reload) => HotSwap.Check(HotSwapPairs(reload));
+
+        private static List<(Assembly running, Assembly next)> HotSwapPairs(PreparedReload reload)
+        {
+            if (reload.New.Count == 0)
+            {
+                throw new HotSwapRefusedException("there are no DLLs in the enabled version of this mod");
+            }
+
+            var live = Retired.LiveAssemblies(AppDomain.CurrentDomain);
+            var pairs = new List<(Assembly running, Assembly next)>();
+            foreach (var copy in reload.New)
+            {
+                var name = copy.GetName().Name;
+                var matches = live.Where(old => old.GetName().Name == name).ToList();
+                if (matches.Count != 1)
+                {
+                    throw new HotSwapRefusedException($"expected one running copy of {name}, found {matches.Count}");
+                }
+
+                pairs.Add((matches[0], copy));
+            }
+
+            return pairs;
+        }
 
         /// <summary>Queues reloads for the next scene, keeping earlier ones of other mods.</summary>
         public static List<PreparedReload> SetPending(List<PreparedReload> reloads)

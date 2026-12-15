@@ -121,21 +121,36 @@ public class PanelViewTests
         Assert.False(view.Mods[1].Open);
     }
 
-    private static ModChange Code(string name) =>
-        new ModChange(name, ReloadLevel.Load, new[] { name + ".dll rebuilt" }, false, codeOnly: true);
+    private static ModChange CompatibleBuild(string name) =>
+        new ModChange(name, ReloadLevel.Load, new[] { name + ".dll rebuilt" }, false, canHotReload: true);
 
     [Fact]
-    public void RebuiltCode_OffersHotReload_AlsoInAGameNeverSaved()
+    public void CompatibleBuilds_OfferHotReload_AlsoInAGameNeverSaved()
     {
-        Assert.True(View(new[] { Load("A"), Code("B") }).HotReload);
-        Assert.True(View(new[] { Code("A") }, neverSaved: true).HotReload);
+        var view = View(new[] { Load("A"), CompatibleBuild("B") });
+        Assert.True(view.HotReload);
+        Assert.False(view.Mods[0].CanHotReload);
+        Assert.True(view.Mods[1].CanHotReload);
+        Assert.True(View(new[] { CompatibleBuild("A") }, neverSaved: true).HotReload);
     }
 
     [Fact]
-    public void NoHotReload_WithoutCodeToSwapInARunningGame()
+    public void NoHotReload_WithoutACompatibleBuildInARunningGame()
     {
         Assert.False(View(new[] { Load("A"), Restart("B") }).HotReload);
-        Assert.False(View(new[] { Code("A") }, inGame: false).HotReload);
-        Assert.False(View(new[] { Code("A") }, ready: false).HotReload);
+        Assert.False(View(new[] { CompatibleBuild("A") }, inGame: false).HotReload);
+        Assert.False(View(new[] { CompatibleBuild("A") }, ready: false).HotReload);
+    }
+
+    [Fact]
+    public void IncompatibleCodeBuild_StillOffersLoad()
+    {
+        var change = new ModChange("A", ReloadLevel.Load,
+            new[] { "Hot reload unavailable: new or changed field C.Added.", "A.dll rebuilt" }, false, open: true);
+        var view = View(new[] { change });
+
+        Assert.False(view.HotReload);
+        Assert.Equal("Load 1 mod", view.LoadText);
+        Assert.Equal(change.Reasons, view.Mods[0].Reasons);
     }
 }

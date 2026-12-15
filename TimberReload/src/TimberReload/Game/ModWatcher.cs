@@ -17,6 +17,10 @@ namespace TimberReload.Game
         public Verdict Verdict;
         public IReadOnlyDictionary<string, string> Snapshot;
         public string Signature;
+        public PreparedReload HotCandidate;
+        public string HotBlocker;
+        public GameHandles HotCheckedScene;
+        public bool CanHotReload => Verdict.Level == ReloadLevel.Load && HotCandidate != null && HotBlocker == null;
     }
 
     internal sealed class Watched
@@ -27,6 +31,7 @@ namespace TimberReload.Game
         public Change Change;
         public string Dismissed;
         public bool NeedsRestart;
+        public bool Settled;
     }
 
     /// <summary>Polls the local mod folders every second and applies what the panel asks for.</summary>
@@ -109,9 +114,9 @@ namespace TimberReload.Game
         private static void Poll(Watched watched)
         {
             var snapshot = ModSnapshot.Take(watched.Folder);
-            if (!watched.Detector.Observe(snapshot))
+            watched.Settled = watched.Detector.Observe(snapshot);
+            if (!watched.Settled)
             {
-                watched.Change = null;
                 return;
             }
 
@@ -122,10 +127,17 @@ namespace TimberReload.Game
             }
 
             var verdict = ChangeClassifier.Classify(watched.Baseline, snapshot);
-            watched.Change = verdict.Level == ReloadLevel.None
-                ? null
-                : new Change
-                    { Mod = watched, Verdict = verdict, Snapshot = snapshot, Signature = Signature(snapshot) };
+            if (verdict.Level == ReloadLevel.None)
+            {
+                watched.Change = null;
+                return;
+            }
+
+            var signature = Signature(snapshot);
+            if (watched.Change?.Signature != signature)
+            {
+                watched.Change = new Change { Mod = watched, Verdict = verdict, Snapshot = snapshot, Signature = signature };
+            }
         }
 
         private void Show()
@@ -141,9 +153,20 @@ namespace TimberReload.Game
             var changes = Changes(handles);
             var message = Message ?? (_noticeScene == handles ? _notice : null);
             var inGame = handles.Loader != null;
+            if (inGame && ModReloader.Ready)
+            {
+                foreach (var change in changes.Where(c => c.Verdict.Level == ReloadLevel.Load))
+                {
+                    CheckHotReload(handles, change);
+                }
+            }
+
             var view = PanelView.Build(
-                changes.Select(c => new ModChange(c.Name, c.Verdict.Level, c.Verdict.Reasons,
-                    c.Mod.Dismissed == c.Signature, _open.Contains(c.Name), c.Verdict.CodeOnly)).ToList(),
+                changes.Select(c => new ModChange(c.Name, c.Verdict.Level,
+                    c.Verdict.Level == ReloadLevel.Load && inGame && c.HotBlocker != null
+                        ? c.Verdict.Reasons.Prepend($"Hot reload unavailable: {c.HotBlocker}.").ToList()
+                        : c.Verdict.Reasons,
+                    c.Mod.Dismissed == c.Signature, _open.Contains(c.Name), inGame && c.CanHotReload)).ToList(),
                 inGame, inGame && handles.Loader.LoadedSave == null, ModReloader.Ready, message);
             if (_panel?.Host != root)
             {
@@ -202,6 +225,61 @@ namespace TimberReload.Game
                 });
         }
 
+        private static void CheckHotReload(GameHandles handles, Change change)
+        {
+            if (change.HotCheckedScene == handles)
+            {
+                return;
+            }
+
+            change.HotBlocker = null;
+            if (!change.Verdict.CodeOnly)
+            {
+                change.HotBlocker = "more than code changed";
+                change.HotCheckedScene = handles;
+                return;
+            }
+
+            try
+            {
+                change.HotCandidate ??= ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change, reloadAssemblies: true);
+                if (ModReloader.CheckHotReload(change.HotCandidate) == 0)
+                {
+                    change.HotBlocker = "no changed method bodies";
+                }
+            }
+            catch (BuildInProgressException)
+            {
+                // The next settled snapshot will be checked again.
+                return;
+            }
+            catch (HotSwapRefusedException e)
+            {
+                change.HotBlocker = e.Message;
+            }
+            catch (Exception e)
+            {
+                change.HotBlocker = "could not check this build (see Player.log)";
+                Debug.LogWarning($"{Log.Prefix} {change.Name}: hot reload check failed.\n{e}");
+            }
+
+            change.HotCheckedScene = handles;
+        }
+
+        private static void VerifyPrepared(Change change)
+        {
+            var latest = ModSnapshot.Take(change.Mod.Folder);
+            if (latest == null || Signature(latest) != change.Signature)
+            {
+                throw new BuildInProgressException(change.Name);
+            }
+
+            foreach (var path in change.HotCandidate.DllPaths)
+            {
+                ModSnapshot.ReadChecked(change.Mod.Folder, path, change.Snapshot);
+            }
+        }
+
         // Each mod by itself: one that can't be swapped doesn't hold the others back.
         private void HotReload()
         {
@@ -213,18 +291,12 @@ namespace TimberReload.Game
 
             Message = null;
             var news = new List<string>();
-            foreach (var change in Changes(handles).Where(c => c.Verdict.Level == ReloadLevel.Load))
+            foreach (var change in Changes(handles).Where(c => c.CanHotReload))
             {
-                if (!change.Verdict.CodeOnly)
-                {
-                    news.Add($"{change.Name} needs a Load: more than code changed.");
-                    continue;
-                }
-
                 try
                 {
-                    var prepared = ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change, reloadAssemblies: true);
-                    var methods = ModReloader.HotReload(prepared);
+                    VerifyPrepared(change);
+                    var methods = ModReloader.HotReload(change.HotCandidate);
                     MarkApplied(change);
                     news.Add($"{change.Name}: {methods} {(methods == 1 ? "method" : "methods")} replaced.");
                     Debug.Log($"{Log.Prefix} {change.Name}: hot reloaded, {methods} methods replaced.");
@@ -235,6 +307,7 @@ namespace TimberReload.Game
                 }
                 catch (HotSwapRefusedException e)
                 {
+                    change.HotBlocker = e.Message;
                     news.Add($"{change.Name} needs a Load: {e.Message}.");
                     Debug.Log($"{Log.Prefix} {change.Name} not hot reloaded: {e.Message}");
                 }
@@ -286,7 +359,7 @@ namespace TimberReload.Game
             var changes = new List<Change>();
             foreach (var watched in _watched)
             {
-                var change = watched.Change;
+                var change = watched.Settled ? watched.Change : null;
                 var mod = change == null ? null : ModIn(handles, watched.Folder);
                 if (mod != null && !ModReloader.IsPending(change))
                 {
@@ -327,8 +400,16 @@ namespace TimberReload.Game
                 // A new copy also for a changed bundle: the running one keeps the bundle it opened.
                 foreach (var change in changes)
                 {
-                    prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change,
-                        change.Verdict.DllChanged || ChangedBundles(change).Any()));
+                    if (change.HotCandidate != null)
+                    {
+                        VerifyPrepared(change);
+                        prepared.Add(change.HotCandidate);
+                    }
+                    else
+                    {
+                        prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change,
+                            change.Verdict.DllChanged || ChangedBundles(change).Any()));
+                    }
                 }
 
                 var previous = ModReloader.SetPending(prepared);

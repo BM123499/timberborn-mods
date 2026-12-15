@@ -6,9 +6,9 @@ namespace TimberReload.Core
     public sealed class ModChange
     {
         public ModChange(string name, ReloadLevel level, IReadOnlyList<string> reasons, bool putOff,
-            bool open = false, bool codeOnly = false)
+            bool open = false, bool canHotReload = false)
         {
-            CodeOnly = codeOnly;
+            CanHotReload = canHotReload;
             Name = name;
             Level = level;
             Reasons = reasons;
@@ -26,8 +26,8 @@ namespace TimberReload.Core
         /// <summary>Its reasons are shown: the player opened it.</summary>
         public bool Open { get; }
 
-        /// <summary>Only its DLLs changed.</summary>
-        public bool CodeOnly { get; }
+        /// <summary>The rebuilt DLLs passed the compatibility check against the running mod.</summary>
+        public bool CanHotReload { get; }
     }
 
     /// <summary>What the panel shows.</summary>
@@ -81,7 +81,7 @@ namespace TimberReload.Core
                     ? null
                     : $"{(inGame ? "Load" : "Apply")} {loadable} {(loadable == 1 ? "mod" : "mods")}",
                 LoadEnabled = !neverSaved,
-                HotReload = inGame && ready && mods.Any(m => m.Level == ReloadLevel.Load && m.CodeOnly),
+                HotReload = inGame && ready && mods.Any(m => m.Level == ReloadLevel.Load && m.CanHotReload),
                 LaterText = mods.Count > 0 ? "Later" : "OK"
             };
         }
@@ -91,6 +91,6 @@ namespace TimberReload.Core
                 ? mod
                 : new ModChange(mod.Name, mod.Level,
                     mod.Reasons.Take(ReasonLimit).Append($"and {mod.Reasons.Count - ReasonLimit} more").ToList(),
-                    mod.PutOff, mod.Open, mod.CodeOnly);
+                    mod.PutOff, mod.Open, mod.CanHotReload);
     }
 }

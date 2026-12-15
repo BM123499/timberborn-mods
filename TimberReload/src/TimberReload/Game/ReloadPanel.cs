@@ -187,9 +187,9 @@ namespace TimberReload.Game
             var name = Text($"{(mod.Open ? "−" : "+")}  {mod.Name}");
             name.style.unityFontStyleAndWeight = FontStyle.Bold;
             header.Add(name);
-            header.Add(Text(mod.Level == ReloadLevel.Restart
-                ? "<color=#f0a040>● restart</color>"
-                : "<color=#8fd36a>● load</color>"));
+            var status = mod.Level == ReloadLevel.Restart ? "<color=#f0a040>● restart</color>"
+                : mod.CanHotReload ? "<color=#8fd36a>● hot reload</color>" : "<color=#8fd36a>● load</color>";
+            header.Add(Text(status));
             card.Add(header);
 
             if (mod.Open)
@@ -326,7 +326,7 @@ namespace TimberReload.Game
             string.Join("|", view.Visible, view.Collapsed, view.TabText, view.Message, view.Note, view.LoadText,
                 view.LoadEnabled, view.HotReload, view.LaterText,
                 string.Join(";", view.Mods.Select(m =>
-                    $"{m.Name},{m.Level},{m.Open},{string.Join(",", m.Reasons)}")));
+                    $"{m.Name},{m.Level},{m.Open},{m.CanHotReload},{string.Join(",", m.Reasons)}")));
 
         /// <summary>The panel's elements and where they ended up, for when it looks wrong.</summary>
         public string Layout()

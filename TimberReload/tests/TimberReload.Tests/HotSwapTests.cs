@@ -49,7 +49,11 @@ public class HotSwapTests
         var instance = Activator.CreateInstance(running.GetType("C"));
         Assert.Equal(101, Call(running, "C", "Step", instance));
 
-        var replaced = Swap(running, build(source.Replace("* 100", "* 1000")));
+        var next = build(source.Replace("* 100", "* 1000"));
+        Assert.Equal(1, HotSwap.Check(new[] { (running, next) }));
+        Assert.Equal(1, running.GetType("C").GetField("Total").GetValue(null));
+
+        var replaced = Swap(running, next);
 
         Assert.Equal(1, replaced);
         Assert.Equal(2002, Call(running, "C", "Step", instance));
@@ -165,7 +169,9 @@ public class HotSwapTests
         {
             Assert.Equal(7, Call(running, "C", "B"));
 
-            var refusal = Assert.Throws<HotSwapRefusedException>(() => Swap(running, build(source.Replace("1", "2"))));
+            var next = build(source.Replace("1", "2"));
+            var refusal = Assert.Throws<HotSwapRefusedException>(() => HotSwap.Check(new[] { (running, next) }));
+            Assert.Throws<HotSwapRefusedException>(() => Swap(running, next));
 
             Assert.Contains("C.B", refusal.Message);
             Assert.Contains(harmony.Id, refusal.Message);
