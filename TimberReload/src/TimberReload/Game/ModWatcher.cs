@@ -176,12 +176,18 @@ namespace TimberReload.Game
             _panel.Hidden = _asking == handles;
         }
 
-        // Every time: each reload can leave the game in a bad state.
+        // Each reload can leave the game in a bad state: say so first, unless the player has silenced that warning.
         private void Ask(Risk risk, Action action)
         {
             var handles = GameHandles.Current;
             if (handles == null || _asking == handles)
             {
+                return;
+            }
+
+            if (RiskDialog.Silenced(risk, handles.Loader != null))
+            {
+                _action = action;
                 return;
             }
 

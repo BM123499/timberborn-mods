@@ -19,6 +19,7 @@ namespace TimberReload.Game
         private const string Wood = "UI/Images/Buttons/button-game";
         private const string Header = "UI/Images/Core/header";
         private static readonly Color DarkWood = new Color(0.42f, 0.36f, 0.3f);
+        private static readonly Color GreenWood = new Color(0.22f, 0.62f, 0.5f);
 
         private readonly IAssetLoader _assets;
         private readonly VisualElement _view;
@@ -27,7 +28,8 @@ namespace TimberReload.Game
         private readonly Label _tabText;
         private readonly Label _style;
         private readonly VisualElement _lines = new VisualElement();
-        private readonly Button _load;
+        private readonly VisualElement _load;
+        private readonly Label _loadText;
         private readonly VisualElement _saveAndLoad;
         private readonly VisualElement _hotReload;
         private readonly Label _laterText;
@@ -49,8 +51,8 @@ namespace TimberReload.Game
             var box = _view.Q<VisualElement>("Box");
             var frame = box.parent;
             var content = _view.Q<VisualElement>("Content");
-            _load = _view.Q<Button>("ConfirmButton");
-            var buttons = _load.parent;
+            var confirm = _view.Q<Button>("ConfirmButton");
+            var buttons = confirm.parent;
 
             Place(_view);
             box.style.width = 550;
@@ -80,7 +82,9 @@ namespace TimberReload.Game
             head.Add(title);
             frame.Add(head);
 
-            // Later on the left, what loads on the right.
+            // Later on the left, what loads on the right. The dialog's own buttons are not used: its green image has empty
+            // room around the art, so at this size it would look smaller than the others.
+            confirm.style.display = DisplayStyle.None;
             _view.Q<Button>("InfoButton").style.display = DisplayStyle.None;
             _view.Q<Button>("CancelButton").style.display = DisplayStyle.None;
             buttons.style.flexDirection = FlexDirection.Row;
@@ -91,18 +95,18 @@ namespace TimberReload.Game
             gap.style.flexGrow = 1;
             _saveAndLoad = WoodButton("Save + Load", () => SaveAndLoad(), out _);
             _hotReload = WoodButton("Hot reload", () => HotReload(), out _);
+            _load = WoodButton("", () => Load(), out _loadText);
+            _load.style.unityBackgroundImageTintColor = GreenWood;
             buttons.Add(later);
             buttons.Add(gap);
             buttons.Add(_saveAndLoad);
             buttons.Add(_hotReload);
-            _load.BringToFront();
+            buttons.Add(_load);
             Size(later);
             Size(_saveAndLoad);
             Size(_hotReload);
             Size(_load);
             later.style.marginLeft = 0;
-            _load.focusable = false;
-            _load.RegisterCallback<ClickEvent>(_ => Load());
 
             // After "Later", only the ribbon is left.
             _tab = Ribbon("", 16, 44, 30);
@@ -150,8 +154,9 @@ namespace TimberReload.Game
             Display(_load, view.LoadText != null);
             Display(_saveAndLoad, view.SaveAndLoad);
             Display(_hotReload, view.HotReload);
-            _load.text = view.LoadText ?? "";
+            _loadText.text = view.LoadText ?? "";
             _load.SetEnabled(view.LoadEnabled);
+            _load.style.opacity = view.LoadEnabled ? 1f : 0.5f;
             _laterText.text = view.LaterText;
 
             _lines.Clear();
