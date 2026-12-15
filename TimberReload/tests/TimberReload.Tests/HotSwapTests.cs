@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using HarmonyLib;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TimberReload.Core;
@@ -121,6 +122,67 @@ public class HotSwapTests
         Assert.Equal(1, Swap(running, build(source)));
         Assert.Equal(1, Call(running, "C", "Run"));
     }
+
+    [Fact]
+    public void AnUnchangedOpenGenericWithGenericLocals_DoesNotBlockOtherEdits()
+    {
+        var build = Mod();
+        const string source = "public class C { public static T Identity<T>(T value) { "
+            + "var list = new List<T>(); try { list.Add(value); return list[0]; } catch (Exception) { return value; } } "
+            + "public static string Run() { return VALUE; } }";
+        var running = build(source.Replace("VALUE", "null"));
+        var next = build(source.Replace("VALUE", "Identity(\"updated\")"));
+
+        Assert.Equal(1, Swap(running, next));
+        Assert.Equal("updated", Call(running, "C", "Run"));
+    }
+
+    [Fact]
+    public void ChangingWhatAnOpenGenericCalls_IsRefused()
+    {
+        var build = Mod();
+        const string source = "public class C { public static T First<T>(T value) => value; "
+            + "public static T Second<T>(T value) => default; "
+            + "public static T Run<T>(T value) => First(value); }";
+        var running = build(source);
+
+        var refusal = Assert.Throws<HotSwapRefusedException>(() =>
+            Swap(running, build(source.Replace("=> First(value)", "=> Second(value)"))));
+
+        Assert.Contains("generic code changed: C.Run", refusal.Message);
+    }
+
+    [Fact]
+    public void AForeignTranspilerPreventsTheWholeSwap()
+    {
+        var build = Mod();
+        const string source = "public class C { public static int A() => 1; public static int B() => 1; }";
+        var running = build(source);
+        var target = running.GetType("C").GetMethod("B");
+        var harmony = new Harmony("TimberReload.Tests.foreign");
+        harmony.Patch(target, transpiler: new HarmonyMethod(typeof(HotSwapTests), nameof(ChangeConstant)));
+        try
+        {
+            Assert.Equal(7, Call(running, "C", "B"));
+
+            var refusal = Assert.Throws<HotSwapRefusedException>(() => Swap(running, build(source.Replace("1", "2"))));
+
+            Assert.Contains("C.B", refusal.Message);
+            Assert.Contains(harmony.Id, refusal.Message);
+            Assert.Equal(1, Call(running, "C", "A"));
+            Assert.Equal(7, Call(running, "C", "B"));
+        }
+        finally
+        {
+            harmony.Unpatch(target, HarmonyPatchType.Transpiler, harmony.Id);
+        }
+    }
+
+    private static System.Collections.Generic.IEnumerable<CodeInstruction> ChangeConstant(
+        System.Collections.Generic.IEnumerable<CodeInstruction> instructions) =>
+        instructions.Select(instruction => instruction.opcode == System.Reflection.Emit.OpCodes.Ldc_I4_1
+            ? new CodeInstruction(System.Reflection.Emit.OpCodes.Ldc_I4_7)
+            : instruction);
 
     [Theory]
     [InlineData("public class C { public int Added; public static int Run() { return 2; } }", "Added")]

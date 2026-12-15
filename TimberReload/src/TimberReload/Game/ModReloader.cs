@@ -14,6 +14,7 @@ namespace TimberReload.Game
     internal sealed class PreparedReload
     {
         public Mod Mod;
+        public Change Change;
         public List<Assembly> Old = new List<Assembly>();
         public List<Assembly> New = new List<Assembly>();
     }
@@ -26,10 +27,17 @@ namespace TimberReload.Game
         /// <summary>False when the game's scans couldn't be filtered: a reload would then load everything twice.</summary>
         public static bool Ready { get; set; }
 
-        /// <summary>Loads the DLLs the poll saw; <paramref name="snapshot"/> is of <paramref name="folder"/>.</summary>
-        public static PreparedReload Prepare(Mod mod, string folder, IReadOnlyDictionary<string, string> snapshot)
+        /// <summary>Prepares a settled change and, if needed, loads its DLLs.</summary>
+        public static PreparedReload Prepare(Mod mod, Change change, bool reloadAssemblies)
         {
-            var reload = new PreparedReload { Mod = mod };
+            var reload = new PreparedReload { Mod = mod, Change = change };
+            if (!reloadAssemblies)
+            {
+                return reload;
+            }
+
+            var folder = change.Mod.Folder;
+            var snapshot = change.Snapshot;
             var active = mod.ModDirectory.Directory.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             foreach (var path in snapshot.Keys.Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
                          && Path.GetFullPath(Path.Combine(folder, p)).StartsWith(active, StringComparison.OrdinalIgnoreCase)))
@@ -60,14 +68,24 @@ namespace TimberReload.Game
                 (reload.Old.Single(old => old.GetName().Name == copy.GetName().Name), copy)).ToList());
 
         /// <summary>Queues reloads for the next scene, keeping earlier ones of other mods.</summary>
-        public static void SetPending(List<PreparedReload> reloads)
+        public static List<PreparedReload> SetPending(List<PreparedReload> reloads)
         {
-            var others = _pending?.Where(p => reloads.All(r => r.Mod.Manifest.Id != p.Mod.Manifest.Id));
+            var previous = _pending;
+            var others = previous?.Where(p => reloads.All(r => r.Mod.Manifest.Id != p.Mod.Manifest.Id));
             _pending = (others ?? Enumerable.Empty<PreparedReload>()).Concat(reloads).ToList();
+            return previous;
         }
 
-        /// <summary>Takes back reloads that are not going to happen; their copies stay hidden.</summary>
-        public static void Drop(List<PreparedReload> reloads) => _pending = _pending?.Except(reloads).ToList();
+        public static void RestorePending(List<PreparedReload> staged, List<PreparedReload> previous)
+        {
+            if (_pending != null && staged.All(_pending.Contains))
+            {
+                _pending = previous;
+            }
+        }
+
+        public static bool IsPending(Change change) => _pending?.Any(r =>
+            r.Change.Mod == change.Mod && r.Change.Signature == change.Signature) == true;
 
         /// <summary>Prefix of the game's configurator install: the old scene has stopped, the scan is next.</summary>
         public static void CommitPending()
@@ -84,9 +102,11 @@ namespace TimberReload.Game
                 try
                 {
                     Commit(reload);
+                    ModWatcher.MarkApplied(reload.Change);
                 }
                 catch (Exception e)
                 {
+                    reload.Change.Mod.NeedsRestart = true;
                     ModWatcher.Message = $"{reload.Mod.Manifest.Name} failed to reload partway, restart the game.";
                     Debug.LogWarning($"{Log.Prefix} {reload.Mod.Manifest.Id}: the reload failed partway, restart the game.\n{e}");
                 }
@@ -95,6 +115,12 @@ namespace TimberReload.Game
 
         private static void Commit(PreparedReload reload)
         {
+            if (reload.New.Count == 0)
+            {
+                return;
+            }
+
+            ModWatcher.UnloadBundles(reload.Change);
             var removed = 0;
             foreach (var old in reload.Old)
             {

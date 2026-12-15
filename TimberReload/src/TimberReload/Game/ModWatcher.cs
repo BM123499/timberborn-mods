@@ -26,6 +26,7 @@ namespace TimberReload.Game
         public readonly SettleDetector Detector = new SettleDetector();
         public Change Change;
         public string Dismissed;
+        public bool NeedsRestart;
     }
 
     /// <summary>Polls the local mod folders every second and applies what the panel asks for.</summary>
@@ -222,11 +223,9 @@ namespace TimberReload.Game
 
                 try
                 {
-                    var prepared = ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change.Mod.Folder,
-                        change.Snapshot);
+                    var prepared = ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change, reloadAssemblies: true);
                     var methods = ModReloader.HotReload(prepared);
-                    change.Mod.Baseline = change.Snapshot;
-                    change.Mod.Change = null;
+                    MarkApplied(change);
                     news.Add($"{change.Name}: {methods} {(methods == 1 ? "method" : "methods")} replaced.");
                     Debug.Log($"{Log.Prefix} {change.Name}: hot reloaded, {methods} methods replaced.");
                 }
@@ -289,9 +288,15 @@ namespace TimberReload.Game
             {
                 var change = watched.Change;
                 var mod = change == null ? null : ModIn(handles, watched.Folder);
-                if (mod != null)
+                if (mod != null && !ModReloader.IsPending(change))
                 {
                     change.Name = mod.Manifest.Name;
+                    if (watched.NeedsRestart && change.Verdict.Level != ReloadLevel.Restart)
+                    {
+                        change.Verdict = new Verdict(ReloadLevel.Restart, change.Verdict.Reasons
+                            .Prepend("A previous reload failed partway.").ToList(), change.Verdict.DllChanged, false);
+                    }
+
                     changes.Add(change);
                 }
             }
@@ -310,62 +315,65 @@ namespace TimberReload.Game
             Message = null;
             _notice = null;
             // Also what was put off with "Later": it is rebuilt code like the rest.
-            var changes = Selection.ToApply(_watched.Select(watched => watched.Change)
-                .Where(c => c != null && ModIn(handles, c.Mod.Folder) != null), c => c.Verdict.Level);
+            var changes = Selection.ToApply(Changes(handles), c => c.Verdict.Level);
+            if (changes.Count == 0)
+            {
+                return;
+            }
+
             var prepared = new List<PreparedReload>();
             try
             {
                 // A new copy also for a changed bundle: the running one keeps the bundle it opened.
-                var reloaded = changes.Where(c => c.Verdict.DllChanged || ChangedBundles(c).Any()).ToList();
-                foreach (var change in reloaded)
+                foreach (var change in changes)
                 {
-                    prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change.Mod.Folder,
-                        change.Snapshot));
+                    prepared.Add(ModReloader.Prepare(ModIn(handles, change.Mod.Folder), change,
+                        change.Verdict.DllChanged || ChangedBundles(change).Any()));
                 }
 
-                ModReloader.SetPending(prepared);
-                if (handles.Loader == null)
+                var previous = ModReloader.SetPending(prepared);
+                try
                 {
-                    // Main menu: the next save opened uses the new code.
-                    Take(changes);
-                    _notice = "Applied: the next save you open uses it.";
-                    _noticeScene = handles;
+                    if (handles.Loader == null)
+                    {
+                        _notice = "Queued for the next save you open.";
+                        _noticeScene = handles;
+                    }
+                    else
+                    {
+                        handles.SceneLoader.StartSaveGameInstantly(handles.Loader.LoadedSave);
+                    }
                 }
-                else
+                catch
                 {
-                    Take(changes);
-                    handles.SceneLoader.StartSaveGameInstantly(handles.Loader.LoadedSave);
+                    ModReloader.RestorePending(prepared, previous);
+                    throw;
                 }
             }
             catch (BuildInProgressException e)
             {
-                ModReloader.Drop(prepared);
                 Message = "A build is still writing. Try again in a moment.";
                 Debug.Log($"{Log.Prefix} not applied yet: {e.Message}");
             }
             catch (Exception e)
             {
-                ModReloader.Drop(prepared);
                 Message = "Not applied, restart the game. Details are in Player.log.";
                 Debug.LogWarning($"{Log.Prefix} not applied.\n{e}");
             }
         }
 
-        // The running game is about to have these changes: they become what later builds are compared with.
-        private static void Take(List<Change> changes)
+        internal static void MarkApplied(Change change)
         {
-            foreach (var change in changes)
-            {
-                // Only bundles of a mod that gets a new copy: the running one would be left with a dead bundle.
-                foreach (var bundle in ChangedBundles(change).Count > 0 || change.Verdict.DllChanged
-                             ? OwnBundles(change) : new List<AssetBundle>())
-                {
-                    Debug.Log($"{Log.Prefix} unloading bundle {bundle.name}.");
-                    bundle.Unload(false);
-                }
+            change.Mod.Baseline = change.Snapshot;
+            change.Mod.Change = null;
+        }
 
-                change.Mod.Baseline = change.Snapshot;
-                change.Mod.Change = null;
+        internal static void UnloadBundles(Change change)
+        {
+            foreach (var bundle in OwnBundles(change))
+            {
+                Debug.Log($"{Log.Prefix} unloading bundle {bundle.name}.");
+                bundle.Unload(false);
             }
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -26,6 +27,9 @@ namespace TimberReload.Core
             | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
         private static readonly Harmony Harmony = new Harmony("TimberReload.hot");
+        private static readonly Dictionary<short, OpCode> Opcodes = typeof(OpCodes).GetFields()
+            .Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null))
+            .ToDictionary(opcode => opcode.Value);
 
         // The build whose code each running assembly has now.
         private static readonly Dictionary<Assembly, Assembly> Current = new Dictionary<Assembly, Assembly>();
@@ -40,6 +44,15 @@ namespace TimberReload.Core
         public static int Apply(IReadOnlyList<(Assembly running, Assembly next)> pairs)
         {
             var swaps = pairs.SelectMany(pair => Plan(pair.running, pair.next)).ToList();
+            foreach (var (target, _) in swaps)
+            {
+                var conflict = HarmonyLib.Harmony.GetPatchInfo(target)?.Transpilers.FirstOrDefault(p => p.owner != Harmony.Id);
+                if (conflict != null)
+                {
+                    throw new HotSwapRefusedException($"{Describe(target)} already has a Harmony transpiler from {conflict.owner}");
+                }
+            }
+
             var before = swaps.Select(s => Bodies.TryGetValue(s.target, out var body) ? body : s.target).ToList();
             var done = 0;
             try
@@ -394,6 +407,11 @@ namespace TimberReload.Core
                 return "";
             }
 
+            if (method.ContainsGenericParameters)
+            {
+                return OpenGenericCode(method, body);
+            }
+
             var code = PatchProcessor.GetOriginalInstructions(method, out _);
             var places = new Dictionary<Label, int>();
             for (var i = 0; i < code.Count; i++)
@@ -422,6 +440,76 @@ namespace TimberReload.Core
                 return $"{string.Join(";", blocks)} {i.opcode.Name} {operand}";
             });
             return string.Join(",", locals) + "\n" + string.Join("\n", lines);
+        }
+
+        // Harmony's IL generator needs a closed signature and closed local types. Read open generic IL
+        // directly for comparison, resolving metadata operands because tokens can move between builds.
+        private static string OpenGenericCode(MethodBase method, MethodBody body)
+        {
+            var il = body.GetILAsByteArray();
+            using var reader = new BinaryReader(new MemoryStream(il));
+            var typeArguments = method.DeclaringType.GetGenericArguments();
+            var methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : Type.EmptyTypes;
+            var lines = new List<string> { body.InitLocals.ToString() };
+            lines.AddRange(body.LocalVariables.Select(v => Name(v.LocalType) + (v.IsPinned ? "!" : "")));
+            while (reader.BaseStream.Position < il.Length)
+            {
+                var first = reader.ReadByte();
+                var opcode = Opcodes[first == 0xfe ? unchecked((short)(0xfe00 | reader.ReadByte())) : first];
+                var operandStart = (int)reader.BaseStream.Position;
+                string operand;
+                switch (opcode.OperandType)
+                {
+                    case OperandType.InlineField:
+                    case OperandType.InlineMethod:
+                    case OperandType.InlineTok:
+                    case OperandType.InlineType:
+                        var member = method.Module.ResolveMember(reader.ReadInt32(), typeArguments, methodArguments);
+                        operand = member switch
+                        {
+                            MethodBase called => Describe(called),
+                            FieldInfo field => $"{Name(field.DeclaringType)}.{field.Name} {Name(field.FieldType)}",
+                            Type type => Name(type),
+                            _ => throw new HotSwapRefusedException($"unsupported IL operand in {Describe(method)}")
+                        };
+                        break;
+                    case OperandType.InlineString:
+                        var literal = method.Module.ResolveString(reader.ReadInt32());
+                        operand = literal.Length + ":" + literal;
+                        break;
+                    case OperandType.InlineSig:
+                        throw new HotSwapRefusedException($"indirect call in generic code: {Describe(method)}");
+                    default:
+                        var size = opcode.OperandType switch
+                        {
+                            OperandType.InlineNone => 0,
+                            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                            OperandType.InlineVar => 2,
+                            OperandType.InlineBrTarget or OperandType.InlineI or OperandType.ShortInlineR => 4,
+                            OperandType.InlineI8 or OperandType.InlineR => 8,
+                            OperandType.InlineSwitch => 4 + 4 * reader.ReadInt32(),
+                            _ => throw new HotSwapRefusedException($"unsupported IL operand in {Describe(method)}")
+                        };
+                        operand = Convert.ToBase64String(il, operandStart, size);
+                        reader.BaseStream.Position = operandStart + size;
+                        break;
+                }
+
+                lines.Add($"{opcode.Name} {operand}");
+            }
+
+            foreach (var clause in body.ExceptionHandlingClauses)
+            {
+                var detail = clause.Flags switch
+                {
+                    ExceptionHandlingClauseOptions.Clause => Name(clause.CatchType),
+                    ExceptionHandlingClauseOptions.Filter => clause.FilterOffset.ToString(CultureInfo.InvariantCulture),
+                    _ => ""
+                };
+                lines.Add($"{clause.Flags} {clause.TryOffset} {clause.TryLength} {clause.HandlerOffset} {clause.HandlerLength} {detail}");
+            }
+
+            return string.Join("\n", lines);
         }
     }
 }
