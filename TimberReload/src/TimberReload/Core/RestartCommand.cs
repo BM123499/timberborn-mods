@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 
 namespace TimberReload.Core
 {
     /// <summary>
-    /// Starting the game again into the save that is open: the command line to start it with.
+    /// Starting the game again into the save that is open: the command that starts it once this run is gone.
     /// </summary>
     public static class RestartCommand
     {
@@ -61,32 +60,32 @@ namespace TimberReload.Core
         }
 
         /// <summary>
-        /// The arguments as one Windows command line, quoted so the started game reads back exactly these.
+        /// Arguments for cmd.exe: look once a second until the process is gone, then start the program. The game
+        /// refuses to start while another copy runs. It's all on the command line: antivirus software blocked a
+        /// script file that did this. Gives up after some two minutes.
         /// </summary>
-        public static string CommandLine(IEnumerable<string> arguments) => string.Join(" ", arguments.Select(Quote));
-
-        // Windows' own rules: backslashes are literal, except in a run that ends at a quote.
-        private static string Quote(string argument)
+        public static string WaitThenStart(int processId, string executable, IEnumerable<string> arguments)
         {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
+            var program = string.Join(" ", new[] { executable }.Concat(arguments).Select(Quote));
+            // By full path: another program's "find" on the PATH would end the wait at once.
+            const string system = @"%SystemRoot%\System32\";
+            return "/d /s /c \"for /l %i in (1,1,120) do @("
+                + $"{system}tasklist.exe /fi \"PID eq {processId}\" /nh | {system}find.exe \"{processId}\" >nul"
+                + $" && {system}ping.exe -n 2 127.0.0.1 >nul"
+                // The inner parentheses keep the space before "&" out of the program's arguments.
+                + $" || ((start \"\" {program}) & exit))\"";
+        }
+
+        // In quotes cmd reads everything as it is; a backslash before the closing quote would swallow it.
+        private static string Quote(string text)
+        {
+            if (text.Contains("\""))
             {
-                return argument;
+                throw new ArgumentException("A quote can't be passed to the restarted game: " + text);
             }
 
-            var text = new StringBuilder("\"");
-            var backslashes = 0;
-            foreach (var c in argument)
-            {
-                if (c == '"')
-                {
-                    text.Append('\\', backslashes + 1);
-                }
-
-                backslashes = c == '\\' ? backslashes + 1 : 0;
-                text.Append(c);
-            }
-
-            return text.Append('\\', backslashes).Append('"').ToString();
+            var trailing = text.Length - text.TrimEnd('\\').Length;
+            return "\"" + text + new string('\\', trailing) + "\"";
         }
 
         private static string Normal(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);

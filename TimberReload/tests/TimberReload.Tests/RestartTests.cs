@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using TimberReload.Core;
 using Xunit;
 
@@ -54,17 +57,45 @@ public class RestartTests
         Assert.Equal(expected, RestartCommand.CanOpen(saveDirectory, userData, experimental));
     }
 
-    [Theory]
-    [InlineData(new[] { "-saveName", "Save1" }, "-saveName Save1")]
-    [InlineData(new[] { "-settlementName", "Ana's Colony" }, "-settlementName \"Ana's Colony\"")]
-    [InlineData(new[] { "100%&^" }, "100%&^")]
-    [InlineData(new[] { "" }, "\"\"")]
-    [InlineData(new[] { "say \"hi\"" }, "\"say \\\"hi\\\"\"")]
-    [InlineData(new[] { "C:\\x y\\" }, "\"C:\\x y\\\\\"")]
-    [InlineData(new[] { "a\\\"b" }, "\"a\\\\\\\"b\"")]
-    [InlineData(new[] { "C:\\plain\\" }, "C:\\plain\\")]
-    public void CommandLine_ReachesTheGameAsTheSameArguments(string[] arguments, string expected)
+    // Run for real: the game refuses to start while the old one is still there.
+    [Fact]
+    public void WaitThenStart_StartsOnlyOnceTheProcessIsGone()
     {
-        Assert.Equal(expected, RestartCommand.CommandLine(arguments));
+        var marker = Path.Combine(Path.GetTempPath(), "TimberReload test (" + Guid.NewGuid().ToString("N") + ") & more");
+        var cmd = Environment.GetEnvironmentVariable("ComSpec");
+        using var old = Process.Start(new ProcessStartInfo("ping", "-n 30 127.0.0.1")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+        try
+        {
+            using var waiter = Process.Start(new ProcessStartInfo(cmd,
+                    RestartCommand.WaitThenStart(old.Id, cmd, new[] { "/c", "mkdir", marker }))
+                { UseShellExecute = false, CreateNoWindow = true });
+
+            Thread.Sleep(3000);
+            Assert.False(Directory.Exists(marker), "started while the old process was running");
+            old.Kill();
+
+            Assert.True(SpinWait.SpinUntil(() => Directory.Exists(marker), 15000), "never started");
+            Assert.True(waiter.WaitForExit(10000), "the waiting command stayed behind");
+        }
+        finally
+        {
+            if (!old.HasExited)
+            {
+                old.Kill();
+            }
+
+            if (Directory.Exists(marker))
+            {
+                Directory.Delete(marker);
+            }
+        }
+    }
+
+    [Fact]
+    public void WaitThenStart_RefusesAQuoteInAnArgument()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            RestartCommand.WaitThenStart(1, "C:\\G\\T.exe", new[] { "say \"hi\"" }));
     }
 }

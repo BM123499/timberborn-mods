@@ -28,8 +28,8 @@ A panel appears a few seconds after a build:
 - **Save + Load:** saves as `TimberReload` in the current settlement, then loads it.
 - In the main menu the button reads **Apply**; the next save opened uses the new code.
 - **Restart needed:** the panel says so and why. Later (2026-12-15) it also offers a Restart button: the game quits and
-  starts again into the same save (`-saveName`, `-settlementName`), skipping the mod window. The game is
-  started directly: a batch file that waited for the old one to exit was blocked by antivirus software.
+  starts again into the same save (`-saveName`, `-settlementName`), skipping the mod window. A hidden `cmd`
+  command waits for the old process to exit, since the game allows one copy. Antivirus software blocked a batch file.
 
 ## Which action
 | Change in a mod folder | Action |

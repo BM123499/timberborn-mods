@@ -21,6 +21,18 @@ namespace TimberReload
                     prefix: new HarmonyMethod(typeof(ModReloader), nameof(ModReloader.CommitPending)));
                 harmony.Patch(Find("Timberborn.CoreUI.PanelStack:Initialize"),
                     postfix: new HarmonyMethod(typeof(PanelHost), nameof(PanelHost.Capture)));
+                // Without it a restart still works, it just writes an autosave on the way out.
+                var exitSave = AccessTools.Method("Timberborn.Autosaving.Autosaver:CreateExitSave");
+                if (exitSave != null)
+                {
+                    harmony.Patch(exitSave,
+                        prefix: new HarmonyMethod(typeof(GameRestarter), nameof(GameRestarter.BeforeExitSave)));
+                }
+                else
+                {
+                    Debug.LogWarning($"{Log.Prefix} can't skip the autosave on restart, the game may have changed.");
+                }
+
                 ModReloader.Ready = true;
                 ModWatcher.Create(modEnvironment.ModPath);
                 Debug.Log($"{Log.Prefix} loaded from {modEnvironment.ModPath}");

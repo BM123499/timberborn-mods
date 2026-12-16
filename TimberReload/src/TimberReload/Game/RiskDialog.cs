@@ -63,7 +63,7 @@ namespace TimberReload.Game
         private static string Restart(string target) =>
             "The game quits and starts again, so every rebuilt mod is read from scratch.\n\n"
             + (target != null
-                ? $"• It opens {target} again: progress not saved into it is lost.\n"
+                ? $"• It opens {target} again: progress not saved into it is lost. No autosave is made on the way out.\n"
                 : "• It starts at the main menu: progress not saved is lost.\n")
             + "• The window closes and opens again by itself, which takes as long as starting the game.";
 
