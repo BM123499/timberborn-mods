@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using Timberborn.PlatformUtilities;
 using TimberReload.Core;
 using UnityEngine;
@@ -12,7 +11,7 @@ namespace TimberReload.Game
     /// <summary>Quits the game and starts it again, into the save that is open when the game can open it.</summary>
     internal static class GameRestarter
     {
-        // The script is a batch file: only Windows has it.
+        // Only tried on Windows.
         public static bool Available => Application.platform == RuntimePlatform.WindowsPlayer;
 
         /// <summary>The save the restarted game opens, or null: it starts at the main menu.</summary>
@@ -31,15 +30,16 @@ namespace TimberReload.Game
             var save = Target(handles) == null ? null : handles.Loader.LoadedSave;
             var arguments = RestartCommand.Arguments(Environment.GetCommandLineArgs(), save?.SaveName,
                 save?.SettlementReference.SettlementName);
-            var process = Process.GetCurrentProcess();
-            var script = RestartCommand.Script(process.Id, process.MainModule.FileName, arguments);
-            var path = Path.Combine(Path.GetTempPath(), "TimberReload-restart.cmd");
-            File.WriteAllText(path, script, new UTF8Encoding(false));
-            Debug.Log($"{Log.Prefix} restarting: {string.Join(" ", arguments)}");
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{path}\"\"")
+            var executable = Process.GetCurrentProcess().MainModule.FileName;
+            var commandLine = RestartCommand.CommandLine(arguments);
+            Debug.Log($"{Log.Prefix} restarting: {commandLine}");
+            // Straight to the game, with no script or shell in between: antivirus software blocks those. It
+            // inherits this run's environment, so Steam knows it as the same game. Throws before the quit if it
+            // can't start.
+            Process.Start(new ProcessStartInfo(executable, commandLine)
             {
                 UseShellExecute = false,
-                CreateNoWindow = true
+                WorkingDirectory = Path.GetDirectoryName(executable)
             });
             Application.Quit();
         }

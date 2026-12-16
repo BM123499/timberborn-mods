@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace TimberReload.Core
 {
     /// <summary>
-    /// Starting the game again into the save that is open: the command line to start it with, and the script that
-    /// waits for this run to exit first, so two runs never use the saves and settings together.
+    /// Starting the game again into the save that is open: the command line to start it with.
     /// </summary>
     public static class RestartCommand
     {
@@ -60,34 +60,33 @@ namespace TimberReload.Core
             return string.Equals(Normal(saveDirectory), Normal(expected), StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>A batch file: wait until the process is gone, then start the game.</summary>
-        public static string Script(int processId, string executable, IEnumerable<string> arguments)
-        {
-            var quoted = new List<string> { Quote(executable) };
-            quoted.AddRange(arguments.Select(Quote));
-            return string.Join("\r\n",
-                "@echo off",
-                "chcp 65001 >nul",
-                ":wait",
-                $"tasklist /FI \"PID eq {processId}\" /NH | find \"{processId}\" >nul",
-                "if not errorlevel 1 (",
-                "  ping -n 2 127.0.0.1 >nul",
-                "  goto wait",
-                ")",
-                $"cd /d {Quote(Path.GetDirectoryName(executable) ?? ".")}",
-                "start \"\" " + string.Join(" ", quoted),
-                "");
-        }
+        /// <summary>
+        /// The arguments as one Windows command line, quoted so the started game reads back exactly these.
+        /// </summary>
+        public static string CommandLine(IEnumerable<string> arguments) => string.Join(" ", arguments.Select(Quote));
 
-        // Inside quotes a batch file reads everything literally except a percent sign.
-        private static string Quote(string text)
+        // Windows' own rules: backslashes are literal, except in a run that ends at a quote.
+        private static string Quote(string argument)
         {
-            if (text.Contains("\""))
+            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
             {
-                throw new ArgumentException("A quote can't be passed through the restart script: " + text);
+                return argument;
             }
 
-            return "\"" + text.Replace("%", "%%") + "\"";
+            var text = new StringBuilder("\"");
+            var backslashes = 0;
+            foreach (var c in argument)
+            {
+                if (c == '"')
+                {
+                    text.Append('\\', backslashes + 1);
+                }
+
+                backslashes = c == '\\' ? backslashes + 1 : 0;
+                text.Append(c);
+            }
+
+            return text.Append('\\', backslashes).Append('"').ToString();
         }
 
         private static string Normal(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);

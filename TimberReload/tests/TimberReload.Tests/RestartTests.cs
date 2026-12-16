@@ -54,33 +54,17 @@ public class RestartTests
         Assert.Equal(expected, RestartCommand.CanOpen(saveDirectory, userData, experimental));
     }
 
-    [Fact]
-    public void Script_WaitsForTheGameToExit_ThenStartsItWithTheArguments()
+    [Theory]
+    [InlineData(new[] { "-saveName", "Save1" }, "-saveName Save1")]
+    [InlineData(new[] { "-settlementName", "Ana's Colony" }, "-settlementName \"Ana's Colony\"")]
+    [InlineData(new[] { "100%&^" }, "100%&^")]
+    [InlineData(new[] { "" }, "\"\"")]
+    [InlineData(new[] { "say \"hi\"" }, "\"say \\\"hi\\\"\"")]
+    [InlineData(new[] { "C:\\x y\\" }, "\"C:\\x y\\\\\"")]
+    [InlineData(new[] { "a\\\"b" }, "\"a\\\\\\\"b\"")]
+    [InlineData(new[] { "C:\\plain\\" }, "C:\\plain\\")]
+    public void CommandLine_ReachesTheGameAsTheSameArguments(string[] arguments, string expected)
     {
-        var script = RestartCommand.Script(4242, "C:\\Game Dir\\Timberborn.exe",
-            new[] { "-saveName", "My Save", "-settlementName", "Ana's Colony" });
-
-        var lines = script.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Contains(lines, l => l.Contains("\"PID eq 4242\""));
-        var start = Array.FindIndex(lines, l => l.StartsWith("start ", StringComparison.Ordinal));
-        Assert.True(start > Array.FindIndex(lines, l => l.Contains("PID eq 4242")));
-        Assert.Equal(
-            "start \"\" \"C:\\Game Dir\\Timberborn.exe\" \"-saveName\" \"My Save\" \"-settlementName\" \"Ana's Colony\"",
-            lines[start]);
-    }
-
-    [Fact]
-    public void Script_KeepsPercentSignsLiteral()
-    {
-        var script = RestartCommand.Script(1, "C:\\G\\T.exe", new[] { "-saveName", "100%" });
-
-        Assert.Contains("\"100%%\"", script);
-    }
-
-    [Fact]
-    public void Script_RefusesAQuoteInAnArgument()
-    {
-        Assert.Throws<ArgumentException>(() =>
-            RestartCommand.Script(1, "C:\\G\\T.exe", new[] { "-saveName", "say \"hi\"" }));
+        Assert.Equal(expected, RestartCommand.CommandLine(arguments));
     }
 }
