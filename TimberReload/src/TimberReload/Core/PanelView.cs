@@ -61,19 +61,8 @@ namespace TimberReload.Core
             string message, bool canRestart = false)
         {
             var loadable = ready ? mods.Count(m => m.Level == ReloadLevel.Load) : 0;
-            var restarts = mods.Where(m => m.Level == ReloadLevel.Restart).Select(m => m.Name).ToList();
-            var notes = new List<string>();
-            if (restarts.Count > 0)
-            {
-                notes.Add($"{string.Join(", ", restarts)} {(restarts.Count == 1 ? "needs" : "need")} a restart.");
-            }
-
-            if (neverSaved && loadable > 0)
-            {
-                notes.Add("Load is off: this game wasn't opened from a save.");
-            }
-
-            var restart = canRestart && restarts.Count > 0;
+            var restarts = mods.Any(m => m.Level == ReloadLevel.Restart);
+            var restart = canRestart && restarts;
             return new PanelView
             {
                 Visible = mods.Count > 0 || message != null,
@@ -81,7 +70,7 @@ namespace TimberReload.Core
                 TabText = $"Timber Reload · {mods.Count}",
                 Mods = mods.Select(Cut).ToList(),
                 Message = message,
-                Note = notes.Count > 0 ? string.Join("\n", notes) : null,
+                Note = neverSaved && loadable > 0 ? "Load is off: this game wasn't opened from a save." : null,
                 LoadText = loadable == 0
                     ? null
                     : $"{(inGame ? "Load" : "Apply")} {loadable} {(loadable == 1 ? "mod" : "mods")}",

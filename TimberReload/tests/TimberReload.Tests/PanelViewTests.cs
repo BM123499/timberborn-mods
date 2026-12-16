@@ -37,7 +37,7 @@ public class PanelViewTests
         var view = View(new[] { Load("A"), Restart("B"), Load("C") });
 
         Assert.Equal("Load 2 mods", view.LoadText);
-        Assert.Equal("B needs a restart.", view.Note);
+        Assert.Null(view.Note);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class PanelViewTests
         var view = View(new[] { Restart("A"), Restart("B") });
 
         Assert.Null(view.LoadText);
-        Assert.Equal("A, B need a restart.", view.Note);
+        Assert.Null(view.Note);
     }
 
     [Fact]
