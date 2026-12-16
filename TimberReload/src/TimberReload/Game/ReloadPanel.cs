@@ -20,6 +20,7 @@ namespace TimberReload.Game
         private const string Header = "UI/Images/Core/header";
         private static readonly Color DarkWood = new Color(0.42f, 0.36f, 0.3f);
         private static readonly Color GreenWood = new Color(0.22f, 0.62f, 0.5f);
+        private static readonly Color AmberWood = new Color(1f, 0.55f, 0.12f);
         private static readonly Color BlueWood = new Color(0.15f, 0.5f, 1f);
 
         private readonly IAssetLoader _assets;
@@ -32,12 +33,15 @@ namespace TimberReload.Game
         private readonly VisualElement _load;
         private readonly Label _loadText;
         private readonly VisualElement _hotReload;
+        private readonly VisualElement _restart;
+        private readonly Label _restartText;
         private readonly Label _laterText;
         private readonly PanelDrag _drag;
         private string _shown;
 
         public Action Load;
         public Action HotReload;
+        public Action Restart;
         public Action Later;
         public Action Expand;
         public Action<string> Toggle;
@@ -97,12 +101,16 @@ namespace TimberReload.Game
             _load.style.unityBackgroundImageTintColor = GreenWood;
             buttons.Add(later);
             buttons.Add(gap);
+            _restart = WoodButton("", () => Restart(), out _restartText);
+            _restart.style.unityBackgroundImageTintColor = AmberWood;
             buttons.Add(_hotReload);
             buttons.Add(_load);
+            buttons.Add(_restart);
             Size(later);
             _hotReload.style.unityBackgroundImageTintColor = BlueWood;
             Size(_hotReload);
             Size(_load);
+            Size(_restart);
             later.style.marginLeft = 0;
 
             // After "Later", only the ribbon is left.
@@ -150,6 +158,8 @@ namespace TimberReload.Game
 
             Display(_load, view.LoadText != null);
             Display(_hotReload, view.HotReload);
+            Display(_restart, view.RestartText != null);
+            _restartText.text = view.RestartText ?? "";
             _loadText.text = view.LoadText ?? "";
             _load.SetEnabled(view.LoadEnabled);
             _load.style.opacity = view.LoadEnabled ? 1f : 0.5f;
@@ -370,7 +380,7 @@ namespace TimberReload.Game
 
         private static string Describe(PanelView view) =>
             string.Join("|", view.Visible, view.Collapsed, view.TabText, view.Message, view.Note, view.LoadText,
-                view.LoadEnabled, view.HotReload, view.LaterText,
+                view.LoadEnabled, view.HotReload, view.RestartText, view.LaterText,
                 string.Join(";", view.Mods.Select(m =>
                     $"{m.Name},{m.Level},{m.Open},{m.CanHotReload},{string.Join(",", m.Reasons)}")));
 

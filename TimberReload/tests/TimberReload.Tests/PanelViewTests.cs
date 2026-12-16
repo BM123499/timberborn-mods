@@ -11,7 +11,8 @@ public class PanelViewTests
         new ModChange(name, ReloadLevel.Restart, new[] { "enUS.csv changed" }, later);
 
     private static PanelView View(ModChange[] mods, bool inGame = true, bool neverSaved = false, bool ready = true,
-        string message = null) => PanelView.Build(mods, inGame, neverSaved, ready, message);
+        string message = null, bool canRestart = false) =>
+        PanelView.Build(mods, inGame, neverSaved, ready, message, canRestart);
 
     [Fact]
     public void NothingChanged_NoPanel()
@@ -152,5 +153,35 @@ public class PanelViewTests
         Assert.False(view.HotReload);
         Assert.Equal("Load 1 mod", view.LoadText);
         Assert.Equal(change.Reasons, view.Mods[0].Reasons);
+    }
+
+    [Fact]
+    public void RestartMod_OffersRestart_WhenTheGameCanRestart()
+    {
+        var view = View(new[] { Load("A"), Restart("B") }, canRestart: true);
+
+        Assert.Equal("Restart", view.RestartText);
+        Assert.Equal("Load 1 mod", view.LoadText);
+    }
+
+    [Fact]
+    public void RestartMod_NoRestartButton_WhenTheGameCannotRestart()
+    {
+        Assert.Null(View(new[] { Restart("B") }, canRestart: false).RestartText);
+    }
+
+    [Fact]
+    public void OnlyLoadable_NoRestartButton()
+    {
+        Assert.Null(View(new[] { Load("A") }, canRestart: true).RestartText);
+    }
+
+    [Fact]
+    public void Restart_TakesTheHotReloadButtonsPlace()
+    {
+        var hot = new ModChange("A", ReloadLevel.Load, new[] { "A.dll rebuilt" }, false, canHotReload: true);
+
+        Assert.True(View(new[] { hot }, canRestart: true).HotReload);
+        Assert.False(View(new[] { hot, Restart("B") }, canRestart: true).HotReload);
     }
 }

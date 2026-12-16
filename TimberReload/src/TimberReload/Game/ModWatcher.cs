@@ -159,7 +159,7 @@ namespace TimberReload.Game
                         ? c.Verdict.Reasons.Prepend($"Hot reload unavailable: {c.HotBlocker}.").ToList()
                         : c.Verdict.Reasons,
                     c.Mod.Dismissed == c.Signature, _open.Contains(c.Name), inGame && c.CanHotReload)).ToList(),
-                inGame, inGame && handles.Loader.LoadedSave == null, ModReloader.Ready, message);
+                inGame, inGame && handles.Loader.LoadedSave == null, ModReloader.Ready, message, GameRestarter.Available);
             if (_panel?.Host != root)
             {
                 if (!view.Visible)
@@ -171,6 +171,7 @@ namespace TimberReload.Game
                 {
                     Load = () => Ask(Risk.Load, Apply),
                     HotReload = () => Ask(Risk.HotReload, HotReload),
+                    Restart = () => Ask(Risk.Restart, Restart),
                     Later = PutOff,
                     Expand = BringBack,
                     Toggle = Toggle
@@ -214,7 +215,27 @@ namespace TimberReload.Game
                 {
                     _asking = null;
                     _nextShow = 0;
-                });
+                },
+                risk == Risk.Restart ? GameRestarter.Target(handles) : null);
+        }
+
+        private void Restart()
+        {
+            var handles = GameHandles.Current;
+            if (handles == null)
+            {
+                return;
+            }
+
+            try
+            {
+                GameRestarter.Restart(handles);
+            }
+            catch (Exception e)
+            {
+                Message = "Couldn't restart the game, close it yourself. Details are in Player.log.";
+                Debug.LogWarning($"{Log.Prefix} restart failed.\n{e}");
+            }
         }
 
         private static void VerifyPrepared(Change change)

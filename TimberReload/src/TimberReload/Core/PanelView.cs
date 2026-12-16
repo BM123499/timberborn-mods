@@ -51,10 +51,14 @@ namespace TimberReload.Core
         public bool LoadEnabled { get; private set; }
         /// <summary>Code can be swapped into the running game, without loading a save.</summary>
         public bool HotReload { get; private set; }
+
+        /// <summary>Null unless a rebuilt mod can only be applied by starting the game again.</summary>
+        public string RestartText { get; private set; }
+
         public string LaterText { get; private set; }
 
         public static PanelView Build(IReadOnlyList<ModChange> mods, bool inGame, bool neverSaved, bool ready,
-            string message)
+            string message, bool canRestart = false)
         {
             var loadable = ready ? mods.Count(m => m.Level == ReloadLevel.Load) : 0;
             var restarts = mods.Where(m => m.Level == ReloadLevel.Restart).Select(m => m.Name).ToList();
@@ -69,6 +73,7 @@ namespace TimberReload.Core
                 notes.Add("Load is off: this game wasn't opened from a save.");
             }
 
+            var restart = canRestart && restarts.Count > 0;
             return new PanelView
             {
                 Visible = mods.Count > 0 || message != null,
@@ -81,7 +86,9 @@ namespace TimberReload.Core
                     ? null
                     : $"{(inGame ? "Load" : "Apply")} {loadable} {(loadable == 1 ? "mod" : "mods")}",
                 LoadEnabled = !neverSaved,
-                HotReload = inGame && ready && mods.Any(m => m.Level == ReloadLevel.Load && m.CanHotReload),
+                RestartText = restart ? "Restart" : null,
+                // A restart applies it all: swapping code now would only be undone.
+                HotReload = !restart && inGame && ready && mods.Any(m => m.Level == ReloadLevel.Load && m.CanHotReload),
                 LaterText = mods.Count > 0 ? "Later" : "OK"
             };
         }

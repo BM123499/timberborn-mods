@@ -8,7 +8,8 @@ namespace TimberReload.Game
     internal enum Risk
     {
         Load,
-        HotReload
+        HotReload,
+        Restart
     }
 
     /// <summary>
@@ -21,13 +22,15 @@ namespace TimberReload.Game
 
         public static bool Silenced(Risk risk, bool inGame) => PlayerPrefs.GetInt(Key(risk, inGame), 0) == 1;
 
-        public static void Show(DialogBoxShower dialogs, Risk risk, bool inGame, Action confirm, Action cancel)
+        public static void Show(DialogBoxShower dialogs, Risk risk, bool inGame, Action confirm, Action cancel,
+            string restartTarget = null)
         {
             var hot = risk == Risk.HotReload;
-            var button = hot ? "Hot reload" : inGame ? "Load" : "Apply";
+            var restart = risk == Risk.Restart;
+            var button = restart ? "Restart" : hot ? "Hot reload" : inGame ? "Load" : "Apply";
             var never = false;
             var box = dialogs.Create()
-                .SetMessage(hot ? HotReload() : Load(inGame))
+                .SetMessage(restart ? Restart(restartTarget) : hot ? HotReload() : Load(inGame))
                 .SetConfirmButton(() =>
                 {
                     // Only a warning the player went on from: a cancelled one comes back.
@@ -41,7 +44,7 @@ namespace TimberReload.Game
                 }, button)
                 .SetCancelButton(cancel, "Cancel")
                 .Show();
-            AddTitle(box.GetPanel(), hot ? "Hot reload the code?" : "Load the rebuilt mods?");
+            AddTitle(box.GetPanel(), restart ? "Restart the game?" : hot ? "Hot reload the code?" : "Load the rebuilt mods?");
             AddTick(box.GetPanel(), "Never show this again", ticked => never = ticked);
         }
 
@@ -56,6 +59,13 @@ namespace TimberReload.Game
                 + "• If something looks wrong, restart the game before trusting it, and don't keep playing for real "
                 + "on a save made this way.";
         }
+
+        private static string Restart(string target) =>
+            "The game quits and starts again, so every rebuilt mod is read from scratch.\n\n"
+            + (target != null
+                ? $"• It opens {target} again: progress not saved into it is lost.\n"
+                : "• It starts at the main menu: progress not saved is lost.\n")
+            + "• The window closes and opens again by itself, which takes as long as starting the game.";
 
         private static string HotReload() =>
             "This replaces the code inside methods while the game keeps running. It is meant for testing.\n\n"

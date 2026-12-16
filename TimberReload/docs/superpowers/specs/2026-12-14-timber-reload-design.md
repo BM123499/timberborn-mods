@@ -27,7 +27,8 @@ A panel appears a few seconds after a build:
 - **Load:** opens the save that was loaded, with the new code.
 - **Save + Load:** saves as `TimberReload` in the current settlement, then loads it.
 - In the main menu the button reads **Apply**; the next save opened uses the new code.
-- **Restart needed:** the panel only says so and why. Restarting is left to the existing tools.
+- **Restart needed:** the panel says so and why. Later (2026-12-15) it also offers a Restart button: the game quits and
+  starts again into the same save (`-saveName`, `-settlementName`) through a small batch file that waits for it to exit.
 
 ## Which action
 | Change in a mod folder | Action |
