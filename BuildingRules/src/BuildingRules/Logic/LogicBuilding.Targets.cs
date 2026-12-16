@@ -6,6 +6,8 @@ using Timberborn.Emptying;
 using Timberborn.Explosions;
 using Timberborn.Fields;
 using Timberborn.FireworkSystem;
+using Timberborn.GameDistricts;
+using Timberborn.GameDistrictsMigration;
 using Timberborn.Gathering;
 using Timberborn.Hauling;
 using Timberborn.Illumination;
@@ -15,6 +17,7 @@ using Timberborn.PowerManagement;
 using Timberborn.StockpilePrioritySystem;
 using Timberborn.Stockpiles;
 using Timberborn.WaterBuildings;
+using Timberborn.WorldPersistence;
 using Timberborn.WaterSourceSystem;
 using Timberborn.WorkSystem;
 using Timberborn.Workshops;
@@ -106,6 +109,14 @@ namespace BuildingRules.Logic {
           && GetComponent<GathererFlag>() is { } flag && flag) {
         Add(new GatheringTarget(gathering, flag, _loc, _goods));
       }
+      if (GetComponent<DistrictCenter>() is { } center && center) {
+        AddMigration("AdultsDistributor", Settings.AdultsMinimum, Settings.AdultsEmigration, Settings.AdultsImmigration);
+        AddMigration("ChildrenDistributor", Settings.ChildrenMinimum, Settings.ChildrenEmigration,
+            Settings.ChildrenImmigration);
+        AddMigration("BotsDistributor", Settings.BotsMinimum, Settings.BotsEmigration, Settings.BotsImmigration);
+        AddMigration("ContaminatedDistributor", Settings.ContaminatedMinimum, Settings.ContaminatedEmigration,
+            Settings.ContaminatedImmigration);
+      }
       // The district centre: import and export, a setting per good.
       if (GetComponent<DistrictDistributionSetting>() is { } district && district) {
         foreach (var good in _goods.Goods) {
@@ -151,6 +162,18 @@ namespace BuildingRules.Logic {
       }
       _notice = new NoticeTarget(_loc, _badges, _sounds);
       Add(_notice);
+    }
+
+    /// <summary>One group's migration settings, as the game's migration panel has them.</summary>
+    private void AddMigration(string componentName, string minimum, string emigration, string immigration) {
+      var distributor = this.GetNamedComponent<PopulationDistributor>(componentName);
+      if (distributor == null) {
+        return;
+      }
+      Add(new WholeNumberTarget(minimum, 0, 999, 1, "", "BuildingRules.State.Count",
+          () => distributor.Minimum, distributor.SetMinimumAndMigrate, _loc, 0, 5, 10, 20, 50));
+      Add(new MigrationAllowTarget(emigration, distributor, false, _loc));
+      Add(new MigrationAllowTarget(immigration, distributor, true, _loc));
     }
   }
 

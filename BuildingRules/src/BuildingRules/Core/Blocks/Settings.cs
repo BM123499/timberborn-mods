@@ -45,6 +45,22 @@ namespace BuildingRules.Core.Blocks {
     public const string Import = "import";
     /// <summary>A district's export of a good: the fill rate over which it exports, or none; "export/Water".</summary>
     public const string Export = "export";
+    /// <summary>
+    /// A district centre's migration, per group (the game's migration panel): the minimum population, and whether
+    /// the group may leave or arrive.
+    /// </summary>
+    public const string AdultsMinimum = "adultsminimum";
+    public const string AdultsEmigration = "adultsemigration";
+    public const string AdultsImmigration = "adultsimmigration";
+    public const string ChildrenMinimum = "childrenminimum";
+    public const string ChildrenEmigration = "childrenemigration";
+    public const string ChildrenImmigration = "childrenimmigration";
+    public const string BotsMinimum = "botsminimum";
+    public const string BotsEmigration = "botsemigration";
+    public const string BotsImmigration = "botsimmigration";
+    public const string ContaminatedMinimum = "contaminatedminimum";
+    public const string ContaminatedEmigration = "contaminatedemigration";
+    public const string ContaminatedImmigration = "contaminatedimmigration";
     /// <summary>The good a single-good storage accepts (a tank, a pile, a warehouse).</summary>
     public const string StoredGood = "storedgood";
     /// <summary>A firework launcher's firework, how it fires (once per signal / continuously) and its aim.</summary>
@@ -82,7 +98,12 @@ namespace BuildingRules.Core.Blocks {
     /// <summary>The order settings are listed in.</summary>
     public static readonly string[] Order = {
         Works, Recipe, PowerUse, Gate, Floodgate, FillValve, Valve, Regulator, WaterStrength, ResetDepth, PumpFluid, PumpFlow, PumpDepth, Clutch, Lever, Color, FarmWork, Planting, Gathering, StoredGood, Firework, FireworkMode,
-        FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export, DistrictWorkerType, WorkerType, Workers, Priority,
+        FireworkHeading, FireworkPitch, FireworkDistance, Detonate, CoreRadius, Import, Export,
+        AdultsMinimum, AdultsEmigration, AdultsImmigration,
+        ChildrenMinimum, ChildrenEmigration, ChildrenImmigration,
+        BotsMinimum, BotsEmigration, BotsImmigration,
+        ContaminatedMinimum, ContaminatedEmigration, ContaminatedImmigration,
+       DistrictWorkerType, WorkerType, Workers, Priority,
         Haulers, Emptying, Local, Global, Notice,
     };
 

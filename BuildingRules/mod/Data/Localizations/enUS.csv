@@ -550,3 +550,18 @@ BuildingRules.CopyTool.Title,Copy rules to area,Panel button and tool title
 BuildingRules.CopyTool.Description,"Drag over buildings, or click one: those of the same type get these rules. Right click or Esc to stop.",Tool description
 BuildingRules.CopyTool.Replace,"Buildings with other rules that will be replaced: {0}. This cannot be undone.",Confirmation
 BuildingRules.CopyTool.Copied,Buildings that got the rules: {0},Notification
+BuildingRules.Setting.adultsminimum,Adults: minimum population,A district's migration setting
+BuildingRules.Setting.adultsemigration,Adults: moving out,A district's migration setting
+BuildingRules.Setting.adultsimmigration,Adults: moving in,A district's migration setting
+BuildingRules.Setting.childrenminimum,Children: minimum population,A district's migration setting
+BuildingRules.Setting.childrenemigration,Children: moving out,A district's migration setting
+BuildingRules.Setting.childrenimmigration,Children: moving in,A district's migration setting
+BuildingRules.Setting.botsminimum,Bots: minimum population,A district's migration setting
+BuildingRules.Setting.botsemigration,Bots: moving out,A district's migration setting
+BuildingRules.Setting.botsimmigration,Bots: moving in,A district's migration setting
+BuildingRules.Setting.contaminatedminimum,Contaminated: minimum population,A district's migration setting
+BuildingRules.Setting.contaminatedemigration,Contaminated: moving out,A district's migration setting
+BuildingRules.Setting.contaminatedimmigration,Contaminated: moving in,A district's migration setting
+BuildingRules.State.MigrationAllow,Allowed,District migration
+BuildingRules.State.MigrationBlock,Blocked,District migration
+BuildingRules.State.Count,{0},A plain number
