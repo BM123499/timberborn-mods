@@ -3,3 +3,4 @@ obj/
 .vs/
 *.user
 Directory.Build.user.props
+store/raw/
