@@ -1,10 +1,13 @@
 <p>A tool for mod developers: rebuild your mod and apply it without restarting the game. A panel shows what changed and offers the smallest step that applies it.</p>
+<p><img src="https://images.steamusercontent.com/ugc/13061845532785590223/D63C54D34FA69378C9A2840B28B496795CA2CEFE/" alt=""></p>
 <h2>Three ways to apply a change</h2>
 <ul>
 <li><strong>Hot reload</strong> (blue): swaps the code inside your methods while the game keeps running. For edits inside method bodies.</li>
 <li><strong>Load</strong> (green): loads the save you opened again, with the new build. For code and many kinds of files.</li>
 <li><strong>Restart</strong> (amber): quits the game and opens it again into the same save, skipping the mod window. For changes the game only reads at startup, such as manifest.json.</li>
 </ul>
+<p><img src="https://images.steamusercontent.com/ugc/13346624928508400570/23246E25D8983EFEB7A84D71CE425B6D33955C6E/" alt=""></p>
+<p><img src="https://images.steamusercontent.com/ugc/10668863860778370591/1BAD1B8535E14538B3FDDBBDF784ABE80DCF37DA/" alt=""></p>
 <h2>How to use it</h2>
 <ul>
 <li>Enable Timber Reload and the mod you are working on.</li>
@@ -12,6 +15,8 @@
 <li>The panel appears a few seconds later. It lists each changed mod; click one to see the files added (+), changed (~) and removed (−).</li>
 <li>Only the buttons that apply are shown: Hot reload appears when a change can be hot reloaded, and Restart when a change needs one. Press the one you want. <strong>Later</strong> folds the panel into a small tab.</li>
 </ul>
+<p><img src="https://images.steamusercontent.com/ugc/10350930320425527468/12F64E581B08E1F4B2F4EB204010BF5821AB9360/" alt=""></p>
+<p><img src="https://images.steamusercontent.com/ugc/9855237077588199821/5D87C4B4A662E41897A1482B1D5A45517F8E58E4/" alt=""></p>
 <h2>Read before you use it</h2>
 <p>This changes code under a running game. Use it for testing, not on a settlement you care about. Save first.</p>
 <ul>
@@ -21,6 +26,7 @@
 <li>Hot reload is refused when you add or remove classes, methods or fields (a new lambda counts) or change anything besides DLLs. Use Load then.</li>
 <li>Each reload leaves the old copy of the mod in memory, so restart now and then.</li>
 </ul>
+<p><img src="https://images.steamusercontent.com/ugc/9986392158825818093/6A3E4834B1C2F02F0791FDD6BEEB12FF16E93F05/" alt=""></p>
 <h2>Requirements</h2>
 <ul>
 <li>Harmony.</li>
