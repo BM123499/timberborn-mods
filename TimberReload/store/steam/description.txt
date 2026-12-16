@@ -36,9 +36,8 @@ This changes code under a running game. Use it for testing, not on a settlement 
 
 [img]https://images.steamusercontent.com/ugc/9986392158825818093/6A3E4834B1C2F02F0791FDD6BEEB12FF16E93F05/[/img]
 
-[h2]Requirements[/h2]
+[h2]Limitations[/h2]
 [list]
-[*]Harmony.
 [*]Mods in your local Mods folder. Workshop mods are not watched, and Timber Reload can't reload itself.
 [*]Tested on Windows with the Steam version. The Restart button is Windows only.
 [/list]
