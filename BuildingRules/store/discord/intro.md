@@ -2,8 +2,8 @@
 
 Tired of babysitting your buildings? Give them rules and let them run themselves. Each rule is "when this is true, do that", built from blocks you pick from lists, inside the building itself. No sensors, no wires.
 
-- **Pause** a workshop when its storage is full, or **change its recipe** when a good runs low
-- **Set floodgate height** before a drought or badtide
+- **Pause** a workshop when its own storage is full, or **change its recipe** when a good runs low
+- **More than two floodgate heights**, picked by season, water depth or anything else rules can read
 - Get a **warning** with your own icon, text and sound
 - **Copy rules to an area** and manage them all in **Settlement rules** (press **N**)
 

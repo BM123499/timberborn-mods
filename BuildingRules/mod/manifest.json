@@ -3,7 +3,7 @@
   "Version": "1.0.0",
   "Id": "BuildingRules",
   "MinimumGameVersion": "1.0.0.0",
-  "Description": "Give your buildings rules: when to work or pause, which recipe to make, how high a floodgate stands, when to warn you. Rules read stock, water, power, seasons, beavers and more. No sensors or wires needed.",
+  "Description": "Give your buildings rules: when to work or pause, which recipe to make, which of many floodgate heights to use, when to warn you. Rules read stock, water, power, seasons, beavers and more. No sensors or wires needed.",
   "RequiredMods": [
     { "Id": "Harmony", "MinimumVersion": "2.4.1" },
     { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }

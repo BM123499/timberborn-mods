@@ -1,5 +1,5 @@
 [h1]Building Rules[/h1]
-Tell your buildings what to do. Pause a workshop when its storage is full, change its recipe when a good runs low, raise a floodgate before a drought, or get a warning when something needs you. The rules live inside each building, so there are no sensors to place and no wires to run.
+Give a building its own rules, right in its panel: no sensor buildings to place, no wires to run. Rules can look at that one building (full output, missing inputs, what it holds) and do more than switch it on and off: change its recipe, priority or storage mode, move a floodgate between as many heights as you like, or raise a warning. They work alongside the game’s automation.
 
 [img]https://images.steamusercontent.com/ugc/12267941071002780022/8995A73328AD5B34BCA97305770C57F564144C10/[/img]
 
@@ -27,7 +27,7 @@ Tell your buildings what to do. Pause a workshop when its storage is full, chang
 [h2]What rules can change[/h2]
 [list]
 [*]Work or pause, workshop recipe, workers, priority and haulers.
-[*]Floodgate height, gates, valves, pumps, clutches and water source regulators.
+[*]Floodgate height (as many levels as you like), gates, valves, pumps, clutches and water source regulators.
 [*]Storage mode and stored good, planting and gathering priority.
 [*]District imports and exports.
 [*]Light colors, signals on your existing wires, fireworks and dynamite.

@@ -5,7 +5,7 @@ Requires the Harmony mod (2.4.1 or newer) and the Mod Settings mod.
 Building Rules adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
 inventory and production, seasons, water, power, workers, wired automation, and the
 signal of any lever or sensor in the settlement, with no wire. Actions can pause a building,
-change a recipe or floodgate height, control storage, show a warning, and more.
+change a recipe, move a floodgate between any number of heights, control storage, show a warning, and more.
 
 A floodgate height set by rules follows **Synchronize with adjacent floodgates**: the connected ticked gates move
 with it, except those whose own rules set their height.

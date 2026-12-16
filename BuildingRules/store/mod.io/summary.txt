@@ -1,1 +1,1 @@
-Give your buildings rules: when to work or pause, which recipe to make, how high a floodgate stands, when to warn you. Rules read stock, water, power, seasons, beavers and more. No sensors or wires needed.
+Give your buildings rules: when to work or pause, which recipe to make, which of many floodgate heights to use, when to warn you. Rules read stock, water, power, seasons, beavers and more. No sensors or wires needed.
