@@ -12,7 +12,7 @@ public class RestartTests
             new[] { "C:\\Game\\Timberborn.exe", "-experimental", "-saveName", "Old", "-settlementName", "Old Town" },
             "New", "New Town");
 
-        Assert.Equal(new[] { "-experimental", "-saveName", "New", "-settlementName", "New Town" }, args);
+        Assert.Equal(new[] { "-experimental", "-skipModManager", "-saveName", "New", "-settlementName", "New Town" }, args);
     }
 
     [Fact]
@@ -21,7 +21,7 @@ public class RestartTests
         var args = RestartCommand.Arguments(
             new[] { "Timberborn.exe", "-saveName", "Old", "-settlementName", "Town", "-popupwindow" }, null, null);
 
-        Assert.Equal(new[] { "-popupwindow" }, args);
+        Assert.Equal(new[] { "-popupwindow", "-skipModManager" }, args);
     }
 
     [Fact]
@@ -29,7 +29,15 @@ public class RestartTests
     {
         var args = RestartCommand.Arguments(new[] { "Timberborn.exe" }, "Save 1", "Town");
 
-        Assert.Equal(new[] { "-saveName", "Save 1", "-settlementName", "Town" }, args);
+        Assert.Equal(new[] { "-skipModManager", "-saveName", "Save 1", "-settlementName", "Town" }, args);
+    }
+
+    [Fact]
+    public void Arguments_SkipTheModWindowOnce()
+    {
+        var args = RestartCommand.Arguments(new[] { "Timberborn.exe", "-skipModManager" }, "S", "T");
+
+        Assert.Single(args, a => a == "-skipModManager");
     }
 
     [Theory]

@@ -13,10 +13,12 @@ namespace TimberReload.Core
     {
         private const string SaveKey = "-saveName";
         private const string SettlementKey = "-settlementName";
+        // Without it the game stops at its list of mods and waits for a click.
+        private const string SkipModsKey = "-skipModManager";
 
         /// <summary>
-        /// This run's arguments (the program first, as the game reports them) with its save replaced. Without a save
-        /// name the game starts at its main menu.
+        /// This run's arguments (the program first, as the game reports them) with its save replaced, and the mod
+        /// window skipped. Without a save name the game starts at its main menu.
         /// </summary>
         public static IReadOnlyList<string> Arguments(IEnumerable<string> current, string saveName, string settlementName)
         {
@@ -31,6 +33,11 @@ namespace TimberReload.Core
                 }
 
                 kept.Add(rest[i]);
+            }
+
+            if (!kept.Contains(SkipModsKey))
+            {
+                kept.Add(SkipModsKey);
             }
 
             if (saveName != null && settlementName != null)
