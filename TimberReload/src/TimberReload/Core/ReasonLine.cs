@@ -60,7 +60,8 @@ namespace TimberReload.Core
             return (added, changed, removed);
         }
 
-        // A file name has no spaces the classifier adds, so only a reason that is a name plus one word counts.
+        // A file's reason ends in the word for what happened; the notes are sentences or "and N more", which don't.
+        // The name itself may have spaces.
         private static bool Strip(string reason, string ending, out string file)
         {
             file = null;
@@ -70,7 +71,7 @@ namespace TimberReload.Core
             }
 
             file = reason.Substring(0, reason.Length - ending.Length);
-            return file.Length > 0 && file.IndexOf(' ') < 0;
+            return file.Length > 0;
         }
     }
 }

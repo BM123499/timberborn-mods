@@ -6,6 +6,8 @@ public class ReasonLineTests
 {
     [Theory]
     [InlineData("a.png added", ReasonKind.Added, "a.png")]
+    [InlineData("my icon.png added", ReasonKind.Added, "my icon.png")]
+    [InlineData("old icon.png removed", ReasonKind.Removed, "old icon.png")]
     [InlineData("a.png removed", ReasonKind.Removed, "a.png")]
     [InlineData("a.blueprint.json changed", ReasonKind.Changed, "a.blueprint.json")]
     [InlineData("A.dll rebuilt", ReasonKind.Changed, "A.dll")]

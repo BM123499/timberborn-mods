@@ -48,7 +48,7 @@ namespace TimberReload.Core
         // the module id as the first entry of the #GUID stream.
         private static int ModuleIdOffset(byte[] dll)
         {
-            var root = IndexOf(dll, "BSJB", 0);
+            var root = IndexOf(dll, "BSJB");
             if (root >= 0)
             {
                 var position = root + 16 + BitConverter.ToInt32(dll, root + 12);
@@ -72,9 +72,9 @@ namespace TimberReload.Core
             throw new InvalidDataException("No module id found: not a .NET assembly?");
         }
 
-        private static int IndexOf(byte[] bytes, string ascii, int from)
+        private static int IndexOf(byte[] bytes, string ascii)
         {
-            for (var i = from; i + ascii.Length <= bytes.Length; i++)
+            for (var i = 0; i + ascii.Length <= bytes.Length; i++)
             {
                 var j = 0;
                 while (j < ascii.Length && bytes[i + j] == ascii[j])

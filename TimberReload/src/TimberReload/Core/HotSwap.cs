@@ -106,6 +106,7 @@ namespace TimberReload.Core
             var later = Methods(next);
             var targets = Methods(running);
             var swaps = new List<(MethodBase, MethodBase)>();
+            // Compared against the code running now, but swapped on the method that was first loaded.
             foreach (var method in now)
             {
                 if (Code(method.Value) == Code(later[method.Key]))
@@ -161,6 +162,7 @@ namespace TimberReload.Core
             {
                 var opcode = instruction.opcode;
                 var operand = instruction.operand;
+                // Locals are declared anew above, so every way of naming one becomes the long form on the new local.
                 var local = LocalIndex(opcode);
                 if (local >= 0)
                 {
@@ -186,6 +188,7 @@ namespace TimberReload.Core
                             operand = many.Select(label => labels[label]).ToArray();
                             break;
                         case ParameterInfo parameter:
+                            // As an argument number: in an instance method "this" is argument 0.
                             operand = parameter.Position + (original.IsStatic ? 0 : 1);
                             break;
                         case Type type:
@@ -219,6 +222,8 @@ namespace TimberReload.Core
             : opcode == OpCodes.Ldloc_3 || opcode == OpCodes.Stloc_3 ? 3
             : -1;
 
+        // The three Map methods turn a type or member of the new build into its twin in the running assembly; anything
+        // from elsewhere stays as it is.
         private static Type Map(Type type, Assembly from, Assembly to)
         {
             if (type.IsGenericParameter)

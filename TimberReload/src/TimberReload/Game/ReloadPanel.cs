@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Text;
 using Timberborn.AssetSystem;
 using TimberReload.Core;
 using UnityEngine;
@@ -22,6 +21,13 @@ namespace TimberReload.Game
         private static readonly Color GreenWood = new Color(0.22f, 0.62f, 0.5f);
         private static readonly Color AmberWood = new Color(1f, 0.55f, 0.12f);
         private static readonly Color BlueWood = new Color(0.15f, 0.5f, 1f);
+
+        // The status colours of the cards.
+        private static readonly Color Green = new Color(0.56f, 0.83f, 0.42f);
+        private static readonly Color Blue = new Color(0.45f, 0.72f, 0.98f);
+        private static readonly Color Amber = new Color(0.94f, 0.63f, 0.25f);
+        private static readonly Color Red = new Color(0.88f, 0.48f, 0.42f);
+        private static readonly Color Muted = new Color(0.77f, 0.72f, 0.63f);
 
         private readonly IAssetLoader _assets;
         private readonly VisualElement _view;
@@ -98,19 +104,19 @@ namespace TimberReload.Game
             gap.style.flexGrow = 1;
             _hotReload = WoodButton("Hot reload", () => HotReload(), out _);
             _load = WoodButton("", () => Load(), out _loadText);
-            _load.style.unityBackgroundImageTintColor = GreenWood;
-            buttons.Add(later);
-            buttons.Add(gap);
             _restart = WoodButton("", () => Restart(), out _restartText);
-            _restart.style.unityBackgroundImageTintColor = AmberWood;
-            buttons.Add(_hotReload);
-            buttons.Add(_load);
-            buttons.Add(_restart);
-            Size(later);
             _hotReload.style.unityBackgroundImageTintColor = BlueWood;
-            Size(_hotReload);
-            Size(_load);
-            Size(_restart);
+            _load.style.unityBackgroundImageTintColor = GreenWood;
+            _restart.style.unityBackgroundImageTintColor = AmberWood;
+            foreach (var button in new[] { later, gap, _hotReload, _load, _restart })
+            {
+                buttons.Add(button);
+                if (button != gap)
+                {
+                    Size(button);
+                }
+            }
+
             later.style.marginLeft = 0;
 
             // After "Later", only the ribbon is left.
@@ -182,16 +188,10 @@ namespace TimberReload.Game
             }
         }
 
-        private static readonly Color Green = new Color(0.56f, 0.83f, 0.42f);
-        private static readonly Color Blue = new Color(0.45f, 0.72f, 0.98f);
-        private static readonly Color Amber = new Color(0.94f, 0.63f, 0.25f);
-        private static readonly Color Red = new Color(0.88f, 0.48f, 0.42f);
-        private static readonly Color Muted = new Color(0.77f, 0.72f, 0.63f);
-
         private VisualElement ModCard(ModChange mod)
         {
             var card = new VisualElement();
-            Nine(card, Card, 10);
+            Nine(card, Card, 10, 10);
             card.style.marginBottom = 6;
             card.style.paddingTop = 6;
             card.style.paddingBottom = 6;
@@ -340,8 +340,6 @@ namespace TimberReload.Game
             button.style.flexShrink = 0;
         }
 
-        private void Nine(VisualElement element, string path, int slice) => Nine(element, path, slice, slice);
-
         // Without the image the element stays plain; the panel still works.
         private void Nine(VisualElement element, string path, int sides, int ends)
         {
@@ -383,24 +381,5 @@ namespace TimberReload.Game
                 view.LoadEnabled, view.HotReload, view.RestartText, view.LaterText,
                 string.Join(";", view.Mods.Select(m =>
                     $"{m.Name},{m.Level},{m.Open},{m.CanHotReload},{string.Join(",", m.Reasons)}")));
-
-        /// <summary>The panel's elements and where they ended up, for when it looks wrong.</summary>
-        public string Layout()
-        {
-            var text = new StringBuilder();
-            Append(_view, 0, text);
-            return text.ToString();
-        }
-
-        private static void Append(VisualElement element, int depth, StringBuilder text)
-        {
-            text.Append(' ', depth * 2).Append(element.GetType().Name).Append(" '").Append(element.name)
-                .Append("' [").Append(string.Join(" ", element.GetClasses())).Append("] ")
-                .Append(element.worldBound).Append('\n');
-            foreach (var child in element.Children())
-            {
-                Append(child, depth + 1, text);
-            }
-        }
     }
 }

@@ -52,14 +52,15 @@ namespace TimberReload.Game
                 var old = Retired.LiveAssemblies(AppDomain.CurrentDomain).Where(a => a.GetName().Name == name).ToList();
                 var copy = Assembly.Load(VersionStamp.Stamp(bytes, ++_revision));
                 Debug.Log($"{Log.Prefix} {name}: loaded {copy.GetName().Version}, replacing "
-                    + $"{string.Join(", ", old.Select(a => a.GetName().Version))}; same assembly as a loaded one: "
-                    + old.Any(a => ReferenceEquals(a, copy)));
+                    + string.Join(", ", old.Select(a => a.GetName().Version)));
                 if (old.Contains(copy))
                 {
                     throw new InvalidOperationException($"The runtime gave back the loaded {name} instead of the new one.");
                 }
 
+                // Hidden until committed, so a scene built in the meantime doesn't run it beside the old code.
                 Retired.Add(copy);
+                // Fails here, before anything is replaced, if a type can't load against this game.
                 copy.GetTypes();
                 reload.Old.AddRange(old);
                 reload.New.Add(copy);

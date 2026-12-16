@@ -46,6 +46,8 @@ namespace TimberReload.Core
             var rescanAssets = false;
             var reloadLocales = false;
             var reasons = new List<string>();
+            // Restart: what the game reads only at startup, and any file added or removed that it can't pick up later.
+            // Load: everything else that differs. The strongest need of any file wins.
             foreach (var path in baseline.Keys.Union(current.Keys).OrderBy(p => p, StringComparer.Ordinal))
             {
                 var was = baseline.TryGetValue(path, out var before);

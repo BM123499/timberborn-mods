@@ -44,7 +44,6 @@ namespace TimberReload.Game
         // Mods whose reasons the player opened; they all start closed.
         private readonly HashSet<string> _open = new HashSet<string>();
         private float _nextShow;
-        private bool _layoutLogged;
 
         // News about what was just done; it belongs to the scene it happened in.
         private string _notice;
@@ -111,6 +110,7 @@ namespace TimberReload.Game
             }
         }
 
+        // A mod has a Change once its files have been still for two polls and differ from what the game took in.
         private static void Poll(Watched watched)
         {
             var snapshot = ModSnapshot.Take(watched.Folder);
@@ -176,12 +176,6 @@ namespace TimberReload.Game
                     Expand = BringBack,
                     Toggle = Toggle
                 };
-                _layoutLogged = false;
-            }
-            else if (!_layoutLogged)
-            {
-                _layoutLogged = true;
-                Debug.Log($"{Log.Prefix} panel layout:\n{_panel.Layout()}");
             }
 
             _panel.Show(view);
@@ -329,6 +323,8 @@ namespace TimberReload.Game
             _nextShow = 0;
         }
 
+        // The changes to offer in this scene, for enabled mods only. The verdict is worked out again each time because
+        // what can be done with a build depends on the scene, not only on its files.
         private List<Change> Changes(GameHandles handles)
         {
             var changes = new List<Change>();
@@ -442,6 +438,7 @@ namespace TimberReload.Game
             }
         }
 
+        // The applied build is what the game has now. A newer one, built meanwhile, stays on offer against it.
         internal static void MarkApplied(Change change)
         {
             change.Mod.Baseline = change.Snapshot;
