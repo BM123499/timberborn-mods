@@ -46,7 +46,7 @@
     <PropertyGroup>
       <ModOut>$(ModsDir)\$(ModName)</ModOut>
     </PropertyGroup>
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\mod\manifest.json" DestinationFolder="$(ModOut)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\mod\manifest.json;$(MSBuildProjectDirectory)\..\..\mod\thumbnail.png" DestinationFolder="$(ModOut)" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModOut)\Scripts" />
     <Message Importance="high" Text="Deployed $(ModName) -> $(ModOut)" />
   </Target>
