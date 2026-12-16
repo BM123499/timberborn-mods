@@ -11,7 +11,7 @@ A tool for mod developers: rebuild your mod and apply it without restarting the 
 - Enable Timber Reload and the mod you are working on.
 - Open a save and build your mod into **Documents\Timberborn\Mods**.
 - The panel appears a few seconds later. It lists each changed mod; click one to see the files added (+), changed (~) and removed (−).
-- Press the button you want. **Later** folds the panel into a small tab.
+- Only the buttons that apply are shown: Hot reload appears when a change can be hot reloaded, and Restart when a change needs one. Press the one you want. **Later** folds the panel into a small tab.
 
 ## Read before you use it
 
