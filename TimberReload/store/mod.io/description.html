@@ -1,0 +1,31 @@
+<p>A tool for mod developers: rebuild your mod and apply it without restarting the game. A panel shows what changed and offers the smallest step that applies it.</p>
+<h2>Three ways to apply a change</h2>
+<ul>
+<li><strong>Hot reload</strong> (blue): swaps the code inside your methods while the game keeps running. For edits inside method bodies.</li>
+<li><strong>Load</strong> (green): loads the save you opened again, with the new build. For code and many kinds of files.</li>
+<li><strong>Restart</strong> (amber): quits the game and opens it again into the same save, skipping the mod window. For changes the game only reads at startup, such as manifest.json.</li>
+</ul>
+<h2>How to use it</h2>
+<ul>
+<li>Enable Timber Reload and the mod you are working on.</li>
+<li>Open a save and build your mod into <strong>Documents\Timberborn\Mods</strong>.</li>
+<li>The panel appears a few seconds later. It lists each changed mod; click one to see the files added (+), changed (~) and removed (−).</li>
+<li>Press the button you want. <strong>Later</strong> folds the panel into a small tab.</li>
+</ul>
+<h2>Read before you use it</h2>
+<p>This changes code under a running game. Use it for testing, not on a settlement you care about. Save first.</p>
+<ul>
+<li><strong>Load</strong> and <strong>Restart</strong> lose progress not saved into the save you opened. Restart makes no autosave on the way out.</li>
+<li>A loaded mod can leave old state, patches or UI behind. If something looks wrong, restart the game.</li>
+<li>Hot reload doesn't run setup again (constructors, Load, static values), and very small methods may keep their old code.</li>
+<li>Hot reload is refused when you add or remove classes, methods or fields (a new lambda counts) or change anything besides DLLs. Use Load then.</li>
+<li>Each reload leaves the old copy of the mod in memory, so restart now and then.</li>
+</ul>
+<h2>Requirements</h2>
+<ul>
+<li>Harmony.</li>
+<li>Mods in your local Mods folder. Workshop mods are not watched, and Timber Reload can't reload itself.</li>
+<li>Tested on Windows with the Steam version. The Restart button is Windows only.</li>
+</ul>
+<h2>Support</h2>
+<p>Timber Reload is free and always will be. If you enjoy it and want to say thanks, you can buy me a coffee on <a href="https://ko-fi.com/123499">Ko-fi</a>.</p>
