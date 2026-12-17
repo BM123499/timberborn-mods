@@ -180,6 +180,47 @@ namespace BeaverBreeze.Tests {
       Assert.True(behind < 0.5f * before);
     }
 
+    [Theory]
+    [InlineData(2, 1f)]  // the processor's default smog steps
+    [InlineData(1, 1f)]
+    [InlineData(2, 4f)]  // fastest drift setting
+    public void Smog_DoesNotCrossAThinWall_WhenAJetOutsidePullsAwayFromIt(int substeps, float speed) {
+      // A sealed room with 1-cell walls and a roof, smog inside; a fan on the outside of one wall blows away
+      // from it, so the air just outside looks back further than the wall is thick.
+      static bool Shell(int x, int y, int z) =>
+          x is >= 15 and <= 25 && y is >= 15 and <= 25 && z <= 3 && (x is 15 or 25 || y is 15 or 25 || z == 3);
+      static bool Inside(int x, int y, int z) => x is > 15 and < 25 && y is > 15 and < 25 && z < 3;
+      var g = new WindGrid(48, 48, 10, 1, 1, 0);
+      SolidityRasterizer.Rasterize(g, new FuncVoxels(Shell), CellRegion.All(g));
+      var air = new AirFlowSimulation(g, AirFlowParams.Default);
+      air.SetReference((_, _, _) => 0f, 0f, parallel: false);
+      air.ResetToReference();
+      air.SetPins(FanPins.Build(g, new[] { new FanJet {
+          Ox = 26f, Oy = 20f, Cz = 1, Dx = 1f, Speed = 2.5f, Width = 2, Depth = 1, Levels = 2 } }));
+      for (var i = 0; i < 300; i++) {
+        air.Step();
+      }
+      var smog = new SmogSimulation(air, SmogTuning.StepParams(substeps, speed));
+      smog.Sources[g.Index(24, 20, 0)] = 1f;
+      smog.Sources[g.Index(24, 20, 1)] = 1f;
+      for (var i = 0; i < 200 * substeps; i++) {
+        smog.Step();
+      }
+      var outside = 0f;
+      for (var z = 0; z < 10; z++) {
+        for (var y = 0; y < 48; y++) {
+          for (var x = 0; x < 48; x++) {
+            if (!Inside(x, y, z) && !Shell(x, y, z)) {
+              outside = Math.Max(outside, smog.Concentration(x, y, z));
+            }
+          }
+        }
+      }
+      _out.WriteLine($"inside {smog.Concentration(24, 20, 1):F3}, outside peak {outside:F4}");
+      Assert.True(smog.Concentration(24, 20, 1) > 0.5f);
+      Assert.Equal(0f, outside);
+    }
+
     [Fact]
     public void Smog_DecaysWithoutSource() {
       var air = Air(40, 20, 8, (_, _, z) => z == 0);

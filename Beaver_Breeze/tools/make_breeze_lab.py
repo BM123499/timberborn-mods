@@ -4,7 +4,7 @@ Usage: python make_breeze_lab.py <base.timber> <out.timber>
 
 Flat 256x256 map (ground top z = G) with: a tall wall, a wall with a gap, a hill, a tower,
 an exposed and a sheltered clean pond (evaporation), badwater pools and canals (smog), working
-industry, a smog yard next to the district centre (beavers breathe smog), weather stations reading
+industry, a sealed room with fans outside (smog must not cross its walls), a smog yard next to the district centre (beavers breathe smog), weather stations reading
 the local air, finished large wind turbines placed to compare, a windmill yard (rows, small
 and large windmills, fans at rotor height), a row of game buildings shaped by their 3D models (storage,
 battery, houses, tank, platforms) and a working, powered carousel (its breeze). Keeps the district centre
@@ -390,6 +390,28 @@ labels.append("Smog-into-water enclosure: x 157-180, y 102-113, 3 high, around b
 pond(160, 165, 105, 110, G - 3, 3.0, 1.0, "Badwater pool (inside the smog-into-water enclosure)")
 pond(172, 177, 105, 110, G - 3, 3.0, 0.0, "Clean pool 6 tiles east of it (same enclosure)")
 
+# 17. Wall leak (south of the hill's west side, x 70-81, y 165-170): a badwater pool in a sealed room (1-thick walls,
+# slab on top) and two fans outside its east wall blowing away from it. The smog must stay in the room: the air
+# right outside looks back further than the wall is thick when it drifts over one cell per smog step (the fans at
+# "Drift speed" 400% on the graphics card, or at default settings on the processor).
+for x in range(69, 84):
+    for y in range(163, 173):
+        assert H[x][y] == G and (x, y) not in water and (x, y) not in occupied, ("wall leak site", x, y)
+for x in range(70, 76):
+    for y in range(165, 171):
+        if x in (70, 75) or y in (165, 170):
+            H[x][y] = G + 4
+            occupied.add((x, y))
+        else:
+            roofs.add((x, y, G + 3))
+pond(71, 74, 166, 169, G - 3, 3.0, 1.0, "Sealed room's badwater pool (wall leak test, walls x 70-75, y 165-170)")
+for y in (167, 168):
+    place("BreezeFan.Folktails", 76, y, [(76, y)], [("Plank", 20), ("Gear", 6)], orientation="Cw270")
+fan_power(76, 166)
+fan_power(76, 169)
+labels.append("Two fans (76, 167-168) on the sealed room's east wall blowing +x, away from it")
+weather_station("outside the sealed room (should stay clean)", 78, 167, "smog", 0.1)
+
 for x, y, z, strength in sources:
     assert all(H[x + i][y + j] == z for i in range(3) for j in range(3)), ("source not on channel floor", x, y)
     entities.append({
@@ -461,7 +483,7 @@ for key in ("PlantingService", "TreeCuttingArea"):
     pass  # already empty in a fresh save
 s.pop("ExplosionService", None)
 
-s["CameraService"]["CameraState"]["Target"] = {"X": 130.0, "Y": float(G), "Z": 100.0}
+s["CameraService"]["CameraState"]["Target"] = {"X": 76.0, "Y": float(G), "Z": 167.0}
 s["CameraService"]["CameraState"]["ZoomLevel"] = 8.0
 
 files["world.json"] = json.dumps(world, separators=(",", ":")).encode()

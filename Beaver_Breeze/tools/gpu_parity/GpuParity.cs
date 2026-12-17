@@ -224,6 +224,16 @@ namespace BeaverBreeze.Editor {
       gpu.ReadSmogBlocking(gpuSmog);
       ok &= CompareArrays("smog after 120 steps (sparse source changes, porous hedge, fans, pond, plants)", smog.Concentrations,
                           gpuSmog);
+      // Fast drift: backtraces over one cell, shortened at blocked cells.
+      smogParams.Advection = 4f;
+      smogParams.WindScale = 1f;
+      smog.Params = smogParams;
+      for (var s = 0; s < 30; s++) {
+        smog.Step(parallel: false);
+      }
+      gpu.SmogStep(30, smogParams);
+      gpu.ReadSmogBlocking(gpuSmog);
+      ok &= CompareArrays("smog after 30 fast steps (backtraces over one cell, by walls)", smog.Concentrations, gpuSmog);
       // Round 4: full strength wind (100% = x3.4 in game units) for a long run: the GPU must stay finite
       // and keep matching (oscillations near the sky were reported at 60%+).
       var storm = live;

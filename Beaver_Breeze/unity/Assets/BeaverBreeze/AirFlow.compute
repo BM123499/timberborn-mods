@@ -511,8 +511,21 @@ void SmogStep(uint3 id : SV_DispatchThreadID) {
   }
   float3 v = SmogWind(cx, cy, cz);
   float dt = _SmogAdvection;
-  float advected = SampleSmog(cx + 0.5 - TwoCells(dt * v.x), cy + 0.5 - TwoCells(dt * v.y),
-                              cz + 0.5 - TwoCells(dt * _SmogVerticalAdvectionScale * v.z));
+  float3 d = float3(TwoCells(dt * v.x), TwoCells(dt * v.y), TwoCells(dt * _SmogVerticalAdvectionScale * v.z));
+  // A backtrace over one cell could reach past a wall one cell thick: if the cell half way is blocked,
+  // shorten it to one cell (CPU: StepSlice).
+  float longest = max(abs(d.x), max(abs(d.y), abs(d.z)));
+  if (longest > 1.0) {
+    int mx = x + (int) floor(0.5 - 0.5 * d.x);
+    int my = y + (int) floor(0.5 - 0.5 * d.y);
+    int mz = z + (int) floor(0.5 - 0.5 * d.z);
+    if (InGrid(mx, my, mz)) {
+      if (SmogBlocked(CellIndex(mx, my, mz))) {
+        d *= 1.0 / longest;
+      }
+    }
+  }
+  float advected = SampleSmog(cx + 0.5 - d.x, cy + 0.5 - d.y, cz + 0.5 - d.z);
   if (c < SMOG_EPSILON && xm < SMOG_EPSILON && xp < SMOG_EPSILON && ym < SMOG_EPSILON && yp < SMOG_EPSILON
       && zm < SMOG_EPSILON && zp < SMOG_EPSILON && advected < SMOG_EPSILON) {
     _SmogNext[i] = EmitSmog(ExchangeSmog(0.0, water, 1.0), source);

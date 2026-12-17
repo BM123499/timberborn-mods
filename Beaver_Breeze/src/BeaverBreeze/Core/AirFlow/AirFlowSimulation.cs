@@ -42,12 +42,12 @@ namespace BeaverBreeze.Core.AirFlow {
     private readonly int _nx, _ny, _nz;
     private readonly bool _buildFaceData;
     private readonly float[] _pressure;
-    private readonly float[] _fx, _fy, _fz;          // face flows
+    private float[] _fx, _fy, _fz;                   // face flows
     private readonly float[] _refFx, _refFy;         // reference (sweep) flow per face; vertical is 0
     private readonly byte[] _openX, _openY, _openZ;  // 1 = air can pass the face
     private readonly byte[] _wallX, _wallY, _wallZ;  // 1 = open face running along a solid surface
     private readonly byte[] _dragX, _dragY, _dragZ;  // porous drag: the larger of the two cells' WindGrid.Drag
-    private readonly float[] _prevX, _prevY, _prevZ; // face flows before the transport phase
+    private float[] _prevX, _prevY, _prevZ;          // face flows before the transport phase (swapped with them)
     private readonly float[] _refSpeed;
     private readonly bool[] _solid;
     private readonly float[] _residuals;
@@ -119,12 +119,27 @@ namespace BeaverBreeze.Core.AirFlow {
 
     private FacePin[] _pins = Array.Empty<FacePin>();
 
-    /// <summary>Face flows held fixed after every flow update (the fans). Replaces the previous pins.</summary>
+    /// <summary>
+    /// Face flows held fixed after every flow update (the fans). Replaces the previous pins. A face pinned more
+    /// than once (two fans' outlets meeting) gets one pin with the mean flow: the GPU writes pins in no set order.
+    /// </summary>
     public void SetPins(IReadOnlyList<FacePin> pins) {
       var copy = new List<FacePin>(pins.Count);
+      var slots = new Dictionary<(uint, uint), int>();
+      var counts = new List<int>(pins.Count);
       for (var i = 0; i < pins.Count; i++) {
-        if (float.IsFinite(pins[i].Flow)) {
-          copy.Add(pins[i]);  // a bad pin would poison the whole flow
+        var pin = pins[i];
+        if (!float.IsFinite(pin.Flow)) {
+          continue;  // a bad pin would poison the whole flow
+        }
+        if (slots.TryGetValue((pin.Axis, pin.Face), out var slot)) {
+          var shared = copy[slot];
+          shared.Flow += (pin.Flow - shared.Flow) / ++counts[slot];
+          copy[slot] = shared;
+        } else {
+          slots.Add((pin.Axis, pin.Face), copy.Count);
+          copy.Add(pin);
+          counts.Add(1);
         }
       }
       _pins = copy.ToArray();  // swapped whole, so a step running on a worker sees the old or the new set
@@ -299,9 +314,11 @@ namespace BeaverBreeze.Core.AirFlow {
       var keepWall = 1f - CoreMath.Clamp01(p.WallFriction);
       var transport = dt > 0f || keepWall < 1f;
       if (transport) {
-        Array.Copy(_fx, _prevX, _fx.Length);
-        Array.Copy(_fy, _prevY, _fy.Length);
-        Array.Copy(_fz, _prevZ, _fz.Length);
+        // Transport reads the current flows and writes the other set, which becomes current. It may hold stale
+        // values: every face is rewritten (closed ones by UpdateFlows) except the ground, which stays 0 in both.
+        (_fx, _prevX) = (_prevX, _fx);
+        (_fy, _prevY) = (_prevY, _fy);
+        (_fz, _prevZ) = (_prevZ, _fz);
       }
       if (parallel) {
         if (transport) {

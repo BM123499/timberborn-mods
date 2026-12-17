@@ -26,6 +26,22 @@ namespace BeaverBreeze.Tests {
       return g;
     }
 
+    [Fact]
+    public void FacingFans_GiveEachFaceOneFlow_InAnyOrder() {
+      // Front to front with no gap: both outlets are the same face, pushed opposite ways.
+      var g = Grid(30, 30, 6, Ground);
+      FanJet left = FanJet.Axis(11, 10, 2, 1, 0, 10, 2.5f), right = FanJet.Axis(10, 10, 2, -1, 0, 10, 1.5f);
+      Dictionary<(uint, uint), float> Pinned(params FanJet[] fans) {
+        var air = new AirFlowSimulation(g, AirFlowParams.Default);
+        air.SetPins(FanPins.Build(g, fans));
+        return air.Pins.ToDictionary(p => (p.Axis, p.Face), p => p.Flow);  // throws on a face pinned twice
+      }
+      var one = Pinned(left, right);
+      var other = Pinned(right, left);
+      Assert.Equal(one.OrderBy(p => p.Key), other.OrderBy(p => p.Key));
+      Assert.Contains(0.5f, one.Values);  // the shared face: the mean of +2.5 and -1.5
+    }
+
     // Ground at z = 0; a 1x1x2 fan body at (9, 15, 1..2) blowing +x (outlet face x = 10).
     private const int FanX = 9, FanY = 15;
     private static bool Ground(int x, int y, int z) => z == 0;

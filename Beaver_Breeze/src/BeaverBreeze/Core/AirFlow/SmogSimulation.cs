@@ -233,8 +233,22 @@ namespace BeaverBreeze.Core.AirFlow {
           vy *= scale;
           vz *= scale;
           var dt = p.Advection;
-          var advected = CoreMath.Trilinear(prev, cx - TwoCells(dt * vx), cy - TwoCells(dt * vy),
-                                            cz - TwoCells(dt * p.VerticalAdvectionScale * vz), nx, ny, nz);
+          float dx = TwoCells(dt * vx), dy = TwoCells(dt * vy), dz = TwoCells(dt * p.VerticalAdvectionScale * vz);
+          // A backtrace over one cell could reach past a wall one cell thick: if the cell half way is blocked,
+          // shorten it to one cell. (Within one cell the samples are the cell's own neighbours.)
+          var longest = MathF.Max(MathF.Abs(dx), MathF.Max(MathF.Abs(dy), MathF.Abs(dz)));
+          if (longest > 1f) {
+            var mx = cx + (int) MathF.Floor(0.5f - 0.5f * dx);
+            var my = cy + (int) MathF.Floor(0.5f - 0.5f * dy);
+            var mz = cz + (int) MathF.Floor(0.5f - 0.5f * dz);
+            if (mx >= 0 && mx < nx && my >= 0 && my < ny && mz >= 0 && mz < nz && Blocked(mx + nx * (my + ny * mz))) {
+              var shorten = 1f / longest;
+              dx *= shorten;
+              dy *= shorten;
+              dz *= shorten;
+            }
+          }
+          var advected = CoreMath.Trilinear(prev, cx - dx, cy - dy, cz - dz, nx, ny, nz);
           if (c < Epsilon && xm < Epsilon && xp < Epsilon && ym < Epsilon && yp < Epsilon && zm < Epsilon
               && zp < Epsilon && advected < Epsilon) {
             next[i] = Emit(Exchange(0f, targets[i], evaporation[i], 1f, p), source, p);
