@@ -8,7 +8,9 @@ using Bindito.Core;
 using Timberborn.AutomationBuildings;
 using Timberborn.Debugging;
 using Timberborn.EntityPanelSystem;
+using Timberborn.TemplateCollectionSystem;
 using Timberborn.TemplateInstantiation;
+using Timberborn.TimbermeshMaterials;
 
 namespace BeaverBreeze {
   [Context("Game")]
@@ -30,6 +32,9 @@ namespace BeaverBreeze {
       Bind<TreeSwayService>().AsSingleton();
       Bind<SmogToggleButton>().AsSingleton();
       MultiBind<IDevModule>().To<WindDevModule>().AsSingleton();
+      Bind<OtherFactionBuildings>().AsSingleton();
+      MultiBind<ITemplateCollectionIdProvider>().ToExisting<OtherFactionBuildings>();
+      MultiBind<IMaterialCollectionIdsProvider>().ToExisting<OtherFactionBuildings>();
       Bind<LocalAirStation>().AsTransient();
       Bind<FanAnimator>().AsTransient();
       Bind<FanModel>().AsTransient();

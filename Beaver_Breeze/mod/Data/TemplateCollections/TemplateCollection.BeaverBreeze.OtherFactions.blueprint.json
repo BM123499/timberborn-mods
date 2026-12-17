@@ -1,0 +1,9 @@
+{
+  "TemplateCollectionSpec": {
+    "CollectionId": "BeaverBreeze.OtherFactions",
+    "Blueprints": [
+      "Buildings/BeaverBreeze/Fan/BreezeFan.Folktails.blueprint",
+      "Buildings/BeaverBreeze/Chimney/BreezeChimney.Folktails.blueprint"
+    ]
+  }
+}
