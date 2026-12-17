@@ -98,6 +98,9 @@ namespace BeaverBreeze.Core.AirFlow {
         }
       }
       BuildFaces();
+      if (_requestedPins.Length > 0) {
+        BalancePins();
+      }
     }
 
     // ---- GPU backend hooks: the GPU steps the flow; this instance keeps solidity and the reference
@@ -142,8 +145,16 @@ namespace BeaverBreeze.Core.AirFlow {
           counts.Add(1);
         }
       }
-      _pins = copy.ToArray();  // swapped whole, so a step running on a worker sees the old or the new set
+      _requestedPins = copy.ToArray();
+      BalancePins();
     }
+
+    private FacePin[] _requestedPins = Array.Empty<FacePin>();
+    private readonly PinBalance _pinBalance = new();
+
+    // Again after the solid cells change: a room may have been sealed or opened around a fan.
+    // _pins is swapped whole, so a step running on a worker sees the old or the new set.
+    private void BalancePins() => _pins = _pinBalance.Apply(Grid, _solid, _requestedPins);
 
     public int PinCount => _pins.Length;
 

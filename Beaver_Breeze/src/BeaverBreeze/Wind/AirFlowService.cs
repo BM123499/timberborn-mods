@@ -402,6 +402,7 @@ namespace BeaverBreeze.Wind {
     private void ApplyGpuUploads() {
       if (_gpuUploadSolidity) {
         _gpu.UploadSolidity();
+        _gpu.UploadPins(_simulation.Pins);  // a room sealed or opened around a fan changes them
       }
       if (_gpuUploadReference) {
         _gpu.UploadReference();
@@ -464,7 +465,8 @@ namespace BeaverBreeze.Wind {
     private void StepGpu() {
       var steps = _pendingTicks * Math.Max(1, _settings.AirStepsPerTick.Value);
       _pendingTicks = 0;
-      var pins = TakeNewPins(_simulatedGrid);
+      // Not while the host is being updated on a worker: it rebalances the pins against the new solid cells.
+      var pins = _job == null || _job.IsCompleted ? TakeNewPins(_simulatedGrid) : null;
       if (pins != null) {
         _simulation.SetPins(pins);
         _gpu.UploadPins(_simulation.Pins);

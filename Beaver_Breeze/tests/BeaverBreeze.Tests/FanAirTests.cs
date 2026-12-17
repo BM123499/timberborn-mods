@@ -42,6 +42,94 @@ namespace BeaverBreeze.Tests {
       Assert.Contains(0.5f, one.Values);  // the shared face: the mean of +2.5 and -1.5
     }
 
+    // A roofed room, walls one cell thick (x, y 15..25, roof at z = 4), on the ground.
+    private static bool Room(int x, int y, int z) =>
+        z == 0 || x is >= 15 and <= 25 && y is >= 15 and <= 25 && z <= 4 && (x is 15 or 25 || y is 15 or 25 || z == 4);
+
+    private static float MeanRoomPressure(AirFlowSimulation air) {
+      float sum = 0f;
+      var n = 0;
+      for (var z = 1; z < 4; z++) {
+        for (var y = 16; y < 25; y++) {
+          for (var x = 16; x < 25; x++) {
+            if (air.IsOpen(x, y, z)) {
+              sum += air.Pressure(x, y, z);
+              n++;
+            }
+          }
+        }
+      }
+      return sum / n;
+    }
+
+    [Theory]
+    [InlineData(16, 1)]   // inside the room, its back against the west wall (draws from beside)
+    [InlineData(15, -1)]  // in the wall, blowing out: it would suck the room empty
+    [InlineData(15, 1)]   // in the wall, blowing into the room, taking air from outside
+    public void SealedRoom_AOneWayFan_DoesNotBuildUpPressure(int fanX, int direction) {
+      var g = Grid(40, 40, 8, (x, y, z) => Room(x, y, z) || x == fanX && y == 20 && z is 1 or 2);
+      var fan = FanJet.Axis(fanX + direction, 20, 2, direction, 0, 10, 2.5f);
+      var air = Run(g, 2000, fans: fan);
+      Assert.InRange(MeanRoomPressure(air), -0.1f, 0.1f);
+    }
+
+    [Fact]
+    public void SealedRoom_AFanWithSpaceBehindIt_StillStirsTheAir() {
+      var g = Grid(40, 40, 8, (x, y, z) => Room(x, y, z) || x == 19 && y == 20 && z is 1 or 2);
+      var air = Run(g, 800, fans: FanJet.Axis(20, 20, 2, 1, 0, 10, 2.5f));
+      Assert.True(Vx(air, 20, 20, 1) > 1f, $"in front {Vx(air, 20, 20, 1):F2}");
+      Assert.InRange(MeanRoomPressure(air), -0.1f, 0.1f);
+    }
+
+    [Fact]
+    public void SealedRoom_AFanWithItsBackToAWall_DrawsFromBesideAndAbove() {
+      var g = Grid(40, 40, 8, (x, y, z) => Room(x, y, z) || x == 16 && y == 20 && z is 1 or 2);
+      var air = Run(g, 800, fans: FanJet.Axis(17, 20, 2, 1, 0, 10, 2.5f));
+      Assert.True(Vx(air, 17, 20, 1) > 1f, $"in front {Vx(air, 17, 20, 1):F2}");
+      Assert.True(Vy(air, 16, 19, 1) > 0f, $"beside {Vy(air, 16, 19, 1):F2}");  // toward the fan
+      Assert.InRange(MeanRoomPressure(air), -0.1f, 0.1f);
+    }
+
+    [Fact]
+    public void OpenAir_AFanWithItsBackToAWall_KeepsOnlyItsOutlet() {
+      var g = Grid(40, 40, 8, (x, y, z) => z == 0 || x == 15 || x == 16 && y == 20 && z is 1 or 2);
+      var air = new AirFlowSimulation(g, AirFlowParams.Default);
+      air.SetPins(FanPins.Build(g, new[] { FanJet.Axis(17, 20, 2, 1, 0, 10, 2.5f) }));
+      Assert.Equal(2, air.PinCount);
+    }
+
+    [Fact]
+    public void SealedRoom_IntakeAndExtractFans_StillBlow() {
+      var g = Grid(40, 40, 8, (x, y, z) => Room(x, y, z) || x is 15 or 25 && y == 20 && z is 1 or 2);
+      var air = Run(g, 800, fans: new[] { FanJet.Axis(16, 20, 2, 1, 0, 10, 2.5f), FanJet.Axis(26, 20, 2, 1, 0, 10, 2.5f) });
+      Assert.True(Vx(air, 20, 20, 1) > 0.5f, $"through the room {Vx(air, 20, 20, 1):F2}");
+      Assert.InRange(MeanRoomPressure(air), -0.1f, 0.1f);
+    }
+
+    [Fact]
+    public void SealingAndOpeningARoom_StopsAndRestartsItsFan() {
+      var door = true;
+      var voxels = new Voxels((x, y, z) => Room(x, y, z) && !(door && x == 25 && y == 20 && z < 3 && z > 0)
+                                           || x == 16 && y == 20 && z is 1 or 2);
+      var g = new WindGrid(40, 40, 8, 1, 1, 0);
+      SolidityRasterizer.Rasterize(g, voxels, CellRegion.All(g));
+      var air = Run(g, 300, fans: FanJet.Axis(17, 20, 2, 1, 0, 10, 2.5f));
+      var open = Vx(air, 17, 20, 1);
+      void Set(bool isOpen) {
+        door = isOpen;
+        SolidityRasterizer.Rasterize(g, voxels, CellRegion.All(g));
+        air.RefreshSolidity();
+        air.SetReference((_, _, _) => 1f, 0f, parallel: false);
+        for (var i = 0; i < 2000; i++) {
+          air.Step(parallel: false);
+        }
+      }
+      Set(false);
+      Assert.InRange(MeanRoomPressure(air), -1f, 1f);
+      Set(true);
+      Assert.True(open > 1f && Vx(air, 17, 20, 1) > 1f, $"open {open:F2}, open again {Vx(air, 17, 20, 1):F2}");
+    }
+
     // Ground at z = 0; a 1x1x2 fan body at (9, 15, 1..2) blowing +x (outlet face x = 10).
     private const int FanX = 9, FanY = 15;
     private static bool Ground(int x, int y, int z) => z == 0;
