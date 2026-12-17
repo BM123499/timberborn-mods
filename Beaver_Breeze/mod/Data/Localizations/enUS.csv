@@ -11,6 +11,7 @@ BeaverBreeze.Smog.Level,{0} µg/m³,"Smog concentration in micrograms per cubic 
 BeaverBreeze.Wind.Calm,calm,Wind under 0.5 m/s
 BeaverBreeze.Wind.Compass,"N,NE,E,SE,S,SW,W,NW","Compass points, exactly 8, comma-separated, starting north and going clockwise"
 BeaverBreeze.Weathervane.Wind,Wind: {0},"Weathervane panel: {0} = local wind, e.g. 7.2 m/s SW"
+BeaverBreeze.Weathervane.Smog,Smog: {0},"Weathervane panel, second line: {0} = local smog, e.g. 75 µg/m³"
 BeaverBreeze.Windmill.Range,0–{0},"Windmill build tooltip: power output range, {0} = max power (e.g. 450 hp)"
 BeaverBreeze.Windmill.Rate,Rate: {0},"Windmill build tooltip, last line: {0} = rate (e.g. 0.17 hp/(m/s)³)"
 BeaverBreeze.Windmill.PerCubedSpeed,{0} hp/(m/s)³,"Windmill build tooltip, Realistic power: hp per cubed wind speed (power = this x speed³), like the water wheel's hp/m³/s"

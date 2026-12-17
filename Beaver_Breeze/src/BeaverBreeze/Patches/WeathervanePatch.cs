@@ -9,7 +9,8 @@ using UnityEngine.UIElements;
 namespace BeaverBreeze.Patches {
   /// <summary>
   /// The weathervane's panel shows the local wind at the vane in m/s and where it comes from ("Wind: 7.2 m/s
-  /// SW") instead of the global wind strength in percent.
+  /// SW") instead of the global wind strength in percent, and under it the smog at the vane ("Smog: 75 µg/m³",
+  /// left out while smog is off).
   /// </summary>
   [HarmonyPatch(typeof(WeathervaneFragment), nameof(WeathervaneFragment.UpdateFragment))]
   internal static class WeathervanePatch {
@@ -41,6 +42,12 @@ namespace BeaverBreeze.Patches {
       }
       var text = WindText.SpeedFrom(loc, wind.GetStrength(blockObject), wind.GetWindDirection(blockObject));
       label.text = loc.T("BeaverBreeze.Weathervane.Wind", text);
+      var smog = SmogService.Instance;
+      if (smog?.Simulation != null && blockObject.Positioned) {
+        // Beaver height in the middle of the vane, like the weather station.
+        var level = smog.SampleAt(BuildingBounds.Of(blockObject).GroundCenter);
+        label.text += "\n" + loc.T("BeaverBreeze.Weathervane.Smog", SmogText.Level(loc, level));
+      }
     }
 
   }
