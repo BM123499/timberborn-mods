@@ -375,7 +375,7 @@ namespace BeaverBreeze.Wind {
 
     private GpuAirFlow _gpu;
     private int _gpuWarmupLeft;
-    private bool _gpuUploadSolidity, _gpuUploadReference, _gpuReset;
+    private bool _gpuUploadSolidity, _gpuUploadReference, _gpuUploadPins, _gpuReset;
     private float _lastGpuReadback;
     private Stopwatch _gpuWarmupWatch;
 
@@ -402,7 +402,9 @@ namespace BeaverBreeze.Wind {
     private void ApplyGpuUploads() {
       if (_gpuUploadSolidity) {
         _gpu.UploadSolidity();
-        _gpu.UploadPins(_simulation.Pins);  // a room sealed or opened around a fan changes them
+      }
+      if (_gpuUploadSolidity || _gpuUploadPins) {
+        _gpu.UploadPins(_simulation.Pins);  // also after a room is sealed or opened around a fan
       }
       if (_gpuUploadReference) {
         _gpu.UploadReference();
@@ -414,7 +416,7 @@ namespace BeaverBreeze.Wind {
         _gpu.ResetToReference(AirScale);
         _gpuWarmupLeft = WarmupSteps;
       }
-      _gpuUploadSolidity = _gpuUploadReference = _gpuReset = false;
+      _gpuUploadSolidity = _gpuUploadReference = _gpuReset = _gpuUploadPins = false;
     }
 
     private void UpdateGpu(WindField sweep) {
@@ -465,12 +467,6 @@ namespace BeaverBreeze.Wind {
     private void StepGpu() {
       var steps = _pendingTicks * Math.Max(1, _settings.AirStepsPerTick.Value);
       _pendingTicks = 0;
-      // Not while the host is being updated on a worker: it rebalances the pins against the new solid cells.
-      var pins = _job == null || _job.IsCompleted ? TakeNewPins(_simulatedGrid) : null;
-      if (pins != null) {
-        _simulation.SetPins(pins);
-        _gpu.UploadPins(_simulation.Pins);
-      }
       if (steps > 0) {
         _gpu.Step(steps, LiveParams());
         PerfKit.Count("GPU air steps submitted", steps);
@@ -485,6 +481,22 @@ namespace BeaverBreeze.Wind {
           }
         }, WantPressure);
       }
+      PrepareNewPins();
+    }
+
+    // Balancing the pins floods the space around each fan (a few ms under large roofs): on a worker, uploaded when
+    // done. Only with no other host job, so neither replaces the other's upload.
+    private void PrepareNewPins() {
+      if (_job != null) {
+        return;
+      }
+      var pins = TakeNewPins(_simulatedGrid);
+      if (pins == null) {
+        return;
+      }
+      _gpuUploadPins = true;
+      var simulation = _simulation;
+      _job = Task.Run(() => simulation.SetPins(pins));
     }
 
     private int _restarts;
