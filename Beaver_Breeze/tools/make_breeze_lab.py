@@ -1,6 +1,9 @@
 """Builds the "BreezeLab" test save for Beaver Breeze from a fresh Timberborn save.
 
-Usage: python make_breeze_lab.py <base.timber> <out.timber>
+Usage: python make_breeze_lab.py <base.timber> <out.timber> [Folktails|IronTeeth]
+
+IronTeeth switches the save's faction and district centre and uses the Iron Teeth buildings; what Iron Teeth
+lacks (windmills, refineries, the carousel, lodges, contamination barriers) is left out, piles become industrial piles.
 
 Flat 256x256 map (ground top z = G) with: a tall wall, a wall with a gap, a hill, a tower,
 an exposed and a sheltered clean pond (evaporation), badwater pools and canals (smog), working
@@ -20,6 +23,8 @@ from datetime import datetime
 G = 4  # ground top (voxels z < G are solid)
 
 base_path, out_path = sys.argv[1], sys.argv[2]
+FACTION = sys.argv[3] if len(sys.argv) > 3 else "Folktails"
+assert FACTION in ("Folktails", "IronTeeth"), FACTION
 with zipfile.ZipFile(base_path) as z:
     world = json.loads(z.read("world.json"))
     files = {n: z.read(n) for n in z.namelist()}
@@ -435,6 +440,30 @@ for x, y in barriers:
         },
     })
 
+# Iron Teeth: the same buildings under their own templates; those it lacks are dropped (windmills, refinery,
+# carousel and what it needs, lodge, barrier), piles become industrial piles.
+IRON_TEETH_ONLY_FOLKTAILS = ("WindTurbine", "LargeWindTurbine", "Refinery", "Carousel", "DoubleLodge",
+                             "ContaminationBarrier", "Platform")
+IRON_TEETH_RENAMES = {"LargePile": "LargeIndustrialPile", "SmallPile": "SmallIndustrialPile"}
+OTHER_FACTION_GOODS = {"IronTeeth": {"Antidote", "Biofuel", "Book", "Bread", "Carrot", "Catalyst", "CattailCracker",
+                                     "CattailFlour", "CattailRoot", "Chestnut", "Dandelion", "GrilledChestnut",
+                                     "GrilledPotato", "GrilledSpadderdock", "MaplePastry", "MapleSyrup", "Paper",
+                                     "Potato", "PunchCard", "Spadderdock", "SunflowerSeeds", "Wheat",
+                                     "WheatFlour"}}
+if FACTION == "IronTeeth":
+    kept, dropped = [], {}
+    for e in entities:
+        name, _, fac = e["Template"].partition(".")
+        if fac == "Folktails":
+            if name in IRON_TEETH_ONLY_FOLKTAILS:
+                dropped[name] = dropped.get(name, 0) + 1
+                continue
+            e["Template"] = IRON_TEETH_RENAMES.get(name, name) + ".IronTeeth"
+        kept.append(e)
+    entities[:] = kept
+    for name, n in sorted(dropped.items()):
+        print(f"  left out for Iron Teeth: {n} x {name}")
+
 # Keep the settlement (district centre + beavers), lifted to the new ground height.
 for e in world["Entities"]:
     t = e["Template"]
@@ -443,6 +472,19 @@ for e in world["Entities"]:
         bx, by = c["BlockObject"]["Coordinates"]["X"], c["BlockObject"]["Coordinates"]["Y"]
         assert all(H[bx + i][by + j] == G for i in range(-2, 5) for j in range(-2, 5)), "DC area not flat"
         c["BlockObject"]["Coordinates"]["Z"] = G
+        if not t.endswith("." + FACTION):
+            # Same building; keep only the goods both factions share (the game adds the missing records on load).
+            e["Template"] = "DistrictCenter." + FACTION
+            keep = lambda good: good not in OTHER_FACTION_GOODS[FACTION]
+            dist = c.get("DistrictDistributionSetting", {})
+            dist["GoodDistributionSettings"] = [g for g in dist.get("GoodDistributionSettings", []) if keep(g["GoodId"])]
+            reg = c.get("DistrictGoodSamplingRegistry", {}).get("GoodSamplingRegistry", {})
+            reg["GoodSampleHistory"] = [g for g in reg.get("GoodSampleHistory", []) if keep(g["Good"])]
+            for registry in c.get("DistrictGoodsBalance", {}).values():
+                registry["Goods"] = [g for g in registry.get("Goods", []) if keep(g if isinstance(g, str) else
+                                                                                  g.get("Good", g.get("Id")))]
+            inv = c.get("Inventory:SimpleOutputInventory", {}).get("Storage", {})
+            inv["Goods"] = [g for g in inv.get("Goods", []) if keep(g["Good"])]
         entities.append(e)
     elif t in ("BeaverAdult", "BeaverChild"):
         c["Character"]["Position"]["Y"] = float(G)
@@ -485,6 +527,11 @@ s.pop("ExplosionService", None)
 
 s["CameraService"]["CameraState"]["Target"] = {"X": 76.0, "Y": float(G), "Z": 167.0}
 s["CameraService"]["CameraState"]["ZoomLevel"] = 8.0
+
+if FACTION != "Folktails":
+    s["FactionService"]["Id"] = FACTION
+    s["BuildEveryStructureAchievement"] = {"BuiltStructures": [f"DistrictCenter.{FACTION}"]}
+    s["BuildingUnlockingService"] = {"UnlockedBuildings": []}
 
 files["world.json"] = json.dumps(world, separators=(",", ":")).encode()
 meta = json.loads(files["save_metadata.json"])
