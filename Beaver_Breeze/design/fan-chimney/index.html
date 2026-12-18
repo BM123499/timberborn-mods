@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beaver Breeze fan and chimney mock-up</title>
+<meta name="claude:search" content="A 3D mock-up of fan and chimney building designs for the Beaver Breeze mod. Turn the camera, switch between Folktails and Iron Teeth, and compare three designs of each with a rough version of the current look. Low-poly model viewer on a tile grid.">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#cfdcd6;font:14px system-ui,sans-serif;color:#1f2a26}
+  canvas{display:block;touch-action:none}
+  #bar{position:fixed;left:10px;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+  button{pointer-events:auto;border:1px solid #3d4a42;background:#f3f1e8;color:#1f2a26;border-radius:4px;padding:6px 11px;font:inherit;cursor:pointer}
+  button.on{background:#3d4a42;color:#fff}
+  .gap{width:14px}
+  #aimbox{pointer-events:auto;display:flex;align-items:center;gap:6px;border:1px solid #3d4a42;background:#f3f1e8;border-radius:4px;padding:3px 10px}
+  #aimText{min-width:5.5em}
+  #note{position:fixed;left:10px;right:10px;bottom:8px;background:#f3f1e8e6;border-radius:4px;padding:7px 10px;pointer-events:none}
+  .tag{position:fixed;transform:translate(-50%,0);background:#f3f1e8e6;border-radius:4px;padding:2px 7px;white-space:nowrap;pointer-events:none;font-weight:600}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button data-f="0" class="on">Folktails</button><button data-f="1">Iron Teeth</button><span class="gap"></span>
+  <button data-v="all" class="on">All</button><button data-v="fan">Fans</button><button data-v="chimney">Chimneys</button><span class="gap"></span>
+  <button id="spin" class="on">Running</button><span class="gap"></span>
+  <label id="aimbox">Aim fan A <input id="aim" type="range" min="-45" max="45" step="5" value="0"> <output id="aimText">straight</output></label>
+</div>
+<div id="note">Drag to turn, wheel or pinch to zoom, right-drag to move. Squares are tiles. Fan: 1×1×2, blows toward the green arrow, shafts plug into the other three sides. Chimney: 1×1×6, smoke leaves the top.</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+const PALETTES = [
+  {wood:0x8a6a45, wood2:0x9d7c52, frame:0x4a3524, metal:0x8b8d88, dark:0x3a3d3c, accent:0xc9a15a, blade:0xa8865a, stone:0xb9b4a4, stone2:0xa49e8e, roof:0x6f5236, panel:0xa28252, post:0x4b3625, hub:0xd9d3c5},
+  {wood:0x5d4a3d, wood2:0x6b5546, frame:0x2b2a2a, metal:0x6f767a, dark:0x2e3235, accent:0xb5622f, blade:0x8d9396, stone:0x8a8780, stone2:0x77746e, roof:0x4a4d50, panel:0x625043, post:0x2c2b2b, hub:0xb9b6ad}
+];
+let P = PALETTES[0];
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfdcd6);
+const camera = new THREE.PerspectiveCamera(32, innerWidth/innerHeight, 0.1, 200);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a6450, 0.75));
+const sun = new THREE.DirectionalLight(0xfff1d6, 0.65);
+sun.position.set(6, 14, 9); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera, {left:-14, right:14, top:14, bottom:-14});
+scene.add(sun);
+
+// ---- primitives (units are tiles, y up, +z is the fan's front) ----
+const mats = {};
+const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({color:c, roughness:0.9, flatShading:true}));
+function add(g, geo, color, x=0, y=0, z=0) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+}
+const box = (g,c,w,h,d,x,y,z) => add(g, new THREE.BoxGeometry(w,h,d), c, x,y,z);
+const cyl = (g,c,rt,rb,h,x,y,z,n=12) => add(g, new THREE.CylinderGeometry(rt,rb,h,n), c, x,y,z);
+/** A disc or ring facing +z. */
+function disc(g,c,r,t,x,y,z,n=8) { const m = cyl(g,c,r,r,t,x,y,z,n); m.rotation.x = Math.PI/2; return m; }
+function ring(g,c,r,tube,x,y,z,n=16) { return add(g, new THREE.TorusGeometry(r,tube,4,n), c, x,y,z); }
+/** Open round shell along z (the duct of a fan). */
+function duct(g,c,rOut,rIn,len,x,y,z,n=16) {
+  const pts = [[rIn,-len/2],[rOut,-len/2],[rOut,len/2],[rIn,len/2],[rIn,-len/2]].map(p=>new THREE.Vector2(p[0],p[1]));
+  const m = add(g, new THREE.LatheGeometry(pts,n), c, x,y,z); m.rotation.x = Math.PI/2; m.material = mat(c); return m;
+}
+function gear(g,c,r,t,teeth) {
+  const q = new THREE.Group();
+  disc(q,c,r,t,0,0,0,teeth*2);
+  for (let i=0;i<teeth;i++) { const a=i/teeth*Math.PI*2, b=box(q,c,r*0.3,r*0.28,t, Math.cos(a)*r*1.08, Math.sin(a)*r*1.08, 0); b.rotation.z=a; }
+  disc(q,P.dark,r*0.3,t*1.5,0,0,0,8);
+  g.add(q); return q;
+}
+/** A gear lying flat; returns the part that turns. */
+function flatGear(g,c,r,t,teeth,x,y,z) {
+  const q = new THREE.Group(); q.position.set(x,y,z); q.rotation.x = Math.PI/2; g.add(q);
+  return gear(q,c,r,t,teeth);
+}
+/** Plank crate with frame: the footprint of the windmill box, so shafts look at home. */
+function crate(g, h) {
+  for (let i=0;i<5;i++) box(g, i%2?P.wood:P.wood2, 0.182,h-0.06,0.9, -0.364+i*0.182, h/2, 0);
+  for (const x of [-0.45,0.45]) for (const z of [-0.45,0.45]) box(g,P.frame,0.1,h,0.1,x,h/2,z);
+  for (const y of [0.05,h-0.05]) { for (const z of [-0.455,0.455]) box(g,P.frame,1,0.1,0.09,0,y,z); for (const x of [-0.455,0.455]) box(g,P.frame,0.09,0.1,0.82,x,y,0); }
+}
+/** Shaft sockets on left, right and back (the front blows). */
+function sockets(g, y) {
+  for (const [x,z,ry] of [[-0.48,0,-Math.PI/2],[0.48,0,Math.PI/2],[0,-0.48,Math.PI]]) {
+    const s = new THREE.Group(); s.position.set(x,y,z); s.rotation.y = ry;
+    disc(s,P.frame,0.19,0.04,0,0,0); disc(s,P.metal,0.13,0.06,0,0,0); disc(s,P.frame,0.055,0.08,0,0,0); g.add(s);
+  }
+}
+/** The windmill's box: slightly tapered, horizontal planks set back in a frame, an upright strap on each face and
+ *  a shaft socket on every side but the front. */
+function windmillBox(g, h) {
+  const q = new THREE.Group();
+  for (let i=0;i<4;i++) box(q,P.panel,0.84,(h-0.1)/4,0.84, 0, 0.05+(i+0.5)*(h-0.1)/4, 0);
+  for (const x of [-0.45,0.45]) for (const z of [-0.45,0.45]) box(q,P.post,0.1,h,0.1,x,h/2,z);
+  for (let i=0;i<4;i++) {
+    const side = new THREE.Group(); side.rotation.y = i*Math.PI/2;
+    for (const y of [0.05,h-0.05]) box(side,P.post,0.8,0.1,0.09,0,y,0.45);
+    box(side,P.post,0.11,h-0.2,0.05,0,h/2,0.43);
+    if (i) { disc(side,P.post,0.17,0.06,0,h/2,0.455); disc(side,P.hub,0.125,0.04,0,h/2,0.485); }  // side 0 blows
+    q.add(side);
+  }
+  q.updateMatrixWorld(true);  // taper: bake each part's place into its shape and draw it in toward the top
+  q.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld), a = geo.attributes.position;
+    for (let i=0;i<a.count;i++) { const k = 1 - 0.07*a.getY(i)/h; a.setX(i,a.getX(i)*k); a.setZ(i,a.getZ(i)*k); }
+    geo.computeVertexNormals();
+    add(g, geo, o.material.color.getHex());
+  });
+}
+/** Spinning rotor facing +z. */
+function rotor(g, r, blades, x,y,z, wide=1) {
+  const q = new THREE.Group(); q.position.set(x,y,z);
+  for (let i=0;i<blades;i++) {
+    const arm = new THREE.Group(); arm.rotation.z = i/blades*Math.PI*2;
+    const s = new THREE.Shape();
+    s.moveTo(-0.03,0.07); s.lineTo(0.03,0.07); s.lineTo(r*0.3*wide,r); s.lineTo(-r*0.3*wide,r*0.93); s.closePath();
+    const b = add(arm, new THREE.ExtrudeGeometry(s,{depth:0.022,bevelEnabled:false}), i%2?P.blade:P.wood2, 0,0,-0.011);
+    b.rotation.y = 0.42;
+    q.add(arm);
+  }
+  disc(q,P.frame,0.09,0.11,0,0,0.01); disc(q,P.accent,0.045,0.15,0,0,0.02);
+  g.add(q); spinners.push(q); return q;
+}
+
+// ---- fans ----
+const fans = {
+  "Today (rough)": g => {
+    crate(g,1); sockets(g,0.5);
+    for (const x of [-0.22,0.22]) for (const z of [-0.22,0.22]) { const l=box(g,P.frame,0.05,0.62,0.05,x*0.8,1.3,z*0.8); l.rotation.z=x*0.35; l.rotation.x=-z*0.35; }
+    cyl(g,P.wood,0.2,0.2,0.07,0,1.6,0); box(g,P.frame,0.14,0.14,0.34,0,1.7,0.02);
+    rotor(g,0.38,7,0,1.7,0.24);
+  },
+  "A · Ducted drum": g => {
+    windmillBox(g,0.9);
+    const head = new THREE.Group(); head.name = "#FanHead"; head.rotation.y = aim*Math.PI/180; g.add(head); heads.push(head);
+    // aiming: a toothed turntable, turned by a small pinion on the crate
+    flatGear(head,P.metal,0.34,0.06,24,0,0.93,0);
+    cyl(g,P.frame,0.025,0.025,0.1,0.325,0.95,0.325,8);
+    pinions.push(flatGear(g,P.accent,0.08,0.06,7,0.325,0.93,0.325)); pinions[pinions.length-1].name = "#FanPinion";
+    for (const x of [-0.28,0.28]) box(head,P.wood,0.11,0.3,0.34,x,1.11,0);
+    duct(head,P.wood2,0.45,0.385,0.42,0,1.5,0);
+    for (const z of [-0.19,0.19]) ring(head,P.frame,0.445,0.026,0,1.5,z);
+    for (let i=0;i<3;i++) { const t=box(head,P.frame,0.05,0.79,0.04,0,1.5,-0.19); t.rotation.z=i*Math.PI/3; }
+    // spinning: a shaft up the turning axis (so aiming never breaks the drive), then two gears to the axle
+    cyl(head,P.metal,0.03,0.03,0.48,0,1.17,0,8);
+    spinners.push(flatGear(head,P.accent,0.085,0.035,9,0,1.41,0)); spinners[spinners.length-1].name = "#FanCrown";
+    spinners.push(gear(head,P.accent,0.08,0.035,9)); spinners[spinners.length-1].position.set(0,1.5,-0.095); spinners[spinners.length-1].name = "#FanGear";
+    const axle = cyl(head,P.metal,0.028,0.028,0.34,0,1.5,-0.03,8); axle.rotation.x = Math.PI/2;
+    rotor(head,0.365,6,0,1.5,0.14,1.3).name = "#FanRotor";
+  },
+  "B · Tall housing": g => {
+    crate(g,1); sockets(g,0.5);
+    for (const x of [-0.42,0.42]) box(g,P.wood,0.12,0.92,0.7,x,1.46,-0.08);
+    for (let i=0;i<6;i++) box(g,P.wood2,0.72,0.07,0.06,0,1.09+i*0.15,-0.39);
+    for (const x of [-0.45,0.45]) for (const z of [-0.45,0.3]) box(g,P.frame,0.1,0.96,0.1,x,1.48,z);
+    for (const s of [-1,1]) { const r=box(g,P.roof,0.58,0.07,0.96,s*0.245,1.99,-0.05); r.rotation.z=-s*0.2; }
+    box(g,P.frame,0.09,0.1,0.98,0,2.05,-0.05);
+    rotor(g,0.37,8,0,1.47,0.14);
+    ring(g,P.metal,0.385,0.022,0,1.47,0.33);
+    for (const a of [0,Math.PI/2]) { const b=box(g,P.metal,0.78,0.025,0.025,0,1.47,0.33); b.rotation.z=a+Math.PI/4; }
+  },
+  "C · Geared mast": g => {
+    crate(g,1); sockets(g,0.5);
+    cyl(g,P.metal,0.17,0.2,0.08,0,1.04,0);
+    for (const x of [-0.14,0.14]) box(g,P.frame,0.09,0.55,0.13,x,1.33,-0.15);
+    cyl(g,P.metal,0.035,0.035,0.5,0,1.3,-0.15,8);
+    const big = new THREE.Group(); big.position.set(0,1.1,-0.15); big.rotation.x = Math.PI/2; g.add(big);
+    spinners.push(gear(big,P.accent,0.2,0.07,10));
+    box(g,P.wood,0.34,0.3,0.44,0,1.52,-0.1); box(g,P.frame,0.38,0.06,0.48,0,1.69,-0.1);
+    duct(g,P.frame,0.47,0.43,0.1,0,1.52,0.2);
+    rotor(g,0.41,5,0,1.52,0.2,1.35);
+  }
+};
+
+// ---- chimneys ----
+function mouthSmoke(g, y) {
+  const puffs = [];
+  for (let i=0;i<7;i++) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2,0), new THREE.MeshStandardMaterial({color:0xd8d2b0, transparent:true, flatShading:true, depthWrite:false}));
+    g.add(m); puffs.push(m);
+  }
+  smokes.push({puffs, y});
+}
+/** Side intakes: industry touching any side vents in here. */
+function intakes(g, half, y) {
+  for (let i=0;i<4;i++) {
+    const s = new THREE.Group(); s.rotation.y = i*Math.PI/2;
+    box(s,P.frame,0.42,0.36,0.06,0,y,half);
+    for (let k=-1;k<=1;k++) box(s,P.dark,0.32,0.055,0.08,0,y+k*0.095,half+0.005);
+    g.add(s);
+  }
+}
+const chimneys = {
+  "Today (rough)": g => {
+    cyl(g,P.stone,0.25,0.31,5.8,0,2.9,0,14); cyl(g,P.stone2,0.29,0.29,0.2,0,5.9,0,14);
+    cyl(g,P.dark,0.19,0.19,0.02,0,6.01,0,14); mouthSmoke(g,6.05);
+  },
+  "A · Stone and bands": g => {
+    box(g,P.stone2,1,0.18,1,0,0.09,0); box(g,P.stone,0.86,0.78,0.86,0,0.56,0); box(g,P.stone2,0.94,0.12,0.94,0,1.0,0);
+    intakes(g,0.43,0.54);
+    for (let i=0;i<8;i++) { const y=1.06+i*0.58, r=0.37-i*0.015; cyl(g,i%2?P.stone:P.stone2,r-0.015,r,0.58,0,y+0.29,0,8).rotation.y=Math.PI/8; }
+    for (const [y,r] of [[2.25,0.362],[3.95,0.317]]) cyl(g,P.dark,r,r,0.09,0,y,0,8).rotation.y=Math.PI/8;
+    cyl(g,P.stone2,0.34,0.28,0.18,0,5.79,0,8).rotation.y=Math.PI/8; cyl(g,P.frame,0.31,0.31,0.14,0,5.93,0,8).rotation.y=Math.PI/8;
+    cyl(g,P.frame,0.22,0.22,0.02,0,6.01,0,8); mouthSmoke(g,6.05);
+  },
+  "B · Timber braced": g => {
+    crate(g,1); intakes(g,0.49,0.5);
+    cyl(g,P.stone,0.25,0.29,4.9,0,3.45,0,10);
+    for (const x of [-1,1]) for (const z of [-1,1]) {
+      const a = new THREE.Vector3(x*0.43,1,z*0.43), b = new THREE.Vector3(x*0.23,4.6,z*0.23), d = b.clone().sub(a);
+      const leg = box(g,P.frame,0.085,d.length(),0.085,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);
+      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
+    }
+    for (const [y,h] of [[2.2,0.364],[3.4,0.297],[4.6,0.23]]) for (let i=0;i<4;i++) {
+      const s = new THREE.Group(); s.rotation.y=i*Math.PI/2; box(s,P.wood,h*2+0.09,0.08,0.05,0,y,h); g.add(s);
+    }
+    cyl(g,P.dark,0.29,0.29,0.14,0,5.9,0,10);
+    cyl(g,P.dark,0.21,0.21,0.02,0,5.98,0,10);
+    mouthSmoke(g,6.05);
+  },
+  "C · Riveted iron": g => {
+    box(g,P.stone2,1,0.2,1,0,0.1,0); box(g,P.stone,0.82,0.6,0.82,0,0.5,0); box(g,P.metal,0.9,0.1,0.9,0,0.85,0);
+    intakes(g,0.41,0.49);
+    for (let i=0;i<4;i++) {
+      const y=0.9+i*1.25;
+      cyl(g,P.metal,0.26,0.26,1.25,0,y+0.625,0,12); cyl(g,P.dark,0.31,0.31,0.1,0,y+1.22,0,12);
+      for (let k=0;k<8;k++) { const a=k/8*Math.PI*2; box(g,P.accent,0.035,0.035,0.035,Math.cos(a)*0.315,y+1.22,Math.sin(a)*0.315); }
+    }
+    cyl(g,P.accent,0.3,0.26,0.1,0,5.95,0,12); cyl(g,P.dark,0.22,0.22,0.02,0,6.01,0,12); mouthSmoke(g,6.05);
+  }
+};
+
+// ---- scene ----
+let root, spinners=[], smokes=[], tags=[], view="all", running=true, faction=0, aim=0, heads=[], pinions=[];
+function build() {
+  if (root) scene.remove(root);
+  tags.forEach(t=>t.el.remove()); tags=[]; spinners=[]; smokes=[]; heads=[]; pinions=[];
+  root = new THREE.Group(); scene.add(root);
+  P = PALETTES[faction];
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40,40), mat(0x7f9560));
+  ground.rotation.x=-Math.PI/2; ground.position.y=-0.01; ground.receiveShadow=true; root.add(ground);
+  const grid = new THREE.GridHelper(40,40,0x5f7248,0x6c8052); grid.position.set(0.5,0,0.5); root.add(grid);
+  const row = (set, z, shift=0) => Object.entries(set).forEach(([name,make],i) => {
+    const g = new THREE.Group(); g.position.set((i-1.5)*2 - 0.0, 0, z); g.position.x = Math.round(g.position.x) + shift; root.add(g); make(g);
+    const el = document.createElement("div"); el.className="tag"; el.textContent=name; document.body.appendChild(el);
+    tags.push({el, at: set === fans ? new THREE.Vector3(g.position.x, 0, z+0.95) : new THREE.Vector3(g.position.x, 6.7, z)});
+    if (set === fans) { // arrow: blowing side
+      const pivot = new THREE.Group(); g.add(pivot); if (name.startsWith("A")) { pivot.rotation.y = aim*Math.PI/180; heads.push(pivot); }
+      const a = add(pivot,new THREE.ConeGeometry(0.11,0.28,4),0x2f7d4a,0,0.03,0.82); a.rotation.x=Math.PI/2; a.scale.z=0.25;
+    }
+  });
+  if (view !== "chimney") row(fans, view==="all" ? 2 : 0);
+  if (view !== "fan") row(chimneys, view==="all" ? -3 : 0, view==="all" ? 1 : 0);
+}
+function frame() {
+  const aspect = innerWidth/innerHeight;
+  const [ty, width, height] = view==="fan" ? [0.9,10,4.4] : view==="chimney" ? [2.9,9.4,9.6] : [2.3,11,10.4];
+  const half = Math.tan(camera.fov*Math.PI/360);
+  const dist = Math.max(width/(2*half*aspect), height/(2*half));
+  controls.target.set(0,ty,0);
+  camera.position.set(dist*0.28, ty + dist*(view==="fan"?0.36:0.28), dist*0.9);
+  controls.update();
+}
+function mark(attr, val) { document.querySelectorAll(`[data-${attr}]`).forEach(b=>b.classList.toggle("on", b.dataset[attr]===val)); }
+document.querySelectorAll("button").forEach(b => b.onclick = () => {
+  if (b.dataset.f !== undefined) { faction=+b.dataset.f; mark("f",b.dataset.f); build(); }
+  else if (b.dataset.v) { view=b.dataset.v; mark("v",view); build(); frame(); }
+  else { running=!running; b.classList.toggle("on",running); b.textContent = running ? "Running" : "Stopped"; }
+});
+const aimInput = document.getElementById("aim");
+function setAim(v) { // positive = to the fan's left, as in the game
+  aim = v; aimInput.value = v; heads.forEach(h => h.rotation.y = v*Math.PI/180);
+  pinions.forEach(q => q.rotation.z = v*Math.PI/180*24/7);
+  document.getElementById("aimText").textContent = v ? Math.abs(v)+"° "+(v>0?"its left":"its right") : "straight";
+}
+aimInput.oninput = () => setAim(+aimInput.value);
+addEventListener("resize", () => { camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); frame(); });
+
+const [hv, hf, ha] = location.hash.slice(1).split("-");
+if (hv === "fan" || hv === "chimney") { view=hv; mark("v",view); }
+if (hf === "ironteeth") { faction=1; mark("f","1"); }
+build(); frame();
+if (ha === "aimed") setAim(45);
+
+const clock = new THREE.Clock();
+let time = 0;
+(function loop() {
+  const dt = Math.min(clock.getDelta(),0.05);
+  if (running) { time += dt; for (const s of spinners) s.rotation.z -= dt*5; } // clockwise from the front: blows forward
+  for (const {puffs,y} of smokes) puffs.forEach((m,i) => {
+    const t = (time*0.22 + i/puffs.length) % 1;
+    m.visible = running;
+    m.position.set(t*t*0.7, y + t*1.1, Math.sin(i*2.3)*0.12*t);
+    m.scale.setScalar(0.45 + t*1.1); m.material.opacity = 0.75*(1-t);
+  });
+  renderer.render(scene,camera);
+  for (const t of tags) {
+    const p = t.at.clone().project(camera);
+    t.el.style.left = (p.x+1)/2*innerWidth+"px"; t.el.style.top = (1-p.y)/2*innerHeight+"px";
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -122,47 +122,26 @@
   },
   "Children": {
     "#Finished": {
-      "Children": {
-        "Stack": {
-          "TimbermeshSpec": {
-            "Model": "Buildings/Food/Bakery/Bakery.Folktails.Model"
-          },
-          "TransformSpec": {
-            "Position": {
-              "X": -0.6000000000000001,
-              "Y": -3.8787878787878793,
-              "Z": -1.7000000000000002
+      "TimbermeshSpec": {
+        "Model": "Buildings/BeaverBreeze/Chimney/BreezeChimney.Folktails.Model"
+      },
+      "CollidersSpec": {
+        "BoxColliders": [
+          {
+            "Center": {
+              "X": 0.5,
+              "Y": 3.0,
+              "Z": 0.5
             },
-            "Rotation": {
-              "X": 0.0,
-              "Y": 0.0,
-              "Z": 0.0
-            },
-            "Scale": {
-              "X": 1.1,
-              "Y": 3.0303030303030307,
-              "Z": 1.1
+            "Size": {
+              "X": 0.9,
+              "Y": 6.0,
+              "Z": 0.9
             }
-          },
-          "CollidersSpec": {
-            "BoxColliders": [
-              {
-                "Center": {
-                  "X": 1.0,
-                  "Y": 2.2699999999999996,
-                  "Z": 2.0
-                },
-                "Size": {
-                  "X": 0.8181818181818181,
-                  "Y": 1.9799999999999998,
-                  "Z": 0.8181818181818181
-                }
-              }
-            ],
-            "SphereColliders": [],
-            "CapsuleColliders": []
           }
-        }
+        ],
+        "SphereColliders": [],
+        "CapsuleColliders": []
       }
     },
     "#Unfinished": {

@@ -37,7 +37,6 @@ namespace BeaverBreeze {
       MultiBind<IMaterialCollectionIdsProvider>().ToExisting<OtherFactionBuildings>();
       Bind<LocalAirStation>().AsTransient();
       Bind<FanAnimator>().AsTransient();
-      Bind<FanModel>().AsTransient();
       Bind<ChimneyModel>().AsTransient();
       Bind<FanAngle>().AsTransient();
       Bind<LocalAirFragment>().AsSingleton();
@@ -54,7 +53,6 @@ namespace BeaverBreeze {
       builder.AddDecorator<WeatherStation, LocalAirStation>();
       builder.AddDecorator<BreezeFanSpec, FanAngle>();
       builder.AddDecorator<BreezeFanSpec, FanAnimator>();
-      builder.AddDecorator<BreezeFanSpec, FanModel>();
       builder.AddDecorator<BreezeChimneySpec, ChimneyModel>();
       return builder.Build();
     }

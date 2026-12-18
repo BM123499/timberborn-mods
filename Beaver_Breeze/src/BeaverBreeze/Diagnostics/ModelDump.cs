@@ -37,7 +37,7 @@ namespace BeaverBreeze.Diagnostics {
         try {
           preview = previewFactory.Create(spec).GameObject;
           var model = preview.GetComponent<BuildingModel>()?.FinishedModel?.transform
-                      ?? ModelCutter.FindChild(preview.transform, "#Finished");
+                      ?? Buildings.ModelParts.Find(preview.transform, "#Finished");
           if (model == null) {
             log.Append($"  {template}: no finished model\n");
             continue;
