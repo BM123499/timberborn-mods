@@ -51,16 +51,16 @@ namespace BeaverBreeze.Settings.Sections {
       // Energy over the weather (strength uniform 0-1, no gusts) vs vanilla, from WindmillPower: rotor reading the
       // weather 0.52-0.54, 1.3x the weather 1.06-1.12, 1.4x 1.21-1.27; full power at 0.7 (8.4 m/s) with max 100:
       // 0.99-1.03. Speeds in m/s (WindUnits: the strongest weather = 12 m/s).
-      WindmillFullPowerSpeed = Slider("WindmillFullPowerSpeed", 12, 6, 18, Describe(
+      WindmillFullPowerSpeed = Slider("WindmillFullPowerSpeed", 10, 6, 18, Describe(
           "Full power at wind (m/s)",
           "Wind on the rotor for max power.\n"
           + "12 = the strongest weather.\n"
           + "8 = about vanilla's energy (max output 100).",
           Realistic));
-      WindmillMaxOutputPercent = Slider("WindmillMaxOutputPercent", 150, 100, 200, Describe(
+      WindmillMaxOutputPercent = Slider("WindmillMaxOutputPercent", 100, 100, 200, Describe(
           "Max output (%)",
           "Past full power, windmills keep gaining up to this share of max power.\n"
-          + "At 150, a rotor in 30% more wind makes about vanilla's energy.\n"
+          + "With full power at 12, 150 gives a rotor in 30% more wind about vanilla's energy.\n"
           + "100 = never above max power.",
           Realistic));
       // 10% slows the air through the rotor to about 77%, near a real turbine's 67-75% (WindmillPowerReport).
@@ -199,17 +199,17 @@ namespace BeaverBreeze.Settings.Sections {
 
   public class SmogEffectsSection : BreezeSettingsSection {
 
-    public readonly RangeIntModSetting SmogHarmfulLevel, SmogDiscomfortPercent, SmogIndoorPercent, SmogSoilPercent,
+    public readonly RangeIntModSetting SmogHarmfulLevel, SmogSoilLevel, SmogDiscomfortPercent, SmogIndoorPercent, SmogSoilPercent,
                                        SmogWaterPercent, SmogBeaverRatePercent;
 
     public SmogEffectsSection(GameplaySettingsStore store, ModSettingsOwnerRegistry registry, ModRepository mods,
                               SmogSection smog)
         : base(store, registry, mods, 5, "SmogEffects") {
       // µg/m³ (SmogUnits). A new key: the old "SmogHarmfulPercent" (share of the thickest smog) isn't carried over.
-      SmogHarmfulLevel = Slider("SmogHarmfulLevel", 75, 5, 250, Describe(
+      SmogHarmfulLevel = Slider("SmogHarmfulLevel", 100, 5, 250, Describe(
           "Harmful from (µg/m³)",
           "Below this, smog is a faint haze. The thickest smog, at its source, is 500 µg/m³.\n"
-          + "From it on, it uses up Fresh air, contaminates soil and can make beavers ill (hardcore).", smog.IsOn));
+          + "From it on, it uses up Fresh air and can make beavers ill (hardcore).", smog.IsOn));
       SmogDiscomfortPercent = Slider("SmogDiscomfortPercent", 100, 0, 200, Describe(
           "Uses up Fresh air (%)",
           "How fast smog uses up Fresh air. 100 = about 4 hours in thick smog (500 µg/m³).\n"
@@ -219,10 +219,16 @@ namespace BeaverBreeze.Settings.Sections {
           "Gets inside buildings (%)",
           "Share of the outside smog beavers breathe indoors.\n"
           + "0 = buildings are safe, 100 = like outdoors.", smog.IsOn));
+      // µg/m³ (SmogUnits). Crops and trees die after 5-7 hours on contaminated soil, so soil needs thicker smog than
+      // the harmful level: Fresh air takes about 36 hours to run out at 150.
+      SmogSoilLevel = Slider("SmogSoilLevel", 150, 5, 400, Describe(
+          "Soil contaminated from (µg/m³)",
+          "Below this, smog leaves soil clean. Crops and trees die within hours on contaminated soil.\n"
+          + "Lower = soil suffers in thinner smog.", smog.IsOn));
       SmogSoilPercent = Slider("SmogSoilPercent", 50, 0, 100, Describe(
           "Contaminates soil (%)",
           "Soil contamination under the thickest smog (500 µg/m³); less under thinner smog, none below "
-          + "the harmful level.\n"
+          + "\"Soil contaminated from\".\n"
           + "Contamination barriers protect it.\n"
           + "0 = off.", smog.IsOn));
       SmogWaterPercent = Slider("SmogWaterPercent", 100, 0, 300, Describe(

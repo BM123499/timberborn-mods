@@ -8,11 +8,11 @@
         "Amount": 12
       },
       {
-        "Id": "MetalBlock",
+        "Id": "ScrapMetal",
         "Amount": 6
       }
     ],
-    "ScienceCost": 320,
+    "ScienceCost": 150,
     "PlaceFinished": false,
     "FinishableWithBeaversOnSite": false,
     "DrawRangeBoundsOnIt": false

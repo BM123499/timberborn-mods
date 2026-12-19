@@ -77,6 +77,7 @@ namespace BeaverBreeze.Settings {
     public ModSetting<int> SmogHarmfulLevel => _smogEffects.SmogHarmfulLevel;  // µg/m³
     public ModSetting<int> SmogDiscomfortPercent => _smogEffects.SmogDiscomfortPercent;
     public ModSetting<int> SmogIndoorPercent => _smogEffects.SmogIndoorPercent;
+    public ModSetting<int> SmogSoilLevel => _smogEffects.SmogSoilLevel;  // µg/m³
     public ModSetting<int> SmogSoilPercent => _smogEffects.SmogSoilPercent;
     public ModSetting<int> SmogWaterPercent => _smogEffects.SmogWaterPercent;
     public ModSetting<int> SmogBeaverRatePercent => _smogEffects.SmogBeaverRatePercent;

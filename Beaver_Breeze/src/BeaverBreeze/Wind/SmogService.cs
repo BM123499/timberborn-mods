@@ -50,7 +50,6 @@ namespace BeaverBreeze.Wind {
         { "Refinery", 0.6f },
         { "GreaseFactory", 0.6f },
         { "Metalsmith", 0.3f },
-        { "IndustrialLumberMill", 0.3f },
     };
 
     // Rates per tick, and how a tick splits into steps: Core/AirFlow/SmogTuning.
@@ -183,6 +182,9 @@ namespace BeaverBreeze.Wind {
     /// <summary>
     /// Smog level from which it harms (Fresh air, illness, soil) and shows clearly (setting "Harmful from", in µg/m³).
     /// </summary>
+    /// <summary>Smog level from which it contaminates soil (setting "Soil contaminated from", µg/m³).</summary>
+    public float SoilLevel => Mathf.Clamp(SmogUnits.ToLevel(_settings.SmogSoilLevel.Value), 0.01f, 0.99f);
+
     public float HarmfulLevel => Mathf.Clamp(SmogUnits.ToLevel(_settings.SmogHarmfulLevel.Value), 0.01f, 0.99f);
 
     /// <summary>Beaver contamination rate relative to badwater (0 = off).</summary>
@@ -844,7 +846,10 @@ namespace BeaverBreeze.Wind {
     /// </summary>
     private static float DepositPerSubstep(SmogSimulation smog, int cell, float air, float target, float contamination,
                                            float depth, float balance, float dirties) {
-      var limit = balance > 0f ? Mathf.Min(1f, SmogTuning.WaterSaturation * air / balance) : SmogTuning.WaterSaturation;
+      // The limit never rises above the thickest smog's (balance level 1): a lower "From badwater" must not let industry
+      // smog contaminate water more than the setting says.
+      var limit = balance > 0f ? Mathf.Min(1f, SmogTuning.WaterSaturation * air / Mathf.Max(balance, 1f))
+                               : SmogTuning.WaterSaturation;
       var gap = limit - contamination;
       if (gap <= 0f) {
         return 0f;
@@ -909,8 +914,8 @@ namespace BeaverBreeze.Wind {
       int columns = _soilColumns;
       int[] index = _soilIndex;
       float[] xs = _soilX, ys = _soilY, zs = _soilZ;
-      // Threshold like badwater's: smog below the harmful level leaves soil clean, above it scales from 0 to 1.
-      var threshold = HarmfulLevel;
+      // Threshold like badwater's: smog below the soil level leaves soil clean, above it scales from 0 to 1.
+      var threshold = SoilLevel;
       var scale = factor / (1f - threshold);
       _soilJob = Task.Run(() => {
         Array.Clear(soil, 0, soil.Length);
