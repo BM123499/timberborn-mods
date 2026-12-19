@@ -41,9 +41,12 @@ Building.BreezeChimney.DisplayName,Tall Chimney,Beaver Breeze: vents the smog of
 Building.BreezeChimney.Description,"Buildings touching it that make smog vent it from its top, high above homes and fields.
 Select it to see which buildings use it.",
 Building.BreezeScrubber.DisplayName,Air Scrubber,Beaver Breeze: powered filter that takes smog out of the air around it
-Building.BreezeScrubber.Description,"Pulls the air around it through a charcoal filter and takes the smog out, about 3 tiles around.
-Needs power. It blows no air of its own.",
-BeaverBreeze.Scrubber.Cleaning,Cleaning the air at {0},{0} = percent of full power
+Building.BreezeScrubber.Description,"Draws air in through its open sides, filters out all the smog and blows clean air out of its top.
+A side that is blocked draws nothing; a blocked top stops it.
+Needs power. Windmills nearby are not affected.",
+BeaverBreeze.Scrubber.Cleaning,"Drawing air in through {0} side(s) at {1} power
+Smog in: {2} µg/m³, taking out about {3} µg/s","{0} = open sides, {1} = percent of full power, {2} = smog drawn in, {3} = smog taken out"
+BeaverBreeze.Scrubber.Blocked,Blocked: no open side or no open air above it,
 BeaverBreeze.Scrubber.Off,"Not cleaning (no power, or paused)",
 BeaverBreeze.Chimney.Connected,Venting: {0},{0} = names of the industry buildings using this chimney
 BeaverBreeze.Chimney.None,No smoke-making building touching this chimney,

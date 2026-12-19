@@ -126,7 +126,9 @@ namespace BeaverBreeze.Wind {
     private sealed class Scrubber {
       public BreezeScrubberSpec Spec;
       public MechanicalBuilding Mechanical;
-      public float Working;
+      /// <summary>Share of its power it works at; open sides it draws from; smog it takes in (µg/m³) and takes out (µg/s).</summary>
+      public float Working, Intake, Rate;
+      public int Sides;
     }
     private static readonly List<BlockObject> NoEmitters = new();
 
@@ -529,78 +531,80 @@ namespace BeaverBreeze.Wind {
     private float UptakeScale => Mathf.Max(PlantUptakeScale, _scrubbing ? 1f : 0f);
 
     /// <summary>
-    /// Working air scrubbers: cells within Reach tiles take in smog like fully covered plant cells (a negative
-    /// source, stronger at the centre), in proportion to the scrubber's power. Sets Working for the panel.
+    /// Working air scrubbers (FanService pins their airflow: in at the open sides, out of the roof): the smog in
+    /// their own cells is taken out every step (a source so negative the cell empties), so the air that leaves is
+    /// clean. Also measures, from the smog beside the open sides and the speed of the air drawn in, what each one
+    /// takes out (Scrubber.Intake, Rate) for its panel.
     /// </summary>
     private void BuildScrubbers(SmogSimulation smog) {
       _scrubbing = false;
-      var withoutPower = _settings.Debug(_settings.FansWithoutPower);
-      foreach (var scrubber in _scrubbers.Values) {
-        scrubber.Working = 0f;
+      if (_scrubbers.Count == 0) {
+        return;
       }
+      var grid = smog.Grid;
+      var withoutPower = _settings.Debug(_settings.FansWithoutPower);
+      var live = _settings.LiveAirFlow.Value;
       foreach (var pair in _scrubbers) {
         var blockObject = pair.Key;
         var scrubber = pair.Value;
-        if (!blockObject || !blockObject.Positioned) {
+        scrubber.Working = 0f;
+        scrubber.Sides = 0;
+        scrubber.Intake = scrubber.Rate = 0f;
+        if (!live || !blockObject || !blockObject.Positioned) {
           continue;
         }
         var power = withoutPower ? 1f
             : scrubber.Mechanical != null && scrubber.Mechanical.ActiveAndPowered
                 ? Mathf.Clamp01(scrubber.Mechanical.Efficiency) : 0f;
-        if (power <= 0f) {
+        var speed = Mathf.Round(scrubber.Spec.Draw * power * 20f) / 20f;
+        if (speed <= 0f) {
           continue;
         }
+        var b = BuildingBounds.Of(blockObject);
+        var draw = new ScrubberDraw {
+            Cx = grid.CellX(b.Min.x), Cy = grid.CellY(b.Min.y), Z0 = grid.CellZ(b.Min.z), Z1 = grid.CellZ(b.Max.z),
+            Speed = speed,
+        };
+        ScrubberPins.Intakes(grid, draw, _intakes);
         scrubber.Working = power;
-        _scrubbing = true;
-      }
-      if (!_scrubbing) {
-        return;
-      }
-      var grid = smog.Grid;
-      var sources = smog.Sources;
-      var uptake = UptakeScale;
-      foreach (var pair in _scrubbers) {
-        var scrubber = pair.Value;
-        if (scrubber.Working <= 0f) {
-          continue;
+        if (_intakes.Count == 0) {
+          continue;  // every side blocked, or the roof: no air goes through
         }
-        var b = BuildingBounds.Of(pair.Key);
-        var reach = Mathf.Max(1, scrubber.Spec.Reach);
-        var centre = new Vector3((b.Min.x + b.Max.x + 1) * 0.5f, (b.Min.y + b.Max.y + 1) * 0.5f, b.Min.z + 1f);
-        var half = reach + grid.CellSize;
-        var x0 = grid.CellX(Mathf.FloorToInt(centre.x - half));
-        var x1 = grid.CellX(Mathf.CeilToInt(centre.x + half));
-        var y0 = grid.CellY(Mathf.FloorToInt(centre.y - half));
-        var y1 = grid.CellY(Mathf.CeilToInt(centre.y + half));
-        var z0 = grid.CellZ(Mathf.FloorToInt(centre.z - half));
-        var z1 = grid.CellZ(Mathf.CeilToInt(centre.z + half));
-        for (var cz = z0; cz <= z1; cz++) {
-          for (var cy = y0; cy <= y1; cy++) {
-            for (var cx = x0; cx <= x1; cx++) {
-              var offset = new Vector3((cx + 0.5f) * grid.CellSize - centre.x, (cy + 0.5f) * grid.CellSize - centre.y,
-                                       grid.BaseZ + (cz + 0.5f) * grid.LayerHeight - centre.z);
-              var distance = offset.magnitude;
-              if (distance > half) {
-                continue;
-              }
-              var i = grid.Index(cx, cy, cz);
-              if (smog.Air.IsSolid(i) || smog.WaterEvaporation[i] != 0f || smog.WaterTargets[i] != 0f) {
-                continue;
-              }
-              var cover = scrubber.Working * (1f - 0.6f * distance / half) / uptake;
-              if (-cover < sources[i]) {
-                Track(smog, i);
-                sources[i] = -Mathf.Min(1f, cover);
-              }
-            }
+        _scrubbing = true;
+        var levels = draw.Z1 - draw.Z0 + 1;
+        scrubber.Sides = _intakes.Count / levels;
+        var metersPerSecond = speed * WindUnits.AverageStrength * WindUnits.MetersPerSecondAtFullStrength;
+        var area = grid.CellSize * grid.LayerHeight;
+        var sum = 0f;
+        foreach (var (x, y, z) in _intakes) {
+          sum += SmogUnits.ToMicrograms(smog.Concentration(x, y, z));
+        }
+        scrubber.Intake = sum / _intakes.Count;
+        scrubber.Rate = sum * metersPerSecond * area;
+        for (var cz = draw.Z0; cz <= draw.Z1; cz++) {
+          var i = grid.Index(draw.Cx, draw.Cy, cz);
+          if (smog.Air.IsSolid(i) || smog.WaterEvaporation[i] != 0f || smog.WaterTargets[i] != 0f) {
+            continue;
           }
+          Track(smog, i);
+          smog.Sources[i] = EmptyCell;
         }
       }
     }
 
-    /// <summary>The share (0..1) of its power an air scrubber works at (0 = not cleaning). Main thread.</summary>
+    /// <summary>A source so negative that its cell is emptied each step, whatever the uptake setting.</summary>
+    private const float EmptyCell = -1000f;
+
+    private readonly List<(int X, int Y, int Z)> _intakes = new();
+
+    /// <summary>The share (0..1) of its power an air scrubber works at (0 = no power). Main thread.</summary>
     public float ScrubbingFraction(BlockObject blockObject) =>
         blockObject && _scrubbers.TryGetValue(blockObject, out var scrubber) ? scrubber.Working : 0f;
+
+    /// <summary>What a working air scrubber takes out: open sides, smog going in (µg/m³), smog taken out (µg/s).</summary>
+    public (int Sides, float Intake, float Rate) ScrubbingOf(BlockObject blockObject) =>
+        blockObject && _scrubbers.TryGetValue(blockObject, out var scrubber)
+            ? (scrubber.Sides, scrubber.Intake, scrubber.Rate) : (0, 0f, 0f);
 
     /// <summary>Plant cells (negative source = cover), except where a source or water already is.</summary>
     private void BuildPlants(SmogSimulation smog) {

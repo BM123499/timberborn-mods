@@ -123,14 +123,14 @@ def chimney(faction):
 
 
 # ---- Air Scrubber (both): 1x1x2, powered. A filter bed behind louvres and a small rotor on top; it takes the smog
-# out of the air around it (Wind/SmogService, BreezeScrubberSpec.Reach tiles).
+# out of the air it draws in through its open sides and blows out of its roof (Wind/FanService, Wind/SmogService).
 def scrubber(faction):
     finished = own_model("Scrubber", faction, [((0.5, 0.5, 0.5), (1, 1, 1)), ((0.5, 1.5, 0.5), (0.9, 1.0, 0.9))])
     blocks = [block(SOLID, "GroundOrStackable"), block("Middle")]
     transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Down, Left, Up, Right, Bottom",
                   "ReverseRotation": False}]
     extra = {
-        "BreezeScrubberSpec": {"Reach": 3},
+        "BreezeScrubberSpec": {"Draw": 0.4},
         "BreezeWindTransparentSpec": {},
         "MechanicalBuildingSpec": {},
         "MechanicalNodeSpec": {"PowerOutput": 0, "PowerInput": 100, "IsShaft": False},

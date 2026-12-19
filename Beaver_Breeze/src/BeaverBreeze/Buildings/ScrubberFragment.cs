@@ -57,9 +57,11 @@ namespace BeaverBreeze.Buildings {
       }
       _root.ToggleDisplayStyle(true);
       var working = SmogService.Instance.ScrubbingFraction(_scrubber);
-      _label.text = working > 0f
-          ? _loc.T(LocKey + "Cleaning", (working * 100f).ToString("0") + "%")
-          : _loc.T(LocKey + "Off");
+      var (sides, intake, rate) = SmogService.Instance.ScrubbingOf(_scrubber);
+      _label.text = working <= 0f ? _loc.T(LocKey + "Off")
+          : sides == 0 ? _loc.T(LocKey + "Blocked")
+          : string.Format(_loc.T(LocKey + "Cleaning"), sides, (working * 100f).ToString("0") + "%",
+                        intake.ToString("0"), rate.ToString("0"));
     }
 
   }
