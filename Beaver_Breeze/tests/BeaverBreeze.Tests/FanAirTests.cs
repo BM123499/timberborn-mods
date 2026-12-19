@@ -166,6 +166,75 @@ namespace BeaverBreeze.Tests {
     private static WindGrid Open() => Grid(60, 30, 8, (x, y, z) => Ground(x, y, z) || FanBody(x, y, z));
 
     [Fact]
+    public void Report_FanReach_TwoLevelsBeforeOneLevelNow() {
+      WindGrid Long() => Grid(100, 30, 8, (x, y, z) => Ground(x, y, z) || FanBody(x, y, z));
+      FanJet Jet(int levels, float speed) {
+        var j = FanJet.Axis(FanX + 1, FanY, 2, 1, 0, 15, speed);
+        j.Levels = levels;
+        return j;
+      }
+      var before = Run(Long(), 1500, fans: Jet(2, 2.5f));
+      var now = Run(Long(), 1500, fans: Jet(1, 3.5f));
+      const int outlet = FanX + 1;
+      _out.WriteLine("distance  before(2 lv, 2.5)  now(1 lv, 3.5)   speed on the fan's head level, average-wind units");
+      foreach (var d in new[] { 0, 2, 4, 6, 8, 10, 15, 20, 25, 30, 40 }) {
+        _out.WriteLine($"{d,5}  {Vx(before, outlet + d, FanY, 2),12:F2}  {Vx(now, outlet + d, FanY, 2),16:F2}");
+      }
+      foreach (var (name, air) in new[] { ("before", before), ("now", now) }) {
+        var reach = 0;
+        for (var d = 0; d < 80; d++) {
+          if (Vx(air, outlet + d, FanY, 2) >= 0.5f) {
+            reach = d;
+          }
+        }
+        _out.WriteLine($"{name}: still at least 0.5 (3 m/s) {reach} tiles out");
+        var wide = 0;
+        for (var dy = 0; dy < 10; dy++) {
+          if (Vx(air, outlet + 8, FanY + dy, 2) >= 0.25f) {
+            wide = dy;
+          }
+        }
+        _out.WriteLine($"{name}: 8 tiles out, at least 0.25 up to {wide} tiles to the side; "
+                       + $"height: z=1 {Vx(air, outlet + 8, FanY, 1):F2}, z=2 {Vx(air, outlet + 8, FanY, 2):F2}, "
+                       + $"z=3 {Vx(air, outlet + 8, FanY, 3):F2}, z=4 {Vx(air, outlet + 8, FanY, 4):F2}");
+      }
+    }
+
+    [Fact]
+    public void Report_FanReach_InWind() {
+      WindGrid Long() => Grid(110, 40, 8, (x, y, z) => Ground(x, y, z) || FanBody(x, y, z));
+      const int outlet = FanX + 1;
+      // The fan never slows a tailwind (FanService.WithTailwind): its outlet is pinned at the larger of its own
+      // speed and the weather's wind along it.
+      FanJet Jet(int levels, float speed, float wind, float angle) {
+        var j = FanJet.Axis(outlet, FanY, 2, 1, 0, 15, Math.Max(speed, (float) Math.Round(wind * Math.Cos(angle) * 20) / 20));
+        j.Levels = levels;
+        return j;
+      }
+      foreach (var (name, wind, angle) in new[] {
+          ("tailwind 1.0 (6 m/s)", 1f, 0f), ("headwind 1.0 (6 m/s)", 1f, (float) Math.PI),
+          ("crosswind 1.0 (6 m/s)", 1f, (float) Math.PI / 2), ("headwind 2.0 (12 m/s)", 2f, (float) Math.PI) }) {
+        var runs = new[] {
+            ("before", Run(Long(), 1500, wind, angle, Jet(2, 2.5f, wind, angle))),
+            ("now", Run(Long(), 1500, wind, angle, Jet(1, 3.5f, wind, angle))) };
+        _out.WriteLine($"--- {name}: speed along the jet axis on the head level (what the wind alone gives there: "
+                       + $"{Vx(runs[0].Item2, outlet + 70, FanY, 2):F2})");
+        foreach (var (label, air) in runs) {
+          var ambient = Vx(air, outlet + 70, FanY, 2);
+          var row = string.Join("  ", new[] { 0, 5, 10, 15, 20, 25, 30, 40 }
+              .Select(d => $"{d}:{Vx(air, outlet + d, FanY, 2):F2}"));
+          var gain = 0;
+          for (var d = 0; d < 70; d++) {
+            if (Vx(air, outlet + d, FanY, 2) - ambient >= 0.5f) {
+              gain = d;
+            }
+          }
+          _out.WriteLine($"{label,7}: {row}   -> 3 m/s above the wind's until {gain} tiles");
+        }
+      }
+    }
+
+    [Fact]
     public void Fan_ReachesAboutTenTiles() {
       var a = Run(Open(), fans: Fan());
       const int outlet = FanX + 1;
