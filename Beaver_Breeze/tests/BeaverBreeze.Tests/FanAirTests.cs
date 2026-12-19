@@ -343,17 +343,17 @@ namespace BeaverBreeze.Tests {
     [Fact]
     public void Scrubber_DrawsAirInAtOpenSidesAndOutOfTheRoof() {
       var g = Grid(20, 20, 8, (x, y, z) => z == 0);
-      var s = new ScrubberDraw { Cx = 10, Cy = 10, Z0 = 1, Z1 = 2, Speed = 0.4f };
+      var s = new ScrubberDraw { Cx = 10, Cy = 10, Z0 = 2, Z1 = 2, Speed = 0.8f };
       var pins = new List<FacePin>();
       ScrubberPins.Add(g, new[] { s }, pins);
-      Assert.Equal(9, pins.Count);  // 4 sides x 2 levels, and the roof
+      Assert.Equal(5, pins.Count);  // 4 sides, and the roof
       Assert.Equal(3.2f, pins.Find(p => p.Axis == 2u).Flow, 3);
 
       // A wall on one side: that side draws nothing, and the roof's flow follows.
-      var walled = Grid(20, 20, 8, (x, y, z) => z == 0 || x == 9 && z is 1 or 2);
+      var walled = Grid(20, 20, 8, (x, y, z) => z == 0 || x == 9 && z == 2);
       pins.Clear();
       ScrubberPins.Add(walled, new[] { s }, pins);
-      Assert.Equal(7, pins.Count);
+      Assert.Equal(4, pins.Count);
       Assert.Equal(2.4f, pins.Find(p => p.Axis == 2u).Flow, 3);
 
       // A blocked roof stops it altogether; so does a scrubber with no open side.
@@ -367,7 +367,7 @@ namespace BeaverBreeze.Tests {
     public void Scrubber_BlowsAnUpdraftAbove() {
       var g = Grid(30, 30, 12, (x, y, z) => z == 0);
       var pins = new List<FacePin>();
-      ScrubberPins.Add(g, new[] { new ScrubberDraw { Cx = 15, Cy = 15, Z0 = 1, Z1 = 2, Speed = 0.4f } }, pins);
+      ScrubberPins.Add(g, new[] { new ScrubberDraw { Cx = 15, Cy = 15, Z0 = 2, Z1 = 2, Speed = 0.8f } }, pins);
       var p = AirFlowParams.Default;
       p.ReferenceScale = 0f;
       var air = new AirFlowSimulation(g, p);
@@ -378,7 +378,7 @@ namespace BeaverBreeze.Tests {
         air.Step(parallel: false);
       }
       air.Velocity(15, 15, 5, out _, out _, out var up);
-      air.Velocity(12, 15, 1, out var inward, out _, out _);
+      air.Velocity(12, 15, 2, out var inward, out _, out _);
       _out.WriteLine($"3 cells above: {up:F2} up; 3 cells to the left at the intake level: {inward:F2} toward it");
       Assert.True(up > 0.5f, $"up {up:F2}");
       Assert.True(inward > 0f, $"inward {inward:F2}");

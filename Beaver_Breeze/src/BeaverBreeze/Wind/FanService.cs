@@ -389,8 +389,8 @@ namespace BeaverBreeze.Wind {
         }
         var b = BuildingBounds.Of(blockObject);
         _draws.Add(new ScrubberDraw {
-            Cx = grid.CellX(b.Min.x), Cy = grid.CellY(b.Min.y), Z0 = grid.CellZ(b.Min.z), Z1 = grid.CellZ(b.Max.z),
-            Speed = speed,
+            Cx = grid.CellX(b.Min.x), Cy = grid.CellY(b.Min.y), Z0 = grid.CellZ(b.Max.z), Z1 = grid.CellZ(b.Max.z),
+            Speed = speed,  // the upper level only: the base is the solid crate
         });
       }
     }

@@ -163,7 +163,7 @@
     }
   },
   "BreezeScrubberSpec": {
-    "Draw": 0.4
+    "Draw": 0.8
   },
   "BreezeWindTransparentSpec": {},
   "MechanicalBuildingSpec": {},

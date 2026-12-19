@@ -130,7 +130,7 @@ def scrubber(faction):
     transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Down, Left, Up, Right, Bottom",
                   "ReverseRotation": False}]
     extra = {
-        "BreezeScrubberSpec": {"Draw": 0.4},
+        "BreezeScrubberSpec": {"Draw": 0.8},
         "BreezeWindTransparentSpec": {},
         "MechanicalBuildingSpec": {},
         "MechanicalNodeSpec": {"PowerOutput": 0, "PowerInput": 100, "IsShaft": False},

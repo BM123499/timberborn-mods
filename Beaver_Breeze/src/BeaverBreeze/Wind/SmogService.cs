@@ -562,7 +562,7 @@ namespace BeaverBreeze.Wind {
         }
         var b = BuildingBounds.Of(blockObject);
         var draw = new ScrubberDraw {
-            Cx = grid.CellX(b.Min.x), Cy = grid.CellY(b.Min.y), Z0 = grid.CellZ(b.Min.z), Z1 = grid.CellZ(b.Max.z),
+            Cx = grid.CellX(b.Min.x), Cy = grid.CellY(b.Min.y), Z0 = grid.CellZ(b.Max.z), Z1 = grid.CellZ(b.Max.z),
             Speed = speed,
         };
         ScrubberPins.Intakes(grid, draw, _intakes);
