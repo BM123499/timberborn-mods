@@ -20,10 +20,10 @@ MATERIALS = {
                   'metal': 'BaseMetal', 'dark': 'BaseMetal', 'accent': 'BaseWood_LightBrown',
                   'blade': 'BaseWood_LightBrown', 'stone': 'Plaster_White', 'stone2': 'Plaster_White',
                   'panel': 'BaseWood_LightBrown#panel', 'post': 'BaseWood_Brown#post', 'hub': 'BaseWood_White#hub'},
-    'IronTeeth': {'wood': 'BaseWood_DarkBrown', 'wood2': 'BaseWood_DarkBrown', 'frame': 'BaseMetal',
+    'IronTeeth': {'wood': 'Plaster_White', 'wood2': 'Plaster_White', 'frame': 'BaseMetal',
                   'metal': 'BaseMetal', 'dark': 'BaseMetal', 'accent': 'BaseWood_Grey',
                   'blade': 'BaseWood_Grey', 'stone': 'Plaster_White', 'stone2': 'Plaster_White',
-                  'panel': 'BaseWood_DarkBrown#panel', 'post': 'BaseMetal', 'hub': 'BaseWood_Grey#hub'},
+                  'panel': 'Plaster_White', 'post': 'BaseMetal', 'hub': 'BaseWood_Grey#hub'},
 }
 # How the game's textures are laid out (uv, from the bottom left):
 # BaseWood_*: a sheet of separate boards, not a repeating wood. Its lower left quarter holds 8 whole planks side
