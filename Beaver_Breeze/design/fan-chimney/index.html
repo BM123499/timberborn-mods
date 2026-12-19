@@ -103,7 +103,7 @@ function windmillBox(g, h) {
     const side = new THREE.Group(); side.rotation.y = i*Math.PI/2;
     for (const y of [0.05,h-0.05]) box(side,P.post,0.8,0.1,0.09,0,y,0.45);
     box(side,P.post,0.11,h-0.2,0.05,0,h/2,0.43);
-    if (i) { disc(side,P.post,0.17,0.06,0,h/2,0.455); disc(side,P.hub,0.125,0.04,0,h/2,0.485); }  // side 0 blows
+    { disc(side,P.post,0.17,0.06,0,h/2,0.455); disc(side,P.hub,0.125,0.04,0,h/2,0.485); }  // a shaft socket on every side
     q.add(side);
   }
   q.updateMatrixWorld(true);  // taper: bake each part's place into its shape and draw it in toward the top

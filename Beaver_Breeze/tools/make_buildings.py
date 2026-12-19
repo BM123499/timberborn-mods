@@ -89,8 +89,8 @@ def fan_blueprint(name, faction, size, jet_length, power, cost, science, order):
     blocks = []
     for z in range(sz):
         blocks.append(block(SOLID, "GroundOrStackable") if z == 0 else block("Middle"))
-    # Shafts connect to the box on every side but the front (Down), and from below.
-    transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Left, Up, Right, Bottom",
+    # Shafts connect to the box on all four sides and from below (the jet can leave by any side).
+    transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Down, Left, Up, Right, Bottom",
                   "ReverseRotation": False}]
     extra = {
         "BreezeFanSpec": {"JetLength": jet_length, "JetSpeed": 2.5, "JetLevels": sz},

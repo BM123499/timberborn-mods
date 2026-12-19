@@ -249,7 +249,8 @@ namespace BeaverBreeze.Wind {
           recent.LastStep = air.Steps;
           recent.ReleaseVersion = -1;
         }
-        _jets.Add(WithTailwind(grid, JetOf(grid, blockObject, front, direction, fan.Spec.JetSpeed * efficiency,
+        var side = FanAngle.OutletSide(front, direction);
+        _jets.Add(WithTailwind(grid, JetOf(grid, blockObject, side, direction, fan.Spec.JetSpeed * efficiency,
                                            fan.Spec.JetLength, fan.Spec.JetLevels, 0)));
       }
       foreach (var (blockObject, consumer) in _engines) {

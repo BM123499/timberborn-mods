@@ -51,7 +51,7 @@ namespace BeaverBreeze.Buildings {
     }
 
     public void Update() {
-      Turn(Mathf.MoveTowards(_yaw, TargetYaw, TurnDegreesPerSecond * Time.deltaTime));
+      Turn(Mathf.MoveTowardsAngle(_yaw, TargetYaw, TurnDegreesPerSecond * Time.deltaTime));
       var dt = Time.deltaTime * _nonlinearAnimationManager.SpeedMultiplier;
       var target = FanService.Instance?.BlowingFraction(_blockObject) ?? 0f;
       _speed = Mathf.MoveTowards(_speed, target, SpinUpPerSecond * dt);
