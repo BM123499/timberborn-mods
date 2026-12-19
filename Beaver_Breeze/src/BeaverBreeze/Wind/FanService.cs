@@ -49,6 +49,11 @@ namespace BeaverBreeze.Wind {
     // Carousel: template name before the faction suffix, and its breeze (average-wind units) in calm weather.
     // Calm: 0.29 one tile out, 0.17 two, 0.07 three (CarouselAirTests).
     private const string CarouselTemplate = "Carousel";
+
+    // Wind tunnel (Iron Teeth): while powered it blows up out of its roof like a fan blows out of its front: the
+    // same speed, over the footprint inside its one-tile rim.
+    private const string TunnelTemplate = "WindTunnel";
+    private const float TunnelSpeed = 2.5f;  // average-wind units, a fan's JetSpeed
     private const float CarouselSwirl = 0.5f;
     private const float CarouselOutward = 0.35f;
     private const int CarouselSpinLevels = 2;  // its spinning top: the two levels above the base
@@ -64,6 +69,8 @@ namespace BeaverBreeze.Wind {
     private readonly Dictionary<BlockObject, GoodConsumingBuilding> _engines = new();
     private readonly Dictionary<BlockObject, (Attraction Attraction, Enterable Enterable)> _carousels = new();
     private readonly List<CarouselSpin> _spins = new();
+    private readonly Dictionary<BlockObject, MechanicalBuilding> _tunnels = new();
+    private readonly List<UpJet> _upJets = new();
     private readonly List<FacePin> _pins = new();
     private readonly HashSet<BlockObject> _windmills = new();
     private readonly List<FanJet> _jets = new();
@@ -131,6 +138,7 @@ namespace BeaverBreeze.Wind {
       _fans.Clear();
       _engines.Clear();
       _carousels.Clear();
+      _tunnels.Clear();
       _windmills.Clear();
       _recentFans.Clear();
       _field = null;
@@ -154,6 +162,10 @@ namespace BeaverBreeze.Wind {
         _engines[blockObject] = consumer;
         _dirty = true;
       }
+      if (IsTemplate(blockObject, TunnelTemplate) && blockObject.TryGetComponent<MechanicalBuilding>(out var mechanical)) {
+        _tunnels[blockObject] = mechanical;
+        _dirty = true;
+      }
       if (IsTemplate(blockObject, CarouselTemplate) && blockObject.TryGetComponent<Attraction>(out var attraction)
           && blockObject.TryGetComponent<Enterable>(out var enterable)) {
         _carousels[blockObject] = (attraction, enterable);
@@ -172,6 +184,7 @@ namespace BeaverBreeze.Wind {
       _dirty |= _windmills.Remove(e.BlockObject);
       _dirty |= _engines.Remove(e.BlockObject);
       _dirty |= _carousels.Remove(e.BlockObject);
+      _dirty |= _tunnels.Remove(e.BlockObject);
     }
 
     public void Tick() {
@@ -190,12 +203,14 @@ namespace BeaverBreeze.Wind {
       }
       CollectJets(grid);
       CollectSpins(grid);
+      CollectTunnels(grid);
       CollectRotors(grid);
       var hash = Hash(grid);
       if (hash != _lastHash || force) {
         _lastHash = hash;
         FanPins.Build(grid, _jets, _pins);
         CarouselPins.Add(grid, _spins, _pins);
+        UpJetPins.Add(grid, _upJets, _pins);
         PinGrid = grid;
         PinsVersion++;
         _fieldStale = true;
@@ -342,6 +357,36 @@ namespace BeaverBreeze.Wind {
       }
     }
 
+    /// <summary>The wind tunnels that are powered: an upward jet over each roof (and a source for windmills' fan rule).</summary>
+    private void CollectTunnels(WindGrid grid) {
+      _upJets.Clear();
+      if (!_settings.LiveAirFlow.Value) {
+        return;
+      }
+      var withoutPower = _settings.Debug(_settings.FansWithoutPower);
+      foreach (var (blockObject, mechanical) in _tunnels) {
+        if (!blockObject || !blockObject.Positioned) {
+          continue;
+        }
+        var efficiency = withoutPower ? 1f
+            : mechanical != null && mechanical.ActiveAndPowered ? Mathf.Clamp01(mechanical.Efficiency) : 0f;
+        if (efficiency <= 0f) {
+          continue;
+        }
+        var b = BuildingBounds.Of(blockObject);
+        _blowingFans.Add(b.TopCenter);
+        var inset = b.SizeX > 2 && b.SizeY > 2 ? 1 : 0;
+        var x0 = grid.CellX(b.Min.x + inset);
+        var y0 = grid.CellY(b.Min.y + inset);
+        // The face line at the roof: the building's top level's upper side, rounded to the layer boundary.
+        var face = Mathf.RoundToInt((b.Max.z + 1 - grid.BaseZ) / (float) grid.LayerHeight);
+        _upJets.Add(new UpJet {
+            X0 = x0, Y0 = y0, X1 = Mathf.Max(x0, grid.CellX(b.Max.x - inset)), Y1 = Mathf.Max(y0, grid.CellY(b.Max.y - inset)),
+            Face = Mathf.Clamp(face, 1, grid.Nz - 1), Speed = Mathf.Round(TunnelSpeed * efficiency * 20f) / 20f,
+        });
+      }
+    }
+
     private void CollectRotors(WindGrid grid) {
       _rotorCells.Clear();
       foreach (var windmill in _windmills) {
@@ -369,6 +414,14 @@ namespace BeaverBreeze.Wind {
           h = h * 31 + jet.Length;
           h = h * 31 + (long) (jet.Speed * 1000f);
         }
+        foreach (var up in _upJets) {
+          h = h * 31 + up.X0;
+          h = h * 31 + up.Y0;
+          h = h * 31 + up.X1;
+          h = h * 31 + up.Y1;
+          h = h * 31 + up.Face;
+          h = h * 31 + (long) (up.Speed * 1000f);
+        }
         foreach (var spin in _spins) {
           h = h * 31 + spin.X0;
           h = h * 31 + spin.Y0;
@@ -376,7 +429,7 @@ namespace BeaverBreeze.Wind {
           h = h * 31 + (long) (spin.WindX * 1000f);
           h = h * 31 + (long) (spin.WindY * 1000f);
         }
-        return _jets.Count == 0 && _spins.Count == 0 ? h * 31 + 1 : h;
+        return _jets.Count == 0 && _spins.Count == 0 && _upJets.Count == 0 ? h * 31 + 1 : h;
       }
     }
 

@@ -339,5 +339,26 @@ namespace BeaverBreeze.Tests {
       _out.WriteLine($"behind the engine: {HorizontalSpeed(a, rotor):F2} with the exhaust, {HorizontalSpeed(still, rotor):F2} without");
       Assert.True(HorizontalSpeed(a, rotor) > HorizontalSpeed(still, rotor) + 0.2f, "the exhaust moves the air behind it");
     }
+
+    [Fact]
+    public void UpJet_BlowsAirUpOutOfARoof() {
+      // A 5 x 5 x 4 block on the ground (a wind tunnel); the jet leaves its roof over the 3 x 3 inside its rim.
+      var g = Grid(40, 40, 16, (x, y, z) => z == 0 || x is >= 10 and <= 14 && y is >= 10 and <= 14 && z <= 4);
+      var pins = new List<FacePin>();
+      UpJetPins.Add(g, new[] { new UpJet { X0 = 11, Y0 = 11, X1 = 13, Y1 = 13, Face = 5, Speed = 2.5f } }, pins);
+      Assert.Equal(9, pins.Count);
+      var p = AirFlowParams.Default;
+      p.ReferenceScale = 0f;
+      var air = new AirFlowSimulation(g, p);
+      air.SetReference((_, _, _) => 1f, 0f, parallel: false);
+      air.ResetToReference();
+      air.SetPins(pins);
+      for (var k = 0; k < 800; k++) {
+        air.Step(parallel: false);
+      }
+      air.Velocity(12, 12, 8, out _, out _, out var vz);
+      _out.WriteLine($"3 cells above the roof: {vz:F2} up");
+      Assert.True(vz > 0.5f, $"up {vz:F2}");
+    }
   }
 }
