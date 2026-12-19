@@ -89,7 +89,7 @@
     "DisplayNameLocKey": "Building.BreezeScrubber.DisplayName",
     "DescriptionLocKey": "Building.BreezeScrubber.Description",
     "FlavorDescriptionLocKey": "",
-    "Icon": "Buildings/BeaverBreeze/Chimney/BreezeChimneyIcon"
+    "Icon": "Buildings/BeaverBreeze/Scrubber/BreezeScrubberIcon"
   },
   "ConstructionSiteProgressVisualizerSpec": {
     "ProgressThresholds": [
