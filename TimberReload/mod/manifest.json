@@ -1,6 +1,6 @@
 {
   "Name": "Timber Reload",
-  "Version": "1.0.0",
+  "Version": "1.0.1",
   "Id": "TimberReload",
   "MinimumGameVersion": "1.0.0.0",
   "Description": "Developer tool: apply rebuilt local mods by hot reload, by loading your save, or by restarting back into it.",

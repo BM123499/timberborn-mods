@@ -1,2 +1,5 @@
+Version 1.0.1
+- No more small hitch once a second: the mod folders are now read on a background thread.
+
 Version 1.0.0
 - First release.
