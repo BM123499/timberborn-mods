@@ -82,7 +82,8 @@ def own_model(name, faction, boxes):
 
 
 # ---- Fan (both): 1x1x2. A crate the shafts plug into, and a ducted drum on a turntable above it. Blows from the
-# front (-y before rotation); the jet covers the fan's levels.
+# front (-y before rotation); the jet is one level, the upper one (the base is the solid crate), at 3.5x the average
+# wind: a bit faster than before to make up some of the air the lower level used to carry.
 def fan_blueprint(name, faction, size, jet_length, power, cost, science, order):
     sx, sy, sz = size
     finished = own_model("Fan", faction, [((0.5, 0.5, 0.5), (1, 1, 1)), ((0.5, (1 + sz) / 2, 0.5), (0.9, sz - 1, 0.9))])
@@ -93,7 +94,7 @@ def fan_blueprint(name, faction, size, jet_length, power, cost, science, order):
     transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Down, Left, Up, Right, Bottom",
                   "ReverseRotation": False}]
     extra = {
-        "BreezeFanSpec": {"JetLength": jet_length, "JetSpeed": 2.5, "JetLevels": sz},
+        "BreezeFanSpec": {"JetLength": jet_length, "JetSpeed": 3.5, "JetLevels": 1},
         "BreezeWindTransparentSpec": {},
         "MechanicalBuildingSpec": {},
         "MechanicalNodeSpec": {"PowerOutput": 0, "PowerInput": power, "IsShaft": False},

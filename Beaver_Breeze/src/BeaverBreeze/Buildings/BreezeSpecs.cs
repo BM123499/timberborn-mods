@@ -12,7 +12,7 @@ namespace BeaverBreeze.Buildings {
 
   /// <summary>
   /// Powered fan: blows a jet from its front (Direction2D.Down before rotation, turned by the fan's angle)
-  /// from its top level down JetLevels levels, as wide as its front. JetLength in tiles, JetSpeed in units of
+  /// from its top level down JetLevels levels (1: the upper level, its base is the solid crate), as wide as its front. JetLength in tiles, JetSpeed in units of
   /// the average-wind free stream.
   /// </summary>
   public record BreezeFanSpec : ComponentSpec {

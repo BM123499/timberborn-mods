@@ -160,8 +160,8 @@
   },
   "BreezeFanSpec": {
     "JetLength": 15,
-    "JetSpeed": 2.5,
-    "JetLevels": 2
+    "JetSpeed": 3.5,
+    "JetLevels": 1
   },
   "BreezeWindTransparentSpec": {},
   "MechanicalBuildingSpec": {},
