@@ -177,7 +177,7 @@ namespace BeaverBreeze.Settings.Sections {
           + "100 = the same in every direction.", IsOn));
       // µg/m³ (SmogUnits) above fully contaminated water. A new key: the old "BadwaterSmogBalancePercent" (100 = level
       // 1 = 500 µg/m³) isn't carried over.
-      BadwaterSmogBalance = Slider("BadwaterSmogBalance", 500, 0, 1000, Describe(
+      BadwaterSmogBalance = Slider("BadwaterSmogBalance", 300, 0, 1000, Describe(
           "From badwater (µg/m³)",
           "Badwater gives off smog until the air above it holds this much (500 = the thickest smog).\n"
           + "Half-contaminated water: half of it. Shallow, windy water gives it off faster.\n"
