@@ -15,8 +15,9 @@ namespace BeaverBreeze.Settings.Sections {
         : base(store, registry, mods, 0, "Wind") {
       WindStrengthPercent = Slider("WindStrengthPercent", 100, 50, 200, Describe(
           "Wind strength (%)",
-          "Windmill power on a typical spot, compared to vanilla.\n"
-          + "100 = vanilla's total; good spots give more, sheltered spots less."));
+          "How strong the wind is on this map, and with it windmill power and how fast smog drifts.\n"
+          + "100 = a typical spot has the wind that gives vanilla's power under vanilla's linear rule; with "
+          + "Realistic power on, a typical spot makes less (see Windmills), good spots more."));
       RecoveryPercent = Slider("RecoveryPercent", 12, 1, 30, Describe(
           "Shelter recovery per tile (%)", "How fast the wind comes back behind obstacles.\n"
           + "Lower = longer wind shadows."));
