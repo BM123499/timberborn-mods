@@ -122,7 +122,8 @@ namespace BeaverBreeze.Patches {
   /// What a beaver breathes: outdoors the smog in its cell, inside a building part of the smog at its door
   /// (ExposureOf). Above the harmful level:
   ///   - it may start the game's contamination incubation (3 days, then the BadwaterContamination need), like
-  ///     wading in badwater but at a lower rate (setting); water-resistant ones (bots) are always safe;
+  ///     wading in badwater but at a lower rate (setting), only while its Fresh air need is not fine (below 0);
+  ///     water-resistant ones (bots) are always safe;
   ///   - it uses up the "Fresh air" need (Data/Needs/Need.Beaver.FreshAir): a bar from 1 (full) to -1, fine above
   ///     0 and not fine below, like the game's Sleep need. Not fine: -3 wellbeing and the blueprint's penalties
   ///     (movement speed -20%, working speed -10%, life expectancy -0.2, applied by the game's
@@ -186,14 +187,20 @@ namespace BeaverBreeze.Patches {
       if (smog < service.HarmfulLevel) {
         return;
       }
-      if (infection > 0f) {
+      var needs = discomfort > 0f ? Needs.GetValue(beaver, b => b.GetComponent<NeedManager>()) : null;
+      // Illness only comes to a beaver that has run out of fresh air (the need is not fine). Without the need
+      // draining (setting at 0, or the need missing) there is no bar to run out of, so smog infects as before.
+      if (infection > 0f && (needs == null || !HasFreshAir(needs))) {
         MayContaminate(__instance, smog * VanillaProbability * infection);
       }
-      if (discomfort > 0f && Needs.GetValue(beaver, b => b.GetComponent<NeedManager>()) is { } needs
-          && !IsFrozen(needs)) {
+      if (needs != null && !IsFrozen(needs)) {
         needs.ApplyEffect(new InstantEffect(NeedId, -smog * discomfort, 1));
       }
     }
+
+    /// <summary>The Fresh air need is fine (above 0). True when it can't be read, so nothing is blocked wrongly.</summary>
+    private static bool HasFreshAir(NeedManager needs) =>
+        GetNeed?.Invoke(needs, NeedId) is not { } need || need.IsFavorable;
 
     private static void MayContaminate(object applier, float probability) {
       var resistor = _waterResistor(applier);

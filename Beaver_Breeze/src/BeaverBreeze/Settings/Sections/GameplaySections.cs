@@ -235,6 +235,7 @@ namespace BeaverBreeze.Settings.Sections {
           "Hardcore: makes beavers ill (%)",
           "Chance for beavers in harmful smog to get the badwater illness, compared to wading in badwater "
           + "(500 µg/m³ counts like pure badwater).\n"
+          + "Only beavers that have run out of Fresh air can get ill (if \"Uses up Fresh air\" is 0, any beaver).\n"
           + "0 = off.", smog.IsOn));
     }
   }
