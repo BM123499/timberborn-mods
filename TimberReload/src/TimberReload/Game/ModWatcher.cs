@@ -34,11 +34,11 @@ namespace TimberReload.Game
         public bool Settled;
     }
 
-    /// <summary>Polls the local mod folders every second and applies what the panel asks for.</summary>
+    /// <summary>Watches the local mod folders (a thread reads them every second) and applies what the panel asks for.</summary>
     internal sealed class ModWatcher : MonoBehaviour
     {
         private readonly List<Watched> _watched = new List<Watched>();
-        private float _next;
+        private SnapshotPoller _poller;
         private Action _action;
         private ReloadPanel _panel;
         // Mods whose reasons the player opened; they all start closed.
@@ -78,7 +78,12 @@ namespace TimberReload.Game
                     _watched.Add(new Watched { Folder = folder, Baseline = ModSnapshot.Take(folder) });
                 }
             }
+
+            _poller = new SnapshotPoller(_watched.Select(w => w.Folder), TimeSpan.FromSeconds(1),
+                onError: e => Debug.LogWarning($"{Log.Prefix} watching a mod folder failed.\n{e}"));
         }
+
+        private void OnDestroy() => _poller?.Dispose();
 
         private void Update()
         {
@@ -92,14 +97,19 @@ namespace TimberReload.Game
                 return;
             }
 
-            if (Time.unscaledTime >= _next)
+            // The thread reads the folders; what a snapshot means is worked out here, on the main thread.
+            var polled = false;
+            foreach (var watched in _watched)
             {
-                _next = Time.unscaledTime + 1f;
-                foreach (var watched in _watched)
+                if (_poller.TryTake(watched.Folder, out var snapshot))
                 {
-                    Poll(watched);
+                    Poll(watched, snapshot);
+                    polled = true;
                 }
+            }
 
+            if (polled)
+            {
                 _nextShow = 0;
             }
 
@@ -111,9 +121,8 @@ namespace TimberReload.Game
         }
 
         // A mod has a Change once its files have been still for two polls and differ from what the game took in.
-        private static void Poll(Watched watched)
+        private static void Poll(Watched watched, IReadOnlyDictionary<string, string> snapshot)
         {
-            var snapshot = ModSnapshot.Take(watched.Folder);
             watched.Settled = watched.Detector.Observe(snapshot);
             if (!watched.Settled)
             {
