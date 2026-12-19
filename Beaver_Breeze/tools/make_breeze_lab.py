@@ -276,6 +276,9 @@ if FACTION == "IronTeeth":
     TX, TY = 100, 95
     place("WindTunnel.IronTeeth", TX, TY, [(TX + i, TY + j) for i in range(5) for j in range(5)],
           [("Plank", 100), ("Gear", 50), ("MetalBlock", 50)])
+    # The tunnel's piston part saves its height and the game's loader requires it (a save without it fails to load);
+    # 0 is only the starting height, the part moves to its real one at once.
+    entities[-1]["Components"]["MechanicalNodeTransformHeight"] = {"TransformHeight": 0.0}
     for gx, gy in ((TX - 1, TY + 2), (TX + 5, TY + 2), (TX + 2, TY + 5)):
         fan_power(gx, gy)
     weather_station("beside the wind tunnel", TX + 7, TY + 6, "wind", 0.5)
