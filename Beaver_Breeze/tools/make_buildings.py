@@ -122,6 +122,28 @@ def chimney(faction):
                                   f".ConstructionStage0.Model.Folktails.Model"))
 
 
+# ---- Air Scrubber (both): 1x1x2, powered. A filter bed behind louvres and a small rotor on top; it takes the smog
+# out of the air around it (Wind/SmogService, BreezeScrubberSpec.Reach tiles).
+def scrubber(faction):
+    finished = own_model("Scrubber", faction, [((0.5, 0.5, 0.5), (1, 1, 1)), ((0.5, 1.5, 0.5), (0.9, 1.0, 0.9))])
+    blocks = [block(SOLID, "GroundOrStackable"), block("Middle")]
+    transputs = [{"Coordinates": {"X": 0, "Y": 0, "Z": 0}, "Directions": "Down, Left, Up, Right, Bottom",
+                  "ReverseRotation": False}]
+    extra = {
+        "BreezeScrubberSpec": {"Reach": 3},
+        "BreezeWindTransparentSpec": {},
+        "MechanicalBuildingSpec": {},
+        "MechanicalNodeSpec": {"PowerOutput": 0, "PowerInput": 100, "IsShaft": False},
+        "TransputProviderSpec": {"Transputs": transputs, "IgnoreRotation": False},
+        "MechanicalConnectorTargetSpec": {},
+    }
+    return blueprint("Scrubber", faction, (1, 1, 2), blocks, finished, "ConstructionBase1x1",
+                     [("Plank", 12), ("Gear", 6), ("MetalBlock", 6)], 500, "Power", 213,
+                     "Buildings/BeaverBreeze/Chimney/BreezeChimneyIcon", extra=extra,
+                     stage0=model("Buildings/Power/WindTurbine/WindTurbine.Folktails.ConstructionStage0.Model",
+                                  pos=(-0.1, 0, -0.1), scale=(0.4, 0.4, 0.4)))
+
+
 # A game loads only the Common materials and its faction's (MaterialCollection.<faction>), and the construction
 # stages are Folktails models, so Iron Teeth games also load the Folktails building materials (UberAtlas, shared
 # textures; the names end in .Folktails, so no clash). Without them: "Material Plaster_White.Folktails not found".
@@ -133,8 +155,8 @@ FOLKTAILS_MATERIALS = [f"Materials/UberAtlas/Materials/Folktails/{m}.Folktails" 
 EXTRA_MATERIALS = {IRON_TEETH: FOLKTAILS_MATERIALS}
 
 BUILDINGS = {
-    FOLKTAILS: [("Fan", fan), ("Chimney", chimney)],
-    IRON_TEETH: [("Fan", fan), ("Chimney", chimney)],
+    FOLKTAILS: [("Fan", fan), ("Chimney", chimney), ("Scrubber", scrubber)],
+    IRON_TEETH: [("Fan", fan), ("Chimney", chimney), ("Scrubber", scrubber)],
 }
 
 

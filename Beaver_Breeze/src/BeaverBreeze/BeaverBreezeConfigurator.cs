@@ -38,6 +38,8 @@ namespace BeaverBreeze {
       Bind<LocalAirStation>().AsTransient();
       Bind<FanAnimator>().AsTransient();
       Bind<ChimneyModel>().AsTransient();
+      Bind<ScrubberAnimator>().AsTransient();
+      Bind<ScrubberFragment>().AsSingleton();
       Bind<FanAngle>().AsTransient();
       Bind<LocalAirFragment>().AsSingleton();
       Bind<ChimneyFragment>().AsSingleton();
@@ -54,6 +56,7 @@ namespace BeaverBreeze {
       builder.AddDecorator<BreezeFanSpec, FanAngle>();
       builder.AddDecorator<BreezeFanSpec, FanAnimator>();
       builder.AddDecorator<BreezeChimneySpec, ChimneyModel>();
+      builder.AddDecorator<BreezeScrubberSpec, ScrubberAnimator>();
       return builder.Build();
     }
 
@@ -62,9 +65,11 @@ namespace BeaverBreeze {
       private readonly LocalAirFragment _localAirFragment;
       private readonly ChimneyFragment _chimneyFragment;
       private readonly FanFragment _fanFragment;
+      private readonly ScrubberFragment _scrubberFragment;
 
       public EntityPanelModuleProvider(LocalAirFragment localAirFragment, ChimneyFragment chimneyFragment,
-                                       FanFragment fanFragment) {
+                                       FanFragment fanFragment, ScrubberFragment scrubberFragment) {
+        _scrubberFragment = scrubberFragment;
         _localAirFragment = localAirFragment;
         _chimneyFragment = chimneyFragment;
         _fanFragment = fanFragment;
@@ -76,6 +81,7 @@ namespace BeaverBreeze {
         builder.AddTopFragment(_localAirFragment, -1);
         builder.AddMiddleFragment(_chimneyFragment);
         builder.AddMiddleFragment(_fanFragment);
+        builder.AddMiddleFragment(_scrubberFragment);
         return builder.Build();
       }
 

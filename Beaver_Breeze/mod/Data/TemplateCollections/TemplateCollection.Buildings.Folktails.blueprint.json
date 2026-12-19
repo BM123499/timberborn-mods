@@ -3,7 +3,8 @@
     "CollectionId": "Buildings.Folktails",
     "Blueprints#append": [
       "Buildings/BeaverBreeze/Fan/BreezeFan.Folktails.blueprint",
-      "Buildings/BeaverBreeze/Chimney/BreezeChimney.Folktails.blueprint"
+      "Buildings/BeaverBreeze/Chimney/BreezeChimney.Folktails.blueprint",
+      "Buildings/BeaverBreeze/Scrubber/BreezeScrubber.Folktails.blueprint"
     ]
   }
 }

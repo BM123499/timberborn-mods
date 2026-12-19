@@ -1,5 +1,5 @@
-"""Writes the fan's and the chimney's game models from the design page (design/fan-chimney/index.html,
-design A of both), read through headless Edge: python tools/make_building_models.py
+"""Writes the fan's, the chimney's and the scrubber's game models from their design pages (design/fan-chimney and
+design/scrubber, design A of each), read through headless Edge: python tools/make_building_models.py
 
 Model axes: x = grid x, y = height, z = grid y, from the tile's corner; the design's z is mirrored, which keeps
 the building looking as it does in the browser, its front (+z there) toward the game's front (-z).
@@ -9,7 +9,6 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-DESIGN = ROOT / 'design/fan-chimney/index.html'
 OUT = ROOT / 'mod/Data/Buildings/BeaverBreeze'
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 UV_PER_TILE = 0.4  # plaster and metal: texture per tile, less on a face too large to stay within its area
@@ -19,11 +18,13 @@ MATERIALS = {
     'Folktails': {'wood': 'BaseWood_LightBrown', 'wood2': 'BaseWood_LightBrown', 'frame': 'BaseWood_Brown',
                   'metal': 'BaseMetal', 'dark': 'BaseMetal', 'accent': 'BaseWood_LightBrown',
                   'blade': 'BaseWood_LightBrown', 'stone': 'Plaster_White', 'stone2': 'Plaster_White',
-                  'panel': 'BaseWood_LightBrown#panel', 'post': 'BaseWood_Brown#post', 'hub': 'BaseWood_White#hub'},
+                  'panel': 'BaseWood_LightBrown#panel', 'post': 'BaseWood_Brown#post', 'hub': 'BaseWood_White#hub',
+                  'coal': 'BaseMetal', 'moss': 'BaseWood_LightBrown'},
     'IronTeeth': {'wood': 'Plaster_White', 'wood2': 'Plaster_White', 'frame': 'BaseMetal',
                   'metal': 'BaseMetal', 'dark': 'BaseMetal', 'accent': 'BaseWood_Grey',
                   'blade': 'BaseWood_Grey', 'stone': 'Plaster_White', 'stone2': 'Plaster_White',
-                  'panel': 'Plaster_White', 'post': 'BaseMetal', 'hub': 'BaseWood_Grey#hub'},
+                  'panel': 'Plaster_White', 'post': 'BaseMetal', 'hub': 'BaseWood_Grey#hub',
+                  'coal': 'BaseMetal', 'moss': 'Plaster_White'},
 }
 # How the game's textures are laid out (uv, from the bottom left):
 # BaseWood_*: a sheet of separate boards, not a repeating wood. Its lower left quarter holds 8 whole planks side
@@ -36,16 +37,17 @@ HUB = (0.505, 0.128, 0.618, 0.247)
 # The area each other material's faces stay in: plaster repeats all over; the metal sheet's plain plate is its
 # upper left quarter, the rest is ribs and patterns.
 AREAS = {'Plaster_White': (0.01, 0.01, 0.99, 0.99), 'BaseMetal': (0.01, 0.51, 0.49, 0.99)}
-# name -> (the design's function, palette index per faction, footprint in model axes)
-BUILDINGS = {'Fan': ('fans["A · Ducted drum"]', (1, 2, 1)),
-             'Chimney': ('chimneys["A · Stone and bands"]', (1, 6, 1))}
+# name -> (the design page, the design's function, footprint in model axes)
+BUILDINGS = {'Fan': ('design/fan-chimney/index.html', 'fans["A · Ducted drum"]', (1, 2, 1)),
+             'Chimney': ('design/fan-chimney/index.html', 'chimneys["A · Stone and bands"]', (1, 6, 1)),
+             'Scrubber': ('design/scrubber/index.html', 'designs["A · Filter block"]', (1, 2, 1))}
 
 DUMP = """
 ;{
 const result = {};
 for (const [faction, palette] of [["Folktails", 0], ["IronTeeth", 1]]) {
   for (const [building, make] of [%s]) {
-    P = PALETTES[palette]; aim = 0;
+    P = PALETTES[palette]; if (typeof aim !== "undefined") aim = 0;
     const g = new THREE.Group(); make(g); g.updateMatrixWorld(true);
     const nodes = [["", -1, [0, 0, 0]]], index = new Map([[g, 0]]), meshes = [], p = new THREE.Vector3();
     g.traverse(o => {
@@ -66,7 +68,11 @@ for (const [faction, palette] of [["Folktails", 0], ["IronTeeth", 1]]) {
 }
 fetch('/export', { method: 'POST', body: JSON.stringify(result) });
 }
-""" % ', '.join(f'["{name}", {make}]' for name, (make, _) in BUILDINGS.items())
+"""
+
+
+def dump(page_path):
+    return DUMP % ', '.join(f'["{name}", {make}]' for name, (path, make, _) in BUILDINGS.items() if path == page_path)
 
 
 def run_page(page):
@@ -241,11 +247,13 @@ def write_model(building, faction, found, size):
 
 
 def main():
-    page = DESIGN.read_text(encoding='utf-8')
-    end = page.rindex('</script>')
-    found = run_page(page[:end] + DUMP + page[end:])
+    found = {}
+    for path in dict.fromkeys(path for path, _, _ in BUILDINGS.values()):
+        page = (ROOT / path).read_text(encoding='utf-8')
+        end = page.rindex('</script>')
+        found.update(run_page(page[:end] + dump(path) + page[end:]))
     return {(building, faction): write_model(building, faction, found[f'{building}.{faction}'], size)
-            for building, (_, size) in BUILDINGS.items() for faction in MATERIALS}
+            for building, (_, _, size) in BUILDINGS.items() for faction in MATERIALS}
 
 
 if __name__ == '__main__':

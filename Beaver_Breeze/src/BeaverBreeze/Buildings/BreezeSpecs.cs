@@ -26,6 +26,15 @@ namespace BeaverBreeze.Buildings {
     public int JetLevels { get; init; }
   }
 
+  /// <summary>
+  /// Powered air scrubber: takes the smog out of the air within Reach tiles of it (SmogService), in proportion to
+  /// its power. It blows no air.
+  /// </summary>
+  public record BreezeScrubberSpec : ComponentSpec {
+    [Serialize]
+    public int Reach { get; init; }
+  }
+
   /// <summary>Tall chimney: smoke-making buildings touching it along a side vent their smog from its top.</summary>
   public record BreezeChimneySpec : ComponentSpec;
 }
