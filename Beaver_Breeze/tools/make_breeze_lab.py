@@ -269,6 +269,18 @@ labels.append("Fan (97, 64) blowing +x over the open badwater pool, dev power ge
 place("BreezeChimney.Folktails", 62, 141, [(62, 141)], [("Plank", 12), ("MetalBlock", 6)])
 labels.append("Tall chimney (62, 141) touching and venting the idle smelter and explosives factory")
 
+# Iron Teeth wind tunnel (5x5x4, powered 400 hp): blows up out of its roof. Dev power generators on its left, right and
+# back (the connections its blueprint has there; it also takes power from below), a weather station beside it to read
+# the air. Only in the Iron Teeth lab (the Folktails have no tunnel).
+if FACTION == "IronTeeth":
+    TX, TY = 100, 95
+    place("WindTunnel.IronTeeth", TX, TY, [(TX + i, TY + j) for i in range(5) for j in range(5)],
+          [("Plank", 100), ("Gear", 50), ("MetalBlock", 50)])
+    for gx, gy in ((TX - 1, TY + 2), (TX + 5, TY + 2), (TX + 2, TY + 5)):
+        fan_power(gx, gy)
+    weather_station("beside the wind tunnel", TX + 7, TY + 6, "wind", 0.5)
+    labels.append(f"Wind tunnel ({TX}, {TY}), 5x5, blowing up; dev power generators on its left, right and back")
+
 # 12. Windmill yard (south strip, y 6-24; wind toward +x): realistic windmill power reads every tile of the
 # 3x3 rotor (large: its top two levels, small: its top level) and rotors slow the air behind them a little.
 LARGE_COST = [("Paper", 30), ("Gear", 20), ("Plank", 40)]
