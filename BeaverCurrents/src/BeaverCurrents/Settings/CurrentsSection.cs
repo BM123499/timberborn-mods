@@ -87,8 +87,10 @@ namespace BeaverCurrents.Settings {
 
     // The keys, without the "BeaverCurrents." prefix: these are written into maps too (MapGameplaySettings).
     private const string RoughnessId = "BedRoughnessThousandths", MomentumId = "WaterMomentum",
-        SpillwaysId = "RealisticSpillways",
         EasedStartPercentId = "EasedStartPercent", EasedStartDayId = "EasedStartFullDayStep";
+    /// <summary>"Realistic spillways" is on for new games; a save or map that has settings but not this one is older.</summary>
+    internal const string SpillwaysId = "RealisticSpillways";
+
     internal static readonly string[] MapSettingIds = {
         RoughnessId, MomentumId, SpillwaysId, EasedStartPercentId, EasedStartDayId,
     };
@@ -149,12 +151,12 @@ namespace BeaverCurrents.Settings {
           + "0 = off (the game's water).\n"
           + "Water falling off a ledge keeps its speed into the water below.\n"
           + "Floodgates, dams and water under bridges keep the game's rules."));
-      RealisticSpillways = Toggle(SpillwaysId, false, Describe(
+      RealisticSpillways = Toggle(SpillwaysId, true, Describe(
           "Realistic spillways",
           "Water has to pile up to get over a ledge, a levee, a dam or a floodgate, as in real life:\n"
           + "about 0.7 m above the top for a river of 1 m³/s per tile of width. Lakes rise and fall with\n"
           + "the river, and a wider spillway holds them lower.\n"
-          + "Lakes in existing games will rise: check your banks before turning it on.\n"
+          + "Saves from before 1.6.0 start with it off. Turning it on there raises lakes: check your banks.\n"
           + "Off = the game's water."));
       EasedStartPercent = Slider(EasedStartPercentId, 100, 0, 100, Describe(
           "Water at the start (%)",

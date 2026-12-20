@@ -76,6 +76,7 @@ namespace BeaverCurrents.Settings {
     private readonly ISettings _global;
     private readonly ISingletonLoader _singletonLoader;
     private SettingsSnapshot _snapshot;
+    private bool _hadSettings;
 
     public SavedGameplaySettings(ISettings global, ISingletonLoader singletonLoader) {
       _global = global;
@@ -103,6 +104,7 @@ namespace BeaverCurrents.Settings {
           Debug.LogWarning($"[BeaverCurrents] Could not read the settings saved with this game, using the main "
                            + $"menu's: {e.Message}");
         }
+        _hadSettings = _snapshot.Count > 0;
         Debug.Log($"[BeaverCurrents] Settings saved in this file: {_snapshot.Count}"
                   + (_snapshot.Count == 0 ? " (first load: starting from the main menu's)" : ""));
         return _snapshot;
@@ -126,7 +128,11 @@ namespace BeaverCurrents.Settings {
 
     public override bool GetBool(string key, bool defaultValue = false) {
       if (!Snapshot.TryGetBool(key, out var value)) {
-        value = _global.GetBool(key, defaultValue);
+        // A file that has settings but not this one is older than the setting: keep its water as it was. A new game
+        // (no settings yet) takes the main menu's value, or the default (on).
+        value = _hadSettings && key.EndsWith("." + WaterSection.SpillwaysId, StringComparison.Ordinal)
+            ? false
+            : _global.GetBool(key, defaultValue);
         Snapshot.SetBool(key, value);
       }
       return value;

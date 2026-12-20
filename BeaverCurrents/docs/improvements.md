@@ -14,7 +14,7 @@ the text says so.
 | 1 | Check the pressure case in game | check | small | no | to do |
 | 2 | Wheel power preview when placing | interface | small to medium | no | idea |
 | 3 | Give back the game's hidden drag | physics | small | yes | idea |
-| 4 | Weir rule for dams and gates | physics | medium | yes (setting, off by default) | built, not run in game |
+| 4 | Weir rule for dams and gates | physics | medium | yes (setting, on by default in new games) | built, not run in game |
 | 5 | Momentum where it's skipped | physics | medium | yes | idea |
 | 6 | Dam turbine | building | large | no | built on branch `turbines` |
 | 7 | Deflector | building | medium | no | idea |
@@ -70,7 +70,7 @@ Prototyped in one row (`node tools/weir_1d.js`, 2026-12-13), with the game's gat
 - Not tried: 2D, the mod's friction and momentum (friction should set most of a river's depth away from the edge),
   pressure, wheels. The map edge counts as an edge, so rivers leaving the map stand deeper near the border.
 
-Built 2026-12-13 as "Realistic spillways" (off by default), not yet run in game. The mod's rule matches these levels on
+Built 2026-12-13 as "Realistic spillways" (on by default in new games from 1.6.0). The mod's rule matches these levels on
 moving water (`WeirRiverTests`):
 - The thread-safe columns are enough: they are copied between ticks, so they are 0 or 1 substep old, and the prototype
   stays steady and at the same levels with that. Copies 2-3 substeps old swing by metres, so there is no margin. (The
