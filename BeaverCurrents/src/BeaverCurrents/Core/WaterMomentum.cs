@@ -153,10 +153,17 @@ namespace BeaverCurrents.Core {
       if (!(faceDepth >= MinMixingDepth) || !(dt > 0f)) {
         return 0f;
       }
+      var minus = flows.FlowX(cell - stride);
+      var plus = flows.FlowX(cell + stride);
+      // No velocity difference when all three parallel flows are zero. A still face
+      // beside a moving one must still exchange momentum.
+      if (q == 0f && minus == 0f && plus == 0f) {
+        return 0f;
+      }
       var u = Clamp(q / faceDepth);
-      return MixWith(u, flows.FlowX(cell - stride), FaceDepth(flows, cell - stride, 1),
+      return MixWith(u, minus, FaceDepth(flows, cell - stride, 1),
                      flows.MixingDepth(cell, cell - stride, 1), dt)
-             + MixWith(u, flows.FlowX(cell + stride), FaceDepth(flows, cell + stride, 1),
+             + MixWith(u, plus, FaceDepth(flows, cell + stride, 1),
                        flows.MixingDepth(cell, cell + stride, 1), dt);
     }
 
@@ -165,10 +172,17 @@ namespace BeaverCurrents.Core {
       if (!(faceDepth >= MinMixingDepth) || !(dt > 0f)) {
         return 0f;
       }
+      var minus = flows.FlowY(cell - 1);
+      var plus = flows.FlowY(cell + 1);
+      // No velocity difference when all three parallel flows are zero. A still face
+      // beside a moving one must still exchange momentum.
+      if (q == 0f && minus == 0f && plus == 0f) {
+        return 0f;
+      }
       var v = Clamp(q / faceDepth);
-      return MixWith(v, flows.FlowY(cell - 1), FaceDepth(flows, cell - 1, stride),
+      return MixWith(v, minus, FaceDepth(flows, cell - 1, stride),
                      flows.MixingDepth(cell, cell - 1, stride), dt)
-             + MixWith(v, flows.FlowY(cell + 1), FaceDepth(flows, cell + 1, stride),
+             + MixWith(v, plus, FaceDepth(flows, cell + 1, stride),
                        flows.MixingDepth(cell, cell + 1, stride), dt);
     }
 
@@ -221,6 +235,13 @@ namespace BeaverCurrents.Core {
       Split(dx, out var i0, out var fx);
       Split(dy, out var j0, out var fy);
       var c = cell + i0 + j0 * stride;
+      // On an exact grid line only one row or column contributes to the sample.
+      if (fy == 0f) {
+        return fx == 0f ? flows.FlowX(c) : Lerp(flows.FlowX(c), flows.FlowX(c + 1), fx);
+      }
+      if (fx == 0f) {
+        return Lerp(flows.FlowX(c), flows.FlowX(c + stride), fy);
+      }
       return Lerp(Lerp(flows.FlowX(c), flows.FlowX(c + 1), fx),
                   Lerp(flows.FlowX(c + stride), flows.FlowX(c + stride + 1), fx), fy);
     }
@@ -230,6 +251,13 @@ namespace BeaverCurrents.Core {
       Split(dx, out var i0, out var fx);
       Split(dy, out var j0, out var fy);
       var c = cell + i0 + j0 * stride;
+      // On an exact grid line only one row or column contributes to the sample.
+      if (fy == 0f) {
+        return fx == 0f ? flows.FlowY(c) : Lerp(flows.FlowY(c), flows.FlowY(c + 1), fx);
+      }
+      if (fx == 0f) {
+        return Lerp(flows.FlowY(c), flows.FlowY(c + stride), fy);
+      }
       return Lerp(Lerp(flows.FlowY(c), flows.FlowY(c + 1), fx),
                   Lerp(flows.FlowY(c + stride), flows.FlowY(c + stride + 1), fx), fy);
     }

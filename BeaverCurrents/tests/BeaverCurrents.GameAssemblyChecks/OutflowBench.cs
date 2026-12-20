@@ -9,17 +9,23 @@ static partial class Checks {
     // Exercise both directions of each face, refreshing the step stamp every sweep.
     // Keep reflection, settings changes and fixture creation outside timed regions.
     sealed class River : IDisposable {
-        const int Width = 130, N = Width * Width;
+        readonly int Width, N;
+        readonly bool straight;
         readonly Post post = Mod.GetType("BeaverCurrents.Patches.OutflowPatch", true)!
             .GetMethod("Postfix", All)!.CreateDelegate<Post>();
         readonly Record record = Momentum.GetMethod("Record", All)!.CreateDelegate<Record>();
         readonly Action next = Momentum.GetMethod("NextStep", All)!.CreateDelegate<Action>();
         readonly WheelDragMap wheels;
-        readonly ReadOnlyWaterColumn[] columns = new ReadOnlyWaterColumn[N];
-        readonly float[] inputs = new float[N];
-        public const int Calls = (Width - 4) * (Width - 4) * 4;
+        readonly ReadOnlyWaterColumn[] columns;
+        readonly float[] inputs;
+        public int Calls => (Width - 4) * (Width - 4) * 4;
 
-        public River(bool momentum, bool friction, bool spillways, int levels) {
+        public River(bool momentum, bool friction, bool spillways, int levels, int side = 128, bool straight = false) {
+            Width = side + 2;
+            N = Width * Width;
+            columns = new ReadOnlyWaterColumn[N];
+            inputs = new float[N];
+            this.straight = straight;
             var ms = new MapIndexService(null);
             MapSize(ms, Width, N);
             wheels = new WheelDragMap(ms, null);
@@ -42,6 +48,11 @@ static partial class Checks {
                 palette[i] = (ReadOnlyWaterColumn)col;
             }
             for (int i = 0; i < N; i++) {
+                if (straight) {
+                    columns[i] = palette[32];
+                    inputs[i] = .25f;
+                    continue;
+                }
                 columns[i] = palette[(i * 13 + i / Width) % palette.Length];
                 inputs[i] = i % 4 == 0 ? 0 : .05f * (i % 17);
                 if (i % 47 == 0) limits[i] = .65f;
@@ -67,7 +78,8 @@ static partial class Checks {
 
         public uint Sweep() {
             for (int i = 0; i < N; i++)
-                if (i % 89 != 0) record(i, .03f, 0, .1f, inputs[i]);
+                if (straight) record(i, 0, 0, 0, inputs[i]);
+                else if (i % 89 != 0) record(i, .03f, 0, .1f, inputs[i]);
             next();
             uint hash = 2166136261;
             for (int y = 2; y < Width - 2; y++)
@@ -113,7 +125,7 @@ static partial class Checks {
         try {
             var expected = river.Sweep();
             take(out hits, out misses);
-            if (hits <= 0 || misses <= 0 || hits + misses > River.Calls)
+            if (hits <= 0 || misses <= 0 || hits + misses > river.Calls)
                 throw new Exception("Invalid momentum cache counts");
             Console.WriteLine($"Momentum cache: {hits} hits, {misses} misses");
             take(out hits, out misses);
@@ -153,7 +165,7 @@ static partial class Checks {
                     if (river.Sweep() != hash) throw new Exception("Flow drift");
                 long elapsed = Stopwatch.GetTimestamp() - start;
                 allocations[i] = GC.GetAllocatedBytesForCurrentThread() - before;
-                samples[i] = elapsed * 1e9 / Stopwatch.Frequency / repeats / River.Calls;
+                samples[i] = elapsed * 1e9 / Stopwatch.Frequency / repeats / river.Calls;
             }
             Array.Sort(samples);
             Array.Sort(allocations);

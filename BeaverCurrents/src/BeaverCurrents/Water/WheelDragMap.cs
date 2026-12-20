@@ -35,9 +35,9 @@ namespace BeaverCurrents.Water {
     private readonly IThreadSafeWaterMap _waterMap;
     private int _size;
 
-    // One count per 32 adjacent indices, shared by both axes and all elevations.
+    // One count per four adjacent indices, shared by both axes and all elevations.
     // Main thread updates membership (including idle wheels), workers only read.
-    private const int BlockShift = 5;
+    private const int BlockShift = 2;
     private volatile int[] _occupied;
 
     /// <summary>The layers per level (z), null where no wheel stands; and the levels that have some, in order.</summary>
@@ -79,7 +79,7 @@ namespace BeaverCurrents.Water {
       var index = Index(lowCell);
       var change = (axis == AxisX ? level.X : level.Y).Add(index, delta, wheels);
       if (change != 0) {
-        var blocks = _occupied ??= new int[(_size + 31) >> BlockShift];
+        var blocks = _occupied ??= new int[(_size + (1 << BlockShift) - 1) >> BlockShift];
         ref var count = ref blocks[index >> BlockShift];
         System.Threading.Volatile.Write(ref count, count + change);
       }

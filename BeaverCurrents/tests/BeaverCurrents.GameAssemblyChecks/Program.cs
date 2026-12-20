@@ -19,7 +19,15 @@ class Program {
             }
             return null;
         };
-        try { if (args.Contains("--bench")) Checks.Benchmark(); else Checks.Run(); } catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }
+        try {
+            if (args.Contains("--groups")) Checks.GroupBenchmark();
+            else if (args.Contains("--scale")) Checks.ScaleBenchmark();
+            else if (args.Contains("--bench")) Checks.Benchmark();
+            else Checks.Run();
+        } catch (Exception e) {
+            Console.Error.WriteLine(e);
+            Environment.ExitCode = 1;
+        }
     }
 }
 

@@ -17,9 +17,9 @@ public class WaterMapStub : DispatchProxy {
 static partial class Checks {
     static void WheelGroupBoundaries() {
         // With a 23-index padded row, 31/32 and 63/64 are real adjacent cells, not margins.
-        // Index 512 starts the last partial block. Also cover a 256-tile map (stride 258).
-        CheckBlocks(23, 24, 31, 63, 511);
-        CheckBlocks(258, 258, 287, 319);
+        // Include boundaries inside the former 32-index blocks and a 256-tile map.
+        CheckBlocks(23, 24, 27, 31, 35, 63, 511);
+        CheckBlocks(258, 258, 263, 287, 319);
     }
 
     static void CheckBlocks(int stride, int rows, params int[] boundaries) {
@@ -47,7 +47,7 @@ static partial class Checks {
             WaterMomentumState.Spillways = false;
             foreach (var low in boundaries) {
                 var cell = new Vector3Int(low % stride - 1, low / stride - 1, 15);
-                if (map.Index(cell) != low || low % 32 != 31 || cell.x < 0 || cell.x + 2 >= stride - 2)
+                if (map.Index(cell) != low || low % 4 != 3 || cell.x < 0 || cell.x + 2 >= stride - 2)
                     throw new Exception("Invalid wheel boundary fixture");
                 var upper = new Vector3Int(cell.x, cell.y, 16);
                 var next = new Vector3Int(cell.x + 1, cell.y, 15);

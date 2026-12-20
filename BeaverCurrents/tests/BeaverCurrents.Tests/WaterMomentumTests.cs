@@ -44,6 +44,24 @@ namespace BeaverCurrents.Tests {
       Assert.Equal(-0.8f, WaterMomentum.CarriedY(gy, Cell(10, 10), W, 1f, Dt), 5);
     }
 
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(-1f, 1f)]
+    [InlineData(0f, -.375f)]
+    [InlineData(.625f, 0f)]
+    [InlineData(-.5f, .75f)]
+    public void SamplingMatchesFourCornerInterpolation(float dx, float dy) {
+      var g = new Grid((i, j) => i * i - j * .7f, (i, j) => j * j + i * .2f, 1f);
+      int cell = Cell(10, 10);
+      int x = (int)Math.Floor(dx), y = (int)Math.Floor(dy);
+      int low = cell + x + W * y;
+      float Lerp(float a, float b, float t) => a + (b - a) * t;
+      float Expected(float[] q) =>
+          Lerp(Lerp(q[low], q[low + 1], dx - x), Lerp(q[low + W], q[low + W + 1], dx - x), dy - y);
+      Assert.Equal(Expected(g.Qx), WaterMomentum.SampleX(g, cell, W, dx, dy));
+      Assert.Equal(Expected(g.Qy), WaterMomentum.SampleY(g, cell, W, dx, dy));
+    }
+
     [Fact]
     public void FlowIsTracedBackAlongItsOwnSpeed() {
       // Flow growing along x: the face carries the flow found u x dt upstream.
@@ -139,6 +157,21 @@ namespace BeaverCurrents.Tests {
       var g = new Grid((i, j) => 1f, (i, j) => 1f, 0.01f);
       Assert.Equal(0f, WaterMomentum.CellSpeedX(g, Cell(5, 5)));
       Assert.Equal(0f, WaterMomentum.CellSpeedY(g, Cell(5, 5), W));
+    }
+
+    [Fact]
+    public void StillFacesRespondToSmallCurrentsOnEitherSide() {
+      var g = new Grid((i, j) => 0f, (i, j) => 0f, 1f);
+      var cell = Cell(10, 10);
+      Assert.Equal(0f, WaterMomentum.MixingX(g, cell, W, 1f, Dt));
+      Assert.Equal(0f, WaterMomentum.MixingY(g, cell, W, 1f, Dt));
+      // Check both neighbors in each direction. A tiny nonzero current must not be rounded away.
+      foreach (var sign in new[] { -1, 1 }) {
+        g.Qx[cell + sign * W] = g.Qy[cell + sign] = sign * 0.0001f;
+        Assert.True(sign * WaterMomentum.MixingX(g, cell, W, 1f, Dt) > 0f);
+        Assert.True(sign * WaterMomentum.MixingY(g, cell, W, 1f, Dt) > 0f);
+        g.Qx[cell + sign * W] = g.Qy[cell + sign] = 0f;
+      }
     }
 
     [Fact]

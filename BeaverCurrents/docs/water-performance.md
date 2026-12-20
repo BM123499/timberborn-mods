@@ -1,5 +1,8 @@
 # Beaver Currents water performance
 
+See the [follow-up wheel and momentum comparison](wheel-group-benchmarks.md) for the current
+four-index groups, memory cost and 128² through 512² results.
+
 ## Headless comparison, 2026-12-20
 
 The base for this comparison is main at `3b9548a`, with the same mod code as the 1.6.0 release commit
@@ -40,7 +43,7 @@ farm. The change in friction alone is smaller than run-to-run variation. No medi
 - Every updated batch in the comparison measured zero managed bytes on the benchmark thread.
   Two baseline friction runs saw an isolated 3,568-byte maximum. The harness reports the median and
   peak separately and fails on a nonzero median. These counts exclude setup and all other threads.
-- The wheel occupancy index uses one integer per 32 indices, about 8.1 KiB on a padded 256² map,
+- At this stage the wheel occupancy index used one integer per 32 indices, about 8.1 KiB on a padded 256² map,
   allocated on first registration. The two fixed timing arrays use 32 KiB in total.
 - The eight feature combinations match the original float-bit checksums. A separate diagnostic sweep
   returned 25,418 momentum cache hits and 27,347 misses. The sequential sweep cannot establish the
