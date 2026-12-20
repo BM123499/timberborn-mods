@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Badwater density lab • Beaver Currents</title>
+<link rel=stylesheet href=style.css>
+<header><div><svg width="38" height="36" viewBox="0 0 40 36" fill="none" stroke="#ffbb63" stroke-width="3.5" stroke-linecap="round"><path d="M3 10q8-8 17-2t17-2M3 19q8-8 17-2t17-2M3 28q8-8 17-2t17-2"/></svg> Beaver Currents <span> / &nbsp; Simulation lab</span><button id="help">ⓘ &nbsp; Model guide</button></div></header>
+<main>
+<h1>Badwater density lab</h1>
+<p>Watch how heavier badwater moves through Timberborn’s waterways.</p>
+<section>
+<article>
+<div class="top"><strong id="title"></strong><div id="views"><button id="land" aria-pressed=true>Terrain</button><button id="flat" aria-pressed=false>Profile</button></div></div>
+<div id="stage"><canvas aria-label="Simulated water cross section"></canvas><output id="tip" hidden></output></div>
+<div class="key"><i></i>Clean water<i></i>Badwater<span id="size"></span></div>
+<div class="transport"><button id="play" aria-label="Pause"></button><button id="reset" title="Reset to start" aria-label="Reset">↺</button><time id="now"></time><input type=range min=0 id="seek" aria-label="Time step"><time id="end"></time><select id="speed" aria-label="Playback speed"></select></div>
+</article>
+<aside><h2><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M2 6h5m4 0h11M2 12h12m4 0h4M2 18h4m4 0h12"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>Simulation settings</h2>
+<label>Experiment<select id="scene"></select></label>
+<label>Density model<select id="mode"></select></label>
+<label id="density">Density contrast <b id="kval"></b><input type=range min="0" max="30" step="1" value="20" id="k"></label>
+<label id="extra"><span id="param"></span><select id="choice"></select></label>
+<label class="check"><input type=checkbox checked id="fade">Mix in fast currents</label>
+<small id="note"></small></aside>
+</section>
+<h2 class="read">Live comparison <span>Same conditions at <time id="clock"></time></span></h2>
+<div id="jumps"></div><div id="metrics"></div>
+<p id="why"></p>
+</main>
+<dialog><button id="close" aria-label="Close">×</button><h2>How density works</h2>
+<p>This runs the density.js prototype from Beaver Currents. It uses 0.3 s steps and one contamination value per tile. The game baseline runs alongside every experiment. These results describe the prototype, not a live save.</p>
+<p>Relative density = 1 + K × contamination. At K = 0.20, pure badwater is 20% heavier, and a half-contaminated tile is 10% heavier.</p>
+<div id="models"></div>
+<p>Height is exaggerated. The top face is tinted by column contamination. Terrain repeats the simulated row into the distance. Profile shows each column head-on. In both layer models the lower band represents the inferred badwater fraction, blended where fast currents suppress layering. Other models use mixed colors. The 2D lake shows mean contamination from above.</p>
+<p>Point at a tile for exact readings. Change a setting to recalculate from the start at the same time, or reset to replay. Time rounds to the nearest second.</p></dialog>
+<script src="solver.js"></script><script src="lab.js"></script><script src="view.js"></script></html>
+

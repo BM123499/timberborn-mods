@@ -1,7 +1,7 @@
 # Beaver Currents: what we can improve
 
 The running log of water physics ideas: add new ones here and keep the status up to date. Started 2026-12-13,
-last updated 2026-12-16. How the game's water works, and where these gaps come from: [game-water.md](game-water.md).
+last updated 2026-12-20. How the game's water works, and where these gaps come from: [game-water.md](game-water.md).
 
 Size is a rough guess: **small** = one patch or one screen change, **medium** = a new mechanism with its own tests,
 **large** = changes how every map behaves. The effects are worked out from the code, not measured in game, unless
@@ -21,6 +21,7 @@ the text says so.
 | 8 | Real gravity and a higher speed limit | physics | large | yes, everything | idea |
 | 9 | Openings under pressure: a limit and a jet | physics | medium | yes (with the spillway setting) | proposed, prototype first |
 | 10 | Check the jet at a tunnel mouth | check | small | no | to do |
+| 11 | Badwater heavier than water | physics | medium | yes (would be a setting, off in older saves) | prototyped, works in the simulation |
 
 1, 2 and 10 come first because they don't change the water. 3 should follow 1, so there is a measurement to compare
 against. 9 is the one to prototype next if fast water out of a dam is wanted.
@@ -120,6 +121,24 @@ From the code, momentum skips covered and pressurised water, but the first open 
 recorded flow upstream, so a jet should already carry into a pool. Not seen in game. Run a source through a tunnel
 into a pool with the Momentum overlay: tunnel dark grey, tiles after the mouth orange along the jet. If the jet
 dies at the mouth, fix only that spot.
+
+### 11. Badwater heavier than water
+Density = 1 + K x contamination (K 0.1-0.2). Rule from the user: clean water and badwater side by side keep the same
+level. Prototype: `node tools/badwater-mixing/density.js` (one row and 2D, the game's flow and contamination rules).
+- **Multiplying the head by the density: rejected.** 3 m deep, K 0.2: badwater sits 39 cm lower after 30 s, 13 cm after 10 min (worst swing 89 cm).
+  Two tanks joined by a tunnel stay ~50 cm apart for good, because a gap over 10 cm stops the game's mixing. It also
+  speeds up a river that is all badwater, which real density doesn't (weight and inertia cancel).
+- **Layers: works.** Levels and flows stay the game's, so the level gap is 0. Contamination c counts as a layer c x
+  depth thick at the bottom. (a) Under-flow: badwater slides under, the same volume of clean water comes back over it;
+  one exchange flow kept per face. (b) Over a wall the top of the column leaves, through a low opening the bottom.
+- Effects, K 0.2: a 2 m wall with 20% badwater coming in lets 1-5% past for the first 10 min (game: 20% after 5), then
+  the basin is full (70-80%) and 20% passes again. A 2 m hole holds 28% against 7% on the shelf (game: 15% / 15%).
+  Price: badwater crosses a still 1 m lake ~3x faster (20 tiles in 30 s, game 6).
+- The layers must fade where the current is fast (g K depth / v² from 4 down to 1): later, c stands in a zigzag from
+  tile to tile. At 1 m and K 0.2 they fade from 0.7 to 1.4 m/s.
+- K 0.1 and 0.2 differ little: an on/off setting may do.
+- Hook: the shelved `ContaminationMixingPatch` (same patch point). Not tried: gates and dams (only floor steps),
+  momentum and wheels together with it, columns under bridges, the cost on the water threads, the game itself.
 
 ## Buildings
 
