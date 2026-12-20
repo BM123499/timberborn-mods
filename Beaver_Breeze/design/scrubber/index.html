@@ -26,8 +26,8 @@
 <script>
 "use strict";
 const PALETTES = [
-  {wood:0x8a6a45, wood2:0x9d7c52, frame:0x4a3524, metal:0x8b8d88, dark:0x3a3d3c, accent:0xc9a15a, stone:0xb9b4a4, stone2:0xa49e8e, panel:0xa28252, moss:0x5f8a4a, coal:0x2c2c2c},
-  {wood:0x5d4a3d, wood2:0x6b5546, frame:0x2b2a2a, metal:0x6f767a, dark:0x2e3235, accent:0xb5622f, stone:0x8a8780, stone2:0x77746e, panel:0x625043, moss:0x6d8f55, coal:0x1f1f20}
+  {wood:0x8a6a45, wood2:0x9d7c52, frame:0x4a3524, metal:0x8b8d88, dark:0x3a3d3c, accent:0xc9a15a, stone:0xb9b4a4, stone2:0xa49e8e, panel:0xa28252, post:0x4b3625, hub:0xd9d3c5, moss:0x5f8a4a, coal:0x2c2c2c},
+  {wood:0x5d4a3d, wood2:0x6b5546, frame:0x2b2a2a, metal:0x6f767a, dark:0x2e3235, accent:0xb5622f, stone:0x8a8780, stone2:0x77746e, panel:0x625043, post:0x2c2b2b, hub:0xb9b6ad, moss:0x6d8f55, coal:0x1f1f20}
 ];
 let P = PALETTES[0];
 
@@ -59,6 +59,7 @@ function crate(g, h) {
   for (const x of [-0.45,0.45]) for (const z of [-0.45,0.45]) box(g,P.frame,0.1,h,0.1,x,h/2,z);
   for (const y of [0.05,h-0.05]) { for (const z of [-0.455,0.455]) box(g,P.frame,1,0.1,0.09,0,y,z); for (const x of [-0.455,0.455]) box(g,P.frame,0.09,0.1,0.82,x,y,0); }
 }
+function disc(g,c,r,t,x,y,z,n=8) { const m = cyl(g,c,r,r,t,x,y,z,n); m.rotation.x = Math.PI/2; return m; }
 /** Slatted intake on every side: dark slots over the filter bed. */
 function louvres(g, half, y, h, n) {
   for (let i=0;i<4;i++) {
@@ -87,15 +88,16 @@ function wispsOut(g, x, y, z, n=6) {
 const designs = {
   "A · Filter block": g => {
     crate(g,0.8);
-    // a shaft socket on every side of the crate: the power comes in through any of them
+    // a shaft socket on every side of the crate (the same as the fan's: a ring and a hub with a hole): the power comes in through any of them
     for (let i=0;i<4;i++) {
-      const s = new THREE.Group(); s.rotation.y = i*Math.PI/2;
-      const ring = cyl(s,P.metal,0.17,0.17,0.07,0,0.4,0.48,14); ring.rotation.x = Math.PI/2;
-      const hole = cyl(s,P.dark,0.1,0.1,0.08,0,0.4,0.485,14); hole.rotation.x = Math.PI/2;
-      g.add(s);
+      const s = new THREE.Group(); s.position.set(0,0.4,0); s.rotation.y = i*Math.PI/2;
+      const side = new THREE.Group(); side.position.set(0,0,0.48);
+      disc(side,P.post,0.17,0.06,0,0,-0.025); disc(side,P.hub,0.125,0.04,0,0,0.005);
+      s.add(side); g.add(s);
     }
     // charcoal bed behind louvres, a hood on top
-    box(g,P.panel,0.86,0.9,0.86,0,1.25,0);
+    // four slats, not one block: a face that large would stretch one plank of the game's wood texture into streaks
+    for (let i=0;i<4;i++) box(g,P.panel,0.86,0.9/4,0.86,0,0.8+(i+0.5)*0.9/4,0);
     for (const x of [-0.45,0.45]) for (const z of [-0.45,0.45]) box(g,P.frame,0.1,0.9,0.1,x,1.25,z);
     louvres(g,0.45,1.25,0.6,5);
     box(g,P.frame,1.02,0.08,1.02,0,1.74,0);
