@@ -1,3 +1,9 @@
+1.6.0
+- New "Realistic spillways" setting (on by default in new games): water piles up to get over a ledge, a levee, a dam or a floodgate, about 0.7 m at 1 m³/s per tile of width, so lakes rise and fall with the river. Saves from before 1.6.0 keep the game's water; turn it on in their settings (lakes will rise, so check your banks).
+- Spray and mist at the foot of waterfalls, with "Waterfall spray" and "Spray amount" settings.
+- The water readout shows the pressure of water in a full tunnel or pipe.
+- "Realistic power" for water wheels is now off by default: wheels use the base game's power rule until you turn it on.
+
 1.5.0
 - Fixed: momentum and roughness didn't work in the map editor, so maps were made with the game's water. Thanks to db48x for reporting it!
 - The water overlay works in the map editor too.

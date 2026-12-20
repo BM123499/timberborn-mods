@@ -8,6 +8,7 @@ In the base game, water runs downhill but forgets where it was heading. Beaver C
 [*]At a bend, the current is thrown against the outer bank and the inner bank stays still.
 [*]A fast current drags the still water beside it along and slows down itself, so a side bay turns slowly in an eddy. Behind obstacles the water goes calm in a wake.
 [*]Waterfalls carry their momentum on: the water at the foot of a fall shoots onward. A fall into deep water that covers its ledge carries none, so a still pond stays still.
+[*]Realistic spillways (on by default in new games): water piles up over a ledge, a levee, a dam or a floodgate as in real life, about 0.7 m above the top for 1 m³/s per tile of width, so lakes rise and fall with the river. Waterfalls throw spray and mist at their foot, and the water readout shows the pressure in full tunnels and pipes.
 [*]The setting runs from 0% (off) to 300%, and 100% is the default.
 [/list]
 [img]https://images.steamusercontent.com/ugc/13208582197946634414/98E3F97A54A2B8FE1390F98012E5D596C05D43DF/[/img]
@@ -22,6 +23,7 @@ In the base game, water runs downhill but forgets where it was heading. Beaver C
 [/list]
 
 [h2]Water wheels[/h2]
+Off by default: turn on [b]Realistic power[/b] in the settings and wheels follow the rules below. Wheel drag and [b]Follow demand[/b] work with or without it.
 [list]
 [*]A wheel's power grows with the speed of the current cubed and with the depth of water on its paddles. A fast, deep stream drives a wheel far harder than a slow trickle. With the default settings, full power comes at 2.5 m/s.
 [*]Wheels take their energy from the water. The water backs up behind a wheel and leaves it slower, so wheels in a row share one river's energy. Wheels close together add up their drag.
@@ -32,7 +34,7 @@ In the base game, water runs downhill but forgets where it was heading. Beaver C
 [*]A torque limit stops a wheel from producing endless power in very fast water.
 [*]The build menu tooltip shows the power curve.
 [*]Works with the Folktails water wheel and the Iron Teeth compact and large water wheels.
-[*]Turn off realistic power to keep the base game's power rule.
+[*]Turn on [b]Realistic power[/b] in the settings for this power rule. It is off by default, so wheels use the base game's rule.
 [/list]
 [img]https://images.steamusercontent.com/ugc/11144261587792797247/C4B3E39E93F3D82BD3370E19BCDD131CE6BFF53F/[/img]
 [i]Four wheels in a row on one stream: 418, 273, 211 and 176 hp. Each wheel takes energy the next one would have had.[/i]
@@ -59,7 +61,7 @@ Maps were made for the base game's water, and on some a strong river can flood y
 [/list]
 
 [h2]Existing saves[/h2]
-Water wheels make a different amount of power than in the base game, so a mill that worked before may need a faster or deeper stream. Wheels with nothing using their power hold the water back less than at full power.
+Saves from before 1.6.0 keep the game's water; if you turn Realistic spillways on there, lakes behind dams, ledges and floodgates rise, so check your banks. With Realistic power on, water wheels make a different amount of power than in the base game, so a mill that worked before may need a faster or deeper stream. Wheels with nothing using their power hold the water back less than at full power.
 
 [h2]Settings[/h2]
 Everything can be adjusted in the Mod Settings screen.

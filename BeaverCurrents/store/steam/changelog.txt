@@ -1,5 +1,14 @@
 [h1]Changelog[/h1]
 
+[h2]1.6.0: spillways, spray and a power choice[/h2]
+[list]
+[*]New [b]Realistic spillways[/b] setting (on by default in new games): water has to pile up to get over a ledge, a levee, a dam or a floodgate, about 0.7 m at 1 m³/s per tile of width. Lakes rise and fall with the river, and a wider spillway holds them lower. Water under bridges, in caves and under pressure keeps the game's rules.
+[*]Spray and mist at the foot of waterfalls: ledges, dams and floodgates. More with more water and a higher drop, tinted for badwater. New [b]Effects[/b] settings: [b]Waterfall spray[/b] and [b]Spray amount[/b].
+[*]The water readout at the mouse shows the pressure of water in a full tunnel or pipe.
+[*][b]Realistic power[/b] for water wheels is now off by default: wheels use the base game's power rule until you turn it on.
+[/list]
+[b]Existing saves:[/b] saves from before 1.6.0 keep the game's water; turn on Realistic spillways in their settings if you want it (lakes behind dams and ledges will rise, so check your banks). Wheels in a save without a stored choice now use the game's power rule.
+
 [h2]1.5.0: the map editor[/h2]
 [list]
 [*]Fixed: momentum and roughness didn't work in the map editor, so maps were made with the game's water. Thanks to db48x for reporting it!

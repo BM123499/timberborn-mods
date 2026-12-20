@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
-- New setting "Realistic spillways" (off by default): water has to pile up to get over a ledge, a levee, a dam or a
+## 1.6.0 (2026-12-19)
+- New setting "Realistic spillways" (on by default in new games): water has to pile up to get over a ledge, a levee, a dam or a
   floodgate, as much as it would in real life (about 0.7 m at 1 m³/s per tile of width), so lakes rise and fall with
   the river and a wider spillway holds them lower. Water under bridges, in caves and under pressure keeps the game's
-  rules. Lakes in existing games rise when you turn it on.
+  rules. Games saved before 1.6.0 keep the game's water: turn it on in their settings (lakes will rise, so check your banks).
 - The water readout at the mouse shows the pressure of water in a full tunnel or pipe: how far above the ceiling it
   would stand.
+- "Realistic power" for water wheels is now off by default (it was on): wheels use the game's power rule until you
+  turn it on. Games saved with it on keep it; others now start without it.
 - Spray and mist at the foot of waterfalls: ledges, dams and floodgates. More with more water and a higher drop,
   tinted for badwater. New "Effects" settings: "Waterfall spray" (on) and "Spray amount (%)".
 

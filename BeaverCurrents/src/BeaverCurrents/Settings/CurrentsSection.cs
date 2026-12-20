@@ -215,7 +215,7 @@ namespace BeaverCurrents.Settings {
           + "Each wheel's panel can set it higher for that wheel.\n"
           + "100 = every wheel always gives all its water offers.",
           () => FollowDemandEnabled.Value));
-      RealisticPowerEnabled = Toggle("RealisticPowerEnabled", true, Describe(
+      RealisticPowerEnabled = Toggle("RealisticPowerEnabled", false, Describe(
           "Realistic power",
           "Power grows with the current cubed and with the water on the paddles, up to the torque limit.\n"
           + "The paddles reach half the wheel's height; water above them passes free.\n"
