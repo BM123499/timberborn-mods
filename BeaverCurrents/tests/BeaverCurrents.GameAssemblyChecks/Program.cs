@@ -180,5 +180,6 @@ static partial class Checks {
         Geometry();
         TimerRace();
         WheelLifecycle();
+        WheelGroupBoundaries();
     }
 }

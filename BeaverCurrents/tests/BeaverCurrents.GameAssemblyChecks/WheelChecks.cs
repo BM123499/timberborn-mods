@@ -6,14 +6,105 @@ using UnityEngine;
 
 public class WaterMapStub : DispatchProxy {
     public bool Stacked;
+    public int VerticalStride = 258 * 258;
     protected override object Invoke(MethodInfo method, object[] args) => method.Name switch {
         "ColumnCount" => Stacked ? 2 : 1,
         "ColumnFloor" => (object)(byte)16,
-        "ColumnCeiling" => (object)(byte)((int)args[0] < 258 * 258 ? 16 : 24),
+        "ColumnCeiling" => (object)(byte)((int)args[0] < VerticalStride ? 16 : 24),
         _ => throw new InvalidOperationException(method.Name)
     };
 }
 static partial class Checks {
+    static void WheelGroupBoundaries() {
+        // With a 23-index padded row, 31/32 and 63/64 are real adjacent cells, not margins.
+        // Index 512 starts the last partial block. Also cover a 256-tile map (stride 258).
+        CheckBlocks(23, 24, 31, 63, 511);
+        CheckBlocks(258, 258, 287, 319);
+    }
+
+    static void CheckBlocks(int stride, int rows, params int[] boundaries) {
+        int size = stride * rows;
+        var ms = new MapIndexService(null);
+        MapSize(ms, stride, size);
+        var water = DispatchProxy.Create<IThreadSafeWaterMap,WaterMapStub>();
+        var stub = (WaterMapStub)water;
+        stub.VerticalStride = size;
+        stub.Stacked = true;
+        var map = new WheelDragMap(ms, water);
+        var post = Mod.GetType("BeaverCurrents.Patches.OutflowPatch", true)!
+            .GetMethod("Postfix", All)!.CreateDelegate<Post>();
+        var oldFactor = WheelDragMap.FlowFactor;
+        var oldRoughness = FrictionState.RoughnessSquared;
+        var oldCount = FrictionState.ColumnCount;
+        var oldMomentum = WaterMomentumState.Strength;
+        var oldSpillways = WaterMomentumState.Spillways;
+        map.Load();
+        try {
+            // Isolate wheel drag from pressure, friction, spillways and current history.
+            WheelDragMap.FlowFactor = .675f;
+            FrictionState.RoughnessSquared = WaterMomentumState.Strength = 0;
+            FrictionState.ColumnCount = 0;
+            WaterMomentumState.Spillways = false;
+            foreach (var low in boundaries) {
+                var cell = new Vector3Int(low % stride - 1, low / stride - 1, 15);
+                if (map.Index(cell) != low || low % 32 != 31 || cell.x < 0 || cell.x + 2 >= stride - 2)
+                    throw new Exception("Invalid wheel boundary fixture");
+                var upper = new Vector3Int(cell.x, cell.y, 16);
+                var next = new Vector3Int(cell.x + 1, cell.y, 15);
+                // Register only the lower group first. Using the upstream tile as the
+                // lookup key would incorrectly skip the reverse flow here.
+                map.AddFace(cell, WheelDragMap.AxisX, .25f, 1);
+                Expect(low, 1, 0, .25f);
+                Expect(low + 1, 1, 0, 0);
+                Expect(low, stride, 0, 0);
+                map.AddFace(upper, WheelDragMap.AxisX, .125f, 1);
+                map.AddFace(cell, WheelDragMap.AxisX, .5f, 1);
+                Expect(low, 1, 0, .75f);
+                Expect(low, 1, size, .125f);
+                map.AddFace(next, WheelDragMap.AxisX, .375f, 1);
+                map.AddFace(cell, WheelDragMap.AxisX, -.5f, -1);
+                Expect(low, 1, 0, .25f);
+                Expect(low + 1, 1, 0, .375f);
+                map.AddFace(cell, WheelDragMap.AxisX, -.25f, -1);
+                Expect(low, 1, 0, 0);
+                Expect(low, 1, size, .125f);
+                map.AddFace(upper, WheelDragMap.AxisX, -.125f, -1);
+                Expect(low, 1, size, 0);
+                Expect(low + 1, 1, 0, .375f);
+                map.AddFace(next, WheelDragMap.AxisX, -.375f, -1);
+                // A row-stride connection can cross several groups. Skip the bottom margin.
+                if (cell.y + 1 < rows - 2) {
+                    map.AddFace(cell, WheelDragMap.AxisY, .5f, 1);
+                    Expect(low, stride, 0, .5f);
+                    Expect(low, 1, 0, 0);
+                    map.AddFace(cell, WheelDragMap.AxisY, -.5f, -1);
+                    Expect(low, stride, 0, 0);
+                }
+                if (map.HasWheels) throw new Exception($"Wheel retained at {low}");
+                Console.WriteLine($"Wheel boundary {low}/{low+1} (stride {stride}) passed");
+            }
+        } finally {
+            map.Unload();
+            WheelDragMap.FlowFactor = oldFactor;
+            FrictionState.RoughnessSquared = oldRoughness;
+            FrictionState.ColumnCount = oldCount;
+            WaterMomentumState.Strength = oldMomentum;
+            WaterMomentumState.Spillways = oldSpillways;
+        }
+
+        void Expect(int low, int offset, int level, float expected) {
+            Check(low, low + offset);
+            Check(low + offset, low);
+            void Check(int from, int to) {
+                float loss = map.FaceLoss(from, from + level, to, to + level);
+                float flow = 1f;
+                post(from, from + level, to, to + level, ref flow);
+                if (loss != expected || flow != 1f - .675f * expected)
+                    throw new Exception($"Face {from}->{to} slot {level/size}: expected loss {expected}, got {loss}, flow {flow}");
+            }
+        }
+    }
+
     static void WheelLifecycle() {
         int size=258*258;
         var ms=new MapIndexService(null);
