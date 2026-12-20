@@ -8,3 +8,4 @@ Directory.Build.user.props
 tools/out/
 __pycache__/
 store/raw/
+docs/
