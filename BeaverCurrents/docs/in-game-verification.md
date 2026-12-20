@@ -1,5 +1,7 @@
 # In-game verification for Unreleased water fixes
 
+See [water performance](water-performance.md) for the headless comparison, timing-only capture and pending release checks.
+
 The headless checks cover the numerical rules, but these cases need a running Timberborn save to confirm the wheel, network and overlay behavior in the game. Use a copy of a save. Enable **Diagnostic files** if timings or wheel shares need inspection; the dump and history are next to `Player.log`.
 
 1. **Uneven current across a wheel:** Place a wheel so one row of its water tiles has a visibly faster current than the adjacent row. With **Wheels slow the water** on, inspect the upstream and downstream water flow or use the diagnostic dump. The fast lane should lose more head than the slow lane, with no drag transferred across the width. Rotate the wheel and repeat for the other axis.

@@ -5,14 +5,21 @@ using Timberborn.WaterSystem;
 using UnityEngine;
 
 public class WaterMapStub : DispatchProxy {
-    protected override object Invoke(MethodInfo method, object[] args) => method.Name == "ColumnCount" ? 1 : throw new InvalidOperationException(method.Name);
+    public bool Stacked;
+    protected override object Invoke(MethodInfo method, object[] args) => method.Name switch {
+        "ColumnCount" => Stacked ? 2 : 1,
+        "ColumnFloor" => (object)(byte)16,
+        "ColumnCeiling" => (object)(byte)((int)args[0] < 258 * 258 ? 16 : 24),
+        _ => throw new InvalidOperationException(method.Name)
+    };
 }
 static partial class Checks {
     static void WheelLifecycle() {
         int size=258*258;
         var ms=new MapIndexService(null);
         MapSize(ms,258,size);
-        var map=new WheelDragMap(ms,DispatchProxy.Create<IThreadSafeWaterMap,WaterMapStub>());
+        var water=DispatchProxy.Create<IThreadSafeWaterMap,WaterMapStub>();
+        var map=new WheelDragMap(ms,water);
         map.Load();
         var tile=new Vector3Int(20,20,15);
         var upstairs=new Vector3Int(tile.x,tile.y,tile.z+1);
@@ -23,6 +30,8 @@ static partial class Checks {
             map.AddTile(v,loss,change);
         }
         void Expect(float want){
+            if (Math.Abs(map.FaceLoss(i+1,i+1,i,i)-want)>1e-5 ||
+                Math.Abs(map.FaceLoss(i+258,i+258,i,i)-want)>1e-5) throw new Exception("Reverse drag changed");
             if(Math.Abs(map.LossAt(i)-want)>1e-5 || Math.Abs(map.FaceLoss(i,i,i+1,i+1)-want)>1e-5 ||
                Math.Abs(map.FaceLoss(i,i,i+258,i+258)-want)>1e-5) throw new Exception("Unexpected loss");
         }
@@ -38,6 +47,22 @@ static partial class Checks {
         if(!map.HasWheels) throw new Exception("idle wheel no longer registered");
         Delta(tile,.5f,0); Expect(.5f);
         Delta(tile,-.5f,-1); Expect(0);
+        var adjacent = new Vector3Int(tile.x + 1, tile.y, tile.z);
+        Delta(tile, .5f, 1);
+        Delta(adjacent, .25f, 1);
+        Delta(tile, -.5f, -1);
+        Expect(0);
+        if (map.FaceLoss(i+1,i+1,i+2,i+2) != .25f) throw new Exception("Neighbor drag lost");
+        Delta(adjacent, -.25f, -1);
+        ((WaterMapStub)water).Stacked = true;
+        Delta(tile, .5f, 1);
+        Delta(upstairs, .25f, 1);
+        if (map.FaceLoss(i,i,i+1,i+1) != .5f ||
+            map.FaceLoss(i,i+size,i+1,i+1+size) != .25f)
+            throw new Exception("Drag crossed a stacked water boundary");
+        Delta(tile, -.5f, -1);
+        Delta(upstairs, -.25f, -1);
+        map.Unload();
         Console.WriteLine("50 two-axis shared and stacked lifecycles and idle activation passed");
     }
 }

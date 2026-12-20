@@ -59,7 +59,11 @@ namespace BeaverCurrents.Core {
     /// </summary>
     public static void FaceX<T>(in T flows, int cell, int stride, float faceDepth, float dt, out float carried,
                                 out float mixing) where T : IFaceFlows {
-      var q = flows.FlowX(cell);
+      FaceX(in flows, cell, stride, flows.FlowX(cell), faceDepth, dt, out carried, out mixing);
+    }
+
+    internal static void FaceX<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt,
+                                 out float carried, out float mixing) where T : IFaceFlows {
       carried = TraceX(flows, cell, stride, q, faceDepth, dt);
       mixing = MixX(flows, cell, stride, q, faceDepth, dt);
     }
@@ -67,7 +71,11 @@ namespace BeaverCurrents.Core {
     /// <summary>A y face's upstream flow and sideways mixing together; as <see cref="FaceX{T}"/>.</summary>
     public static void FaceY<T>(in T flows, int cell, int stride, float faceDepth, float dt, out float carried,
                                 out float mixing) where T : IFaceFlows {
-      var q = flows.FlowY(cell);
+      FaceY(in flows, cell, stride, flows.FlowY(cell), faceDepth, dt, out carried, out mixing);
+    }
+
+    internal static void FaceY<T>(in T flows, int cell, int stride, float q, float faceDepth, float dt,
+                                 out float carried, out float mixing) where T : IFaceFlows {
       carried = TraceY(flows, cell, stride, q, faceDepth, dt);
       mixing = MixY(flows, cell, stride, q, faceDepth, dt);
     }

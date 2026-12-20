@@ -35,6 +35,11 @@ namespace BeaverCurrents.Water {
     private readonly IThreadSafeWaterMap _waterMap;
     private int _size;
 
+    // One count per 32 adjacent indices, shared by both axes and all elevations.
+    // Main thread updates membership (including idle wheels), workers only read.
+    private const int BlockShift = 5;
+    private volatile int[] _occupied;
+
     /// <summary>The layers per level (z), null where no wheel stands; and the levels that have some, in order.</summary>
     private volatile Level[] _levels = new Level[0];
     private volatile int[] _used = new int[0];
@@ -46,6 +51,7 @@ namespace BeaverCurrents.Water {
 
     public void Load() {
       _size = _mapIndexService.MaxIndex;
+      _occupied = null;
       _levels = new Level[0];
       _used = new int[0];
       Current = this;
@@ -70,7 +76,14 @@ namespace BeaverCurrents.Water {
     public void AddFace(Vector3Int lowCell, byte axis, float delta, int wheels) {
       var z = LevelOf(lowCell.z);
       var level = LevelAt(z);
-      Count(z, level, (axis == AxisX ? level.X : level.Y).Add(Index(lowCell), delta, wheels));
+      var index = Index(lowCell);
+      var change = (axis == AxisX ? level.X : level.Y).Add(index, delta, wheels);
+      if (change != 0) {
+        var blocks = _occupied ??= new int[(_size + 31) >> BlockShift];
+        ref var count = ref blocks[index >> BlockShift];
+        System.Threading.Volatile.Write(ref count, count + change);
+      }
+      Count(z, level, change);
     }
 
     /// <summary>Adds to a footprint tile's head loss per face, shown on the overlay and in the dump. Main thread.</summary>
@@ -115,8 +128,13 @@ namespace BeaverCurrents.Water {
       }
       var levels = _levels;
       var direction = target - origin;
-      var alongX = direction == 1 || direction == -1;
       var low = direction > 0 ? origin : target;
+      var blocks = _occupied;
+      if ((uint) low >= (uint) _size || blocks == null
+          || System.Threading.Volatile.Read(ref blocks[low >> BlockShift]) == 0) {
+        return 0f;
+      }
+      var alongX = direction == 1 || direction == -1;
       var sum = 0f;
       foreach (var z in used) {
         var level = (uint) z < (uint) levels.Length ? levels[z] : null;

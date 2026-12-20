@@ -10,7 +10,7 @@ using Timberborn.WaterSystem;
 using UnityEngine;
 
 class Program {
-    static void Main() {
+    static void Main(string[] args) {
         string steam = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam/steamapps");
         AssemblyLoadContext.Default.Resolving += (ctx, name) => {
             foreach (var dir in new[] { "common/Timberborn/Timberborn_Data/Managed", "workshop/content/1062090/3284904751", "workshop/content/1062090/3283831040/version-1.1/Scripts" }) {
@@ -19,7 +19,7 @@ class Program {
             }
             return null;
         };
-        try { Checks.Run(); } catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }
+        try { if (args.Contains("--bench")) Checks.Benchmark(); else Checks.Run(); } catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }
     }
 }
 
@@ -173,6 +173,8 @@ static partial class Checks {
         CeilingFriction();
         PressureFriction();
         FrictionRoundoff();
+        OutflowRegression();
+        CacheDiagnostics();
         Bench();
         WheelIntegration();
         Geometry();

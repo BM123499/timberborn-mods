@@ -35,6 +35,12 @@ namespace BeaverCurrents.Patches {
     /// </summary>
     internal static volatile bool Diagnostics;
     internal static long Changed;
+    private static long _hits, _misses;
+
+    internal static void TakeCacheCounts(out long hits, out long misses) {
+      hits = Interlocked.Exchange(ref _hits, 0);
+      misses = Interlocked.Exchange(ref _misses, 0);
+    }
     internal static float LastBefore, LastAfter, LastLoss;
 
     /// <summary>The faces momentum works on need this much water at the face, and on each side (m).</summary>
@@ -47,37 +53,32 @@ namespace BeaverCurrents.Patches {
     // origin / target: 2D indices of the columns; index3D / targetIndex3D: their 3D column indices.
     private static void Postfix(int origin, int index3D, int target, int targetIndex3D, ref float __result) {
       var momentum = WaterMomentumState.Strength;
-      var direction = -1;
-      // A 3D index equal to its 2D index is a base-level column: the only flows the game keeps per direction, so
-      // the only ones momentum can follow.
-      if (momentum > 0f && origin == index3D && target == targetIndex3D) {
-        var stride = WaterMomentumState.Stride;
-        direction = stride > 0 ? WaterMomentumState.Direction(target - origin, stride) : -1;
-        // Not only where the game's flow is nonzero: perfectly level, still water gets exactly 0 too, and a current
-        // beside it must still mix into it. A face the game blocks is left alone (DirectionBlocked).
-        if (direction >= 0) {
-          ApplyMomentum(origin, target, direction, stride, momentum, ref __result);
+      var spillways = WaterMomentumState.Spillways;
+      if (origin != index3D || target != targetIndex3D || (!(momentum > 0f) && !(spillways && __result > 0f))) {
+        DragAndFriction(index3D, origin, target, targetIndex3D, ref __result);
+        return;
+      }
+      var stride = WaterMomentumState.Stride;
+      var direction = stride > 0 ? WaterMomentumState.Direction(target - origin, stride) : -1;
+      var flows = WaterMomentumState.LastFlows.Capture(stride);
+      var own = direction >= 0 ? flows.LastOutflow(origin, direction) : -1f;
+      bool checkEdge = spillways && own >= 0f && origin < flows.ColumnCount && target < flows.ColumnCount;
+      // A zero outflow can still pick up sideways momentum from a neighboring current.
+      if (momentum > 0f && direction >= 0) {
+        if (ApplyMomentum(in flows, own, origin, target, direction, stride, momentum, ref __result)) {
+          // Momentum already proved equal floors and no height limit across this face.
+          checkEdge = false;
         }
       }
       DragAndFriction(index3D, origin, target, targetIndex3D, ref __result);
-      if (WaterMomentumState.Spillways && __result > 0f && origin == index3D && target == targetIndex3D) {
-        LimitAtEdge(origin, target, ref __result);
+      if (checkEdge && __result > 0f) {
+        LimitAtEdge(in flows, own, origin, target, direction, ref __result);
       }
     }
 
-    // An edge is a step in the floor either way, or a floodgate or dam on the target. The columns are this tick's copy,
-    // 0 or 1 substeps old: the limit is steady with that, not with older ones (tools/weir_1d.js).
-    private static void LimitAtEdge(int origin, int target, ref float result) {
-      var stride = WaterMomentumState.Stride;
-      var direction = stride > 0 ? WaterMomentumState.Direction(target - origin, stride) : -1;
-      if (direction < 0) {
-        return;
-      }
-      var flows = WaterMomentumState.LastFlows.Capture(stride);
-      var own = flows.LastOutflow(origin, direction);
-      if (own < 0f || origin >= flows.ColumnCount || target >= flows.ColumnCount) {
-        return;
-      }
+    // A step in the floor or a floodgate/dam on the target. Reuse this call's accepted flow snapshot.
+    private static void LimitAtEdge(in WaterMomentumState.LastFlows flows, float own, int origin, int target,
+                                    int direction, ref float result) {
       ref readonly var a = ref flows.Column(origin);
       ref readonly var b = ref flows.Column(target);
       // Covered water (under a bridge, in a cave) and water under pressure keep the game's rules. A dam's or
@@ -102,14 +103,12 @@ namespace BeaverCurrents.Patches {
     // +x / +y. An outflow towards +x or +y (Right, Top) leaves its low cell: `low` = origin, values read as they are.
     // One towards -x or -y (Left, Bottom) is the face of the target, read negated: a Left outflow from cell c is the
     // x face of c - 1, and carrying 0.5 m³/s towards -x is carried = -0.5 there.
-    private static void ApplyMomentum(int origin, int target, int direction, int stride, float strength,
-                                      ref float result) {
+    private static bool ApplyMomentum(in WaterMomentumState.LastFlows flows, float own, int origin, int target,
+                                      int direction, int stride, float strength, ref float result) {
       var dt = WaterMomentumState.DeltaTime;
-      var flows = WaterMomentumState.LastFlows.Capture(stride);
-      var own = flows.LastOutflow(origin, direction);
       if (own < 0f || !(dt > 0f) || origin >= flows.ColumnCount || target >= flows.ColumnCount) {
         Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
-        return;
+        return false;
       }
       ref readonly var a = ref flows.Column(origin);
       ref readonly var b = ref flows.Column(target);
@@ -124,25 +123,32 @@ namespace BeaverCurrents.Patches {
           || WaterMomentumState.DirectionBlocked(origin, target, a.Floor, b.Floor)
           || WaterMomentumState.HeightLimited(target, a.Floor, (int) Math.Ceiling(a.Floor + ha))) {
         Probe(origin, direction, 0f, MomentumProbe.LeftToGame);
-        return;
+        return false;
       }
       var towardsPlus = direction == WaterMomentumState.Right || direction == WaterMomentumState.Top;
       var low = towardsPlus ? origin : target;
       var alongX = direction == WaterMomentumState.Left || direction == WaterMomentumState.Right;
       // The trace and mixing are the face's, whichever side asks: the other side's call may have them already.
       var step = flows.Step;
-      if (!WaterMomentumState.TryFace(alongX, low, step, out var carried, out var mixing)) {
+      var reverseDirection = WaterMomentumState.Opposite(direction);
+      var back = flows.LastOutflow(target, reverseDirection);
+      var cached = WaterMomentumState.TryFace(alongX, low, step, out var carried, out var mixing);
+      if (Diagnostics) {
+        Interlocked.Increment(ref (cached ? ref _hits : ref _misses));
+      }
+      if (!cached) {
+        // Same signed net as LastFlows.FlowX/Y. A missing reverse record contributes zero.
+        var other = back > 0f ? back : 0f;
+        var net = towardsPlus ? own - other : other - own;
         if (alongX) {
-          WaterMomentum.FaceX(flows, low, stride, face, dt, out carried, out mixing);
+          WaterMomentum.FaceX(in flows, low, stride, net, face, dt, out carried, out mixing);
         } else {
-          WaterMomentum.FaceY(flows, low, stride, face, dt, out carried, out mixing);
+          WaterMomentum.FaceY(in flows, low, stride, net, face, dt, out carried, out mixing);
         }
         WaterMomentumState.StoreFace(alongX, low, step, carried, mixing);
       }
       var blend = strength * WaterMomentum.GravityShare(face, WheelDragMap.FlowFactor, dt);
       var original = result;
-      var reverseDirection = WaterMomentumState.Opposite(direction);
-      var back = flows.LastOutflow(target, reverseDirection);
       var ownCarry = GameCarried(own, back);
       result += Advection(in flows, origin, target, direction, in a, carried, towardsPlus, blend, ownCarry, out var byFall);
 
@@ -160,6 +166,7 @@ namespace BeaverCurrents.Patches {
         }
       }
       Probe(origin, direction, result - original, byFall ? MomentumProbe.Fall : MomentumProbe.Applied);
+      return true;
     }
 
     private static float Advection(in WaterMomentumState.LastFlows flows, int origin, int target, int direction,
@@ -220,26 +227,32 @@ namespace BeaverCurrents.Patches {
       if (factor <= 0f) {
         return;
       }
-      // Under pressure the game moves water on a share of the level difference: our head losses take the same share.
-      factor *= FrictionState.PressureShare(index3D, targetIndex3D);
       var map = WheelDragMap.Current;
-      if (map != null) {
-        // A face into, through or out of wheels' footprints: their losses added up.
-        var loss = map.FaceLoss(origin, index3D, target, targetIndex3D);
-        if (loss > 0f) {
-          var before = __result;
-          __result -= factor * loss;
-          if (Diagnostics) {
-            LastBefore = before;
-            LastLoss = loss;
-            LastAfter = __result;
-            Interlocked.Increment(ref Changed);
-          }
+      var loss = map != null && map.HasWheels ? map.FaceLoss(origin, index3D, target, targetIndex3D) : 0f;
+      var roughnessSquared = FrictionState.RoughnessSquared;
+      if (!(loss > 0f) && !(roughnessSquared > 0f)) {
+        return;
+      }
+
+      // Read the published count before the array. Both losses use the same pair of 3D columns.
+      var count = FrictionState.ColumnCount;
+      var columns = FrictionState.Columns;
+      var known = (uint) index3D < (uint) count && (uint) targetIndex3D < (uint) count;
+      if (known) {
+        factor *= FrictionState.PressureShareOf(in columns[index3D], in columns[targetIndex3D]);
+      }
+      if (loss > 0f) {
+        var before = __result;
+        __result -= factor * loss;
+        if (Diagnostics) {
+          LastBefore = before;
+          LastLoss = loss;
+          LastAfter = __result;
+          Interlocked.Increment(ref Changed);
         }
       }
-      var roughnessSquared = FrictionState.RoughnessSquared;
-      if (roughnessSquared > 0f && __result > 0f) {
-        var depth = FrictionState.FaceDepth(index3D, targetIndex3D, out var floor, out var ceiling);
+      if (known && roughnessSquared > 0f && __result > 0f) {
+        var depth = FrictionState.DepthOf(in columns[index3D], in columns[targetIndex3D], out var floor, out var ceiling);
         if (depth >= 0f) {
           var walls = FrictionState.FaceWalls(origin, target, floor, depth) + ceiling;
           var k = Friction.CoefficientFromSquare(roughnessSquared, walls);

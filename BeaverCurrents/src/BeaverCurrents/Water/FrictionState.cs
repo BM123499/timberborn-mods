@@ -86,8 +86,10 @@ namespace BeaverCurrents.Water {
         return 1f;
       }
       var columns = Columns;
-      ref readonly var o = ref columns[originIndex3D];
-      ref readonly var t = ref columns[targetIndex3D];
+      return PressureShareOf(in columns[originIndex3D], in columns[targetIndex3D]);
+    }
+
+    internal static float PressureShareOf(in ReadOnlyWaterColumn o, in ReadOnlyWaterColumn t) {
       return Core.PressureShare.Of(o.Floor, o.Ceiling, o.WaterDepth, o.Overflow,
                                    t.Floor, t.Ceiling, t.WaterDepth, t.Overflow, PressureFactor);
     }
@@ -126,6 +128,15 @@ namespace BeaverCurrents.Water {
       var top = floor + depth;
       var open = 0f;
       int n = counts[cell];
+      // An open neighbor contributes the entire span. Keep the original add/subtract
+      // order: when floor is nonzero, top - floor can round differently from depth.
+      if (n == 1 && cell < count) {
+        ref readonly var only = ref columns[cell];
+        if (only.Floor <= floor && only.Ceiling >= top) {
+          var span = top - floor;
+          return span < depth ? depth - span : 0f;
+        }
+      }
       for (var i = 0; i < n; i++) {
         var index = cell + i * vertical;
         if (index >= count) {
@@ -153,8 +164,11 @@ namespace BeaverCurrents.Water {
         return -1f;
       }
       var columns = Columns;
-      ref readonly var origin = ref columns[originIndex3D];
-      ref readonly var target = ref columns[targetIndex3D];
+      return DepthOf(in columns[originIndex3D], in columns[targetIndex3D], out floor, out ceiling);
+    }
+
+    internal static float DepthOf(in ReadOnlyWaterColumn origin, in ReadOnlyWaterColumn target,
+                                  out int floor, out float ceiling) {
       floor = origin.Floor > target.Floor ? origin.Floor : target.Floor;
       var sky = OpenSkyCeiling;
       ceiling = 0.5f * (Core.Friction.CeilingContact(origin.Floor, origin.Ceiling, origin.WaterDepth, sky)

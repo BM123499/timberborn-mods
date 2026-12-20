@@ -36,9 +36,11 @@ namespace BeaverCurrents.Diagnostics {
   ///     wheel: rotation, head loss, network supply, network demand, flooded, speed, wet height, load share;
   ///     gauge: water level, current;
   ///     water: the water tick's mean ms, longest ms, ticks timed (<see cref="WaterStepTimer"/>).
+  ///     water_perf: median ms, P95 ms, samples, timing-only flag, momentum cache hits and misses,
+  ///     spillways on, water momentum percent.
   /// Errors go to the log as "[BeaverCurrents] dump failed".
   /// </summary>
-  internal class StateDump : ILoadableSingleton, IUpdatableSingleton {
+  internal class StateDump : ILoadableSingleton, IUpdatableSingleton, IUnloadableSingleton {
 
     private const float Interval = 10f;
     private const int ProfileReach = 20;  // tiles before and after a wheel in its row profile
@@ -52,6 +54,8 @@ namespace BeaverCurrents.Diagnostics {
     private readonly WaterFlowOverlay _overlay;
     private readonly IDayNightCycle _dayNightCycle;
 
+    // Developer-only capture. Avoid detailed counters and map scans when timing the simulation.
+    private readonly bool _timingOnly = Environment.GetEnvironmentVariable("BEAVERCURRENTS_TIMING_ONLY") == "1";
     private string _folder;
     private float _next;
     private int _count;
@@ -74,9 +78,19 @@ namespace BeaverCurrents.Diagnostics {
       _next = Time.unscaledTime + 5f;
     }
 
+    public void Unload() {
+      OutflowPatch.Diagnostics = WaterStepTimer.Enabled = false;
+    }
+
     public void UpdateSingleton() {
-      OutflowPatch.Diagnostics = _settings.WriteDiagnostics;
-      if (!_settings.WriteDiagnostics || Time.unscaledTime < _next) {
+      var enabled = _settings.WriteDiagnostics;
+      if (enabled != WaterStepTimer.Enabled) {
+        WaterStepTimer.Take(out _, out _, out _, out _, out _, out _);
+        OutflowPatch.TakeCacheCounts(out _, out _);
+        WaterStepTimer.Enabled = enabled;
+        OutflowPatch.Diagnostics = enabled && !_timingOnly;
+      }
+      if (!enabled || Time.unscaledTime < _next) {
         return;
       }
       _next = Time.unscaledTime + Interval;
@@ -100,11 +114,28 @@ namespace BeaverCurrents.Diagnostics {
       }
       _count++;
       var day = _dayNightCycle.PartialDayNumber;
-      var sb = new StringBuilder();
       var history = new StringBuilder();
+      var n = FrictionState.Roughness;
+      history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
+                             _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
+                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent,
+                             _settings.WaterMomentumPercent));
+      WaterStepTimer.Take(out var waterTicks, out var waterMean, out var waterMax,
+                          out var median, out var p95, out var samples);
+      OutflowPatch.TakeCacheCounts(out var hits, out var misses);
+      history.AppendLine(Csv(_count, day, "water", 0, 0, 0, waterMean, waterMax, waterTicks));
+      history.AppendLine(Csv(_count, day, "water_perf", 0, 0, 0, median, p95, samples, _timingOnly ? 1 : 0,
+                             hits, misses, _settings.RealisticSpillwaysOn ? 1 : 0, _settings.WaterMomentumPercent));
+      if (_timingOnly) {
+        File.AppendAllText(HistoryPath, history.ToString());
+        return;
+      }
+      var sb = new StringBuilder();
       sb.AppendLine($"Beaver Currents dump #{_count} at {DateTime.Now:yyyy-MM-dd HH:mm:ss}, game day {F(day)}, "
                     + $"time scale {F(Time.timeScale)}");
       sb.AppendLine();
+      sb.AppendLine($"water tick median {F(median)} ms, P95 {F(p95)} ms over {samples} samples");
+      sb.AppendLine($"momentum face cache: {hits} hits, {misses} misses");
       sb.AppendLine("== Settings");
       sb.AppendLine($"water wheel settings from {(_settings.PerGame ? "this save" : "this computer")}");
       sb.AppendLine($"drag on {_settings.WheelDragOn}, loading {_settings.WheelLoadingPercent}% (a {F(_settings.WheelInduction)}), realistic power {_settings.RealisticPowerOn}, full power at "
@@ -120,11 +151,6 @@ namespace BeaverCurrents.Diagnostics {
                     + $"(owners: {(info == null ? "-" : string.Join(", ", info.Owners))})");
       sb.AppendLine($"wheel drag: flows changed {OutflowPatch.Changed}, last change "
                     + $"{F(OutflowPatch.LastBefore)} -> {F(OutflowPatch.LastAfter)} (head loss per face {F(OutflowPatch.LastLoss)})");
-      var n = FrictionState.Roughness;
-      history.AppendLine(Csv(_count, day, "settings", 0, 0, 0, n, _settings.FullPowerCurrent,
-                             _settings.TorqueLimitPercent, _settings.WheelDragOn ? 1 : 0,
-                             _settings.RealisticPowerOn ? 1 : 0, Time.timeScale, _settings.WheelLoadingPercent,
-                             _settings.WaterMomentumPercent));
       sb.AppendLine(n > 0f
           ? $"bed friction: n {F(n)}, columns known {FrictionState.ColumnCount}; loss per tile at 1 m/s in 0.5 m "
             + $"{F(Core.Friction.HeadLoss(0.5f, 0.5f, n))} m, at 2 m/s in 0.5 m {F(Core.Friction.HeadLoss(1f, 0.5f, n))} m; "
@@ -135,10 +161,8 @@ namespace BeaverCurrents.Diagnostics {
             + $"{F(WaterMomentumState.DeltaTime)} s, step patch {(ClearBuffersPatch.Target != null ? "found" : "MISSING")}"
           : $"water momentum: off (step patch {(ClearBuffersPatch.Target != null ? "found" : "MISSING")})");
       sb.AppendLine($"drag map current {WheelDragMap.Current != null}, tiles with drag {_dragMap.ActiveTiles}");
-      WaterStepTimer.Take(out var waterTicks, out var waterMean, out var waterMax);
       sb.AppendLine($"water step (game + mod, since the last dump): mean {F(waterMean)} ms, max {F(waterMax)} ms "
                     + $"over {waterTicks} ticks");
-      history.AppendLine(Csv(_count, day, "water", 0, 0, 0, waterMean, waterMax, waterTicks));
       sb.AppendLine();
       sb.AppendLine("== Overlay");
       sb.AppendLine($"mode {_overlay.Mode}, object active {_overlay.ObjectActive}, shader {_overlay.ShaderName}, "

@@ -59,7 +59,7 @@ namespace BeaverCurrents.Effects {
     private ParticleSystem _spray, _mist;
     private Camera _camera;
     private float _sinceScan = ScanInterval;
-    private bool _failed;
+    private bool _failed, _active;
 
     public WaterfallEffects(IThreadSafeWaterMap waterMap, MapIndexService mapIndexService,
                             ILevelVisibilityService levelVisibilityService, CameraService cameraService,
@@ -77,12 +77,17 @@ namespace BeaverCurrents.Effects {
 
     public void UpdateSingleton() {
       if (!_settings.WaterfallSprayOn) {
-        Clear();
+        // Clear particles once when disabled, avoiding native particle queries on every hidden frame.
+        if (_active) {
+          Clear();
+          _active = false;
+        }
         return;
       }
       if (!EnsureObjects()) {
         return;
       }
+      _active = true;
       var dt = Mathf.Min(Time.deltaTime, 0.25f);
       if (dt <= 0f) {
         return;
