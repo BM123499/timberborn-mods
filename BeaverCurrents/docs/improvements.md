@@ -1,6 +1,7 @@
 # Beaver Currents: what we can improve
 
-Written 2026-12-13. How the game's water works, and where these gaps come from: [game-water.md](game-water.md).
+The running log of water physics ideas: add new ones here and keep the status up to date. Started 2026-12-13,
+last updated 2026-12-16. How the game's water works, and where these gaps come from: [game-water.md](game-water.md).
 
 Size is a rough guess: **small** = one patch or one screen change, **medium** = a new mechanism with its own tests,
 **large** = changes how every map behaves. The effects are worked out from the code, not measured in game, unless
@@ -8,19 +9,21 @@ the text says so.
 
 ## Order
 
-| # | What | Kind | Size | Changes existing saves? |
-|---|---|---|---|---|
-| 1 | Check the pressure case in game | check | small | no |
-| 2 | Wheel power preview when placing | interface | small to medium | no |
-| 3 | Give back the game's hidden drag | physics | small | yes |
-| 4 | Weir rule for dams and gates | physics | medium | yes (setting, off by default) |
-| 5 | Momentum where it's skipped | physics | medium | yes |
-| 6 | Dam turbine | building | large | no |
-| 7 | Deflector | building | medium | no |
-| 8 | Real gravity and a higher speed limit | physics | large | yes, everything |
+| # | What | Kind | Size | Changes existing saves? | Status |
+|---|---|---|---|---|---|
+| 1 | Check the pressure case in game | check | small | no | to do |
+| 2 | Wheel power preview when placing | interface | small to medium | no | idea |
+| 3 | Give back the game's hidden drag | physics | small | yes | idea |
+| 4 | Weir rule for dams and gates | physics | medium | yes (setting, off by default) | built, not run in game |
+| 5 | Momentum where it's skipped | physics | medium | yes | idea |
+| 6 | Dam turbine | building | large | no | built on branch `turbines` |
+| 7 | Deflector | building | medium | no | idea |
+| 8 | Real gravity and a higher speed limit | physics | large | yes, everything | idea |
+| 9 | Openings under pressure: a limit and a jet | physics | medium | yes (with the spillway setting) | proposed, prototype first |
+| 10 | Check the jet at a tunnel mouth | check | small | no | to do |
 
-1 and 2 come first because they don't change the water. 3 should follow 1, so there is a measurement to compare
-against.
+1, 2 and 10 come first because they don't change the water. 3 should follow 1, so there is a measurement to compare
+against. 9 is the one to prototype next if fast water out of a dam is wanted.
 
 ## Now
 
@@ -79,11 +82,19 @@ moving water (`WeirRiverTests`):
 Water under pressure, above the base level (bridges, caves) and across a step in the floor carries no momentum
 (`Patches/OutflowPatch.cs`).
 
+Inside a full pipe of constant width there is little to carry (the speed is the same all along, and the game keeps
+each face's flow anyway), and adding carried flow to the pressure push risks oscillation. The part that shows is the
+exit: see 10.
+
 ### 8. Real gravity and a higher speed limit
 Two limits come from the game's time step (dt = 0.3 s, two substeps per tick):
 - **Gravity** pushes as if g × h = 2.25 m²/s² at any depth: a fifth of real at 1 m.
 - **Speed** stops at about **3.3 m/s** (one tile per substep), because a column can't send out more than it holds.
   Real water after a 2 m fall moves at ~6 m/s. Full pressurised tunnels can go faster.
+
+How (read from `WaterSimulationTaskStarter`, 2026-12-16): `SubstepCount` only sets dt, and `Simulate` calls the
+substep twice by hand. So patch `Load` (dt and `_waterFlowFactor` for 4) and `Simulate` (four substeps); changing
+the number alone would make the water run at half speed.
 
 Both need more substeps. Four would give ~6.7 m/s at roughly double the water's cost. Several game rules act once
 per substep (the 0.999, the gate rules, the spill threshold's effect), so they need checking again. Do both
@@ -91,11 +102,30 @@ together or neither.
 
 The divide-by-8 under pressure stays: without it, pressure waves are unstable.
 
+### 9. Openings under pressure: a limit and a jet
+The game has no link between head and exit speed: water through an opening at the foot of a dam only follows the
+level difference, its pressure part divided by 8. Real water leaves at v = sqrt(2 g head), ~7.7 m/s with 3 m.
+- Limit on the opening, like the weir rule but under or through a wall: q <= 0.6 x area x sqrt(2 g head), so the
+  lake builds up behind it.
+- Jet at the exit, like the fall momentum: the first open tile carries water at sqrt(2 g head).
+- Only shows when much water gets through: a 1 x 1 opening at 3 m head passes ~4.6 m3/s. With 1 m3/s the lake
+  settles just above the opening and the water leaves gently, as in reality.
+- It doesn't make water arc out of a high opening: the game's water has no flight path.
+- Wheels just after an opening would give more with more head: check their balance. The game's ~3.3 m/s limit
+  (see 8) caps the jet.
+- Prototype in one row first and check it doesn't oscillate.
+
+### 10. Check the jet at a tunnel mouth
+From the code, momentum skips covered and pressurised water, but the first open tiles after a mouth read the
+recorded flow upstream, so a jet should already carry into a pool. Not seen in game. Run a source through a tunnel
+into a pool with the Momentum overlay: tunnel dark grey, tiles after the mouth orange along the jet. If the jet
+dies at the mouth, fix only that spot.
+
 ## Buildings
 
 ### 6. Dam turbine
 Power from head, P = ρ g Q H η, built into the dam's base: intake at the lake bottom, powerhouse at the foot.
-Design agreed, not built. Open: a pump + turbine loop, the flooded-preview check, the model.
+Built on branch `turbines` (2026-12-16), not on main. Its notes are on that branch.
 
 ### 7. Deflector
 A loss that grows with speed²: holds back fast water, barely slow water. Both directions, no settings.
