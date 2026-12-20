@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AssemblyName>BeaverBreeze</AssemblyName>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <RootNamespace>BeaverBreeze</RootNamespace>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>portable</DebugType>
