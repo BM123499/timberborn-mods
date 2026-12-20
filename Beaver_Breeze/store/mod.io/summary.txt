@@ -1,1 +1,1 @@
-Local wind around terrain and buildings drives windmill power. Factories make smog that drifts with the wind and harms beavers. Adds a fan and a tall chimney.
+Local wind around terrain and buildings drives windmill power. Factories make smog that drifts with the wind and harms beavers. Adds a fan, a tall chimney and an air scrubber.

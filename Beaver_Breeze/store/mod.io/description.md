@@ -16,7 +16,7 @@ In the base game the wind is one number for the whole map. With Beaver Breeze, t
 ## Windmills
 
 - Windmills draw power from the wind on every tile of their rotor, so a high, open spot is worth looking for.
-- Realistic power: output grows with the wind speed cubed. Full power comes at 12 m/s, and strong wind gives up to 150%. Turn it off to keep the base game's rule.
+- Realistic power: output grows with the wind speed cubed. It reaches full power at 10 m/s, and settings let strong wind give more. Turn it off to keep the base game's rule.
 - A rotor slows the air that passes through it, like a real turbine, so a windmill standing right behind another gets less wind.
 - The build menu tooltip shows the power curve.
 
@@ -24,13 +24,13 @@ In the base game the wind is one number for the whole map. With Beaver Breeze, t
 
 ## Smog
 
-- Working smelters, steam engines, refineries, explosives factories, grease factories, metalsmiths and industrial lumber mills make smog.
+- Working smelters, steam engines, refineries, explosives factories, grease factories and metalsmiths make smog.
 - Smog drifts with the wind, spreads and settles. In calm air it pools in hollows.
 - Plants take smog in. Water surfaces absorb it and become contaminated, and badwater gives off smog.
 
 ![](https://images.steamusercontent.com/ugc/11836190630078758571/2919129D9E8F1023F916F379CFD1F1C61B3981D3/)
 
-- Beavers outdoors in smog use up a new need, **Fresh air**. Below half the bar it costs wellbeing, slows them down and shortens their lives. A hardcore setting can also make them ill.
+- Beavers outdoors in smog use up a new need, **Fresh air**. Below half the bar it costs wellbeing, slows them down and shortens their lives. A hardcore setting can also make them ill, but only once the bar has run out.
 
 ![](https://images.steamusercontent.com/ugc/11639264255501485505/3997797D766B00CF3D9E471E537A914F841E9083/)
 
@@ -50,11 +50,15 @@ In the base game the wind is one number for the whole map. With Beaver Breeze, t
 
 - **Fan**: a powered fan that blows air about 15 tiles ahead, even with no wind, to push smog away from homes and fields. You can turn its angle in its panel. A fan's air doesn't add power to nearby windmills.
 
-![](https://images.steamusercontent.com/ugc/12065931553998477471/AB675846F48EF9927079FCAD73C0984E763AABA4/)
+![](https://images.steamusercontent.com/ugc/10531967785841355477/08462360A05AF57CF99B14DEEFFD4F6D077ED145/)
 
 - **Tall Chimney**: industry buildings touching it release their smog from its top, high above your colony.
 
-![](https://images.steamusercontent.com/ugc/11916693413023086589/44C1BC1B462F50404086FBCE3912C9FB453E70A6/)
+![](https://images.steamusercontent.com/ugc/11670182686230024097/50F506CA5EFA1153D1A18CE89129FCCE8640336F/)
+
+- **Air Scrubber**: a powered filter (100 hp). It draws air in through the open sides of its upper level, takes the smog out of it and blows clean air out of its roof. Put it between industry and your homes.
+
+![](https://images.steamusercontent.com/ugc/9557180157648219966/B4380068EE378930DEFB2650861BCF8B79BFD355/)
 
 Running steam engines also blow exhaust out of their backs, and carousels in use stir the air around them.
 
