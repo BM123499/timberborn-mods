@@ -1,3 +1,14 @@
+Version 1.2.0
+
+* New building: Air Scrubber (both factions, 100 hp). It draws air in through the open sides of its upper level, takes the smog out of it and blows clean air out of its roof.
+* Fan and Tall Chimney now come with every faction, with new 3D models. The fan turns a full 360 degrees, takes power from every side and blows from its upper level at 3.5x the average wind.
+* Iron Teeth wind tunnel blows up out of its roof like a fan while powered. Running steam engines blow a weak jet out of their back.
+* Fixed: a fan or steam engine alone in a sealed room no longer pumps up the pressure; a fan with its back to a wall draws air from its open sides and top.
+* Fixed: smog no longer crosses thin walls. Water also takes in less smog when "From badwater" is set low.
+* Weathervane shows the local smog under the wind.
+* Rebalanced defaults for new games (saves keep their own settings): windmills reach full power at 10 m/s with a 100% cap, so a typical spot makes a little less than vanilla and good sites more; badwater gives off less smog (300 µg/m³); smog harms from 100 µg/m³ and only once Fresh air has run out; soil is contaminated from 150 µg/m³ (new setting "Soil contaminated from"); the Industrial Lumber Mill no longer makes smog; the Tall Chimney costs 150 science and scrap metal.
+* The Wind strength setting now explains what it does.
+
 Version 1.1.1
 
 * Maintenance release: nothing changes in how the game plays, and saves are unaffected.
