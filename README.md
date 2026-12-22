@@ -21,3 +21,7 @@ Builds need the game and Harmony assemblies. Each project retains its own build 
 ```
 
 See [development](docs/development.md) for local experiments, tests and releases.
+
+## ☕ Buy me a coffee
+
+If you enjoy these mods, you can [buy me a coffee on Ko-fi](https://ko-fi.com/123499). Thanks for supporting my work!
