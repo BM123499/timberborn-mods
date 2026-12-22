@@ -1,0 +1,13 @@
+<Project>
+  <!-- Per-machine overrides go in Directory.Build.user.props (untracked). -->
+  <Import Project="Directory.Build.user.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.user.props')" />
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Timberborn</GameDir>
+    <ManagedDir>$(GameDir)\Timberborn_Data\Managed</ManagedDir>
+    <WorkshopDir Condition="'$(WorkshopDir)' == ''">$(GameDir)\..\..\workshop\content\1062090</WorkshopDir>
+    <ModsDir Condition="'$(ModsDir)' == ''">$(USERPROFILE)\Documents\Timberborn\Mods</ModsDir>
+    <ModName>BuildingRules</ModName>
+    <!-- Builds record /_/ instead of this folder (no local user path in the shipped DLL and PDB). -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+</Project>

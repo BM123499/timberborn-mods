@@ -1,0 +1,567 @@
+ID,Text,Comment
+BuildingRules.Settings.CheckInterval,Ticks between checks,Mod setting
+BuildingRules.Settings.CheckIntervalHint,"How often each building's rules are checked, in game ticks (1 tick is about 2 game minutes).
+Lower reacts sooner and costs more.
+A counting rule (level + 1) counts once per check.",Mod setting tooltip
+BuildingRules.Controller.Native,Native,
+BuildingRules.Controller.Mod,Building Rules,
+BuildingRules.Controller.NativeHint,Native automation controls this output. Turn on Building Rules to use its rules.,
+BuildingRules.Controller.ToggleHint,On: Building Rules controls the output. Off: native automation controls it.,
+BuildingRules.Editor.ColorLocked,Color follows the input. Disable input color replication to control it with rules.,
+BuildingRules.Status.Paused,Paused by its rules,Status icon text on a building paused by its Building Rules program
+BuildingRules.State.Open,Open,Gate state
+BuildingRules.State.Closed,Closed,Gate state
+BuildingRules.State.Height,{0} m,"Floodgate height state, {0} = height"
+BuildingRules.State.Workers,{0} workers,"Workers state, {0} = number"
+BuildingRules.State.Beavers,Beavers,Worker type state
+BuildingRules.State.Bots,Bots,Worker type state
+BuildingRules.State.HaulersOn,Prioritized,Haulers state
+BuildingRules.State.HaulersOff,Not prioritized,Haulers state
+BuildingRules.State.Empty,Emptying,Storage state
+BuildingRules.State.Keep,Keeping goods,Storage state
+BuildingRules.Priority.VeryLow,Very low,Work priority
+BuildingRules.Priority.Low,Low,Work priority
+BuildingRules.Priority.Normal,Normal,Work priority
+BuildingRules.Priority.High,High,Work priority
+BuildingRules.Priority.VeryHigh,Very high,Work priority
+BuildingRules.Group.All,All of these,Logic container
+BuildingRules.Group.Any,Any of these,Logic container
+BuildingRules.Group.None,None of these,Logic container
+BuildingRules.Group.AtLeast,At least,"Logic container: at least N of the blocks inside"
+BuildingRules.Group.AtMost,At most,"Logic container: at most N of the blocks inside"
+BuildingRules.Group.AtLeastN,At least {0} of these,
+BuildingRules.Group.AtMostN,At most {0} of these,
+BuildingRules.Group.OfN,of {0},"After the number: At least [2] of 3 (the blocks inside)"
+BuildingRules.Group.Cycle,"All of these: every block inside must be true. Any of these: at least one. None of these: not a single one. At least / At most: count them. Click to pick another.",Tooltip on a container's title (a click picks another kind)
+BuildingRules.Group.Empty,"empty: it doesn't count until it holds a condition",Next to an empty container's title
+BuildingRules.Picker.Kind,Pick a kind,Picker title (click on a container's title)
+BuildingRules.Value.True,"true ({0} of {1})","Container result, {0} children true of {1}"
+BuildingRules.Value.False,"false ({0} of {1})","Container result, {0} children true of {1}"
+BuildingRules.Measure.DistrictStock,Stock of,"Condition: the district's stock of a good"
+BuildingRules.Measure.StockpileStock,This storage holds,
+BuildingRules.Measure.StockpileFill,This storage is filled,
+BuildingRules.Measure.FinishedBatches,Batches completed for this recipe,
+BuildingRules.Unit.StockpileFill,%,
+BuildingRules.Measure.DistrictFillRate,Storage filled with,"Condition: how full the district's storage of a good is"
+BuildingRules.Measure.DistrictProduced,Daily production of,"Condition: a good made per day (the game's statistics, at each dawn)"
+BuildingRules.Measure.DistrictConsumed,Daily use of,Condition: a good used per day
+BuildingRules.Measure.DistrictNet,Daily surplus of,"Condition: made minus used per day, below 0 for a deficit"
+BuildingRules.Unit.DistrictProduced,per day,
+BuildingRules.Unit.DistrictConsumed,per day,
+BuildingRules.Unit.DistrictNet,per day,
+BuildingRules.Field.In,in,"District condition: the word before the district choice (""in"" this district)"
+BuildingRules.Field.ThisDistrict,this district,District condition: the building's own district
+BuildingRules.Field.AllDistricts,all districts,District condition: all districts together
+BuildingRules.Field.InDistrict,{0},"District condition: one district, chosen by name ({0}: its name)"
+BuildingRules.Field.AverageOf,average of,"Daily condition, before the days"
+BuildingRules.Field.Day,{0} day,"{0} = 1"
+BuildingRules.Field.Days,{0} days,"{0} = days"
+BuildingRules.Leaf.Where,{0} in {1},"{0} = what, {1} = this district / all districts / a district's name"
+BuildingRules.Leaf.Averaged,"{0}, average of {1}","{0} = what, {1} = 3 days"
+BuildingRules.Measure.OutputStock,This building holds,Condition: this building's stock of its products
+BuildingRules.Measure.InputStock,This building's input,Condition: this building's stock of an ingredient
+BuildingRules.Measure.WaterDepth,Water depth,"Condition, a building with one water spot (a water wheel)"
+BuildingRules.Measure.WaterFlow,Water flow,"Condition, a building with one water spot"
+BuildingRules.Measure.WaterContamination,Water contamination,"Condition, a building with one water spot"
+BuildingRules.Measure.Intake.WaterDepth,Intake water depth,"Condition: at a pump's, shower's or valve's intake"
+BuildingRules.Measure.Intake.WaterFlow,Intake water flow,Condition
+BuildingRules.Measure.Intake.WaterContamination,Intake contamination,Condition
+BuildingRules.Measure.Outlet.WaterDepth,Outlet water depth,"Condition: at a mechanical pump's or valve's outlet, or a discharge"
+BuildingRules.Measure.Outlet.WaterFlow,Outlet water flow,Condition
+BuildingRules.Measure.Outlet.WaterContamination,Outlet contamination,Condition
+BuildingRules.Measure.Upstream.WaterDepth,Upstream water depth,"Condition: a floodgate's deeper side"
+BuildingRules.Measure.Upstream.WaterFlow,Upstream water flow,Condition
+BuildingRules.Measure.Upstream.WaterContamination,Upstream contamination,Condition
+BuildingRules.Measure.Downstream.WaterDepth,Downstream water depth,"Condition: a floodgate's other side"
+BuildingRules.Measure.Downstream.WaterFlow,Downstream water flow,Condition
+BuildingRules.Measure.Downstream.WaterContamination,Downstream contamination,Condition
+BuildingRules.Measure.DaysUntilHazard,Days until drought or badtide,Condition
+BuildingRules.Measure.DaysUntilTemperate,Days until temperate weather,Condition
+BuildingRules.Unit.DistrictFillRate,%,
+BuildingRules.Unit.WaterDepth,m,
+BuildingRules.Unit.WaterFlow,m/s,
+BuildingRules.Unit.WaterContamination,%,
+BuildingRules.Unit.DaysUntilHazard,d,
+BuildingRules.Unit.DaysUntilTemperate,d,
+BuildingRules.Good.Products,its products,"Output condition with no good chosen: the current recipe's products"
+BuildingRules.Leaf.MeasureGood,{0} {1},"{0} = measure, {1} = good"
+BuildingRules.Leaf.Below,{0} below {1},"{0} = what, {1} = value"
+BuildingRules.Leaf.Above,{0} above {1},"{0} = what, {1} = value"
+BuildingRules.Leaf.AtMost,{0} at most {1},"{0} = what, {1} = value"
+BuildingRules.Leaf.AtLeast,{0} at least {1},"{0} = what, {1} = value"
+BuildingRules.Leaf.Exactly,{0} exactly {1},"{0} = what, {1} = value"
+BuildingRules.Leaf.Between,{0} between {1} and {2},"{0} = what, {1} and {2} = values"
+BuildingRules.Leaf.Different,{0} different from {1},"{0} = what, {1} = value"
+BuildingRules.Leaf.Outside,{0} outside {1} to {2},"{0} = what, {1} and {2} = values"
+BuildingRules.Leaf.Again,"{0}, true again at {1}","{0} = comparison, {1} = the restart value"
+BuildingRules.Leaf.Inputs,Inputs available,Condition: one cycle's ingredients here or in the district
+BuildingRules.Leaf.Season,Season is {0},
+BuildingRules.Leaf.Hours,Between {0} and {1},
+BuildingRules.Leaf.True,True,
+BuildingRules.Leaf.False,False,
+BuildingRules.Leaf.WorkingHours,During working hours,
+BuildingRules.Leaf.NonWorkingHours,Outside working hours,
+BuildingRules.Leaf.WireOn,Wired signal is On,Condition: the game's automation input of this building
+BuildingRules.Leaf.WireOff,Wired signal is Off,
+BuildingRules.Leaf.WireNone,Wired signal is not connected,Condition: nothing is wired to this building
+BuildingRules.Season.Temperate,Temperate,
+BuildingRules.Season.Drought,Drought,
+BuildingRules.Season.Badtide,Badtide,
+BuildingRules.Season.None,none,
+BuildingRules.Or,or,Between seasons
+BuildingRules.Wire.On,On,
+BuildingRules.Wire.Off,Off,
+BuildingRules.Wire.Disconnected,Not connected,
+BuildingRules.Reading.Now,now {0},Live reading on a block
+BuildingRules.Reading.None,can't read here,
+BuildingRules.Reading.InputsYes,"now: enough",
+BuildingRules.Reading.InputsNo,"now: missing",
+BuildingRules.Field.Below,Below,
+BuildingRules.Field.Above,Above,
+BuildingRules.Field.AtMost,At most,
+BuildingRules.Field.AtLeast,At least,
+BuildingRules.Field.Exactly,Exactly,
+BuildingRules.Field.Between,Between,
+BuildingRules.Field.Different,Different,
+BuildingRules.Field.Outside,Outside,
+BuildingRules.Field.Again,true again at,"Before the restart value, after the comparison (a ✕ beside it removes it)"
+BuildingRules.Field.AddAgain,+ true again at,Adds a restart value so it doesn't switch on and off around one value
+BuildingRules.Field.SeasonIs,Season is,
+BuildingRules.Field.From,From,
+BuildingRules.Field.To,to,
+BuildingRules.Field.Wire,Wired signal is,
+BuildingRules.Palette.Season,Season is…,
+BuildingRules.Palette.Hours,Hours of the day,
+BuildingRules.Slot.Condition,+ condition,"Slot in a container: opens the conditions"
+BuildingRules.Slot.Logic,+ logic,"Slot in a container: adds an 'All of these' inside"
+BuildingRules.Picker.Good,Pick a good,
+BuildingRules.Picker.State,Pick a state,
+BuildingRules.Picker.ThisBuilding,This building,Picker section: the goods of this building's recipes
+BuildingRules.Picker.OtherGoods,Other goods,Picker section: goods of no known group
+BuildingRules.Editor.Title,Building Rules,Editor window title
+BuildingRules.Editor.On,Rules on,
+BuildingRules.Editor.Off,Rules off,
+BuildingRules.Editor.Cancel,Cancel,
+BuildingRules.Editor.Done,Done,
+BuildingRules.Editor.Copy,Copy,Editor header button
+BuildingRules.Editor.CopyHint,"Copies these rules as text: paste them in another building, or share them",Tooltip
+BuildingRules.Editor.CopyComment,Building rules from {0},"First line of copied rules, {0} = the building's name"
+BuildingRules.Editor.Copied,Copied to the clipboard,
+BuildingRules.Editor.Paste,Paste,Editor header button
+BuildingRules.Editor.PasteHint,Replaces these rules with the ones on the clipboard (Cancel drops them),Tooltip
+BuildingRules.Editor.PasteBad,The clipboard has no building rules,
+BuildingRules.Editor.Pasted,Pasted,
+BuildingRules.Editor.PastedDropped,"Pasted; {0} actions this building can't do were left out",
+BuildingRules.Editor.DevOnly,Changed only in dev mode,"Tooltip on an action players can't change (an unstable core's detonation or radius, as in the game)"
+BuildingRules.Editor.Hint,"Click a + slot to add a block or an action. For each setting, the first true rule that sets it wins, and a true rule's inner rules win over its own actions; the inner rules of a false rule don't count. When no rule sets it, its default does. Shift-click − / + for bigger steps, or click a number to type it (Enter keeps it).",
+BuildingRules.Chip.On,ON NOW,
+BuildingRules.Chip.Off,OFF NOW,
+BuildingRules.Chip.Disabled,RULES OFF,
+BuildingRules.Chip.Running,RULES ON,
+BuildingRules.Panel.Title,Building Rules,Building panel section title
+BuildingRules.Panel.Edit,Edit rules,
+BuildingRules.Panel.TurnOn,Turn on,
+BuildingRules.Panel.TurnOff,Turn off,
+BuildingRules.Panel.More,… {0} more settings,
+BuildingRules.Panel.SwitchHint,Click to turn the rules on or off,
+BuildingRules.Panel.NoWarning,No warning,
+BuildingRules.Rule.DefaultName,Rule {0},{0} = rule number
+BuildingRules.Rule.NameHint,"Name this rule: the building's panel shows this name",
+BuildingRules.Panel.ByHand,Changed by hand,
+BuildingRules.Panel.Fewer,Show fewer,
+BuildingRules.Panel.ShowRules,Show rules ({0}),
+BuildingRules.Panel.HideRules,Hide rules ({0}),
+BuildingRules.Panel.Wired,Wired input: {0},"{0} = Wire.On / Wire.Off"
+BuildingRules.Panel.WiredRead,"Wired input: {0} (read only: the rules control this building)","{0} = Wire.On / Wire.Off"
+BuildingRules.Panel.Off,The rules are off.,
+BuildingRules.Panel.Empty,No rules yet: click Edit rules.,
+BuildingRules.Panel.StoppedByPlayer,Set by hand. The rules leave it alone.,
+BuildingRules.Panel.StoppedByPlayerMany,Set by hand. The rules leave them alone.,"More than one setting was changed by hand"
+BuildingRules.Panel.Waiting,Waiting for the first simulation tick,
+BuildingRules.Panel.Unreadable,This saved program cannot be read by this version. Its original data is preserved when saving.,
+BuildingRules.Panel.CopyOriginal,Copy original program,
+BuildingRules.Panel.Resume,Resume rules,
+BuildingRules.State.GlobalHeight,Height follows global {0},
+BuildingRules.State.GlobalHeightMissing,Global {0} is unavailable,
+BuildingRules.State.FixedHeight,Use fixed height,
+BuildingRules.State.UseGlobal,Follow global value,
+BuildingRules.Overview.Open,Settlement rules,
+BuildingRules.Overview.Close,Close,
+BuildingRules.Overview.Buildings,Buildings,
+BuildingRules.Overview.AllDistricts,All districts,
+BuildingRules.Overview.NoDistrict,No district,
+BuildingRules.Overview.GoTo,Go to building,
+KeyBinding.OpenSettlementRules,Settlement rules,
+BuildingRules.Overview.ColBuilding,Building,
+BuildingRules.Overview.ColDistrict,District,
+BuildingRules.Overview.ColStatus,Status,
+BuildingRules.Overview.ColNow,Right now,
+BuildingRules.Overview.NoMatch,No building matches.,
+BuildingRules.Overview.NoShared,No shared values yet.,
+BuildingRules.Overview.Title,Settlement rules,
+BuildingRules.Overview.Search,Search building or district,
+BuildingRules.Overview.All,All,
+BuildingRules.Overview.Active,Active,
+BuildingRules.Overview.Disabled,Disabled,
+BuildingRules.Overview.Overrides,Overrides,
+BuildingRules.Overview.OverridesHint,Settings changed by hand. The rules stop controlling those settings until you resume it.,
+BuildingRules.Overview.Overridden,Changed by hand,
+BuildingRules.Overview.Shared,Shared values,
+BuildingRules.Overview.ColSetBy,Set by,
+BuildingRules.Overview.Name,Name,
+BuildingRules.Overview.Value,Value,
+BuildingRules.Overview.Set,Set manual value,
+BuildingRules.Overview.Edit,Edit,
+BuildingRules.Overview.Add,Add,
+BuildingRules.Overview.Remove,Remove,
+BuildingRules.Overview.Manual,Manual,
+BuildingRules.Overview.InvalidValue,Enter a name and a valid number.,
+BuildingRules.Picker.Search,Type to filter choices,
+BuildingRules.Picker.SearchHint,Search…,Hint inside the picker search box
+BuildingRules.Picker.AllCategories,All,
+BuildingRules.Setting.works,Works,A setting a rule can set
+BuildingRules.Setting.recipe,Recipe,
+BuildingRules.Setting.gate,Gate,
+BuildingRules.Setting.floodgate,Floodgate,
+BuildingRules.Setting.workers,Workers,
+BuildingRules.Setting.workertype,Worker type,Beavers or bots
+BuildingRules.Setting.priority,Work priority,
+BuildingRules.Setting.haulers,Haulers,"""Prioritized by haulers"""
+BuildingRules.Setting.emptying,Storage,"A storage's mode (accept, empty, obtain, supply), or marked for emptying or not"
+BuildingRules.State.Work,Work,The works setting
+BuildingRules.State.Pause,Pause,The works setting
+BuildingRules.Action,{0}: {1},"An action, {0} = setting, {1} = state (""Recipe: Grilled potatoes"")"
+BuildingRules.Slot.Action,+ action,Slot for an action in a rule
+BuildingRules.Rule.When,{0} · When,"A rule's title, {0} = its number"
+BuildingRules.Rule.Then,Then,Before a rule's actions
+BuildingRules.Rule.Decides,sets a setting now,Next to a rule's title
+BuildingRules.Rule.Add,+ rule,Button
+BuildingRules.Rule.AddInside,+ nested rule,"Button in a rule, next to + action: a rule that counts only while this one is true"
+BuildingRules.Rule.OuterFalse,"true, but rule {0} is false","Next to a rule inside a rule, {0} = the outer rule's number"
+BuildingRules.Rule.Otherwise,Otherwise,The defaults box
+BuildingRules.Rule.OtherwiseHint,"each setting the rules use, when no rule sets it",
+BuildingRules.Rule.NoDefaults,Add an action to a rule: its setting gets a default here.,
+BuildingRules.Rule.Overruled,Rule {0} sets this now,Tooltip on a faded action
+BuildingRules.Rule.ResultNow,Result now,Caption of the strip that shows each setting's state
+BuildingRules.Rule.NothingYet,No actions yet,
+BuildingRules.Rule.ByRule,rule {0},"Why a setting is in its state, {0} = rule number"
+BuildingRules.Rule.ByDefault,otherwise,Why a setting is in its state
+BuildingRules.Panel.SettingByRule,{0}: {1} · {2},"{0} = setting, {1} = state, {2} = Panel.Why"
+BuildingRules.Panel.Why,"rule {0}, {1}","{0} = rule number, {1} = the block that decided"
+BuildingRules.Panel.SettingByDefault,{0}: {1} · otherwise,"{0} = setting, {1} = state"
+BuildingRules.Panel.SettingStopped,{0}: changed by hand,"{0} = setting"
+BuildingRules.Panel.Rule,{0} · {1} → {2},"A rule in the panel: {0} = number, {1} = condition, {2} = what it sets"
+BuildingRules.Picker.Action,Add an action,Picker title (click on an empty + action)
+BuildingRules.Picker.Condition,Add a condition,Picker title (click on + condition)
+BuildingRules.Picker.RemoveAction,Remove this action,"Last button of an action's picker, and tooltip of its ✕"
+BuildingRules.Measure.PowerSupply,Power made,"Condition: power the building's network makes, hp"
+BuildingRules.Measure.PowerDemand,Power needed,"Condition: power the building's network needs, hp"
+BuildingRules.Measure.BatteryCharge,Batteries charged,"Condition: how full the network's batteries are"
+BuildingRules.Measure.PowerMet,Power met,"Condition: share of the power the building's network needs that it gets (batteries included); below 100 % its buildings slow down"
+BuildingRules.Measure.DistrictBeavers,Beavers,Condition: adults and kits in the district
+BuildingRules.Measure.DistrictBots,Bots,Condition
+BuildingRules.Measure.DistrictBeds,Beds,Condition: beds in the district's homes
+BuildingRules.Measure.DistrictHomeless,Homeless beavers,Condition: beavers in the district without a bed
+BuildingRules.Measure.DistrictUnemployed,Unemployed beavers,Condition: beavers in the district who could work and have no job
+BuildingRules.Measure.Workers,Workers here,Condition: workers assigned to this building
+BuildingRules.Measure.SciencePoints,Science points,Condition
+BuildingRules.Measure.Visitors,Visitors here,Condition: beavers using this attraction now
+BuildingRules.Measure.SupplyHours,Supply left,"Condition: hours until this attraction runs out of the goods it uses"
+BuildingRules.Unit.SupplyHours,h,Hours
+BuildingRules.Measure.DistrictWellbeing,Average wellbeing,Condition: the district's average wellbeing
+BuildingRules.Measure.DistrictNeed,Need met:,"Condition: the share of beavers with a need met (as in the wellbeing window), followed by the need's name"
+BuildingRules.Unit.DistrictNeed,%,
+BuildingRules.Picker.Need,Pick a need,
+BuildingRules.Unit.PowerSupply,hp,
+BuildingRules.Unit.PowerDemand,hp,
+BuildingRules.Unit.BatteryCharge,%,
+BuildingRules.Unit.PowerMet,%,
+BuildingRules.Measure.Productivity,Productivity,"Condition: a workshop's productivity over the last day, as its panel shows it: of its workers, the share working in working hours"
+BuildingRules.Unit.Productivity,%,
+BuildingRules.Measure.ProductionProgress,Production progress,"Condition: how far the item being made is, as the building's progress bar shows it"
+BuildingRules.Unit.ProductionProgress,%,
+BuildingRules.State.MissingInputs,Missing inputs,"This building's state: lacks ingredients for a cycle (here, not counting the district)"
+BuildingRules.State.OutputFull,Output full,This building's state: no room for its products
+BuildingRules.State.NoPower,No power,This building's state: needs power and has none
+BuildingRules.State.Full,Full,This attraction's state: every place taken
+BuildingRules.Leaf.BuildingState,This building: {0},"{0} = its state (""output full"")"
+BuildingRules.Leaf.Setting,{0} is {1},"A condition on one of this building's settings: {0} = setting, {1} = state (""Recipe is Grilled potatoes"")"
+BuildingRules.Field.SettingIs,{0} is,"Before the state of a setting condition, {0} = setting (""Recipe is"")"
+BuildingRules.Leaf.SettingRange,{0} between {1} and {2},"A condition on a number setting: {0} = setting, {1} and {2} = values, both included (""Explosion radius between 2 m and 4 m"")"
+BuildingRules.Field.SettingBetween,{0} between,"Before the first value of a number setting condition, {0} = setting (""Floodgate height between"")"
+BuildingRules.Field.And,and,Between the two values of a range
+BuildingRules.Picker.Settings,Its settings now,"Picker section: conditions on the building's own settings (recipe, priority…)"
+BuildingRules.Field.ThisBuilding,This building:,
+BuildingRules.Picker.BuildingState,Pick a state,
+BuildingRules.Picker.District,District,Conditions picker section
+BuildingRules.Picker.Power,Power,Conditions picker section
+BuildingRules.Picker.Time,Weather and time,Conditions picker section
+BuildingRules.Picker.Water,Water,Conditions picker section
+BuildingRules.Picker.Other,Other,Conditions picker section
+BuildingRules.Reading.Yes,now: yes,
+BuildingRules.Reading.No,now: no,
+BuildingRules.Setting.clutch,Clutch,
+BuildingRules.Setting.fillvalve,Fill valve,
+BuildingRules.Setting.valve,Valve,A throttling valve's outflow limit
+BuildingRules.Setting.pumpfluid,Fluid,A mechanical pump's fluid filter
+BuildingRules.Setting.pumpflow,Flow rate,A mechanical pump's flow rate
+BuildingRules.Setting.pumpdepth,Pipe depth,A pump's depth limit
+BuildingRules.Setting.lever,Output,
+BuildingRules.Setting.planting,Plant first,A farmhouse's or forester's planting priority
+BuildingRules.Setting.gathering,Gather first,A gatherer flag's priority
+BuildingRules.Setting.poweruse,Power use,"A powered workshop's power use: it draws that share of its power and works at most that fast"
+BuildingRules.State.Percent,{0} %,A percentage
+BuildingRules.Setting.notice,Warning,A warning sign on the building
+BuildingRules.State.Accept,Accept,"Storage mode, like the game's"
+BuildingRules.State.Obtain,Obtain,"Storage mode, like the game's"
+BuildingRules.State.Supply,Supply,"Storage mode, like the game's"
+BuildingRules.State.Engaged,Engaged,Clutch
+BuildingRules.State.Disengaged,Disengaged,Clutch
+BuildingRules.State.LeverOn,On,Lever
+BuildingRules.State.LeverOff,Off,Lever
+BuildingRules.Setting.color,Light color,
+BuildingRules.Color.Default,Default,Light color: the building's own colour
+BuildingRules.Color.Custom,Custom color…,
+BuildingRules.Color.EnterHex,Enter a six digit RGB hex color such as #3FA7D6.,
+BuildingRules.Color.InvalidHex,Invalid color. Enter six hex digits such as #3FA7D6.,
+BuildingRules.Color.Red,Red,
+BuildingRules.Color.Orange,Orange,
+BuildingRules.Color.DarkOrange,Dark orange,
+BuildingRules.Color.Yellow,Yellow,
+BuildingRules.Color.Green,Green,
+BuildingRules.Color.Cyan,Light blue,
+BuildingRules.Color.Blue,Blue,
+BuildingRules.Color.Purple,Purple,
+BuildingRules.Color.Pink,Pink,
+BuildingRules.Color.White,White,
+BuildingRules.Color.Grey,Grey,
+BuildingRules.Color.Black,Black,
+BuildingRules.State.NoLimit,No limit,Fill valve or valve
+BuildingRules.State.FillTo,Fill to {0} m,"Fill valve, {0} = depth"
+BuildingRules.State.ValveClosed,Closed,Valve with a limit of 0
+BuildingRules.State.FlowLimit,{0} m³/s,"Valve outflow limit or pump flow rate, {0} = rate"
+BuildingRules.State.FluidBoth,Water and badwater,Pump fluid
+BuildingRules.State.FluidWater,Water only,Pump fluid
+BuildingRules.State.FluidBadwater,Badwater only,Pump fluid
+BuildingRules.State.DepthLimit,Down to {0} m,"Pump pipe depth limit, {0} = metres"
+BuildingRules.State.NoPriority,Nothing first,Planting or gathering priority: none
+BuildingRules.State.NoticeNone,None,Warning
+BuildingRules.State.NoticeIcon,Icon,"Warning: a status and a floating icon"
+BuildingRules.State.NoticeAlert,Icon and alert,"Warning: also in the game's alerts"
+BuildingRules.Status.Notice,Flagged by its rules,Status text of the warning a rule shows
+BuildingRules.Status.NoticeAlert,Flagged by its rules,Alert text of the warning a rule shows
+BuildingRules.State.NoticeOnTop,"{0}, on top",Warning state shown over the building's own warnings
+BuildingRules.State.NoticeWithSound,"{0}, with sound",Warning state that plays a sound
+BuildingRules.State.NoticeWithText,{0}: {1},"A warning with its own text, {0} = kind, {1} = text"
+BuildingRules.Picker.NoticeIcon,Game icons,Warning picker section: the game's status icons
+BuildingRules.Picker.NoticeShown,With the building's warnings,Warning picker section: how it shows with the building's own warnings
+BuildingRules.Picker.NoticeAlongside,Alongside them,Warning shown with the building's own warnings
+BuildingRules.Picker.NoticeOnTop,On top (hides them),"Warning shown alone: the building's own warnings are hidden while it lasts (the game's priority status, like Paused)"
+BuildingRules.Picker.NoticeSound,Sound,Warning picker section
+BuildingRules.Picker.NoSound,No sound,Warning picker: silent
+BuildingRules.Picker.OwnSounds,Your sounds,"Warning picker section: the player's own sound files, from the game's Sounds folder (as the speaker uses)"
+BuildingRules.Picker.SoundPlays,The sound plays,Warning picker section: how the sound plays
+BuildingRules.Picker.SoundOnce,Once,Warning sound: once each time the warning starts
+BuildingRules.Picker.SoundRepeat,Repeat,Warning sound: again and again while the warning lasts
+BuildingRules.Picker.SoundEverywhere,Everywhere,Warning sound: heard wherever the camera is
+BuildingRules.Picker.SoundNear,Near the building,Warning sound: heard near the building
+BuildingRules.Picker.NoticeText,Text,Warning picker section
+BuildingRules.Picker.MakeIcon,Make an icon,Warning picker: build an icon from a shape and a symbol
+BuildingRules.Picker.MakeIconButton,Make an icon…,Warning picker: opens the icon maker
+BuildingRules.Picker.Accept,Accept,Icon maker: close it (picks already apply)
+BuildingRules.Picker.OwnIcon,Your own icon,Warning picker section: the icon maker
+BuildingRules.Badge.Shape,Shape,Icon maker section
+BuildingRules.Badge.Ring,Ring,Icon maker section: the ring's colour
+BuildingRules.Badge.Centre,Centre,Icon maker section: the centre under the symbol
+BuildingRules.Badge.Symbol,Symbol,Icon maker section
+BuildingRules.Badge.NoSymbol,No symbol,Icon maker: nothing on the badge
+BuildingRules.Badge.circle,Circle,Icon shape
+BuildingRules.Badge.square,Square,Icon shape
+BuildingRules.Badge.diamond,Diamond,Icon shape
+BuildingRules.Badge.red,Red,Ring colour
+BuildingRules.Badge.orange,Orange,Ring colour
+BuildingRules.Badge.yellow,Yellow,Ring colour
+BuildingRules.Badge.green,Green,Ring colour
+BuildingRules.Badge.blue,Blue,Ring colour
+BuildingRules.Badge.purple,Purple,Ring colour
+BuildingRules.Badge.grey,Grey,Ring colour
+BuildingRules.Badge.light,Light,Icon centre colour
+BuildingRules.Badge.dark,Dark,Icon centre colour
+BuildingRules.Picker.EditText,Change the text…,Opens a text box
+BuildingRules.Picker.DefaultText,Default text,"Drops the warning's own text (""Flagged by its rules"")"
+BuildingRules.Picker.NoticeTextMessage,The warning's text:,Message of the text box
+BuildingRules.Sprite.GenericError,Warning,Status icon name
+BuildingRules.Sprite.NothingToDo,Nothing to do,Status icon name
+BuildingRules.Sprite.LackOfResources,Missing goods,Status icon name
+BuildingRules.Sprite.NoStorage,No storage,Status icon name
+BuildingRules.Sprite.NotEnoughWater,Not enough water,Status icon name
+BuildingRules.Sprite.BuildingNeedsWater,Needs water,Status icon name
+BuildingRules.Sprite.OutOfFuel,Out of fuel,Status icon name
+BuildingRules.Sprite.Hunger,Hunger,Status icon name
+BuildingRules.Sprite.Thirst,Thirst,Status icon name
+BuildingRules.Sprite.Exhaustion,Exhaustion,Status icon name
+BuildingRules.Sprite.BadwaterContamination,Badwater,Status icon name
+BuildingRules.Sprite.UnreachableObject,Unreachable,Status icon name
+BuildingRules.Sprite.Empty,Emptying,Status icon name
+BuildingRules.Sprite.Pause,Paused,Status icon name
+BuildingRules.Sprite.Death,Death,Status icon name
+BuildingRules.Sprite.WellbeingHighscore,Wellbeing,Status icon name
+BuildingRules.Rule.Remove,Remove this rule (and the rules inside it),Tooltip on a rule's ✕
+BuildingRules.Rule.MenuHint,"Disable, duplicate, move or delete this rule",
+BuildingRules.Rule.Fold,Fold this rule to one line,
+BuildingRules.Rule.Unfold,Unfold this rule,
+BuildingRules.Rule.MoveUp,Move up,
+BuildingRules.Rule.MoveDown,Move down,
+BuildingRules.Rule.Duplicate,Duplicate,
+BuildingRules.Rule.DisabledTag,Disabled,
+BuildingRules.Rule.DisabledHint,"This rule never applies, whatever its conditions say",
+BuildingRules.Rule.Delete,Delete rule,
+BuildingRules.Rule.Disable,Disable rule,
+BuildingRules.Rule.DisableShort,Off,Button on a rule: turn the rule off
+BuildingRules.Rule.OnShort,On,Button on a rule: the rule applies
+BuildingRules.Rule.Enable,Enable rule,
+BuildingRules.Setting.import,Import {0},"A district's import of a good, {0} = good"
+BuildingRules.Setting.import.Group,Import (district),Caption of the import actions in the action picker
+BuildingRules.Setting.export,Export {0},"A district's export of a good, {0} = good"
+BuildingRules.Setting.export.Group,Export (district),Caption of the export actions in the action picker
+BuildingRules.Setting.storedgood,Stored good,The good a single-good storage accepts
+BuildingRules.Setting.firework,Firework,A firework launcher's firework
+BuildingRules.Setting.fireworkmode,Firing,"A firework launcher: once per signal, or continuously"
+BuildingRules.Setting.fireworkheading,Heading,A firework launcher's heading
+BuildingRules.Setting.fireworkpitch,Pitch,A firework launcher's pitch
+BuildingRules.Setting.fireworkdistance,Flight distance,A firework launcher's flight distance
+BuildingRules.Setting.detonate,Detonation,Dynamite or an unstable core
+BuildingRules.Setting.coreradius,Explosion radius,An unstable core's explosion radius
+BuildingRules.State.ImportOff,Off,District import
+BuildingRules.State.ImportAuto,Auto,District import
+BuildingRules.State.ImportForced,Forced,District import
+BuildingRules.State.NoExport,No export,District export
+BuildingRules.State.ExportOver,Over {0} %,"District export: it exports what is over this fill rate, {0} = percent"
+BuildingRules.State.NothingStored,Nothing,Stored good: none
+BuildingRules.State.FireOnce,Once per signal,Firework launcher
+BuildingRules.State.FireContinuous,Continuously,Firework launcher
+BuildingRules.State.Degrees,{0}°,"An angle, {0} = degrees"
+BuildingRules.State.Meters,{0} m,"A distance, {0} = metres"
+BuildingRules.State.Wait,Wait,Dynamite or an unstable core: not detonated
+BuildingRules.State.Detonate,Detonate,Dynamite or an unstable core
+BuildingRules.Setting.farmwork,Farm work,A farmhouse: planting or harvesting first
+BuildingRules.State.PlantingFirst,Planting first,Farm work state
+BuildingRules.State.HarvestingFirst,Harvesting first,Farm work state
+BuildingRules.Setting.districtworkertype,New workplaces get,A district centre's default worker type for workplaces built from now on
+BuildingRules.Setting.regulator,Water source,A water source regulator: open or closed
+BuildingRules.Setting.waterstrength,Water source strength,A water source's strength (dev mode only)
+BuildingRules.State.Strength,{0},A water source's strength
+BuildingRules.Measure.ReadyToCollect,Ready to collect,"Condition: units of a good ready on the plants in this building's range (a gatherer's flag, a farmhouse)"
+BuildingRules.Good.AllReady,everything,Ready to collect with no good chosen: all the building's goods together
+BuildingRules.Setting.var,{0},"A variable of this building as an action, {0} = its name"
+BuildingRules.Setting.global,{0} (global),"A global variable as an action, {0} = its name"
+BuildingRules.Measure.Variable,Variable,Condition: a variable of this building
+BuildingRules.Measure.GlobalVariable,Global variable,"Condition: a global variable, the values of the buildings that set it combined"
+BuildingRules.Leaf.GlobalVariable,{0} {1},"How a global variable's values combine, then its name: ""total of"" ""logs wanted"""
+BuildingRules.Combine.Total,total of,A global variable read as the sum of the buildings' values
+BuildingRules.Combine.Lowest,lowest of,
+BuildingRules.Combine.Highest,highest of,
+BuildingRules.Combine.Average,average of,
+BuildingRules.Combine.Count,buildings setting,How many buildings give the global variable a value
+BuildingRules.Var.Keep,keep its value,A variable's state: no rule changes it (it remembers its value)
+BuildingRules.Var.SetValue,set a value,Turns a variable's keep-its-value into a value
+BuildingRules.Op.Pick,…,The operation chip when a value is a single number or reading (click to add + − × ÷)
+BuildingRules.Op.Add,+,
+BuildingRules.Op.Subtract,−,
+BuildingRules.Op.Multiply,×,
+BuildingRules.Op.Divide,÷,
+BuildingRules.Op.Min,lower of,
+BuildingRules.Op.Max,higher of,
+BuildingRules.Op.Min.Text,lower of {0} and {1},
+BuildingRules.Op.Max.Text,higher of {0} and {1},
+BuildingRules.Op.None.Choice,Just this value,
+BuildingRules.Op.Add.Choice,+ add,
+BuildingRules.Op.Subtract.Choice,− subtract,
+BuildingRules.Op.Multiply.Choice,× multiply,
+BuildingRules.Op.Divide.Choice,÷ divide,
+BuildingRules.Op.Min.Choice,Lower of the two,
+BuildingRules.Op.Max.Choice,Higher of the two,
+BuildingRules.Picker.Variables,Variables (this building),Action picker caption
+BuildingRules.Picker.GlobalVariables,Global variables (shared),Action picker caption
+BuildingRules.Picker.VariablesRead,Variables,Conditions picker caption
+BuildingRules.Picker.GlobalNamed,{0} (global),"A global variable in a picker, {0} = its name"
+BuildingRules.Picker.NewVariable,New variable…,
+BuildingRules.Picker.NewGlobal,New global variable…,
+BuildingRules.Picker.VariableNameMessage,"The new variable's name (only this building's rules see it):",Message of the text box
+BuildingRules.Picker.GlobalNameMessage,"The new global variable's name (every building's rules can read it):",Message of the text box
+BuildingRules.Picker.Operand,Pick a value,Picker title: a number or something to read
+BuildingRules.Picker.Number,Number,Picker caption
+BuildingRules.Picker.ANumber,A number,
+BuildingRules.Picker.Op,Operation,Picker title
+BuildingRules.Picker.Combine,Read the buildings' values as,Picker title for how a global variable's values combine
+BuildingRules.Picker.VariableName,Pick a variable,Picker title
+BuildingRules.Measure.ConstructionProgress,Construction progress,"Condition, a construction site: how much of the building work is done; 100 once built"
+BuildingRules.Unit.ConstructionProgress,%,
+BuildingRules.Measure.BreedingProgress,Breeding progress,"Condition, a breeding pod: how far the beaver has grown; back to 0 when it is born"
+BuildingRules.Unit.BreedingProgress,%,
+BuildingRules.Measure.GreatestWaterDepth,Greatest depth,"Condition, a stream gauge"
+BuildingRules.Unit.GreatestWaterDepth,m,
+BuildingRules.Setting.resetdepth,Greatest depth,A stream gauge
+BuildingRules.State.KeepDepth,Keep,A stream gauge's greatest depth
+BuildingRules.State.ResetDepth,Reset,A stream gauge's greatest depth
+BuildingRules.Panel.Construction,Under construction: only pause and warnings run.,A construction site's logic
+BuildingRules.Measure.DistrictPopulation,Population,"Condition, district: beavers and bots"
+BuildingRules.Measure.DistrictAdults,Adult beavers,"Condition, district: adults only"
+BuildingRules.Measure.DistrictChildren,Kits,"Condition, district: children only"
+BuildingRules.Measure.DistrictOccupiedBeds,Occupied beds,"Condition, district: beds taken"
+BuildingRules.Measure.DistrictFreeBeds,Free beds,"Condition, district: beds nobody has"
+BuildingRules.Measure.DistrictJobs,Jobs,"Condition, district: beaver jobs, taken or not"
+BuildingRules.Measure.DistrictEmployed,Employed beavers,"Condition, district: beavers with a job (bots not counted)"
+BuildingRules.Measure.DistrictVacancies,Vacancies,"Condition, district: beaver jobs nobody has"
+BuildingRules.Measure.DistrictWorkers,Working-age beavers,"Condition, district: beavers who can have a job, healthy or not"
+BuildingRules.Measure.DistrictHealthyWorkers,Healthy workers,"Condition, district: beavers able to work"
+BuildingRules.Measure.DistrictUnhealthyWorkers,Unhealthy workers,"Condition, district: beavers refusing work (sick, contaminated...)"
+BuildingRules.Measure.DistrictContaminated,Contaminated beavers,"Condition, district: adults and kits"
+BuildingRules.Measure.DistrictContaminatedAdults,Contaminated adults,"Condition, district: adults only"
+BuildingRules.Measure.DistrictContaminatedChildren,Contaminated kits,"Condition, district: children only"
+BuildingRules.Measure.Residents,Residents here,"Condition, a home: beavers living in it"
+BuildingRules.Measure.FreeBedsHere,Free beds here,"Condition, a home: beds nobody has"
+BuildingRules.Measure.SpotsToPlant,Spots to plant,"Condition, a forester or farmhouse: marked tiles in range ready to plant"
+BuildingRules.Measure.DayNumber,Day number,"Condition: the game's day count"
+BuildingRules.Measure.CycleNumber,Cycle number,"Condition: the game's cycle count"
+BuildingRules.Picker.Population,Population,Caption over the beaver and bot counts in the conditions picker
+BuildingRules.Picker.Work,Work,Caption over the job and worker counts in the conditions picker
+BuildingRules.Picker.Housing,Housing,Caption over the bed counts in the conditions picker
+BuildingRules.Measure.HazardDuration,Bad season length,"Condition: days this cycle's drought or badtide lasts"
+BuildingRules.Unit.HazardDuration,d,
+BuildingRules.Measure.OwnPowerOutput,Power output here,"Condition: power this generator makes now, hp"
+BuildingRules.Unit.OwnPowerOutput,hp,
+BuildingRules.Measure.PowerSurplus,Power surplus,"Condition: power made minus power needed on the network; below 0 when short"
+BuildingRules.Unit.PowerSurplus,hp,
+BuildingRules.Measure.BatteryStored,Battery energy,"Condition: energy in the network's batteries"
+BuildingRules.Unit.BatteryStored,hph,"Horsepower hours, as the game writes it"
+BuildingRules.Measure.BatteryCapacity,Battery capacity,"Condition: what the network's batteries can hold"
+BuildingRules.Unit.BatteryCapacity,hph,
+BuildingRules.Measure.DistrictCapacity,Storage capacity for,"Condition: how much of a good the district can store, followed by the good"
+BuildingRules.Leaf.Signal,Signal of a building,"Condition picker: another building's on / off signal, without a wire"
+BuildingRules.Leaf.SignalOn,{0} is On,"Condition: a signal source's name"
+BuildingRules.Leaf.SignalOff,{0} is Off,"Condition: a signal source's name"
+BuildingRules.Field.Signal,Signal of,
+BuildingRules.Field.SignalOn,is On,
+BuildingRules.Field.SignalOff,is Off,
+BuildingRules.Field.ChooseSignal,choose a building,
+BuildingRules.Picker.Signal,Choose a signal,"Picker title: the list of levers, sensors and other signal sources"
+BuildingRules.CopyTool.Title,Copy rules to area,Panel button and tool title
+BuildingRules.CopyTool.Description,"Drag over buildings, or click one: those of the same type get these rules. Right click or Esc to stop.",Tool description
+BuildingRules.CopyTool.Replace,"Buildings with other rules that will be replaced: {0}. This cannot be undone.",Confirmation
+BuildingRules.CopyTool.Copied,Buildings that got the rules: {0},Notification
+BuildingRules.Setting.adultsminimum,Adults: minimum population,A district's migration setting
+BuildingRules.Setting.adultsemigration,Adults: moving out,A district's migration setting
+BuildingRules.Setting.adultsimmigration,Adults: moving in,A district's migration setting
+BuildingRules.Setting.childrenminimum,Children: minimum population,A district's migration setting
+BuildingRules.Setting.childrenemigration,Children: moving out,A district's migration setting
+BuildingRules.Setting.childrenimmigration,Children: moving in,A district's migration setting
+BuildingRules.Setting.botsminimum,Bots: minimum population,A district's migration setting
+BuildingRules.Setting.botsemigration,Bots: moving out,A district's migration setting
+BuildingRules.Setting.botsimmigration,Bots: moving in,A district's migration setting
+BuildingRules.Setting.contaminatedminimum,Contaminated: minimum population,A district's migration setting
+BuildingRules.Setting.contaminatedemigration,Contaminated: moving out,A district's migration setting
+BuildingRules.Setting.contaminatedimmigration,Contaminated: moving in,A district's migration setting
+BuildingRules.State.MigrationAllow,Allowed,District migration
+BuildingRules.State.MigrationBlock,Blocked,District migration
+BuildingRules.State.Count,{0},A plain number
