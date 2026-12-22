@@ -1,0 +1,58 @@
+ID,Text,Comment
+KeyBinding.ToggleWaterOverlay,Show / hide the water overlay,Beaver Currents key binding
+KeyBinding.NextWaterOverlay,Next water overlay,Beaver Currents key binding
+KeyBinding.PreviousWaterOverlay,Previous water overlay,Beaver Currents key binding
+BeaverCurrents.Overlay.Showing,Water overlay: {0},Beaver Currents top-right toggle tooltip header (overlay shown)
+BeaverCurrents.Overlay.Hidden,Water overlay: {0} (hidden),Beaver Currents top-right toggle tooltip header (overlay hidden)
+BeaverCurrents.Overlay.ShowHide,Click to show / hide,Beaver Currents top-right toggle tooltip line
+BeaverCurrents.Overlay.Next,Right-click for the next ({0}),Beaver Currents top-right toggle tooltip line
+BeaverCurrents.Overlay.Previous,Previous ({0}),Beaver Currents top-right toggle tooltip line
+BeaverCurrents.Overlay.Mode.Flow,flow,Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Mode.Depth,depth,Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Mode.Contamination,contamination,Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Mode.Power,power,Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Mode.Momentum,momentum,Beaver Currents water overlay mode
+BeaverCurrents.Overlay.Legend.Contamination,Dot: still water that mixes. Ring: still water where nothing moves.,Beaver Currents overlay tooltip legend line
+BeaverCurrents.Overlay.Legend.Momentum,Orange: momentum carries the current on. Blue: it holds it back.,Beaver Currents overlay tooltip legend line
+BeaverCurrents.Readout.Depth,Depth: {0} m,Beaver Currents water readout line (at the mouse while the water overlay is shown)
+BeaverCurrents.Readout.Pressure,Pressure: {0} m,Beaver Currents water readout line (water under pressure in a full tunnel or pipe)
+BeaverCurrents.Readout.Flow,Flow: {0} m³/s,Beaver Currents water readout line (flow as the stream gauge)
+BeaverCurrents.Readout.Speed,Speed: {0} m/s,Beaver Currents water readout line
+BeaverCurrents.Readout.Contamination,Contamination: {0}%,Beaver Currents water readout line
+BeaverCurrents.Readout.StillMixing,Still water: it mixes with the water beside it,Beaver Currents water readout line (contamination overlay; the dot)
+BeaverCurrents.Readout.StillStuck,Still water: nothing moves in or out,Beaver Currents water readout line (contamination overlay; the ring)
+BeaverCurrents.Readout.Power,Water power: {0} kW,Beaver Currents water readout line (power overlay)
+BeaverCurrents.Readout.MomentumCarries,Momentum carries the current on: +{0} m³/s,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.MomentumBrakes,Momentum holds the current back: -{0} m³/s,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.MomentumLeft,Momentum: left to the game here,Beaver Currents water readout line (momentum overlay; falls / gates / pressure / shallow water)
+BeaverCurrents.Readout.MomentumNone,Momentum: no change,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.MomentumFall,The foot of a fall carries its momentum on,Beaver Currents water readout line (momentum overlay)
+BeaverCurrents.Readout.Wheel,Water wheel: {0} m head loss on this tile,Beaver Currents water readout line (head loss on a wheel tile)
+BeaverCurrents.Settings.Water.NewGames,Water · new games,Beaver Currents settings section header (main menu)
+BeaverCurrents.Settings.Water.ThisSave,Water · this save,Beaver Currents settings section header (in game)
+BeaverCurrents.Settings.Water.ThisMap,Water · this map,Beaver Currents settings section header (map editor)
+BeaverCurrents.Settings.WaterWheels.NewGames,Water wheels · new games,Beaver Currents settings section header (main menu)
+BeaverCurrents.Settings.WaterWheels.ThisSave,Water wheels · this save,Beaver Currents settings section header (in game)
+BeaverCurrents.Settings.WaterWheels.ThisMap,Water wheels,Beaver Currents settings section header (map editor)
+BeaverCurrents.Settings.Overlay,Overlays · global,Beaver Currents settings section header
+BeaverCurrents.Settings.Effects,Effects · global,Beaver Currents settings section header
+BeaverCurrents.WaterWheel.Amount,{0} at {1},"Water wheel build tooltip: {0} = full power (e.g. 540 hp), {1} = the current that gives it (e.g. 2.5 m/s)"
+BeaverCurrents.WaterWheel.MetersPerSecond,{0} m/s,Water wheel build tooltip: a current's speed
+BeaverCurrents.WaterWheel.Meters,{0} m,Water wheel build tooltip: a water depth
+BeaverCurrents.WaterWheel.Cube,"Grows with the current cubed, in {0} of water:","Water wheel build tooltip, Realistic power: {0} = depth (e.g. 0.5 m)"
+BeaverCurrents.WaterWheel.NoneBelow,none below {0},Water wheel build tooltip: the game's minimum flow as a current
+BeaverCurrents.WaterWheel.At,{0} at {1},"Water wheel build tooltip: {0} = power, {1} = current"
+BeaverCurrents.WaterWheel.AtTorqueLimit,{0} at {1} (torque limit),"Water wheel build tooltip: {0} = power, {1} = current, where the torque limit holds the wheel"
+BeaverCurrents.WaterWheel.Beyond,then only in step with the current: {0} at {1},"Water wheel build tooltip: past the torque limit; {0} = power, {1} = current"
+BeaverCurrents.WaterWheel.Deeper,"More with deeper water, up to {0} on the paddles: {1}","Water wheel build tooltip: {0} = paddle height (e.g. 2 m), {1} = power at a current (e.g. 1215 hp at 2.5 m/s)"
+BeaverCurrents.WaterWheel.Rate,Rate: {0} hp/(m/s)³ per {1} of water,"Water wheel build tooltip, last line: power = rate x current³; {1} = depth (e.g. 0.5 m), like the game's hp/m³/s"
+BeaverCurrents.WaterWheel.FollowsDemand,"Gives only the power its network uses; all of it while a battery charges.","Water wheel build tooltip, last line, with Follow demand on"
+BeaverCurrents.WheelPanel.MinTorque,Minimum output: {0}%,"Water wheel panel slider: {0} = the wheel's own minimum in %"
+BeaverCurrents.MapNotice.Message,"Beaver Currents changes how water moves. Water keeps its momentum, while river beds and water wheels slow it down. Maps were made for the game's own water, so on some, rivers may flood your starting area before you can build dams.
+
+If the water rises too quickly, open Mod Settings > Beaver Currents. Lower ""Water at the start"" to begin with weaker water sources, and use ""Full strength on day"" to choose when they reach full strength. Lowering ""Momentum"" also brings the water closer to the game's own.
+
+These settings are saved with this game and can be changed at any time.","Beaver Currents notice, shown once per save the first time it is played with the mod"
+BeaverCurrents.MapNotice.Title,Beaver Currents,Beaver Currents notice: title above the message
+BeaverCurrents.MapNotice.Ok,Got it,Beaver Currents notice: close button
+BeaverCurrents.MapNotice.Never,Don't show again,Beaver Currents notice: button that hides it in every game on this computer

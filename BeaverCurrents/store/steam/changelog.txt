@@ -1,0 +1,86 @@
+[h1]Changelog[/h1]
+
+[h2]1.6.0: spillways, spray and a power choice[/h2]
+[list]
+[*]New [b]Realistic spillways[/b] setting (on by default in new games): water has to pile up to get over a ledge, a levee, a dam or a floodgate, about 0.7 m at 1 m³/s per tile of width. Lakes rise and fall with the river, and a wider spillway holds them lower. Water under bridges, in caves and under pressure keeps the game's rules.
+[*]Spray and mist at the foot of waterfalls: ledges, dams and floodgates. More with more water and a higher drop, tinted for badwater. New [b]Effects[/b] settings: [b]Waterfall spray[/b] and [b]Spray amount[/b].
+[*]The water readout at the mouse shows the pressure of water in a full tunnel or pipe.
+[*][b]Realistic power[/b] for water wheels is now off by default: wheels use the base game's power rule until you turn it on.
+[/list]
+[b]Existing saves:[/b] saves from before 1.6.0 keep the game's water; turn on Realistic spillways in their settings if you want it (lakes behind dams and ledges will rise, so check your banks). Wheels in a save without a stored choice now use the game's power rule.
+
+[h2]1.5.0: the map editor[/h2]
+[list]
+[*]Fixed: momentum and roughness didn't work in the map editor, so maps were made with the game's water. Thanks to db48x for reporting it!
+[*]The water overlay works in the map editor too.
+[*]Maps remember their water settings: saving a map in the editor stores [b]Roughness[/b], [b]Momentum[/b], [b]Water at the start[/b] and [b]Full strength on day[/b], and a new game on it starts with them.
+[/list]
+[b]Map makers:[/b] the editor uses your main menu values until the map has its own, and every map you save stores them, so check them before publishing. [b]Existing saves[/b] and maps without stored settings are unchanged.
+
+[h2]1.4.0: one roughness, and a fix for tunnels and pipes[/h2]
+[list]
+[*]One [b]Roughness[/b] setting for the river bed, banks, walls and ceilings, replacing [b]Bed roughness[/b] and [b]Wall roughness[/b].
+[*]Water touching a solid ceiling now feels its drag.
+[*]Fixed: in water under pressure (full tunnels and pipes), bed and wall friction was 8x too strong. Wheel drag there is scaled the same way.
+[/list]
+[b]Existing saves:[/b] full tunnels and pipes now carry more water. A save keeps its bed roughness and uses it for walls and ceilings too, so if you had set the two differently (for example wall roughness 0), check the new setting.
+
+[h2]1.3.0: ease into strong rivers[/h2]
+[list]
+[*]New settings [b]Water at the start[/b] (0-100%) and [b]Full strength on day[/b] (2-150, or Never): the map's water sources, clean and badwater, start weaker and grow evenly to their full strength, so you can build before the rivers run at full force. Drought and badtide still apply on top; drilled underground sources aren't affected.
+[*]A message the first time you play a save with the mod, pointing to these settings if a map's water is too much. [b]Don't show again[/b] hides it for every save.
+[/list]
+[b]Existing saves:[/b] the water is unchanged unless you lower Water at the start (default 100% = off).
+
+[h2]1.2.1: fixes for currents, wheels and overlays[/h2]
+[list]
+[*]Water wheels slow each lane across their width by its own current, so a fast lane is held back more than a slow one. Water too slow to turn a wheel gives neither power nor drag.
+[*]Wheels stacked at different heights over the same tiles each slow their own water. Before, the drag moved to the level of the wheel built last.
+[*]A stopped or blocked wheel no longer counts as available power when its network shares out the demand.
+[*]Sideways mixing only uses the water two neighbouring channels share, so momentum no longer passes through a wall between two water levels.
+[*]A current now also spreads into perfectly still water beside it.
+[*]A waterfall's push fades out smoothly as the pool below rises to its lip, instead of stopping at once.
+[*]Wall friction counts all the open water beside a channel: a solid band with water above and below it is no longer taken for a wall as high as the water.
+[*]Contamination overlay: still water is judged from the flows the game actually uses, and water beside layered water (under a platform, in a cave) is no longer marked as stuck. Its dots and rings draw faster.
+[/list]
+
+[h2]1.2.0: mixing, waterfalls, wall friction and new overlays[/h2]
+[list]
+[*]Water momentum mixes sideways: a fast current drags the still water beside it along and slows down itself.
+[*]Waterfalls carry their momentum on: the water at the foot of a fall shoots onward. A fall into deep water that covers its ledge carries none, so a still pond no longer spins into a whirlpool.
+[*]Momentum follows the flows the game actually accepted, so it stays steady next to dams, gates and shallow water.
+[*]New setting [b]Wall roughness[/b] (default 0.025): banks and walls beside the water slow it too.
+[*]Water wheels close together add up their drag instead of the last one overwriting the others.
+[*]New overlay modes: [b]water power[/b] (what a wheel would make on each tile), [b]contamination[/b] (it also marks still water) and [b]momentum[/b] (where it carries the current on or holds it back).
+[*]One overlay button that cycles through the modes, with new icons. J shows or hides the overlay, Shift+J goes to the next mode, Ctrl+J to the previous one.
+[*]While the overlay is shown, pointing at the water shows its depth, flow, speed, water power and contamination, and in the momentum mode what momentum does there.
+[/list]
+[b]Existing saves:[/b] a save takes the main menu's wall roughness (0.025 unless you changed it), so narrow channels run a little deeper and slower. Set it to 0 in that save to keep 1.1's water.
+
+[h2]1.1.1[/h2]
+[list]
+[*]The water wheel panel's [b]Minimum torque[/b] slider is now called [b]Minimum output[/b], the same name as the global setting it raises for that wheel. Nothing else changes: your saved values stay.
+[*]Each wheel has its own value on purpose, so you can choose which wheels hold the water back. To give several wheels the same value, copy one wheel's settings onto the others.
+[/list]
+
+[h2]1.1.0: water wheels follow demand[/h2]
+[list]
+[*]A water wheel now takes from the river only the power its network uses, after the other generators. It holds the water back only by what it takes, so an idle wheel lets the river through.
+[*]While a battery on the network isn't full, the wheels give all they can to charge it.
+[*]New setting [b]Follow demand[/b] (on by default). Turn it off to have every wheel always take all the power its water gives, as in 1.0.
+[*]New setting [b]Minimum output[/b] (default 5%): the least a wheel always gives, used or not, as a share of what its water offers. At 100%, wheels always run at full.
+[*]New [b]Minimum torque[/b] slider in each water wheel's panel: make one wheel always brake the water, for example to hold a river back like a weir. It's saved with the game and copied with the building's settings. The global setting is its floor.
+[*]Fixed: the build menu tooltip showed the power as "120 hp/m³/s at 2.5 m/s". It now reads "120 hp at 2.5 m/s".
+[/list]
+[b]Existing saves:[/b] Follow demand starts on. Wheels with nothing using their power now give only their minimum, so the water upstream of them may drop a little.
+
+[h2]1.0.0: first release[/h2]
+[list]
+[*][b]Water momentum:[/b] moving water keeps moving. Jets shoot out into lakes, bends throw the current against the outer bank, and the water goes calm in a wake behind obstacles. From 0% (off) to 300%, 100% by default.
+[*][b]River bed friction:[/b] the bed slows shallow water, while deep water runs faster. Choose the bed roughness, or set it to 0 to turn it off.
+[*][b]Water wheels:[/b] power grows with the speed of the current cubed and with the depth of water on the paddles, up to a torque limit. Full power at 2.5 m/s by default.
+[*]Wheels take their energy from the water: it backs up behind a wheel and leaves it slower, so wheels in a row share one river's energy. A wheel narrower than the river is partly bypassed.
+[*]The build menu tooltip shows each wheel's power curve. Works with the Folktails water wheel and the Iron Teeth compact and large water wheels. Turn off realistic power to keep the base game's rule.
+[*][b]Overlays:[/b] Flow (J) colours the water by how strongly it flows, with arrows along the current. Depth (Shift+J) shows colour bands every 0.25 m. Buttons at the top right turn them on and off.
+[*]Water and water wheel settings are stored per save; overlay settings are the same in every save.
+[/list]

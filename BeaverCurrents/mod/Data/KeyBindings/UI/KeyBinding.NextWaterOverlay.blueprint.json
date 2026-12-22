@@ -1,0 +1,15 @@
+{
+  "KeyBindingSpec": {
+    "Id": "NextWaterOverlay",
+    "GroupId": "UI",
+    "LocKey": "KeyBinding.NextWaterOverlay",
+    "Order": 53,
+    "AllowOtherModifiers": false,
+    "DevModeOnly": false
+  },
+  "PrimaryInputBindingSpec": {
+    "Path": "/Keyboard/j",
+    "InputModifiers": "Shift",
+    "Unchangeable": false
+  }
+}

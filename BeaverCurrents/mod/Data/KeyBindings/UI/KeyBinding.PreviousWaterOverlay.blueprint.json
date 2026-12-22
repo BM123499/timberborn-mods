@@ -1,0 +1,15 @@
+{
+  "KeyBindingSpec": {
+    "Id": "PreviousWaterOverlay",
+    "GroupId": "UI",
+    "LocKey": "KeyBinding.PreviousWaterOverlay",
+    "Order": 54,
+    "AllowOtherModifiers": false,
+    "DevModeOnly": false
+  },
+  "PrimaryInputBindingSpec": {
+    "Path": "/Keyboard/j",
+    "InputModifiers": "Ctrl",
+    "Unchangeable": false
+  }
+}

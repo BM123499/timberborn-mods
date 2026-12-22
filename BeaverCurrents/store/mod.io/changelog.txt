@@ -1,0 +1,27 @@
+1.6.0
+- New "Realistic spillways" setting (on by default in new games): water piles up to get over a ledge, a levee, a dam or a floodgate, about 0.7 m at 1 m³/s per tile of width, so lakes rise and fall with the river. Saves from before 1.6.0 keep the game's water; turn it on in their settings (lakes will rise, so check your banks).
+- Spray and mist at the foot of waterfalls, with "Waterfall spray" and "Spray amount" settings.
+- The water readout shows the pressure of water in a full tunnel or pipe.
+- "Realistic power" for water wheels is now off by default: wheels use the base game's power rule until you turn it on.
+
+1.5.0
+- Fixed: momentum and roughness didn't work in the map editor, so maps were made with the game's water. Thanks to db48x for reporting it!
+- The water overlay works in the map editor too.
+- Maps remember their water settings (Roughness, Momentum, Water at the start, Full strength on day): a new game on a map saved with them starts with them. Map makers: every map you save stores your current values, so check them before publishing. Existing saves and maps without stored settings are unchanged.
+
+1.4.0
+- One "Roughness" setting for the river bed, banks, walls and ceilings, replacing "Bed roughness" and "Wall roughness". A save keeps its bed roughness for all of them.
+- Water touching a solid ceiling now feels its drag.
+- Fixed: in full tunnels and pipes, bed and wall friction was 8x too strong, so they now carry more water. Wheel drag there is scaled the same way.
+
+1.3.0
+- New settings "Water at the start" (0-100%, default 100% = off) and "Full strength on day" (2-150, or Never): the map's water sources start weaker and grow to full strength, so you can build before the rivers run at full force. Drought and badtide still apply on top; drilled underground sources aren't affected.
+- A message the first time you play a save with the mod, pointing to these settings.
+
+1.2.1: everything since 1.1.1 (the version first released here).
+- Water momentum mixes sideways: a fast current drags the still water beside it along, so side bays turn in an eddy.
+- Waterfalls carry their momentum on; a fall into deep water that covers its ledge carries none.
+- Wall roughness: banks and walls slow the water too (new setting, default 0.025; set it to 0 to keep the old water).
+- Water wheels: drag adds up for wheels close together, each lane across a wheel is slowed by its own current, water too slow to turn a wheel gives neither power nor drag, and stopped wheels no longer count as available power.
+- New overlay modes: water power, contamination (with still water marked) and momentum. J shows the overlay, Shift+J / Ctrl+J change the mode, and pointing at the water shows its readings.
+- Fixes to the contamination overlay, wall friction beside layered water and wheels stacked at different heights.
