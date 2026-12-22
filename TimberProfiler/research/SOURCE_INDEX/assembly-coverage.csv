@@ -1,0 +1,676 @@
+assembly,source_project,origin,classification,reason,files,csharp_source,generated,syntax_issues,managed_reference
+Timberborn.AccessibilitySettingsSystem,AccessibilitySettingsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.AccessibleNavigation,AccessibleNavigation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Achievements,Achievements,game,irrelevant,Outside this colony instrumentation pass; indexed for future incident reviews.,74,73,0,0,1
+Timberborn.AchievementSystem,AchievementSystem,game,irrelevant,Outside this colony instrumentation pass; indexed for future incident reviews.,5,4,0,0,1
+Timberborn.ActivatorSystem,ActivatorSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.ActivatorSystemUI,ActivatorSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,7,0,0,1
+Timberborn.AlertPanelSystem,AlertPanelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.Analytics,Analytics,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",3,2,0,0,1
+Timberborn.AnalyticsUI,AnalyticsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.ApplicationLifetime,ApplicationLifetime,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.ApplicationSettingsSystem,ApplicationSettingsSystem,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",3,2,0,0,1
+Timberborn.AreaSelectionSystem,AreaSelectionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,13,0,0,1
+Timberborn.AreaSelectionSystemUI,AreaSelectionSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.AssetSystem,AssetSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",11,9,1,0,1
+Timberborn.Attractions,Attractions,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.AttractionsBatchControl,AttractionsBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.AttractionsUI,AttractionsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,8,0,0,1
+Timberborn.Automation,Automation,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",31,29,1,0,1
+Timberborn.AutomationBuildings,AutomationBuildings,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",80,78,1,0,1
+Timberborn.AutomationBuildingsUI,AutomationBuildingsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",32,30,1,0,1
+Timberborn.AutomationUI,AutomationUI,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",19,17,1,0,1
+Timberborn.Autosaving,Autosaving,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",8,7,0,0,1
+Timberborn.AutosavingUI,AutosavingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.BaseComponentSystem,BaseComponentSystem,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",16,14,1,0,1
+Timberborn.BatchControl,BatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",34,33,0,0,1
+Timberborn.BeaverBehavior,BeaverBehavior,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.BeaverContaminationSystem,BeaverContaminationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,11,1,0,1
+Timberborn.BeaverContaminationSystemUI,BeaverContaminationSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Beavers,Beavers,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,17,1,0,1
+Timberborn.BeaversUI,BeaversUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,13,0,0,1
+Timberborn.BehaviorSystem,BehaviorSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",13,12,0,0,1
+Timberborn.BehaviorSystemUI,BehaviorSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Benchmarking,Benchmarking,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",16,15,0,0,1
+Timberborn.BenchmarkingUI,BenchmarkingUI,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",3,2,0,0,1
+Timberborn.BlockAndTerrainLoadValidation,BlockAndTerrainLoadValidation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.BlockingSystem,BlockingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,11,1,0,1
+Timberborn.BlockObjectAccesses,BlockObjectAccesses,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.BlockObjectIllumination,BlockObjectIllumination,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.BlockObjectModelSystem,BlockObjectModelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.BlockObjectPickingSystem,BlockObjectPickingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,11,1,0,1
+Timberborn.BlockObjectTools,BlockObjectTools,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",25,23,1,0,1
+Timberborn.BlockObjectToolsUI,BlockObjectToolsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.BlockObstacles,BlockObstacles,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.BlockSystem,BlockSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",72,70,1,0,1
+Timberborn.BlockSystemNavigation,BlockSystemNavigation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",18,16,1,0,1
+Timberborn.BlockSystemUI,BlockSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.BlueprintPrefabSystem,BlueprintPrefabSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.BlueprintSystem,BlueprintSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",27,25,1,0,1
+Timberborn.BlueprintUISystem,BlueprintUISystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.BonusSystem,BonusSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.BonusSystemUI,BonusSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.BotBehavior,BotBehavior,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Bots,Bots,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.BotsUI,BotsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.BotsUpkeep,BotsUpkeep,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.BottomBarSystem,BottomBarSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.Brushes,Brushes,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.BrushesUI,BrushesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.BuilderHubSystem,BuilderHubSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.BuilderHubSystemUI,BuilderHubSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",2,1,0,0,1
+Timberborn.BuilderPrioritySystem,BuilderPrioritySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.BuilderPrioritySystemUI,BuilderPrioritySystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.BuildingAvailability,BuildingAvailability,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.BuildingDoorsteps,BuildingDoorsteps,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.BuildingRange,BuildingRange,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.Buildings,Buildings,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",31,29,1,0,1
+Timberborn.BuildingsNavigation,BuildingsNavigation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",29,27,1,0,1
+Timberborn.BuildingsReachability,BuildingsReachability,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,12,0,0,1
+Timberborn.BuildingStatuses,BuildingStatuses,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.BuildingsUI,BuildingsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.BuildingTools,BuildingTools,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.CameraSettingsSystem,CameraSettingsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.CameraSystem,CameraSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",28,26,1,0,1
+Timberborn.CameraWorldState,CameraWorldState,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Carrying,Carrying,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,18,0,0,1
+Timberborn.CarryingUI,CarryingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.CharacterControlSystem,CharacterControlSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.CharacterControlSystemUI,CharacterControlSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.CharacterModelSystem,CharacterModelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,13,0,0,1
+Timberborn.CharacterMovementSystem,CharacterMovementSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,14,0,0,1
+Timberborn.CharacterMovementSystemUI,CharacterMovementSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.CharacterNavigation,CharacterNavigation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Characters,Characters,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,11,1,0,1
+Timberborn.CharactersBatchControl,CharactersBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.CharactersGame,CharactersGame,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.CharactersUI,CharactersUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.CommandLine,CommandLine,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Common,Common,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",42,41,0,0,1
+Timberborn.Console,Console,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",6,5,0,0,1
+Timberborn.ConstructionGuidelines,ConstructionGuidelines,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.ConstructionGuidelinesUI,ConstructionGuidelinesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.ConstructionMode,ConstructionMode,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.ConstructionSites,ConstructionSites,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",32,31,0,0,1
+Timberborn.ConstructionSitesUI,ConstructionSitesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,8,0,0,1
+Timberborn.Coordinates,Coordinates,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",23,21,1,0,1
+Timberborn.CoreSound,CoreSound,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.CoreUI,CoreUI,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",62,60,1,0,1
+Timberborn.CursorToolSystem,CursorToolSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.Cutting,Cutting,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.DeathSystem,DeathSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Debugging,Debugging,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",14,12,1,0,1
+Timberborn.DebuggingUI,DebuggingUI,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",17,16,0,0,1
+Timberborn.DecalSystem,DecalSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",16,15,0,0,1
+Timberborn.DecalSystemUI,DecalSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.DeconstructionSystem,DeconstructionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.DeconstructionSystemUI,DeconstructionSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.Demolishing,Demolishing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",27,25,1,0,1
+Timberborn.DemolishingToolGroupSystem,DemolishingToolGroupSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.DemolishingUI,DemolishingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.DeteriorationSystem,DeteriorationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.DeteriorationSystemUI,DeteriorationSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.Diagnostics,Diagnostics,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",8,6,1,0,1
+Timberborn.DiagnosticsUI,DiagnosticsUI,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",8,6,1,0,1
+Timberborn.DistanceHeatmap,DistanceHeatmap,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.DistributionSystem,DistributionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",18,16,1,0,1
+Timberborn.DistributionSystemBatchControl,DistributionSystemBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.DistributionSystemUI,DistributionSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.DropdownSystem,DropdownSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.DuplicationSystem,DuplicationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.DuplicationSystemUI,DuplicationSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.DwellingSystem,DwellingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.DwellingSystemUI,DwellingSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.Effects,Effects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.Emptying,Emptying,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",17,15,1,0,1
+Timberborn.EnterableSystem,EnterableSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",24,22,1,0,1
+Timberborn.EntityNaming,EntityNaming,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",17,15,1,0,1
+Timberborn.EntityNamingUI,EntityNamingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.EntityPanelSystem,EntityPanelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",21,19,1,0,1
+Timberborn.EntitySystem,EntitySystem,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",22,20,1,0,1
+Timberborn.EntityUndoSystem,EntityUndoSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,11,1,0,1
+Timberborn.ErrorReporting,ErrorReporting,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",14,12,1,0,1
+Timberborn.ErrorReportingUI,ErrorReportingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.ExperimentalModeSystem,ExperimentalModeSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.Explosions,Explosions,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",27,25,1,0,1
+Timberborn.ExplosionsUI,ExplosionsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.FactionGoalsSystem,FactionGoalsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.FactionSystem,FactionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.FactionValidators,FactionValidators,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.FeatureToggleSystem,FeatureToggleSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.Fields,Fields,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.FieldsUI,FieldsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.FileBrowsing,FileBrowsing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.FileSystem,FileSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.FireworkSystem,FireworkSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.FireworkSystemUI,FireworkSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.Forestry,Forestry,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",20,18,1,0,1
+Timberborn.ForestryEffects,ForestryEffects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.ForestryUI,ForestryUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.GameBlockObjectButtonsSystem,GameBlockObjectButtonsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.GameCycleSystem,GameCycleSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.GameDistricts,GameDistricts,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",40,38,1,0,1
+Timberborn.GameDistrictsBatchControl,GameDistrictsBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.GameDistrictsMigration,GameDistrictsMigration,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,18,0,0,1
+Timberborn.GameDistrictsMigrationBatchControl,GameDistrictsMigrationBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",22,21,0,0,1
+Timberborn.GameDistrictsUI,GameDistrictsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",20,18,1,0,1
+Timberborn.GameExitSystem,GameExitSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.GameFactionSystem,GameFactionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.GameFactionSystemUI,GameFactionSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.GameGoods,GameGoods,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.GameOver,GameOver,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.GameOverUI,GameOverUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.GameSaveRepositorySystem,GameSaveRepositorySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.GameSaveRepositorySystemUI,GameSaveRepositorySystemUI,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",17,16,0,0,1
+Timberborn.GameSaveRuntimeSystem,GameSaveRuntimeSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",6,5,0,0,1
+Timberborn.GameSaveRuntimeSystemUI,GameSaveRuntimeSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.GameScene,GameScene,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",7,6,0,0,1
+Timberborn.GameSceneLoading,GameSceneLoading,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",5,4,0,0,1
+Timberborn.GameSound,GameSound,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,11,0,0,1
+Timberborn.GameStartup,GameStartup,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",19,18,0,0,1
+Timberborn.GameStockpiles,GameStockpiles,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.GameWaterSourceSystem,GameWaterSourceSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.GameWonderCompletion,GameWonderCompletion,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,8,0,0,1
+Timberborn.GameWonderCompletionUI,GameWonderCompletionUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.Gathering,Gathering,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.GatheringUI,GatheringUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.GoodCollectionSystem,GoodCollectionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.GoodConsumingBuildingSystem,GoodConsumingBuildingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.GoodConsumingBuildingSystemUI,GoodConsumingBuildingSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Goods,Goods,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",23,21,1,0,1
+Timberborn.GoodsMapEditor,GoodsMapEditor,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.GoodsSampling,GoodsSampling,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.GoodStackSystem,GoodStackSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,12,0,0,1
+Timberborn.GoodStackSystemUI,GoodStackSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.GoodStatisticsBatchControl,GoodStatisticsBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.GoodStatisticsUI,GoodStatisticsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.GoodsUI,GoodsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.GraphicsQualitySystem,GraphicsQualitySystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",12,11,0,0,1
+Timberborn.GridTraversing,GridTraversing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.Growing,Growing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.GrowingUI,GrowingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Hauling,Hauling,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.HaulingUI,HaulingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.HazardousWeatherSystem,HazardousWeatherSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,13,1,0,1
+Timberborn.HazardousWeatherSystemUI,HazardousWeatherSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.Healthcare,Healthcare,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.HousingBatchControl,HousingBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.HttpApiSystem,HttpApiSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",27,26,0,0,1
+Timberborn.HttpApiSystemUI,HttpApiSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.Illumination,Illumination,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,14,0,0,1
+Timberborn.IlluminationUI,IlluminationUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.InputSystem,InputSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",18,16,1,0,1
+Timberborn.InputSystemUI,InputSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.Intro,Intro,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.IntroSettingsSystem,IntroSettingsSystem,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",4,3,0,0,1
+Timberborn.InventoryNeedSystem,InventoryNeedSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.InventorySystem,InventorySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",26,24,1,0,1
+Timberborn.InventorySystemBatchControl,InventorySystemBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.InventorySystemUI,InventorySystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.KeyBindingSystem,KeyBindingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",30,28,1,0,1
+Timberborn.KeyBindingSystemUI,KeyBindingSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,13,1,0,1
+Timberborn.LaborSystem,LaborSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.LaborSystemInitialization,LaborSystemInitialization,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",2,1,0,0,1
+Timberborn.Language,Language,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.LanguageUI,LanguageUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.LevelVisibilitySystem,LevelVisibilitySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.LevelVisibilitySystemUI,LevelVisibilitySystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.LifeSystem,LifeSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.LinkedBuildingSystem,LinkedBuildingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.LinkedBuildingSystemUI,LinkedBuildingSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Localization,Localization,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",20,18,1,0,1
+Timberborn.LocalizationSerialization,LocalizationSerialization,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.MainMenuModdingUI,MainMenuModdingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",10,8,1,0,1
+Timberborn.MainMenuPanels,MainMenuPanels,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",10,9,0,0,1
+Timberborn.MainMenuScene,MainMenuScene,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",8,7,0,0,1
+Timberborn.MainMenuSceneLoading,MainMenuSceneLoading,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",6,4,1,0,1
+Timberborn.MapEditorBrushesUI,MapEditorBrushesUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",8,7,0,0,1
+Timberborn.MapEditorConstructionGuidelinesUI,MapEditorConstructionGuidelinesUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",4,3,0,0,1
+Timberborn.MapEditorDemolishingUI,MapEditorDemolishingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",4,3,0,0,1
+Timberborn.MapEditorHazardousWeatherUI,MapEditorHazardousWeatherUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",8,7,0,0,1
+Timberborn.MapEditorNaturalResources,MapEditorNaturalResources,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",6,5,0,0,1
+Timberborn.MapEditorNaturalResourcesUI,MapEditorNaturalResourcesUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",8,7,0,0,1
+Timberborn.MapEditorPersistence,MapEditorPersistence,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.MapEditorPersistenceUI,MapEditorPersistenceUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",6,5,0,0,1
+Timberborn.MapEditorPlacementRandomizing,MapEditorPlacementRandomizing,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",5,4,0,0,1
+Timberborn.MapEditorPlacementRandomizingUI,MapEditorPlacementRandomizingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.MapEditorScene,MapEditorScene,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",5,4,0,0,1
+Timberborn.MapEditorSceneLoading,MapEditorSceneLoading,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",5,4,0,0,1
+Timberborn.MapEditorSimulationSystem,MapEditorSimulationSystem,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.MapEditorSimulationSystemUI,MapEditorSimulationSystemUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.MapEditorStartup,MapEditorStartup,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.MapEditorStockpilesUI,MapEditorStockpilesUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",6,5,0,0,1
+Timberborn.MapEditorTickSystem,MapEditorTickSystem,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",4,3,0,0,1
+Timberborn.MapEditorUI,MapEditorUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",9,8,0,0,1
+Timberborn.MapEditorWaterSourceSystemUI,MapEditorWaterSourceSystemUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",5,4,0,0,1
+Timberborn.MapIndexSystem,MapIndexSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.MapItemsUI,MapItemsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.MapMetadataSystem,MapMetadataSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.MapMetadataSystemUI,MapMetadataSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.MapRepositorySystem,MapRepositorySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.MapRepositorySystemUI,MapRepositorySystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,11,0,0,1
+Timberborn.MapStateSystem,MapStateSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.MapSystem,MapSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.MapThumbnail,MapThumbnail,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.MapThumbnailCapturing,MapThumbnailCapturing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,12,0,0,1
+Timberborn.MapThumbnailCapturingUI,MapThumbnailCapturingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.MapThumbnailOverlaySystem,MapThumbnailOverlaySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.MechanicalConnectorSystem,MechanicalConnectorSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.MechanicalSystem,MechanicalSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",30,28,1,0,1
+Timberborn.MechanicalSystemHighlighting,MechanicalSystemHighlighting,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.MechanicalSystemUI,MechanicalSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",28,27,0,0,1
+Timberborn.MergeableObjects,MergeableObjects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,1,1
+Timberborn.Metrics,Metrics,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",12,11,0,0,1
+Timberborn.Modding,Modding,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",15,14,0,0,1
+Timberborn.ModdingAssets,ModdingAssets,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",14,13,0,0,1
+Timberborn.ModdingUI,ModdingUI,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",8,7,0,0,1
+Timberborn.ModelHiding,ModelHiding,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.ModManagerScene,ModManagerScene,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",6,4,1,0,1
+Timberborn.ModManagerSceneUI,ModManagerSceneUI,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",4,3,0,0,1
+AdvancedAutomation,mods/AdvancedAutomation,mod,directly investigated,"Decompiled community samples checked for runtime patches, ownership, workers or optional timings.",191,189,1,1,0
+SmartPower,mods/SmartPower,mod,directly investigated,"Decompiled community samples checked for runtime patches, ownership, workers or optional timings.",56,54,1,0,0
+Timberborn.ModularShafts,ModularShafts,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",25,23,1,0,1
+Timberborn.MortalComponents,MortalComponents,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.MortalSystem,MortalSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,14,0,0,1
+Timberborn.MortalSystemUI,MortalSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Multithreading,Multithreading,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",18,17,0,0,1
+Timberborn.MultithreadingAnalysis,MultithreadingAnalysis,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",6,5,0,0,1
+Timberborn.MultithreadingAnalysisUI,MultithreadingAnalysisUI,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",13,12,0,0,1
+Timberborn.NaturalResources,NaturalResources,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.NaturalResourcesContamination,NaturalResourcesContamination,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.NaturalResourcesContaminationUI,NaturalResourcesContaminationUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.NaturalResourcesLifecycle,NaturalResourcesLifecycle,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.NaturalResourcesLifecycleModelSystem,NaturalResourcesLifecycleModelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,1,1,0,1
+Timberborn.NaturalResourcesLifecycleUI,NaturalResourcesLifecycleUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.NaturalResourcesModelSystem,NaturalResourcesModelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.NaturalResourcesMoisture,NaturalResourcesMoisture,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,12,0,0,1
+Timberborn.NaturalResourcesMoistureUI,NaturalResourcesMoistureUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,7,0,0,1
+Timberborn.NaturalResourcesReproduction,NaturalResourcesReproduction,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,7,0,0,1
+Timberborn.NaturalResourcesUI,NaturalResourcesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.Navigation,Navigation,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",126,125,0,0,1
+Timberborn.NavigationUI,NavigationUI,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",4,3,0,0,1
+Timberborn.NeedApplication,NeedApplication,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",22,21,0,0,1
+Timberborn.NeedApplicationUI,NeedApplicationUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.NeedBehaviorSystem,NeedBehaviorSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",20,19,0,0,1
+Timberborn.NeedCollectionSystem,NeedCollectionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.NeedSpecs,NeedSpecs,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.NeedSuspending,NeedSuspending,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.NeedSystem,NeedSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.NewGameConfigurationSystem,NewGameConfigurationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.NotificationSystem,NotificationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.NotificationSystemUI,NotificationSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Options,Options,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.OptionsGame,OptionsGame,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.PackedListSystem,PackedListSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.Particles,Particles,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,13,0,0,1
+Timberborn.PathSystem,PathSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",27,26,0,1,1
+Timberborn.PathSystemUI,PathSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.Persistence,Persistence,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,17,1,0,1
+Timberborn.Physics,Physics,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",3,2,0,0,1
+Timberborn.Planting,Planting,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",29,27,1,0,1
+Timberborn.PlantingEffects,PlantingEffects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.PlantingUI,PlantingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",25,23,1,0,1
+Timberborn.PlatformUtilities,PlatformUtilities,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.PlayerDataSystem,PlayerDataSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.Pollination,Pollination,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.Population,Population,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.PopulationStatisticsBatchControl,PopulationStatisticsBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.PopulationStatisticsSampling,PopulationStatisticsSampling,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.PopulationStatisticsSystem,PopulationStatisticsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.PopulationUI,PopulationUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.PopulationWorkStatistics,PopulationWorkStatistics,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.PowerBatchControl,PowerBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.PowerGeneration,PowerGeneration,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",16,14,1,0,1
+Timberborn.PowerGenerationUI,PowerGenerationUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,13,0,0,1
+Timberborn.PowerManagement,PowerManagement,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.PowerManagementUI,PowerManagementUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.PrefabOptimization,PrefabOptimization,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",33,31,1,0,1
+Timberborn.PrioritySystem,PrioritySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.PrioritySystemUI,PrioritySystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,8,0,0,1
+Timberborn.QuickNotificationSystem,QuickNotificationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.RangedEffectBuildingUI,RangedEffectBuildingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.RangedEffectSystem,RangedEffectSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",16,14,1,0,1
+Timberborn.RecoverableGoodSystem,RecoverableGoodSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.RecoverableGoodSystemUI,RecoverableGoodSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.RecoveredGoodSystem,RecoveredGoodSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",22,20,1,0,1
+Timberborn.RecoveredGoodSystemUI,RecoveredGoodSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.RelationSystem,RelationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,1,1,0,1
+Timberborn.RelationSystemUI,RelationSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.Rendering,Rendering,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",29,27,1,0,1
+Timberborn.Reproduction,Reproduction,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,12,0,0,1
+Timberborn.ReproductionUI,ReproductionUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,7,0,0,1
+Timberborn.ReservableSystem,ReservableSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.ResourceCountingSystem,ResourceCountingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,11,1,0,1
+Timberborn.ResourceCountingSystemUI,ResourceCountingSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.RootProviders,RootProviders,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",5,3,1,0,1
+Timberborn.Ruins,Ruins,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",16,15,0,0,1
+Timberborn.RuinsModelShuffling,RuinsModelShuffling,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.RuinsNavigation,RuinsNavigation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",2,1,0,0,1
+Timberborn.RuinsUI,RuinsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.SaveMetadataSaving,SaveMetadataSaving,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.SaveMetadataSystem,SaveMetadataSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.SaveSystem,SaveSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",9,7,1,0,1
+Timberborn.SaveThumbnail,SaveThumbnail,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.SaveThumbnailCapturing,SaveThumbnailCapturing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.SceneLoading,SceneLoading,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",8,6,1,0,1
+Timberborn.ScienceSystem,ScienceSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.ScienceSystemUI,ScienceSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.ScreenCapturing,ScreenCapturing,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",4,2,1,0,1
+Timberborn.ScreenSystem,ScreenSystem,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",9,7,1,0,1
+Timberborn.SelectionSystem,SelectionSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",20,18,1,0,1
+Timberborn.SelectionToolSystem,SelectionToolSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.SerializationSystem,SerializationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.SettingsSystem,SettingsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.SettingsSystemUI,SettingsSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",30,29,0,0,1
+Timberborn.SettlementNameSystem,SettlementNameSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.SettlementNameSystemUI,SettlementNameSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.SettlementStatistics,SettlementStatistics,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,14,0,0,1
+Timberborn.SimpleOutputBuildings,SimpleOutputBuildings,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.SimpleOutputBuildingsUI,SimpleOutputBuildingsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.SimulationSystem,SimulationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.SingletonSystem,SingletonSystem,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",21,19,1,0,1
+Timberborn.SkySystem,SkySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",16,15,0,0,1
+Timberborn.SleepSystem,SleepSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.SliderToggleSystem,SliderToggleSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.SlotSystem,SlotSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",26,25,0,0,1
+Timberborn.SoakedEffects,SoakedEffects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.SoilBarrierSystem,SoilBarrierSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.SoilContaminationSystem,SoilContaminationSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",13,11,1,0,1
+Timberborn.SoilMoistureSystem,SoilMoistureSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",20,18,1,0,1
+Timberborn.SoundSettingsSystem,SoundSettingsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.SoundSystem,SoundSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,17,1,0,1
+Timberborn.SpriteOperations,SpriteOperations,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,7,0,0,1
+Timberborn.StartingLocationSystem,StartingLocationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.StatusSystem,StatusSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",36,34,1,0,1
+Timberborn.StatusSystemUI,StatusSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.SteamAchievementSystem,SteamAchievementSystem,game,irrelevant,Outside this colony instrumentation pass; indexed for future incident reviews.,3,2,0,0,1
+Timberborn.SteamOSUI,SteamOSUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.SteamOverlaySystem,SteamOverlaySystem,game,irrelevant,Outside this colony instrumentation pass; indexed for future incident reviews.,4,3,0,0,1
+Timberborn.SteamStoreSystem,SteamStoreSystem,game,irrelevant,Outside this colony instrumentation pass; indexed for future incident reviews.,6,5,0,0,1
+Timberborn.SteamWorkshop,SteamWorkshop,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",15,13,1,0,1
+Timberborn.SteamWorkshopContent,SteamWorkshopContent,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.SteamWorkshopMapDownloading,SteamWorkshopMapDownloading,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",4,3,0,0,1
+Timberborn.SteamWorkshopMapDownloadingUI,SteamWorkshopMapDownloadingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.SteamWorkshopMapUploadingUI,SteamWorkshopMapUploadingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",7,6,0,0,1
+Timberborn.SteamWorkshopModDownloading,SteamWorkshopModDownloading,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.SteamWorkshopModDownloadingUI,SteamWorkshopModDownloadingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",3,2,0,0,1
+Timberborn.SteamWorkshopModUploadingUI,SteamWorkshopModUploadingUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",9,7,1,0,1
+Timberborn.SteamWorkshopUI,SteamWorkshopUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",11,9,1,0,1
+Timberborn.StockpilePrioritySystem,StockpilePrioritySystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.StockpilePriorityUISystem,StockpilePriorityUISystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.Stockpiles,Stockpiles,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.StockpilesUI,StockpilesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",30,28,1,0,1
+Timberborn.StockpileVisualization,StockpileVisualization,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",18,17,0,0,1
+Timberborn.StockpileVisualizationUI,StockpileVisualizationUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.StorageBatchControl,StorageBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.StoreSystem,StoreSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",2,1,0,0,1
+Timberborn.TailDecalSystem,TailDecalSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.TemplateAttachmentSystem,TemplateAttachmentSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.TemplateCollectionSystem,TemplateCollectionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.TemplateInstantiation,TemplateInstantiation,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",9,8,0,0,1
+Timberborn.TemplateSystem,TemplateSystem,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",10,8,1,0,1
+Timberborn.Terraforming,Terraforming,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",15,14,0,0,1
+Timberborn.TerrainLevelValidation,TerrainLevelValidation,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,9,1,0,1
+Timberborn.TerrainNavigationSystem,TerrainNavigationSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.TerrainPhysics,TerrainPhysics,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,17,1,0,1
+Timberborn.TerrainQueryingSystem,TerrainQueryingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.TerrainSystem,TerrainSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",24,22,1,0,1
+Timberborn.TerrainSystemRendering,TerrainSystemRendering,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",18,17,0,0,1
+Timberborn.TerrainSystemUI,TerrainSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.TerrainUndoSystem,TerrainUndoSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.TextureOperations,TextureOperations,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",4,3,0,0,1
+Timberborn.ThumbnailCapturing,ThumbnailCapturing,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",7,6,0,0,1
+Timberborn.ThumbnailSystem,ThumbnailSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.TickSystem,TickSystem,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",23,21,1,0,1
+Timberborn.TickSystemUI,TickSystemUI,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",3,2,0,0,1
+Timberborn.DistributionSystem,Timberborn.DistributionSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",18,16,1,0,1
+Timberborn.Goods,Timberborn.Goods,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",23,21,1,0,1
+Timberborn.WaterObjects,Timberborn.WaterObjects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,17,1,0,1
+Timberborn.Timbermesh,Timbermesh,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",12,11,0,0,1
+Timberborn.TimbermeshAnimations,TimbermeshAnimations,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",21,20,0,0,1
+Timberborn.TimbermeshDTO,TimbermeshDTO,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",13,12,0,0,1
+Timberborn.TimbermeshEditorTools,TimbermeshEditorTools,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",5,4,0,0,1
+Timberborn.TimbermeshMaterials,TimbermeshMaterials,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.TimeSpeedButtonSystem,TimeSpeedButtonSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.TimeSystem,TimeSystem,game,directly investigated,"Scheduler and lifecycle source, selective installed IL or directly traced phase/registry behavior.",24,22,1,0,1
+Timberborn.TimeSystemUI,TimeSystemUI,game,directly investigated,"Existing timers, diagnostics, sampling reset and observer side effects checked in source.",8,7,0,0,1
+Timberborn.TitleScreenUI,TitleScreenUI,game,deferred,"Context-specific, framework data, or second community sample; indexed for a focused later review.",7,6,0,0,1
+Timberborn.ToolButtonSystem,ToolButtonSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.ToolPanelSystem,ToolPanelSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.ToolSystem,ToolSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",21,20,0,0,1
+Timberborn.ToolSystemUI,ToolSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,10,1,0,1
+Timberborn.TooltipSystem,TooltipSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,8,1,0,1
+Timberborn.TopBarSystem,TopBarSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.TransformControl,TransformControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,5,1,0,1
+Timberborn.TubeSystem,TubeSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",19,17,1,1,1
+Timberborn.TutorialSettingsSystem,TutorialSettingsSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.TutorialSteps,TutorialSteps,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",81,79,1,0,1
+Timberborn.TutorialSystem,TutorialSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",20,18,1,0,1
+Timberborn.TutorialSystemUI,TutorialSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",12,11,0,0,1
+Timberborn.UIFormatters,UIFormatters,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.UILayoutSystem,UILayoutSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,6,1,0,1
+Timberborn.UISound,UISound,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.UncuttableYielding,UncuttableYielding,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.UnderstructureSystem,UnderstructureSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.UndoSystem,UndoSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",8,7,0,0,1
+Timberborn.UnityEngineSpecs,UnityEngineSpecs,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.Versioning,Versioning,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.VersioningSerialization,VersioningSerialization,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.WalkingSystem,WalkingSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",30,29,0,0,1
+Timberborn.WalkingSystemUI,WalkingSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Wandering,Wandering,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",10,9,0,0,1
+Timberborn.WaterBrushesUI,WaterBrushesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.WaterBuildings,WaterBuildings,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",60,58,1,0,1
+Timberborn.WaterBuildingsUI,WaterBuildingsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",24,22,1,0,1
+Timberborn.WaterContaminationBuildings,WaterContaminationBuildings,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.WaterContaminationBuildingsUI,WaterContaminationBuildingsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.WaterObjects,WaterObjects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",18,17,0,0,1
+Timberborn.WaterSourceRendering,WaterSourceRendering,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,5,0,0,1
+Timberborn.WaterSourceSystem,WaterSourceSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",33,31,1,0,1
+Timberborn.WaterSourceSystemUI,WaterSourceSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.WaterSystem,WaterSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",54,52,1,0,1
+Timberborn.WaterSystemRendering,WaterSystemRendering,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",24,22,1,0,1
+Timberborn.WaterSystemRenderingUI,WaterSystemRenderingUI,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",5,3,1,0,1
+Timberborn.WaterSystemUI,WaterSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.WaterWorkshops,WaterWorkshops,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",16,14,1,0,1
+Timberborn.WeatherSystem,WeatherSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",6,4,1,0,1
+Timberborn.WeatherSystemUI,WeatherSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",7,6,0,0,1
+Timberborn.WebNavigation,WebNavigation,game,irrelevant,Outside this colony instrumentation pass; indexed for future incident reviews.,3,2,0,0,1
+Timberborn.Wellbeing,Wellbeing,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",20,18,1,0,1
+Timberborn.WellbeingUI,WellbeingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",30,28,1,0,1
+Timberborn.WindSystem,WindSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,12,1,0,1
+Timberborn.WindSystemUI,WindSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,3,1,0,1
+Timberborn.WonderCompletion,WonderCompletion,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",3,2,0,0,1
+Timberborn.WonderPlanes,WonderPlanes,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",14,13,0,0,1
+Timberborn.Wonders,Wonders,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",27,25,1,0,1
+Timberborn.WondersUI,WondersUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",5,4,0,0,1
+Timberborn.WorkerOutfitSystem,WorkerOutfitSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",13,12,0,0,1
+Timberborn.WorkerTypes,WorkerTypes,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.WorkerTypesUI,WorkerTypesUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,2,1,0,1
+Timberborn.WorkplacesBatchControl,WorkplacesBatchControl,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.Workshops,Workshops,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",42,40,1,0,1
+Timberborn.WorkshopsEffects,WorkshopsEffects,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",21,20,0,0,1
+Timberborn.WorkshopsUI,WorkshopsUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",17,15,1,0,1
+Timberborn.WorkSystem,WorkSystem,game,directly investigated,"Runtime scheduling, simulation/render execution or workload counters checked in source.",40,38,1,0,1
+Timberborn.WorkSystemUI,WorkSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",24,23,0,0,1
+Timberborn.WorldPersistence,WorldPersistence,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",25,23,1,0,1
+Timberborn.WorldSerialization,WorldSerialization,game,directly investigated,"Mod ownership, lifecycle, incident timing or dispatch contracts traced in source.",7,6,0,0,1
+Timberborn.YielderFinding,YielderFinding,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",9,7,1,0,1
+Timberborn.Yielding,Yielding,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",23,21,1,0,1
+Timberborn.YieldingUI,YieldingUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",4,3,0,0,1
+Timberborn.ZiplineMovementSystem,ZiplineMovementSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+Timberborn.ZiplineSystem,ZiplineSystem,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",26,24,1,0,1
+Timberborn.ZiplineSystemUI,ZiplineSystemUI,game,automatically indexed,"Roslyn, dependencies and signal queries completed; no manual runtime contract claimed.",11,10,0,0,1
+0Harmony,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+AWSSDK.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+AWSSDK.S3,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Bindito.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Bindito.Unity,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Castle.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+com.rlabrecque.steamworks.net,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Handlebars,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+LINQtoCSV,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Microsoft.Bcl.AsyncInterfaces,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Microsoft.CSharp,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Microsoft.Extensions.ObjectPool,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.ColorPicker,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.Common,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.CommonUI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.CoreUI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.GameUI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.MainMenuUI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.MapEditorUI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+ModSettings.ModManager,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Mono.Security,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Moq,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+mscorlib,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+netstandard,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Newtonsoft.Json,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+protobuf-net,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+protobuf-net.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Buffers,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Collections.Immutable,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.ComponentModel.Composition,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Configuration,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Data,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Data.DataSetExtensions,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Diagnostics.EventLog,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Drawing,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.EnterpriseServices,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.IO.Compression,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.IO.Compression.FileSystem,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Memory,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Net.Http,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Numerics,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Numerics.Vectors,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Reflection.Metadata,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Runtime.CompilerServices.Unsafe,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Runtime.Serialization,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Security,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Security.Principal.Windows,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.ServiceModel.Internals,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Text.Encodings.Web,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Text.Json,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Threading.Tasks.Extensions,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Transactions,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Xml,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+System.Xml.Linq,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Burst,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Burst.Unsafe,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Collections,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Collections.LowLevel.ILSupport,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.InputSystem,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.InputSystem.ForUI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.InternalAPIEngineBridge.004,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.InternalAPIEngineBridge.RenderPipelines.Core.Runtime.Shared,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Mathematics,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.MemoryProfiler,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.PathTracing.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Profiling.Core,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Recorder,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Recorder.Base,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipeline.Universal.ShaderLibrary,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Core.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Core.Runtime.Shared,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Core.ShaderLibrary,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.GPUDriven.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.ShaderGraph.ShaderGraphLibrary,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Universal.2D.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Universal.Config.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Universal.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.RenderPipelines.Universal.Shaders,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Scripting,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.SurfaceCache.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.TextMeshPro,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.Timeline,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+Unity.UnifiedRayTracing.Runtime,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AccessibilityModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AdaptivePerformanceModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AIModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AMDModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AndroidJNIModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AnimationModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ARModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AssetBundleModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.AudioModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ClothModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.CloudBuild,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ClusterInputModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ClusterRendererModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ContentLoadModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.CoreModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.CrashReportingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.DirectorModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.DSPGraphModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.GameCenterModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.GIModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.GraphicsStateCollectionSerializerModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.GridModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.HierarchyCoreModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.HierarchyModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.HotReloadModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.IdentifiersModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ImageConversionModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.IMGUIModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.InputForUIModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.InputLegacyModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.InputModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.InsightsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.JSONSerializeModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.LocalizationModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.MarshallingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.MathematicsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.MultiplayerModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.NVIDIAModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ParticleSystemModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.PerformanceReportingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.Physics2DModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.PhysicsBackendPhysXModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.PhysicsCore2DModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.PhysicsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.PropertiesModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.RenderAs2DModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ScreenCaptureModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ScriptingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.ShaderVariantAnalyticsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.SharedInternalsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.SpriteMaskModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.SpriteShapeModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.StreamingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.SubstanceModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.SubsystemsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TerrainModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TerrainPhysicsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TextCoreFontEngineModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TextCoreTextEngineModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TextRenderingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TilemapModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.TLSModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.U2DRuntimeModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UI,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UIElementsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UIModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UmbraModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityAnalyticsCommonModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityAnalyticsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityConnectModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityConsentModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityCurlModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityWebRequestAssetBundleModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityWebRequestAudioModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityWebRequestModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityWebRequestTextureModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.UnityWebRequestWWWModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.VectorGraphicsModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.VehiclesModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.VFXModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.VideoModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.VirtualTexturingModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.WindModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1
+UnityEngine.XRModule,,binary-only,deferred,Metadata dependency or engine binding reference; no source project in this corpus.,0,0,0,0,1

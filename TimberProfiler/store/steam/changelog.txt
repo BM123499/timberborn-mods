@@ -1,0 +1,16 @@
+Version 1.1.0
+
+* New Frame only capture mode is the default for new installations. It measures FPS and frame times without method hooks; existing capture mode choices stay as they were.
+* New Phases mode shows shared game update and tick timing, including parallel wait. Worker batch timing is optional and off by default.
+* More reliable frame and simulation accounting. TXT and CSV reports now reconcile frame IDs and show measured code, unattributed time, worker time and coverage gaps separately.
+* More accurate mod code ownership through DLL identity matching; unknown or ambiguous modules are shown instead of being assigned to the wrong mod.
+* Better stutter evidence with multiple clues and explicit uncertainty. The panel now calls out sustained low FPS even when there is no isolated spike.
+
+Version 1.0.0
+
+* First release: live FPS and the cost of every mod in a panel styled like the game. Works with any mod.
+* Three views: Compact, a small strip for the side of the screen; Summary; and Detailed, with methods, stutters, system and mod metrics.
+* Measures live while the panel is open, keeping the last minute, with no file and no time limit.
+* Record saves a text report, and optionally a frame CSV, to share with mod authors.
+* Deep recording of one mod's methods, for modders.
+* Game, Classic and Light themes. Alt+P opens the panel and Alt+Shift+P records; both can be changed in Controls.

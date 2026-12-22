@@ -1,0 +1,11 @@
+{
+  "Name": "Timber Profiler",
+  "Id": "TimberProfiler",
+  "Version": "1.1.0",
+  "MinimumGameVersion": "1.1.0.0",
+  "Description": "Live FPS, frame times, and measured game and mod methods in an in-game panel. Record a report to investigate slowdowns. Alt+P opens the panel.",
+  "RequiredMods": [
+    { "Id": "Harmony", "MinimumVersion": "2.4.1" },
+    { "Id": "eMka.ModSettings", "MinimumVersion": "1.1.1.0" }
+  ]
+}
