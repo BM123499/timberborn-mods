@@ -1,4 +1,4 @@
-[All mods](../README.md) · [Search Workshop](https://steamcommunity.com/workshop/browse/?appid=1062090&searchtext=Timber%20Profiler) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
+[All mods](../README.md) · [Search Workshop](https://steamcommunity.com/workshop/browse/?appid=1062090&searchtext=Timber%20Profiler) · [mod.io](https://mod.io/g/timberborn/m/timber-profiler) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
 
 # Timber Profiler
 

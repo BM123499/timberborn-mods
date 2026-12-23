@@ -1,4 +1,4 @@
-[All mods](../README.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171596) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
+[All mods](../README.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171596) · [mod.io](https://mod.io/g/timberborn/m/beaver-currents) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
 
 # Beaver Currents
 

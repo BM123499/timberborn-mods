@@ -1,4 +1,4 @@
-[All mods](../README.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171105) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
+[All mods](../README.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171105) · [mod.io](https://mod.io/g/timberborn/m/beaver-breeze) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
 
 # Beaver Breeze
 
