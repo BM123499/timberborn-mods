@@ -32,7 +32,13 @@ class WorkflowTests(unittest.TestCase):
             if 'hooks/' in script:
                 dest.chmod(0o755)
         self.git('init', '-b', 'main')
+        address = '123+test-contributor' + '@' + 'users.noreply.github.com'
+        self.git('config', 'user.name', 'test-contributor')
+        self.git('config', 'user.email', address)
+        self.git('config', 'commit.gpgsign', 'false')
         self.run_command('pwsh', '-NoProfile', '-File', 'tools/setup.ps1')
+        self.assertEqual(self.git('config', 'user.name'), 'test-contributor')
+        self.assertEqual(self.git('config', 'user.email'), address)
         (self.repo / '.git/info/blocked-terms').write_text('sample-restricted-term\n')
         self.manifest = self.repo / 'Beaver_Breeze/mod/manifest.json'
         self.manifest.parent.mkdir(parents=True)
@@ -44,6 +50,7 @@ class WorkflowTests(unittest.TestCase):
         self.git('push', 'origin', 'main')
 
     def test_subjects_and_intermediate_commit(self):
+        self.git('-c', 'user.name=other', 'commit', '--allow-empty', '-m', 'docs: mismatch', ok=False)
         for subject in ('missing type', 'fix(typo): wrong scope', 'feat: ',
                         'docs: note\n\nCo-' + 'authored-by: example'):
             self.git('commit', '--allow-empty', '-m', subject, ok=False)

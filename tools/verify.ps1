@@ -14,7 +14,8 @@ try {
     if ($LASTEXITCODE) { throw 'Index verification failed.' }
     $bad = git rev-list --all -i --grep='co-authored-by[:]' --count
     if ($LASTEXITCODE -or $bad -ne '0') { throw 'Unexpected commit trailers.' }
-    $invalid = git log --all --format='%an <%ae>%n%cn <%ce>' | Where-Object { $_ -cne 'Timberborn Mods <mods@example.invalid>' }
+    $pattern = '^([a-z0-9-]+) <(?:[0-9]+\+)?\1@users\.noreply\.github\.com>$'
+    $invalid = git log --all --format='%an <%ae>%n%cn <%ce>' | Where-Object { $_ -notmatch $pattern }
     if ($LASTEXITCODE -or $invalid) { throw 'Unexpected commit identity.' }
     git fsck --connectivity-only --no-dangling
     if ($LASTEXITCODE) { throw 'Git connectivity check failed.' }

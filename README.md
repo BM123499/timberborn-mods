@@ -63,7 +63,7 @@ GitHub's **Download ZIP** contains source code. For a playable build, use a stor
 
 Use PowerShell 7, Python 3, Git, the .NET 10 SDK and the .NET 9 and 10 runtimes. Builds also need the game and Harmony assemblies.
 
-Run these commands from the repository root. Setup changes the repository's local Git identity and hooks. Read the [development guide](docs/development.md) before using it in your own clone.
+Run these commands from the repository root. Setup installs local hooks and preserves your Git identity. See the [development guide](docs/development.md) for the GitHub no-reply address required by the hooks.
 
 ```powershell
 ./tools/setup.ps1

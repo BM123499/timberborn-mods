@@ -16,7 +16,12 @@ def check(condition):
         sys.exit('Repository policy check failed. Check local setup and Git identity.')
 
 
-identity = b'Timberborn Mods <mods@example.invalid>'
+# Use each contributor's GitHub handle and no-reply address. Never impersonate
+# the repository owner when a contributor runs setup in a fresh clone.
+github_ident = re.compile(
+    rb'([a-z0-9-]+) <(?:[0-9]+\+)?\1@users\.noreply\.github\.com> [0-9]+ [+-][0-9]{4}',
+    re.I,
+)
 common = Path(os.fsdecode(git('rev-parse', '--git-common-dir').strip()))
 rules = common / 'info' / 'blocked-terms'
 check(rules.is_file())
@@ -104,7 +109,7 @@ def metadata(data, roles):
     check(sep and not trailer.search(message) and not unsafe(message))
     for role in roles:
         fields = [line for line in headers.splitlines() if line.startswith(role + b' ')]
-        check(len(fields) == 1 and fields[0].startswith(role + b' ' + identity + b' '))
+        check(len(fields) == 1 and github_ident.fullmatch(fields[0][len(role) + 1:]))
 
 
 def check_push(batch):
@@ -117,7 +122,8 @@ def check_push(batch):
         kind, data = read_object(batch, oid)
         while kind == b'tag':
             metadata(data, (b'tagger',))
-            check(not unsafe(data.partition(b'\n\n')[0]))
+            headers = data.partition(b'\n\n')[0].splitlines()
+            check(not unsafe(b'\n'.join(h for h in headers if not h.startswith(b'tagger '))))
             oid = data.splitlines()[0].split()[1]
             kind, data = read_object(batch, oid)
         check(kind == b'commit')
@@ -182,7 +188,8 @@ def release(folder):
 
 def validate():
     for kind in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'):
-        check(git('var', kind).startswith(identity + b' '))
+        if not github_ident.fullmatch(git('var', kind).strip()):
+            sys.exit('Use your GitHub login and matching no-reply address. See docs/development.md.')
     branch = subprocess.run(['git', 'symbolic-ref', '-q', '--short', 'HEAD'], capture_output=True)
     check(branch.returncode in (0, 1) and not unsafe(branch.stdout))
     mode = sys.argv[1]

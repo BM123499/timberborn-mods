@@ -1,6 +1,6 @@
 # Development
 
-Run commands from the main checkout in PowerShell 7. Setup creates ignored folders and configures the repository identity and hooks. Keep the existing multi-root workspace local. Open the repository root for a single Source Control view if parent repository discovery is disabled.
+Run commands from the main checkout in PowerShell 7. Setup creates ignored folders and installs repository-local hooks without changing your Git identity or signing settings. Keep the existing multi-root workspace local. Open the repository root for a single Source Control view if parent repository discovery is disabled.
 
 ## Build and test
 
@@ -53,4 +53,11 @@ Before pushing, Git checks outgoing branch and tag names, tag annotations, commi
 
 ## Local checks
 
-Setup configures the repository identity and installs hooks through core.hooksPath. Add confidential exclusions to Git's local info/exclude and literal blocked terms to info/blocked-terms, one per line. Keep these rules outside tracked files. Hooks check staged objects and messages and report counts only. Verification checks the index, identity, commit trailers, layout and connectivity. These checks cannot detect every secret or control filesystem access. Review public assets separately before sharing.
+Use your GitHub login as the Git author name and the matching no-reply address shown in [GitHub email settings](https://github.com/settings/emails). Set both in this clone before committing or running verification. Replace both placeholders with your own values.
+
+```powershell
+git config --local user.name "YOUR-LOGIN"
+git config --local user.email "YOUR-GITHUB-NOREPLY-ADDRESS"
+```
+
+Setup installs hooks through core.hooksPath. Add confidential exclusions to Git's local info/exclude and literal blocked terms to info/blocked-terms, one per line. Keep these rules outside tracked files. Hooks check staged objects and messages and report counts only. Verification checks the index, identity, commit trailers, layout and connectivity. These checks cannot detect every secret or control filesystem access. Review public assets separately before sharing.

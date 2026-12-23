@@ -16,10 +16,7 @@ try {
     [IO.Directory]::CreateDirectory((Split-Path $rules)) | Out-Null
     if (!(Test-Path $rules)) { New-Item -ItemType File $rules | Out-Null }
     $settings = @{
-        'user.name'='Timberborn Mods'
-        'user.email'='mods@example.invalid'
         'core.hooksPath'='tools/hooks'
-        'commit.gpgsign'='false'
     }
     foreach ($pair in $settings.GetEnumerator()) {
         git config --local $pair.Key $pair.Value
