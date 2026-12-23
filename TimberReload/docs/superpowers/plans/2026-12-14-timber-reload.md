@@ -32,7 +32,7 @@ outside the game.
 ### Task 1: Reload primitives
 
 **Files:**
-- Create: `src/TimberReload/{TimberReload.csproj,Core/VersionStamp.cs,Core/Retired.cs,Core/PatchRemover.cs}`, `mod/manifest.json`, `Directory.Build.props`, `.gitignore`, `CLAUDE.md`
+- Create: `src/TimberReload/{TimberReload.csproj,Core/VersionStamp.cs,Core/Retired.cs,Core/PatchRemover.cs}`, `mod/manifest.json`, `Directory.Build.props`, `.gitignore`
 - Test: `tests/TimberReload.Tests/ReloadTests.cs`, `tests/Sample/Sample.csproj` (assembly `Sample`, one class with a Harmony patch on a test method)
 
 **Interfaces (Produces):**
@@ -159,4 +159,4 @@ other failure, revise the design.
 
 - [ ] **Step 1: Manual check (user):** reload each mod twice in one session. Expected: no errors in
   `Player.log`, Mod Settings shows each setting once, patched behaviour follows the newest build.
-- [ ] **Step 2:** Record what failed or needs a restart in `CLAUDE.md` of `TimberReload`, and commit.
+- [ ] **Step 2:** Record what failed or needs a restart in the test notes.

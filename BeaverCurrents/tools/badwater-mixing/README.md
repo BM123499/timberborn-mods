@@ -1,7 +1,7 @@
 # Badwater across a current (shelved)
 
 The mod's turbulent mixing of contamination, removed after the in-game test showed the game already spreads
-badwater across a river 5-10x faster than real water (see CLAUDE.md, "Badwater across a current"). Not built.
+badwater across a river 5-10x faster than real water. Not built.
 
 - `ContaminationMixing.cs`, `ContaminationMixingPatch.cs`, `ContaminationMixingTests.cs`: the removed code (it also
   needs `WaterMomentumState.AllowsAxis` / `LimitedDirections`, removed with it; see commit 3f952fe).

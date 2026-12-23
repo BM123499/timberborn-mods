@@ -206,7 +206,7 @@ so strength 1 now is 0.5 of the old scale.
 `UpdateContaminationTask`: each diffusing face moves the contamination difference, shared among each column's
 diffusing faces, × 0.45 × the other side's share of the depth, per second. In a river the sideways faces are all
 below 0.125, so they spread at the still-water rate. A current mixes across in 15-20 tiles, much faster than real
-turbulence (see CLAUDE.md, "Badwater across a current").
+turbulence.
 
 **Inconsistency:** contamination weighs overflow 8 times over.
 - Between columns: a column's own overflow counts 8× in V, but the water flowing in counts once. A pressurised
@@ -218,8 +218,7 @@ turbulence (see CLAUDE.md, "Badwater across a current").
 ## 10. Steady states (derived from section 4, at the default constants)
 
 - **Open channel, no mod:** steady, c = 0.999 q, so the level drop per tile is **Δh = 0.001 q / F = 0.00148 q** m
-  (0.0015 per m³/s). It is linear in q and **doesn't depend on depth**: a laminar-like drag. This agrees with
-  CLAUDE.md's "~0.0015 m per tile per m³/s".
+  (0.0015 per m³/s). It is linear in q and **doesn't depend on depth**: a laminar-like drag.
 - **Compared with Manning** (the mod, n = 0.025): n²q²/h^(10/3) is 0.0006 at q 1, h 1 m and 0.006 at h 0.5 m. In
   deep, slow water the game's own drag is larger than the mod's friction. In shallow, fast water the mod's is.
   Even with the mod's roughness at 0, a river still keeps the game's slope.

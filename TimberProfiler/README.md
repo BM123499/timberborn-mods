@@ -24,4 +24,4 @@ Deep scanning one mod and timing every worker batch are optional diagnostic sett
 
 From the `TimberProfiler` folder, run `dotnet restore src/TimberProfiler`, then `dotnet test tests/TimberProfiler.Tests` and `pwsh -File tools/package-release.ps1`. The script builds the Release DLL without deploying it and creates `dist/TimberProfiler-<version>.zip`. The archive contains only the manifest, thumbnail, game data and DLL; it excludes local Workshop metadata, reports and debug symbols.
 
-Further technical notes are in [CLAUDE.md](CLAUDE.md) and [research/README.md](research/README.md).
+Further technical notes are in [research/README.md](research/README.md).

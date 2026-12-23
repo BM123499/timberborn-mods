@@ -162,8 +162,8 @@ A loss that grows with speed²: holds back fast water, barely slow water. Both d
 | On-screen colour key for the overlay | today only text in the button's tooltip |
 | Flow sensor reading speed or wheel power | extends the game's sensor |
 | Badwater under pressure counts 8×, so it mixes too slowly | easy, but the mod leaves contamination alone today |
-| Badwater spreads across a current in 15-20 tiles | shelved; options in `CLAUDE.md` |
-| `CLAUDE.md` lists "load from the power network" as not done | "Follow demand" does it: delete the line |
+| Badwater spreads across a current in 15-20 tiles | shelved |
+| Load from the power network | implemented by "Follow demand" |
 
 ## Leave alone
 - **Spill threshold** (water doesn't spread onto dry ground below 10 cm): changing it affects irrigation and farming.

@@ -29,7 +29,7 @@ allowed = {b'Beaver_Breeze', b'BeaverCurrents', b'BuildingRules', b'TimberProfil
            b'TimberReload', b'docs', b'tools', b'.gitignore', b'.gitattributes', b'README.md', b'LICENSE'}
 blocked = re.compile(
     rb'(?i)(?:^|/)(?:\.env(?:\..*)?|\.local|\.worktrees|\.vscode|\.aws|\.ssh|'
-    rb'\.codex|\.claude|\.agents|graphify-out|private|secrets?|credentials?|api[_-]?keys?)(?:/|\.|$)'
+    rb'\.codex|\.claude|\.agents|\.openai|claude\.md|agents\.md|graphify-out|private|secrets?|credentials?|api[_-]?keys?)(?:/|\.|$)'
     rb'|\.(?:pfx|pem|p12|key|kdbx|timber|code-workspace|user\.props)$'
     rb'|/corpus\.sqlite\.gz$'
 )

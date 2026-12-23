@@ -41,3 +41,6 @@ __pycache__/
 *.pyc
 /TimberProfiler/research/SOURCE_INDEX/corpus.sqlite.gz
 graphify-out/
+[Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+.openai/
