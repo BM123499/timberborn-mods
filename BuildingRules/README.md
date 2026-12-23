@@ -1,6 +1,8 @@
+[All mods](../README.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3855370962) · [mod.io](https://mod.io/g/timberborn/m/building-rules) · [Changelog](store/mod.io/changelog.txt) · [Source](src/)
+
 # Building Rules
 
-Requires the Harmony mod (2.4.1 or newer) and the Mod Settings mod.
+**Requires** Timberborn 1.0+, Harmony 2.4.1+ and Mod Settings 1.1.1.0+. [Installation guide](../README.md#installation)
 
 Building Rules adds editable rules to Timberborn buildings. Conditions can read district stock, a building's
 inventory and production, seasons, water, power, workers, wired automation, and the
@@ -19,6 +21,8 @@ their rows and in the lists, mostly the game's own, such as the good a condition
 To give other buildings the same rules, click **Copy rules to area** on the building's panel and drag over them, or
 click one. Only buildings of the same type take them, and their other settings stay. It asks before replacing
 different rules.
+
+![Nested conditions in the Building Rules editor](store/steam/02-nested-rules.jpg)
 
 ## Settlement rules
 
@@ -71,6 +75,6 @@ shows custom colors as `#RRGGBB`, alongside their swatch.
 
 ## Build and test
 
-`dotnet build src/BuildingRules` deploys to `Documents\Timberborn\Mods\BuildingRules`. Use
+From the `BuildingRules` folder, `dotnet build src/BuildingRules` deploys to `Documents\Timberborn\Mods\BuildingRules`. Use
 `dotnet build src/BuildingRules -p:Deploy=false` to build without deploying. Run
 `dotnet test tests/BuildingRules.Tests` for the core rule tests.
