@@ -39,13 +39,7 @@ Use `type(scope): description` or `type: description` for shared work. Use lower
 
 ### Release a mod
 
-Edit the numeric `major.minor.patch` version in the mod's `mod/manifest.json`. From the repository root, refresh its version link in the main README. This step reads the working copy and creates no tag.
-
-```powershell
-./tools/release.ps1 Beaver_Breeze -UpdateReadme
-```
-
-Review and commit the README, manifest and release changes together. With a clean working tree and up-to-date local tags, run the release command.
+Commit the new numeric `major.minor.patch` version in the mod's `mod/manifest.json` along with the release changes. With a clean working tree and up-to-date local tags, run the release command.
 
 ```powershell
 ./tools/release.ps1 Beaver_Breeze

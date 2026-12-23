@@ -12,7 +12,7 @@ Find a windy ridge for your mills, see where a river carries the most power, or 
 
 ### [Beaver Breeze](Beaver_Breeze/README.md)
 
-[`v1.2.0`](Beaver_Breeze/mod/manifest.json) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171105) · [mod.io](https://mod.io/g/timberborn/m/beaver-breeze)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171105) · [mod.io](https://mod.io/g/timberborn/m/beaver-breeze)
 
 A windmill on an open ridge can outproduce one behind a forest. Wind also carries industrial smog toward nearby homes. Check the local wind at a weather station, then use fans, tall chimneys and air scrubbers to protect your beavers.
 
@@ -20,7 +20,7 @@ A windmill on an open ridge can outproduce one behind a forest. Wind also carrie
 
 ### [Beaver Currents](BeaverCurrents/README.md)
 
-[`v1.6.0`](BeaverCurrents/mod/manifest.json) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171596) · [mod.io](https://mod.io/g/timberborn/m/beaver-currents)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852171596) · [mod.io](https://mod.io/g/timberborn/m/beaver-currents)
 
 Water carries momentum around bends and slows against the bed and banks. Press **J** to see the current, then **Shift+J** to cycle to **Water power**. Compare sites before placing a wheel and check how much flow reaches the next one downstream.
 
@@ -28,7 +28,7 @@ Water carries momentum around bends and slows against the bed and banks. Press *
 
 ### [Building Rules](BuildingRules/README.md)
 
-[`v1.0.0`](BuildingRules/mod/manifest.json) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3855370962) · [mod.io](https://mod.io/g/timberborn/m/building-rules)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3855370962) · [mod.io](https://mod.io/g/timberborn/m/building-rules)
 
 Pause a workshop when storage fills, change recipes as supplies run low, or set floodgate heights for different water levels. Select a building, choose **Edit rules** and check **Result now** before applying the rule.
 
@@ -40,7 +40,7 @@ Pause a workshop when storage fills, change recipes as supplies run low, or set 
 | --- | --- |
 | [![Frame time and FPS summary](TimberProfiler/store/steam/02-summary.png)](TimberProfiler/README.md) | [![Changed files and reload options](TimberReload/store/steam/02-panel-changes.png)](TimberReload/README.md) |
 | Press **Alt+P** to check frame times. Record a slowdown with **Alt+Shift+P** and inspect the report. | Rebuild a local mod, then apply a method edit, reload the save or restart the game. Use a test save and save first. |
-| [`v1.1.0`](TimberProfiler/mod/manifest.json) · [Search Workshop](https://steamcommunity.com/workshop/browse/?appid=1062090&searchtext=Timber%20Profiler) · [mod.io](https://mod.io/g/timberborn/m/timber-profiler) | [`v1.0.1`](TimberReload/mod/manifest.json) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856966810) · [mod.io](https://mod.io/g/timberborn/m/timber-reload) |
+| [Search Workshop](https://steamcommunity.com/workshop/browse/?appid=1062090&searchtext=Timber%20Profiler) · [mod.io](https://mod.io/g/timberborn/m/timber-profiler) | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856966810) · [mod.io](https://mod.io/g/timberborn/m/timber-reload) |
 
 ## Installation
 
