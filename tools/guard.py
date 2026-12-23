@@ -68,11 +68,16 @@ projects = {
 }
 scopes = set(projects.values()) | {'tools', 'docs', 'repo'}
 types = {'feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'build', 'chore', 'release'}
-trailer = re.compile(rb'(?im)^\s*co-authored-by\s*:')
+# Co-author trailers carry an address by design; the rest of the line is still checked.
+coauthor_address = re.compile(rb'(?im)^([ \t]*co-authored-by[ \t]*:[^<\n]*)<[^<>\n]*>')
+
+
+def unsafe_message(data):
+    return unsafe(coauthor_address.sub(rb'\1', data))
 
 
 def validate_message(data):
-    check(not trailer.search(data) and not unsafe(data))
+    check(not unsafe_message(data))
     subject = data.decode('utf-8').strip().split('\n', 1)[0]
     if subject.startswith(('Merge ', 'Revert "', 'fixup! ', 'squash! ', 'amend! ')):
         return
@@ -106,7 +111,7 @@ def check_blob(batch, ref):
 
 def metadata(data, roles):
     headers, sep, message = data.partition(b'\n\n')
-    check(sep and not trailer.search(message) and not unsafe(message))
+    check(sep and not unsafe_message(message))
     for role in roles:
         fields = [line for line in headers.splitlines() if line.startswith(role + b' ')]
         check(len(fields) == 1 and github_ident.fullmatch(fields[0][len(role) + 1:]))

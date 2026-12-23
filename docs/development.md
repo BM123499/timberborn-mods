@@ -60,4 +60,4 @@ git config --local user.name "YOUR-LOGIN"
 git config --local user.email "YOUR-GITHUB-NOREPLY-ADDRESS"
 ```
 
-Setup installs hooks through core.hooksPath. Add confidential exclusions to Git's local info/exclude and literal blocked terms to info/blocked-terms, one per line. Keep these rules outside tracked files. Hooks check staged objects and messages and report counts only. Verification checks the index, identity, commit trailers, layout and connectivity. These checks cannot detect every secret or control filesystem access. Review public assets separately before sharing.
+Setup installs hooks through core.hooksPath. Add confidential exclusions to Git's local info/exclude and literal blocked terms to info/blocked-terms, one per line. Keep these rules outside tracked files. Hooks check staged objects and messages and report counts only. Verification checks the index, identity, layout and connectivity. These checks cannot detect every secret or control filesystem access. Review public assets separately before sharing.

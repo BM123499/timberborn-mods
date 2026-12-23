@@ -51,9 +51,11 @@ class WorkflowTests(unittest.TestCase):
 
     def test_subjects_and_intermediate_commit(self):
         self.git('-c', 'user.name=other', 'commit', '--allow-empty', '-m', 'docs: mismatch', ok=False)
-        for subject in ('missing type', 'fix(typo): wrong scope', 'feat: ',
-                        'docs: note\n\nCo-' + 'authored-by: example'):
+        for subject in ('missing type', 'fix(typo): wrong scope', 'feat: '):
             self.git('commit', '--allow-empty', '-m', subject, ok=False)
+        address = 'helper' + '@' + 'example.com'
+        self.git('commit', '--allow-empty', '-m', f'docs: note\n\nCo-authored-by: Helper <{address}>')
+        self.git('commit', '--allow-empty', '-m', f'docs: note\n\nReach {address}', ok=False)
         self.git('commit', '--allow-empty', '-m', 'docs: update instructions')
         self.git('push', 'origin', 'main')
         file = self.repo / 'README.md'
