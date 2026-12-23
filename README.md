@@ -25,3 +25,11 @@ See [development](docs/development.md) for local experiments, tests and releases
 ## ☕ Buy me a coffee
 
 If you enjoy these mods, you can [buy me a coffee on Ko-fi](https://ko-fi.com/123499). Thanks for supporting my work!
+
+## License
+
+Copyright © 2026 Timberborn Mods Contributors
+
+The original code, documentation and assets for all five mods and the shared tools are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). They are provided without warranty.
+
+Timberborn and third-party code, libraries and assets remain subject to their respective licenses.

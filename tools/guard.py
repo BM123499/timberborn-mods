@@ -26,7 +26,7 @@ if len(user) >= 4:
     terms.append(user.lower().encode())
 
 allowed = {b'Beaver_Breeze', b'BeaverCurrents', b'BuildingRules', b'TimberProfiler',
-           b'TimberReload', b'docs', b'tools', b'.gitignore', b'.gitattributes', b'README.md'}
+           b'TimberReload', b'docs', b'tools', b'.gitignore', b'.gitattributes', b'README.md', b'LICENSE'}
 blocked = re.compile(
     rb'(?i)(?:^|/)(?:\.env(?:\..*)?|\.local|\.worktrees|\.vscode|\.aws|\.ssh|'
     rb'\.codex|\.claude|\.agents|graphify-out|private|secrets?|credentials?|api[_-]?keys?)(?:/|\.|$)'
