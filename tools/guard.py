@@ -1,4 +1,5 @@
 """Local policy for staged Git objects and commit metadata. Print counts only."""
+import json
 import os
 import re
 import subprocess
@@ -53,41 +54,160 @@ def unsafe(data):
     return sensitive.search(data) or mail.search(data.replace(b'mods@example.invalid', b''))
 
 
+projects = {
+    'Beaver_Breeze': 'beaver-breeze',
+    'BeaverCurrents': 'beaver-currents',
+    'BuildingRules': 'building-rules',
+    'TimberProfiler': 'timber-profiler',
+    'TimberReload': 'timber-reload',
+}
+scopes = set(projects.values()) | {'tools', 'docs', 'repo'}
+types = {'feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'build', 'chore', 'release'}
+trailer = re.compile(rb'(?im)^\s*co-authored-by\s*:')
+
+
+def validate_message(data):
+    check(not trailer.search(data) and not unsafe(data))
+    subject = data.decode('utf-8').strip().split('\n', 1)[0]
+    if subject.startswith(('Merge ', 'Revert "', 'fixup! ', 'squash! ', 'amend! ')):
+        return
+    match = re.fullmatch(r'([a-z]+)(?:\(([a-z-]+)\))?!?: \S.*', subject)
+    if not match or match[1] not in types or (match[2] and match[2] not in scopes):
+        sys.exit('Use type(scope): description or type: description. '
+                 'Example: fix(beaver-breeze): correct wind direction. See docs/development.md.')
+
+
+def check_path(path):
+    if (path.split(b'/', 1)[0] not in allowed or blocked.search(path)
+            or unsafe(path) or b'\n' in path or b'\r' in path):
+        sys.exit('Blocked a restricted file path. Review changes locally.')
+
+
+def read_object(batch, ref):
+    batch.stdin.write(ref + b'\n')
+    batch.stdin.flush()
+    header = batch.stdout.readline().split()
+    check(len(header) == 3)
+    data = batch.stdout.read(int(header[2]))
+    check(batch.stdout.read(1) == b'\n')
+    return header[1], data
+
+
+def check_blob(batch, ref):
+    kind, data = read_object(batch, ref)
+    if kind != b'blob' or unsafe(data):
+        sys.exit('Blocked a file with sensitive content or an unsupported object type.')
+
+
+def metadata(data, roles):
+    headers, sep, message = data.partition(b'\n\n')
+    check(sep and not trailer.search(message) and not unsafe(message))
+    for role in roles:
+        fields = [line for line in headers.splitlines() if line.startswith(role + b' ')]
+        check(len(fields) == 1 and fields[0].startswith(role + b' ' + identity + b' '))
+
+
+def check_push(batch):
+    tips, bases = set(), set()
+    for line in sys.stdin.buffer:
+        _, oid, destination, old = line.split()
+        if not oid.strip(b'0'):
+            continue  # Deletions transmit no new objects.
+        check(not unsafe(destination))
+        kind, data = read_object(batch, oid)
+        while kind == b'tag':
+            metadata(data, (b'tagger',))
+            check(not unsafe(data.partition(b'\n\n')[0]))
+            oid = data.splitlines()[0].split()[1]
+            kind, data = read_object(batch, oid)
+        check(kind == b'commit')
+        tips.add(oid.decode())
+        if old.strip(b'0'):
+            # An unknown remote base requires checking the whole reachable history.
+            base = subprocess.run(['git', 'rev-parse', '--verify', '-q', old.decode() + '^{commit}'],
+                                  capture_output=True)
+            if base.returncode == 0:
+                bases.add('^' + base.stdout.strip().decode())
+    if not tips:
+        return
+    # Raw NUL-delimited diffs preserve unusual names. Inspect every intermediate
+    # commit, including merge resolutions and files later removed from the tip.
+    records = git('log', '--format=%H', '--raw', '--root', '-z', '--no-renames',
+                  '--no-abbrev', '--diff-merges=first-parent', *tips, *bases, '--')
+    seen = set()
+    fields = iter(records.split(b'\0'))
+    for record in fields:
+        record = record.lstrip(b'\n')
+        if not record:
+            continue
+        if record.startswith(b':'):
+            _, _, _, blob, status = record.split()
+            path = next(fields)
+            if status == b'D':
+                continue
+            check_path(path)
+            if blob not in seen:
+                check_blob(batch, blob)
+                seen.add(blob)
+        else:
+            kind, data = read_object(batch, record)
+            check(kind == b'commit')
+            metadata(data, (b'author', b'committer'))
+
+
+def release(folder):
+    if folder not in projects:
+        sys.exit('Specify a mod folder. Choose from ' + ', '.join(projects))
+    if git('status', '--porcelain', '--untracked-files=normal'):
+        sys.exit('Commit or set aside pending changes before tagging a release.')
+    commit = git('rev-parse', 'HEAD').strip().decode()
+    manifest = git('show', f'{commit}:{folder}/mod/manifest.json')
+    version = json.loads(manifest.decode('utf-8-sig'))['Version']
+    pattern = r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
+    if not isinstance(version, str) or not re.fullmatch(pattern, version):
+        sys.exit('Expected a numeric major.minor.patch version in the committed manifest.')
+    prefix = projects[folder] + '/v'
+    tag = prefix + version
+    tags = git('tag', '--list', prefix + '*').decode().splitlines()
+    if tag in tags:
+        sys.exit('That release tag already exists. No tags changed.')
+    current = tuple(map(int, version.split('.')))
+    for existing in tags:
+        prior = existing[len(prefix):]
+        if re.fullmatch(pattern, prior) and tuple(map(int, prior.split('.'))) >= current:
+            sys.exit('The release version must exceed previous local releases.')
+    git('tag', '-a', tag, commit, '-m', f'release({projects[folder]}): v{version}')
+    print(f'Created local tag {tag} on {commit[:10]}. To publish this tag: git push origin refs/tags/{tag}')
+
+
 def validate():
     for kind in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'):
         check(git('var', kind).startswith(identity + b' '))
-    check(not unsafe(git('rev-parse', '--abbrev-ref', 'HEAD')))
+    branch = subprocess.run(['git', 'symbolic-ref', '-q', '--short', 'HEAD'], capture_output=True)
+    check(branch.returncode in (0, 1) and not unsafe(branch.stdout))
     mode = sys.argv[1]
     if mode == 'message':
-        data = Path(sys.argv[2]).read_bytes()
-        check(not re.search(rb'(?im)^\s*co-authored-by\s*:', data) and not unsafe(data))
+        validate_message(Path(sys.argv[2]).read_bytes())
         return
-    check(mode in ('all', 'staged'))
-    paths = (git('ls-files', '-z') if mode == 'all' else
-             git('diff', '--cached', '--no-renames', '--name-only', '--diff-filter=ACMT', '-z'))
-    failures = 0
+    if mode == 'release':
+        release(sys.argv[2])
+        return
+    check(mode in ('all', 'staged', 'push'))
     batch = subprocess.Popen(['git', 'cat-file', '--batch'], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
+        if mode == 'push':
+            check_push(batch)
+            return
+        paths = (git('ls-files', '-z') if mode == 'all' else
+                 git('diff', '--cached', '--no-renames', '--name-only', '--diff-filter=ACMT', '-z'))
         for path in paths.split(b'\0'):
-            if not path:
-                continue
-            if path.split(b'/', 1)[0] not in allowed or blocked.search(path) or unsafe(path) or b'\n' in path or b'\r' in path:
-                failures += 1
-                continue
-            batch.stdin.write(b':' + path + b'\n')
-            batch.stdin.flush()
-            header = batch.stdout.readline().split()
-            check(len(header) == 3 and header[1] == b'blob')
-            data = batch.stdout.read(int(header[2]))
-            check(batch.stdout.read(1) == b'\n')
-            if unsafe(data):
-                failures += 1
+            if path:
+                check_path(path)
+                check_blob(batch, b':' + path)
     finally:
         batch.stdin.close()
         batch.wait()
-    if failures:
-        sys.exit(f'Blocked {failures} file(s). Review staged paths and private data locally.')
     if mode == 'all':
         print('Index and identity checks passed.')
 

@@ -29,6 +29,28 @@ An experiment starts at the current commit with detached HEAD. Add `-Branch` at 
 
 Use main for integration and short-lived branches such as `fix/building-rules/validation`. Historical side branches are under `legacy/` and represent individual projects. Inspect old snapshots in separate worktrees. Scope commits by project, for example `fix(building-rules): validate placement`. Tag each release independently, for example `beaver-breeze/v1.3.0`.
 
+### Commit messages
+
+Use `type(scope): description` or `type: description` for shared work. Use lowercase names and a space after the colon. A breaking change may use `!` before the colon.
+
+- Types include `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `chore` and `release`.
+- Scopes include `beaver-breeze`, `beaver-currents`, `building-rules`, `timber-profiler`, `timber-reload`, `tools`, `docs` and `repo`.
+- Standard Git merge, revert and autosquash subjects are accepted. Identity and privacy checks still apply.
+
+### Release a mod
+
+Commit the new numeric `major.minor.patch` version in the mod's `mod/manifest.json` along with the changes being released. With a clean working tree and up-to-date local tags, run the release command from the repository root.
+
+```powershell
+./tools/release.ps1 Beaver_Breeze
+```
+
+For a committed version of 1.3.0 this creates the local annotated tag `beaver-breeze/v1.3.0` at HEAD. Existing tags and lower versions are refused. The command leaves files and commits untouched. Push the branch normally, then use the exact tag push command printed by the script when ready. The script does not publish a GitHub release.
+
+### Push checks
+
+Before pushing, Git checks outgoing branch and tag names, tag annotations, commit identities, messages and changed files. Intermediate commits are checked even if later commits undo the changes. New refs can require a full history scan. If blocked, review the outgoing history locally before retrying. Builds and unit tests remain manual.
+
 ## Local checks
 
 Setup configures the repository identity and installs hooks through core.hooksPath. Add confidential exclusions to Git's local info/exclude and literal blocked terms to info/blocked-terms, one per line. Keep these rules outside tracked files. Hooks check staged objects and messages and report counts only. Verification checks the index, identity, commit trailers, layout and connectivity. These checks cannot detect every secret or control filesystem access. Review public assets separately before sharing.

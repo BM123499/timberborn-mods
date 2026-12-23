@@ -7,7 +7,7 @@ try {
         git check-ignore --no-index -q "$folder/.local/build/probe"
         if ($LASTEXITCODE) { throw "Local output exposed in $folder" }
     }
-    foreach ($hook in 'pre-commit','commit-msg') {
+    foreach ($hook in 'pre-commit','commit-msg','pre-push') {
         if ((git config core.hooksPath) -ne 'tools/hooks' -or !(Test-Path "tools/hooks/$hook")) { throw 'Run setup first.' }
     }
     python tools/guard.py all
